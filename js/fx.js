@@ -85,6 +85,7 @@ function geos() {
     glowTex, halo,
     ring: alpha(R(new THREE.RingGeometry(0.6, 1, 40, 2)), (x, y, z) => Math.pow(clamp((Math.hypot(x, z) - 0.6) / 0.4, 0, 1), 2.2)),   // soft inside, crisp shock front
     band: alpha(R(new THREE.RingGeometry(0.92, 1, 40, 1)), () => 1),
+    rim: alpha(R(new THREE.RingGeometry(0.965, 1, 48, 1)), () => 1),
     disc: alpha(R(new THREE.CircleGeometry(1, 32)), (x, y, z) => 0.2 + 0.8 * (x * x + z * z)),
     dome: alpha(new THREE.SphereGeometry(1, 18, 6, 0, TAU, 0, Math.PI / 2), (x, y) => 1 - 0.88 * clamp(y, 0, 1)),                      // bright rim, faint crown
     orb: alpha(new THREE.IcosahedronGeometry(1, 1), () => 1, (i) => 0.45 + 0.55 * ((i / 3 | 0) * 0.618 % 1)),              // faceted shell
@@ -123,7 +124,7 @@ const AMB = {
   sand: { c: [0xe8cf96, 0xd8b878, 0xf4e4b8], s: [0.07, 0.13], a: 0.85, v: [7, -0.1, 1.6], j: 1.4, wob: 0.5, wf: 2, lo: 1 },
   spray: { c: [0xffffff, 0xcfeeff], s: [0.08, 0.16], a: 0.65, v: [1.2, 0.45, 0.3], j: 0.6, wob: 0.5, wf: 1.1 },
   gust: { c: [0xffffff, 0xe4f4ff], s: [0.07, 0.12], a: 0.6, v: [3.6, 0, 1], j: 0.7, wob: 0.3, wf: 1.2 },
-  wisp: { c: [0xffffff, 0xeaf6ff], s: [1.6, 3], a: 0.1, v: [1.3, 0, 0.4], j: 0.2, wob: 0.15, wf: 0.4 },
+  wisp: { c: [0xffffff, 0xeaf6ff], s: [1.8, 3.2], a: 0.3, v: [1.3, 0, 0.4], j: 0.2, wob: 0.15, wf: 0.4 },
   snow: { c: [0xffffff, 0xe8f4ff], s: [0.1, 0.17], a: 0.95, v: [0.6, -1.6, 0.2], j: 0.3, wob: 0.6, wf: 1.2 },
   glint: { c: [0x9ff0ff, 0xff9af0, 0xffffff, 0xb48cff], s: [0.1, 0.2], a: 1, v: [0, 0.05, 0], j: 0.08, wob: 0.08, wf: 0.6, tw: 1 },
   ember: { c: [0xff8a2c, 0xffd23c, 0xff4a1c], s: [0.09, 0.16], a: 1, v: [0.3, 1.3, 0.1], j: 0.4, wob: 0.6, wf: 1.7, tw: 0.6 },
@@ -134,7 +135,7 @@ const AMB = {
 // per zone: [main kind, every-8th kind, night kind (every 4th point)]
 const ZONE_AMB = [['pollen', 'fly', 'firefly'], ['leaf', 'leaf', 'firefly'], ['sand', 'sand', 'star'], ['spray', 'spray', 'star'], ['gust', 'wisp', 'star'],
   ['snow', 'snow', 'star'], ['glint', 'glint', 'star'], ['ember', 'ash', 'star'], ['mote', 'mote', 'star']];
-const AMB_H = 16; // half size of the weather box around the camera
+const AMB_H = 14; // half size of the weather box around the camera
 
 // ================================================================= Fx
 export class Fx {
@@ -172,9 +173,11 @@ export class Fx {
     g.setAttribute('position', new THREE.BufferAttribute(A.pos = new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(A.col = new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSize', new THREE.BufferAttribute(A.size = new Float32Array(n), 1));
-    const pm = new THREE.PointsMaterial({ size: 1, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false });
-    pm.onBeforeCompile = (sh) => { // per-point size; never sub-pixel, never a giant square right in front of the lens
-      sh.vertexShader = 'attribute float aSize;\n' + sh.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;').replace('#include <logdepthbuf_vertex>', 'gl_PointSize = clamp( gl_PointSize, 1.5, scale * ( aSize > 1.0 ? 0.5 : 0.045 ) );\n#include <logdepthbuf_vertex>');
+    const pm = new THREE.PointsMaterial({ size: 1.35, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false });
+    pm.onBeforeCompile = (sh) => { // per-point size; never sub-pixel, never a giant square right in front of the lens; big points (wisps) are soft blobs
+      sh.vertexShader = 'attribute float aSize;\nvarying float vSoft;\n' + sh.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;\nvSoft = step( 1.0, aSize );')
+        .replace('#include <logdepthbuf_vertex>', 'gl_PointSize = clamp( gl_PointSize, 1.5, scale * ( aSize > 1.0 ? 0.5 : 0.045 ) );\n#include <logdepthbuf_vertex>');
+      sh.fragmentShader = 'varying float vSoft;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= mix( 1.0, smoothstep( 0.5, 0.0, length( gl_PointCoord - 0.5 ) ), vSoft );');
     };
     A.pts = new THREE.Points(g, pm); A.pts.frustumCulled = false; A.pts.visible = false; this.root.add(A.pts);
   }
@@ -254,7 +257,7 @@ export class Fx {
   _ring(x, y, z, r, color, dur = 0.45, add = false, r0 = 0.12) { const s = this._sh('ring', add, color, x, y + 0.12, z, dur); s.a0 = r * r0; s.a1 = r; s.pow = 1.5; if (add) s.o = 0.5; return s; }
   _glow(x, y, z, size, color, dur = 0.3) { const s = this._sh('glow', true, color, x, y, z, dur); s.mode = 2; s.a0 = size * 0.55; s.a1 = size; s.o = 0.7; return s; }
   _dome(x, y, z, r, color, dur = 0.5, o = 0.45) { const s = this._sh('dome', false, color, x, y, z, dur); s.mode = 2; s.a0 = r * 0.2; s.a1 = r; s.o = o; s.pow = 1.3; return s; }
-  _edge(x, y, z, r, color, dur = 0.45) { const s = this._sh('band', true, color, x, y + 0.14, z, dur); s.a0 = r * 0.12; s.a1 = r; s.pow = 1.5; return s; } // bright leading rim of a shock ring
+  _edge(x, y, z, r, color, dur = 0.45) { const s = this._sh(r > 3 ? 'rim' : 'band', true, color, x, y + 0.14, z, dur); s.a0 = r * 0.12; s.a1 = r; s.pow = 1.5; return s; } // bright leading rim of a shock ring
   _wall(x, y, z, r, h, color, dur = 0.45) { const s = this._sh('cyl', false, color, x, y, z, dur); s.a0 = r * 0.12; s.a1 = r; s.b0 = h; s.b1 = h * 0.4; s.o = 0.5; s.pow = 1.5; return s; } // low wall of light riding a ring
   _pil(x, y, z, r, h, color, dur = 0.7) { // column of light: tinted body + white additive core
     const s = this._sh('cyl', false, color, x, y, z, dur); s.a0 = r; s.a1 = r * 0.25; s.b0 = h * 0.5; s.b1 = h; s.o = 0.5; s.spin = 2;
@@ -452,9 +455,9 @@ export class Fx {
   }
   _impact(e, x, y, z, r, R, lite) { // a meteor lands
     const pal = PAL[e];
-    this._ring(x, y, z, r, pal.c, 0.45); this._puff(e, x, y + 0.2, z, lite ? 5 : 6 + 2 * R, 4.5 + r * 0.5, 0.95 + 0.09 * R);
+    this._ring(x, y, z, r, pal.c, 0.45); this._puff(e, x, y + 0.2, z, lite ? 4 + (R >> 1) : 6 + 2 * R, 4.5 + r * 0.5, 0.95 + 0.09 * R);
     if (!lite || !this.low) this._glow(x, y + 0.5, z, r * 1.3, pal.g, 0.3);
-    if (lite) return;
+    if (lite) { if (R >= 3) this._edge(x, y, z, r, pal.w, 0.45); if (R >= 5 && Math.random() < 0.4) this._dome(x, y, z, r * 0.75, pal.d, 0.45); return; }
     this._edge(x, y, z, r, pal.w, 0.45); this._crown(e, x, y, z, r * 0.6, 2 + R, 1.05);
     if (e === 'water') { const s = this._sh('cyl', false, pal.hi, x, y, z, 0.6); s.a0 = r * 0.22; s.a1 = r * 0.1; s.b0 = 1; s.b1 = 3 + R; s.o = 0.8; } // geyser
     else if (e === 'wind') this._arc(x, y + 0.5, z, r * 0.7, pal.lo, 0.4, 20, false).a1 = r;
@@ -527,7 +530,7 @@ export class Fx {
   }
   stats() { let pooled = 0; for (const k in this.pools) pooled += this.pools[k].length; return { particles: this.pn, shapes: this.sn, emitters: this.E.length, timers: this.T.length, pooled, made: this.made, children: this.root.children.length }; }
   warm(renderer) { // optional: compile every FX shader up front so the first skill does not hitch
-    const keys = ['ring', 'band', 'disc', 'dome', 'orb', 'cyl', 'tube', 'box', 'cone', 'arc', 'plus', 'halo', 'bolt', 'glow'], n = this.sn, vis = [this.solid, this.glowM, this.fl, this.amb.pts].map((m) => { const v = m.visible; m.visible = true; return [m, v]; });
+    const keys = ['ring', 'band', 'rim', 'disc', 'dome', 'orb', 'cyl', 'tube', 'box', 'cone', 'arc', 'plus', 'halo', 'bolt', 'glow'], n = this.sn, vis = [this.solid, this.glowM, this.fl, this.amb.pts].map((m) => { const v = m.visible; m.visible = true; return [m, v]; });
     for (const k of keys) { this._sh(k, false, 0xffffff, 0, 0, 0, 1); if (k !== 'glow') this._sh(k, true, 0xffffff, 0, 0, 0, 1); }
     try { renderer.compile(this.root, this.camera, this.scene); } catch (err) { /* compile is only an optimisation */ }
     while (this.sn > n) this._rel(this.sn - 1); for (const [m, v] of vis) m.visible = v;
@@ -642,7 +645,7 @@ const SK = {
       if (m.i % 4 === 0) { p.w = 0; p.ang = rnd(TAU); p.stretch = 0.3; p.vy = 4; p.life = 0.5; }
     }, obj, x, y, z);
     if (heal) fx._em(Math.min(dur, 1.6), 3 + 1.5 * R, (m) => { const k = fx._sh('plus', false, m.i & 1 ? pal.hi : pal.c, m.x + rs(0.8), m.y + rnd(0.5, 1.6), m.z + rs(0.8), 0.9); k.mode = 2; k.a0 = 0.14; k.a1 = 0.3 + 0.03 * R; k.vy = 1.5; k.hold = 0.5; k.m.quaternion.copy(fx.camera.quaternion); }, obj, x, y, z);
-    if (R >= 2) { fx._pil(x, y, z, 0.7, 3 + R, pal.d, 0.6); fx._em(dur, (1 + 0.25 * R) / fx.q, (m) => { const k = fx._sh('band', false, pal.hi, m.x, m.y + 0.1, m.z, 0.75); k.a0 = 1; k.a1 = 0.55; k.vy = 2.7; k.o = 0.85; }, obj, x, y, z); } // rings climbing the body
+    if (R >= 2) { fx._pil(x, y, z, 0.7, 3 + R, pal.d, 0.6); fx._em(dur, (1 + 0.25 * R) / fx.q, (m) => { const k = fx._sh('band', false, heal && m.i & 1 ? c.pal.c : pal.hi, m.x, m.y + 0.1, m.z, 0.75); k.a0 = 1; k.a1 = 0.55; k.vy = 2.7; k.o = 0.85; }, obj, x, y, z); } // rings climbing the body
     if (R >= 3) { for (let i = 0; i < 2; i++) body('arc', false, i ? pal.hi : pal.c, 0.6 + i * 0.6, 0.85, 1, 0.85, 7).m.rotation.y = i * Math.PI;         // ribbons circling the body
       const s = fx._sh('orb', true, pal.d, x, y + 0.9, z, 0.7); s.obj = obj; s.oy = 0.9; s.a0 = 0.5; s.a1 = 1.15; s.b0 = 0.6; s.b1 = 1.3; s.o = 0.5; s.spin = 3; }                     // shell flash
     if (R >= 4 && !fx.low) for (let i = 0; i < 2; i++) body('arc', true, pal.w, 1.5 - i * 1.1, 0.7, 1, 0.75, -10).m.rotation.y = i * Math.PI + 1.5;
@@ -651,7 +654,7 @@ const SK = {
       const r = o.r; fx._ring(x, y, z, r, pal.c, 0.75); fx._edge(x, y, z, r, pal.w, 0.75); fx._wall(x, y, z, r, 0.5 + 0.15 * R, pal.c, 0.75);
       const ds = fx._sh('disc', false, pal.d, x, y + 0.1, z, 0.6); ds.a0 = r * 0.2; ds.a1 = r; ds.o = 0.2;
       for (let i = Math.round((8 + 3 * R) * fx.q); i-- > 0;) { const p = fx._orb(x, y + 0.1, z, 0.3, i * 2.4, 2.5, r * rnd(1.6, 2.2), rnd(0.8, 2.2), rnd(0.5, 0.9), rnd(0.09, 0.15), pal.w, pal.c, i & 1); p.delay = rnd(0.1); }
-      if (R >= 3) fx._ring(x, y + 0.04, z, r * 0.7, pal.hi, 0.8).delay = 0.12;
+      if (R >= 3) fx._ring(x, y + 0.04, z, r * 0.7, heal ? c.pal.c : pal.hi, 0.8).delay = 0.12;                                  // heals carry the caster's element here
       if (R >= 5) { fx._dome(x, y, z, r * 0.6, pal.d, 0.7, 0.35); fx._ring(x, y + 0.06, z, r * 1.1, pal.hi, 0.95, true).delay = 0.22; }
     }
     if (c.ult) { fx._pil(x, y, z, 1.1, 26, pal.d, 1); fx._dome(x, y, z, Math.max(3, (o.r || 4) * 0.5), pal.d, 0.8, 0.5); fx._linger(heal ? 'none' : e, x, y, z, 2.5, 1.6, 26); fx.flash(pal.g, 0.24, 0.6); }

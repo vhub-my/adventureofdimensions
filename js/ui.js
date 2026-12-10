@@ -1,0 +1,747 @@
+// Adventure of Dimensions — UI: every panel (bag, skills, quests, guide, shop, smith, storage, bounty board, farm),
+// the hero select screen, tips and the procedural pixel-art item icons. See "UI contract" in docs/DESIGN.md.
+// Game rules live in rpg.js: this file never re-implements one, it calls rpg.* and then G.changed(what).
+import * as D from './data.js';
+import * as rpg from './rpg.js';
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function add(p, ...kids) { for (const k of kids) if (k != null && k !== false) p.append(k); return p; }
+function btn(text, cls, fn) { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; }
+const r1 = (v) => Math.round((v || 0) * 10) / 10;
+const pct = (v) => Math.round((v || 0) * 100) + '%';
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ------------------------------------------------------------------ pixel-art icons (16 x 16, drawn once per item id)
+// palette letters: . clear  o outline  a/b/c main colour (normal/light/dark)  x/y/z second colour  w white  h/H wood
+// g/G gold  s/S stone  k dark  r red  e/E green
+const SPR = {
+  pick: ['................', '....oooooooo....', '...obbbbbbaao...', '..obaoooooaaco..', '..oao....ohaco..', '..oo....ohhoaco.', '.......ohho.oaco', '......ohho..oaco', '.....ohho...oaco', '....ohho.....oco', '...ohho.......o.', '..ohho..........', '.ohho...........', '.oho............', '.oo.............', '................'],
+  blade: ['................', '............ooo.', '...........obbo.', '..........obabo.', '.........obaao..', '........obaao...', '.......obaao....', '......obaao.....', '..oo.obaao......', '..ogoaaao.......', '...oggao........', '...ohggo........', '..ohhoogo.......', '.ohho..oo.......', '.ogo............', '..o.............'],
+  bow: ['................', '.....oooo.......', '....oaaaaoo.....', '....ooooaaao....', '....ow..ooaao...', '....ow....oaao..', '....ow.....oao..', '....ow......oao.', '....ow......oao.', '....ow.....oao..', '....ow....oaao..', '....ow..ooaao...', '....ooooaaao....', '....oaaaaoo.....', '.....oooo.......', '................'],
+  bomb: ['................', '..........w.r...', '.........r.g....', '........hgr.....', '.......oh.......', '....ooooooo.....', '...okkkkkkko....', '..okkwwkkkkko...', '..okwkkkkkkko...', '..oaaaaaaaaao...', '..obbbbbbbbbo...', '..oaaaaaaaaao...', '..okkkkkkkkko...', '...okkkkkkko....', '....ooooooo.....', '................'],
+  staff: ['.............w..', '...........o....', '..........obo...', '.........obabo..', '........obawabo.', '.........obabo..', '........ohobo...', '.......ohho.....', '......ohho......', '.....ohho.......', '....ohho........', '...ohho.........', '..ohho..........', '.ohho...........', '.oho............', '..o.............'],
+  trident: ['................', '...o...o...o....', '..obo.obo.obo...', '..oao.oao.oao...', '..oao.oao.oao...', '..oaoooaoooao...', '..oaaaaaaaaao...', '...ooooaoooo....', '......oho.......', '......oho.......', '......oho.......', '......ogo.......', '......oho.......', '......oho.......', '......oho.......', '.......o........'],
+  orb: ['................', '.....oooooo.....', '...oobbbbaaoo...', '..obbwwbaaaaco..', '..obwwbaaaaaco..', '.obbwbaaaaaaaco.', '.obbbaaaaaaaaco.', '.obaaaaaaaaacco.', '.oaaaaaaaaaacco.', '..oaaaaaaaacco..', '..oaaaaaaaccco..', '...ooaaaaccoo...', '....ogoooogo....', '....oggggggo....', '.....oGGGGo.....', '......oooo......'],
+  daggers: ['................', '.oo..........oo.', '.obo........obo.', '.obao......oabo.', '..obao....oabo..', '...obao..oabo...', '....obaooabo....', '.....obaabo.....', '.....oabbao.....', '....oao..oao....', '..ogggo..ogggo..', '...oho....oho...', '..oho......oho..', '..oo........oo..', '................', '................'],
+  mail: ['................', '..oooo....oooo..', '.obbaaoooobaaco.', '.obaaaaaaaaaaco.', '.oaaaaaaaaaaaco.', '..ooaaaaaaaaoo..', '...oabaaaaaco...', '...oabaawaaco...', '...oabawwwaco...', '...oabaawaaco...', '...oaaaaaaaco...', '...oaccccccco...', '...oxxxxxxxxo...', '...oaaaaaaaco...', '....oooooooo....', '................'],
+  garb: ['................', '.....oo..oo.....', '...ooaaooaaoo...', '..oaaaaxxaaaao..', '.oaaaaaxxaaaaao.', '.oaaoaaaxaaoaao.', '.oaooaaaxaaooao.', '..oo.oaaxaao.oo.', '.....oxxxxxo....', '.....oaaxaao....', '....oaaaxaaao...', '....oaaaxaaao...', '...oaaaaxaaaao..', '...oacccxcccao..', '...oooooooooo...', '................'],
+  ring: ['................', '................', '......oooo......', '.....oxyyxo.....', '.....oxxxxo.....', '....oooooooo....', '...oabooooaao...', '..oabo....oaao..', '..oao......oao..', '..oao......oao..', '..oaao....oaco..', '...oaaooooaco...', '....oaaaacco....', '.....oooooo.....', '................', '................'],
+  charm: ['................', '.oo..........oo.', '.oho........oho.', '..oho......oho..', '...oho....oho...', '....ohooooho....', '.....oaaaao.....', '.....obaaco.....', '.....obaaco.....', '......oaaco.....', '......obaco.....', '.......oao......', '.......oxo......', '........o.......', '................', '................'],
+  tooth: ['................', '................', '....oooooo......', '...obbaaaao.....', '...obaaaaco.....', '....obaaaco.....', '....obaaaco.....', '.....obaaco.....', '.....obaaco.....', '......obaco.....', '......obaco.....', '.......oaco.....', '.......oaco.....', '........oo......', '................', '................'],
+  boot: ['................', '................', '................', '.....ooooo......', '.....oaabo......', '..ww.oaabo......', '.wwwooaabo......', '..wwwoaabo......', '...wwoaaboo.....', '.....oaaaabooo..', '.....oaaaaaabbo.', '.....oaaaaaaaao.', '.....occccccccco', '.....ooooooooooo', '................', '................'],
+  lens: ['................', '...ooooo........', '..ogggggo.......', '.ogyyyyygo......', '.ogywyyxgo......', '.ogywyyxgo......', '.ogyyyxxgo......', '.ogyxxxxgo......', '..ogggggoo......', '...ooooohho.....', '.........ohho...', '..........ohho..', '...........ohho.', '............oho.', '.............o..', '................'],
+  coin: ['................', '................', '.....oooooo.....', '...oogggggGoo...', '..ogggwwgggGGo..', '..oggwggggggGo..', '.oggwggGGgggGGo.', '.ogggggGgggggGo.', '.ogggggGgggggGo.', '.ogggggGGggggGo.', '..oggggggggGGo..', '..oGggggggGGGo..', '...ooGGGGGGoo...', '.....oooooo.....', '................', '................'],
+  heart: ['................', '................', '................', '...ooo...ooo....', '..obbaoooaaao...', '.obwbaaaaaaaco..', '.obbaaaaaaaaco..', '.oaaaaaaaaaaco..', '..oaaaaaaaaco...', '...oaaaaaaco....', '....oaaaaco.....', '.....oaaco......', '......oco.......', '.......o........', '................', '................'],
+  sigil: ['................', '................', '..oooooooooooo..', '..obaaaaaaaaco..', '..obaaaxxaaaco..', '..obaaxyyxaaco..', '..obaxyyyyxaco..', '..obaaxyyxaaco..', '..obaaaxxaaaco..', '...obaaaaaaco...', '...obaaaaaaco...', '....oaaaaaco....', '.....oaaaco.....', '......oaco......', '.......oo.......', '................'],
+  pearl: ['................', '................', '................', '................', '.....oooooo.....', '....obbbbaao....', '...obwwbaaaao...', '...obwbaaaaco...', '...obbaaaaaco...', '...oaaaaaacco...', '...oaaaaaccco...', '....oaaaccco....', '.....oooooo.....', '................', '................', '................'],
+  feather: ['................', '...........ooo..', '.........oobbao.', '........obbaaao.', '.......obbaacao.', '......obbaacaao.', '.....obbaacaao..', '....obbaacaao...', '....obaacaao....', '...obaacaao.....', '...oacaaoo......', '..ohcaoo........', '..ohoo..........', '.oho............', '.oo.............', '................'],
+  hourglass: ['................', '...oooooooooo...', '...oggggggggo...', '....oyyyyyyo....', '....oyaaaayo....', '.....oyaayo.....', '......oyao......', '.......oo.......', '......oyao......', '.....oyyayo.....', '....oyyaayyo....', '....oyaaaayo....', '...oggggggggo...', '...oooooooooo...', '................', '................'],
+  potS: ['................', '................', '................', '................', '......oooo......', '......ohho......', '......oyyo......', '.....oyyyyo.....', '....oyaaaayo....', '....oabaaaao....', '....oabaaaco....', '....oaaaacco....', '.....oaacco.....', '......oooo......', '................', '................'],
+  potM: ['................', '................', '.....oooooo.....', '......ohho......', '......oyyo......', '......oyyo......', '.....oyyyyo.....', '....oyyyyyyo....', '...oyaaaaaayo...', '...oabaaaaaao...', '...oabaaaaaco...', '...oabaaaaaco...', '...oaaaaaacco...', '....oaaaacco....', '.....oooooo.....', '................'],
+  potL: ['................', '.....oooooo.....', '......ohho......', '.....oggggo.....', '......oyyo......', '....ooyyyyoo....', '...oyyyyyyyyo...', '..oyaaaaaaaayo..', '..oabwaaaaaaao..', '.oaabaaaaaaaaco.', '.oaabaaaawaaaco.', '.oaaaaaaaaaaaco.', '..oaaaaaaaacco..', '..oaaaaaaaccco..', '...oooooooooo...', '................'],
+  elixir: ['................', '......oooo......', '......ohho......', '......oyyo......', '.....oyyyyo.....', '.....oyyyyo.....', '....oyyyyyyo....', '....oaaaaaao....', '...oabaaaaaao...', '...oabaaaaaco...', '..oaabaaaaaaco..', '..oaaaaaawaaco..', '.oaaaaaaaaaacco.', '.oaaaaaaaaaccco.', '.oooooooooooooo.', '................'],
+  scroll: ['................', '..oooooooooooo..', '.obbbbbbbbbbbbo.', '.oaooooooooooao.', '..obbbbbbbbbbo..', '..obSSSSbSSSbo..', '..obbbbbbbbbbo..', '..obSSbSSSSbbo..', '..obbbbbbbbbbo..', '..obSSSSSbSSbo..', '..obbbbxxbbbbo..', '..obbbxyyxbbbo..', '.oaooooxxooooao.', '.obbbbbbbbbbbbo.', '..oooooooooooo..', '................'],
+  carrot: ['................', '...........e.e..', '..........eeee..', '........oooee...', '.......oabboe...', '......oaabbao...', '.....oaacaabo...', '....oaaaaaao....', '....oacaaao.....', '...oaaaaao......', '...oaacao.......', '..oaaaao........', '..oaaoo.........', '.oaoo...........', '.oo.............', '................'],
+  pie: ['................', '................', '.....w...w......', '......w...w.....', '.....w...w......', '....oooooooo....', '..oobbbbbbbboo..', '.obbabbabbabbbo.', '.obbbbbbbbbbbbo.', '.oaaaaaaaaaaaao.', '..osssssssssso..', '..oSSSSSSSSSSo..', '...oooooooooo...', '................', '................', '................'],
+  star: ['................', '.......oo.......', '......obbo......', '.....obbaao.....', '.oooobbaaaaoooo.', '.obbbbaaaaaaaao.', '..obbaaaaaaaao..', '...obaaaaaaao...', '...obaaaaaaco...', '..obaaaaaaaaco..', '..obaaaoocaaco..', '.obaaoo..ooacco.', '.oooo......oooo.', '................', '................', '................'],
+  fruit: ['................', '................', '................', '......oeeo......', '.....ooeeoo.....', '....obbaaaao....', '...obwbaaaaao...', '...obbakaaaco...', '...oaaaaakaco...', '...oakaaaaaco...', '...oaaaakacco...', '....oaaaacco....', '.....oooooo.....', '................', '................', '................'],
+  seed: ['................', '................', '.....oo..oo.....', '....ohhoohho....', '.....ohhhho.....', '.....oxxxxo.....', '....ohhhhhho....', '...ohhhaahhho...', '..ohhhaaaahhHo..', '..ohhaabaaahHo..', '..ohhaaaaaahHo..', '..ohhhaaaahHHo..', '..ohhhhhhhHHHo..', '...oHHHHHHHHo...', '....oooooooo....', '................'],
+  ore: ['................', '................', '................', '.....ooooo......', '...oosssssoo....', '..osssaasssso...', '.osssabasssSSo..', '.ossssaassaSSo..', '.osaassssabaSSo.', '.oabasssssaSSSo.', '.osaassaasSSSSo.', '..oSSSSabSSSSo..', '...oooooooooo...', '................', '................', '................'],
+  wheat: ['................', '..oo..oooo..oo..', '.oaaooabbaooaao.', '.oabaoabbaoabao.', '.oabaoabbaoabao.', '..oabaabbaabao..', '..oabaabbaabao..', '...oaaabbaaao...', '....oxxxxxxo....', '....oxxxxxxo....', '....oaabbaao....', '...oaaabbaaao...', '...oacaccacao...', '..oacoacoacoao..', '..ooo.oo.oo.oo..', '................'],
+  herb: ['................', '.......oo.......', '......obao......', '..oo..oaao..oo..', '.obaoooaaoooabo.', '.oaaaooaaooaaao.', '..oaaacaacaaao..', '...ooaacaaaoo...', '.....oacao......', '......oco.......', '......oco.......', '......oco.......', '.......o........', '................', '................', '................'],
+  log: ['................', '................', '................', '................', '..ooooooooooo...', '.oaaaaaaaaoyyyo.', '.ocaaaaaaoyxxyo.', '.oaaacaaaoyxayo.', '.oaaaaaacoyxxyo.', '.ocaaaaaaoyyyyo.', '.oaaacaaaaoyyyo.', '..ooooooooooo...', '................', '................', '................', '................'],
+  crystal: ['................', '.......oo.......', '......obbo......', '.....obbaao.....', '.....obwaao.....', '....obbwaaao....', '....obbaaaco....', '..ooobbaaacoo...', '.obbobbaaacoao..', '.obaobbaaacoaco.', '.obaaobaaacaaco.', '..obaaaaaaaaco..', '...oaaaaaacco...', '....oooooooo....', '................', '................'],
+  gel: ['................', '................', '................', '................', '................', '.....oooooo.....', '...oobbbbaaoo...', '..obbwwbaaaaco..', '.obbwbaaaaaaaco.', '.obaaaaaaaaaaco.', '.oaaaaaaaaaacco.', '.oaaaaaaaaacco..', '..ooaaaaaoooo...', '....ooooo.......', '................', '................'],
+  hide: ['................', '................', '..oo........oo..', '.oaaoooooooocao.', '.oaaaabaaaaaaco.', '..oaabaaaabaco..', '...oaaaabaaco...', '...oabaaaaaco...', '...oaaaabaaco...', '..oaaabaaaaaco..', '.oaabaaaabaaaco.', '.oaaooooooooaco.', '..oo........oo..', '................', '................', '................'],
+  shell: ['................', '................', '................', '................', '.....oooooo.....', '...oobbbbaaoo...', '..obbacbaacaao..', '.obbacbbaacaaco.', '.obacbbaaacaaco.', '.oacbbaaaacaaco.', '.oaccccccccccco.', '..oooooooooooo..', '................', '................', '................', '................'],
+  spool: ['................', '................', '................', '....oooooooo....', '...ohhhhhhhho...', '....obbbbbbo....', '....oabababo....', '....obababao....', '....oabababo....', '....obababao....', '....oabababo....', '....obbbbbbo....', '...ohhhhhhhho...', '....oooooooo....', '................', '................'],
+  scale: ['................', '................', '......oooo......', '....oobbbboo....', '...obbbaaaaao...', '..obbaaaaaaaco..', '..obaaaaaaaaco..', '..obaaacaaaaco..', '..oaaaaaaaaaco..', '...oaaaaaaaco...', '...oacaaaacco...', '....oaaaacco....', '.....oaacco.....', '......oooo......', '................', '................'],
+  drop: ['................', '.......oo.......', '......obao......', '......obao......', '.....obaaao.....', '.....obaaao.....', '....obwaaaao....', '...obwaaaaaao...', '...obwaaaaaco...', '...obaaaaaaco...', '...oaaaaaacco...', '....oaaaacco....', '.....oooooo.....', '................', '................', '................'],
+  dust: ['................', '................', '................', '................', '................', '......w.........', '...........w....', '.......oo.......', '.....oobboo.....', '....obbaaaao.w..', '..oobaaaaaacoo..', '.obbaaawaaaacco.', '.oaaaaaaaaaccco.', '..oooooooooooo..', '................', '................'],
+  trophy: ['................', '...oooooooooo...', '.ooogggggggGooo.', '.o.ogwgggggGo.o.', '.o.ogwgggggGo.o.', '.oooggggggGGooo.', '...oggggggGGo...', '....oggggGGo....', '.....oggGGo.....', '......ogGo......', '......ogGo......', '.....oggGGo.....', '....oggggGGo....', '....oooooooo....', '................', '................'],
+  whistle: ['................', '................', '................', '..oo............', '.o..o...........', '..ooooooo.......', '..obbbbbaoooooo.', '.obbwaaaaaaaaao.', '.obaakkaaaaccco.', '.oaaakkaaooooo..', '.oaaaaaaco......', '..oaaaacco......', '...oooooo.......', '................', '................', '................'],
+  horn: ['................', '................', '...........oooo.', '.........oobbgo.', '........obaaago.', '.......obaaaago.', '......obaaaacgo.', '.....obaaaaccoo.', '....obaaaacco...', '...obaaaacco....', '..obaaaccoo.....', '.ogaaccoo.......', '.oggooo.........', '..oo............', '................', '................'],
+  shovel: ['................', '.............oo.', '............ohho', '...........ohho.', '..........ohho..', '.........ohho...', '........ohho....', '...oo..ohho.....', '..oaaoohho......', '.obaaaaho.......', '.obaaaao........', '.oaaaaaao.......', '..oaaacao.......', '...occco........', '....ooo.........', '................'],
+  unknown: ['................', '................', '..oooooooooooo..', '..oaaaaaaaaaao..', '..oaaaawwaaaao..', '..oaaawaawaaao..', '..oaaaaaawaaao..', '..oaaaaawaaaao..', '..oaaaawaaaaao..', '..oaaaaaaaaaao..', '..oaaaawaaaaao..', '..oaaaaaaaaaao..', '..oooooooooooo..', '................', '................', '................'],
+};
+const PAL = { o: '#10131f', w: '#ffffff', h: '#9a6a36', H: '#6a4420', g: '#f2c230', G: '#b8860b', s: '#959bab', S: '#666c7e', k: '#2a2d3a', r: '#e24a4a', e: '#58b848', E: '#357a2c' };
+// item id -> [sprite, main colour, second colour, palette overrides]
+const ICON = {
+  acc_vigor: ['ring', '#f2c230', '#e24a4a'], acc_fang: ['charm', '#f4ead0', '#d8c8a0'], acc_boots: ['boot', '#b07a3a'], acc_lens: ['lens', '#f2c230', '#9fd8ff'], acc_coin: ['coin'], acc_locket: ['heart', '#e86a8a'],
+  acc_earth: ['sigil', '#8d93a3', '#8fd14f'], acc_fire: ['ring', '#c8d0dc', '#ff7a3c'], acc_water: ['pearl', '#7ad0ff'], acc_wind: ['feather', '#e8f6ff'], acc_tooth: ['charm', '#f6eaea', '#e24a4a'], acc_glass: ['hourglass', '#7ad0ff', '#bfe8ff'],
+  acc_emblem: ['sigil', '#f2c230', '#4cc0ff'], acc_fury: ['ring', '#c0442e', '#ffb347'], acc_four: ['sigil', '#fff6c0', '#ffffff'],
+  potion_s: ['potS', '#e2504a', '#bfe8ff'], potion_m: ['potM', '#ec4a9a', '#bfe8ff'], potion_l: ['potL', '#ffb020', '#bfe8ff'], elixir_atk: ['elixir', '#ff8a2c', '#bfe8ff'], elixir_guard: ['elixir', '#6a9ad8', '#bfe8ff'],
+  scroll_home: ['scroll', '#d8c690', '#4cc0ff'], carrot: ['carrot', '#f08a2c'], pumpkin: ['pie', '#e89a3c'], starfruit: ['star', '#ffe14a'], cactus_fruit: ['fruit', '#e8508a'],
+  seed_wheat: ['seed', '#e8c85a', '#c8402c'], seed_carrot: ['seed', '#f08a2c', '#58b848'], seed_pumpkin: ['seed', '#e8642c', '#58b848'], seed_starfruit: ['seed', '#ffe14a', '#c77dff'],
+  wheat: ['wheat', '#e8c85a', '#c8402c'], herb: ['herb', '#58b848'], wood: ['log', '#9a6a36', '#c89858'], crystal_shard: ['crystal', '#7ae0ff'],
+  ore_copper: ['ore', '#e8884a'], ore_iron: ['ore', '#c8b8a8'], ore_silver: ['ore', '#f4f8ff'], ore_gold: ['ore', '#f2c230'], ore_void: ['ore', '#a860ff', null, { s: '#5a5470', S: '#3a3450' }],
+  m_gel: ['gel', '#6cd96c'], m_hide: ['hide', '#a8713c'], m_fang: ['tooth', '#f4ead0'], m_bark: ['log', '#5a4226', '#7aa84a'], m_silk: ['spool', '#f0f4f8'], m_shell: ['shell', '#d9773c'], m_wrap: ['spool', '#d8cfa8', null, { h: '#b8a878' }],
+  m_scale: ['scale', '#4ab89a'], m_brine: ['drop', '#4cc0ff'], m_stone: ['ore', '#ffd75e', null, { s: '#7a7c88', S: '#55586a' }], m_feather: ['feather', '#c8d8ff'], m_frostfur: ['hide', '#e6f2fa'], m_shard: ['crystal', '#e07cc4'],
+  m_ember: ['heart', '#ff7a2c'], m_void: ['dust', '#8a4ae0'], m_trophy: ['trophy'],
+  mount_strider: ['whistle', '#e8c85a'], mount_wolf: ['horn', '#e6eef6'], mount_drake: ['whistle', '#e2504a'],
+  coin: ['coin'], dig: ['shovel', '#c8d0dc'], sp: ['star', '#ffd75e'], xp: ['star', '#8af07a'],
+};
+const HERO_SPR = { leo: 'pick', kael: 'blade', rokh: 'bow', ignis: 'bomb', luna: 'staff', nerissa: 'trident', zia: 'orb', yuki: 'daggers' };
+const TYPE_SPR = { weapon: 'blade', armor: 'mail', accessory: 'ring', consumable: 'potM', seed: 'seed', material: 'ore', mount: 'whistle' };
+const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
+function shade(c, f) { // f > 0 towards white, f < 0 towards black
+  const n = parseInt(c.slice(1), 16), t = f > 0 ? 255 : 0, a = Math.abs(f), ch = (v) => Math.round(v + (t - v) * a);
+  return hex((ch(n >> 16 & 255) << 16) | (ch(n >> 8 & 255) << 8) | ch(n & 255));
+}
+function iconSpec(id) {
+  if (ICON[id]) { const [spr, a, x, pal] = ICON[id]; return { spr, a, x, pal }; }
+  const it = D.ITEMS && D.ITEMS[id]; if (!it) return { spr: 'unknown', a: '#8a93b8' };
+  const tcol = (D.TIER_COLORS || [])[it.tier || 0], tc = hex(tcol == null ? 0xc8d0dc : tcol);
+  if (it.type === 'weapon') { const ze = (D.ZONE_ELEM || [])[it.tier]; return { spr: HERO_SPR[it.hero] || 'blade', a: tc, glow: it.guardian ? ((D.ELEMENTS[ze] || {}).css || '#d9a0ff') : null }; }
+  if (it.type === 'armor') return { spr: it.style === 'g' ? 'garb' : 'mail', a: tc, x: it.style === 'g' ? shade(tc, -0.45) : '#f2c230' };
+  return { spr: TYPE_SPR[it.type] || 'unknown', a: ((D.RARITY || [])[it.rarity] || {}).css || '#c8d0dc' };
+}
+const iconCache = new Map();
+function iconMaster(id) {
+  let c = iconCache.get(id); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 16;
+  const g = c.getContext('2d'), sp = iconSpec(id), rows = SPR[sp.spr] || SPR.unknown, a = sp.a || '#c8d0dc', x = sp.x || '#e24a4a';
+  const pal = { ...PAL, a, b: shade(a, 0.42), c: shade(a, -0.35), x, y: shade(x, 0.45), z: shade(x, -0.35), ...(sp.pal || {}) };
+  for (let r = 0; r < 16; r++) for (let q = 0; q < 16; q++) { const ch = (rows[r] || '')[q]; if (!ch || ch === '.') continue; g.fillStyle = pal[ch] || '#ff00ff'; g.fillRect(q, r, 1, 1); }
+  if (id === 'acc_four') { const cs = ['#8fd14f', '#ff7a3c', '#4cc0ff', '#cfe8ff']; [[6, 5], [8, 5], [6, 7], [8, 7]].forEach(([px, py], i) => { g.fillStyle = cs[i]; g.fillRect(px, py, 2, 2); }); }
+  if (sp.glow) { // guardian weapons: a one-pixel glowing outline in the guardian's element colour
+    const im = g.getImageData(0, 0, 16, 16), d = im.data, solid = (px, py) => px >= 0 && py >= 0 && px < 16 && py < 16 && d[(py * 16 + px) * 4 + 3] > 200, edge = [];
+    for (let py = 0; py < 16; py++) for (let px = 0; px < 16; px++) if (!solid(px, py) && (solid(px - 1, py) || solid(px + 1, py) || solid(px, py - 1) || solid(px, py + 1))) edge.push([px, py]);
+    g.fillStyle = sp.glow; g.globalAlpha = 0.9; for (const [px, py] of edge) g.fillRect(px, py, 1, 1); g.globalAlpha = 1;
+  }
+  iconCache.set(id, c); return c;
+}
+// a fresh <canvas> showing the icon (the 16 x 16 master is cached; CSS scales it up with crisp pixels)
+function icon(id, px) {
+  const c = document.createElement('canvas'); c.width = c.height = 16; c.className = 'ico'; c.style.imageRendering = 'pixelated';
+  c.getContext('2d').drawImage(iconMaster(id), 0, 0);
+  if (px) { c.style.width = px + 'px'; c.style.height = px + 'px'; }
+  return c;
+}
+
+// ------------------------------------------------------------------ small shared widgets
+const elemBadge = (e, short) => { const i = D.elemInfo ? D.elemInfo(e) : { name: e, icon: '' }, b = el('span', 'eb', short ? i.icon : `${i.icon} ${i.name}`); b.dataset.elem = D.ELEMENTS[e] ? e : 'none'; return b; };
+function pips(n, max, color, pop) {
+  const p = el('div', 'pips'); if (color) p.style.setProperty('--pc', color);
+  for (let i = 0; i < max; i++) { const d = el('i', i < n ? 'on' : ''); if (pop && i === n - 1) d.classList.add('pop'); p.append(d); }
+  return p;
+}
+function pbar(a, b, text) { const p = el('div', 'pbar' + (a >= b ? ' full' : '')), f = el('i'); f.style.width = Math.max(0, Math.min(100, b ? a / b * 100 : 0)) + '%'; return add(p, f, el('span', null, text == null ? `${a} / ${b}` : text)); }
+const NS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+const WHEEL = ['water', 'fire', 'wind', 'earth']; // clockwise from the top: each one beats the next
+// element wheel diagram. o = { known: [elems] (omit = all lit), active: elem, onPick(elem) }
+function wheel(o = {}) {
+  const s = svg('svg', { viewBox: '0 0 200 200', class: 'wheel', role: 'img', 'aria-label': 'Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water' });
+  const mk = svg('marker', { id: 'whArrow', viewBox: '0 0 10 10', refX: 6, refY: 5, markerWidth: 4.5, markerHeight: 4.5, orient: 'auto' });
+  mk.append(svg('path', { d: 'M0 0L10 5L0 10z', fill: '#f6f2e4' })); s.append(add(svg('defs', {}), mk));
+  s.append(svg('circle', { cx: 100, cy: 100, r: 62, fill: 'none', stroke: 'rgba(255,255,255,.1)', 'stroke-width': 12 }));
+  const R = 62, pt = (deg) => [100 + R * Math.cos(deg * Math.PI / 180), 100 + R * Math.sin(deg * Math.PI / 180)];
+  for (let i = 0; i < 4; i++) { const [x0, y0] = pt(-90 + i * 90 + 30), [x1, y1] = pt(i * 90 - 36); s.append(svg('path', { d: `M${x0.toFixed(1)} ${y0.toFixed(1)}A${R} ${R} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`, fill: 'none', stroke: '#f6f2e4', 'stroke-width': 4, 'stroke-linecap': 'round', 'marker-end': 'url(#whArrow)' })); }
+  s.append(svg('text', { x: 100, y: 96, 'text-anchor': 'middle', 'font-size': 15, fill: '#b3bbd8' }, 'beats'), svg('text', { x: 100, y: 118, 'text-anchor': 'middle', 'font-size': 22, fill: '#b3bbd8' }, '↻'));
+  WHEEL.forEach((e, i) => {
+    const [x, y] = pt(-90 + i * 90), info = D.ELEMENTS[e], known = !o.known || o.known.includes(e);
+    const g = svg('g', { class: 'node' + (known ? '' : ' off') + (o.active === e ? ' act' : '') });
+    g.append(svg('circle', { cx: x, cy: y, r: 29, fill: info.css, stroke: '#080a14', 'stroke-width': 3 }), svg('text', { x, y: y - 3, 'text-anchor': 'middle', 'font-size': 17, fill: '#10131f' }, info.icon), svg('text', { x, y: y + 14, 'text-anchor': 'middle', 'font-size': 15, fill: '#10131f' }, info.name));
+    if (known && o.onPick) g.addEventListener('click', () => o.onPick(e));
+    s.append(g);
+  });
+  return s;
+}
+
+// ================================================================== initUI
+export function initUI(G) {
+  const root = $('panel'), BAD = '#ff9080';
+  const MAIN_TABS = [['bag', 'Bag'], ['skills', 'Skills'], ['quests', 'Quests'], ['guide', 'Guide']];
+  const SLOTS = ['weapon', 'armor', 'accessory'];
+  const SLOT_NAME = { weapon: 'weapon', armor: 'armour', accessory: 'accessory' };
+  const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Accessory', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount' };
+  const MOUNT_NAME = { strider: 'Strider', wolf: 'Frostwolf', drake: 'Drake' };
+  let cur = null, opts = {}, sel = null, fresh = false;
+  const st = { guide: 0, shop: 'buy', skill: null, claim: null, pop: null, coins: null, sp: null };
+  let bagSeen = null, newIds = new Set(), farmTimer = 0;
+  if (G.isTouch) document.body.classList.add('touch');
+
+  const rar = (it) => (D.RARITY || [])[it.rarity || 0] || { name: '', css: '#d8d8d8' };
+  const heroOf = () => D.HEROES[G.P.hero] || {};
+  const say = (msg, okay) => { if (msg) G.toast(msg, okay ? undefined : BAD); };
+  // after an rpg.* call: message, sound, let main recalculate / save, redraw
+  function finish(r, what, snd) {
+    r = r || { ok: false };
+    say(r.msg, r.ok); G.sfx(r.ok ? (snd || 'ui') : 'error');
+    G.changed(what);
+    if (cur) render();
+    badges();
+    return !!r.ok;
+  }
+  // a button that asks "are you sure?" by needing a second tap
+  function confirmBtn(label, cls, sure, fn) {
+    const b = btn(label, cls); let armed = false, t = 0;
+    b.addEventListener('click', () => {
+      if (armed) { clearTimeout(t); fn(); return; }
+      armed = true; b.textContent = sure; b.classList.add('armed'); G.sfx('ui');
+      t = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove('armed'); }, 3200);
+    });
+    return b;
+  }
+
+  // ---------------------------------------------------------------- item cells and the detail card
+  function cell(entry, o = {}) {
+    const c = el('div', 'cell'), it = entry && D.ITEMS[entry.id];
+    if (it) {
+      c.classList.add('has'); c.style.setProperty('--rc', rar(it).css); c.append(icon(entry.id)); c.title = rpg.entryName(entry);
+      if (entry.n > 1) c.append(el('span', 'n', entry.n)); if (entry.enh) c.append(el('span', 'enh', '+' + entry.enh));
+    }
+    if (o.sel) c.classList.add('sel'); if (o.isNew) c.classList.add('new'); if (o.dim) c.classList.add('dim');
+    if (o.on) c.addEventListener('click', o.on);
+    return c;
+  }
+  const isSel = (src, key) => !!sel && sel.src === src && sel.key === key;
+  function pick(src, key) { sel = isSel(src, key) ? null : { src, key }; G.sfx('ui'); render(); }
+  function selEntry() {
+    const P = G.P; if (!sel) return null; let e = null;
+    if (sel.src === 'bag') e = P.bag[sel.key]; else if (sel.src === 'stash') e = P.stash[sel.key];
+    else if (sel.src === 'equip') { e = P.equip[sel.key]; if (e) e = { id: e.id, n: 1, enh: e.enh || 0 }; }
+    else if (sel.src === 'stock') e = { id: sel.key, n: 1 };
+    if (!e || !D.ITEMS[e.id]) { sel = null; return null; }
+    return e;
+  }
+  function typeLine(it) {
+    let t = `${rar(it).name} ${(TYPE_NAME[it.type] || 'Item').toLowerCase()}`;
+    if (it.potion) t = `${rar(it).name} potion`;
+    if ((it.type === 'weapon' || it.type === 'armor') && D.TIERS[it.tier]) t += ` · ${D.TIERS[it.tier]} tier`;
+    if (it.type === 'weapon' && it.hero && D.HEROES[it.hero]) t += ` · ${D.HEROES[it.hero].name}`;
+    return t;
+  }
+  // green / red differences between a candidate's stats (a) and what is equipped (b)
+  function deltas(a, b) {
+    const out = [], sign = (d) => (d > 0 ? '+' : '');
+    for (const k in D.STAT_LABEL) { const d = r1((a[k] || 0) - (b[k] || 0)); if (d) out.push([`${sign(d)}${d}${D.STAT_UNIT[k] || ''} ${D.STAT_LABEL[k]}`, d > 0]); }
+    for (const [key, word] of [['elemDmg', 'damage'], ['res', 'resistance']]) {
+      const ds = D.ELEM_ORDER.map((e) => Math.round((((a[key] || {})[e] || 0) - ((b[key] || {})[e] || 0)) * 100));
+      if (ds[0] && ds.every((d) => d === ds[0])) out.push([`${sign(ds[0])}${ds[0]}% ${word}, all elements`, ds[0] > 0]);
+      else ds.forEach((d, i) => { if (d) out.push([`${sign(d)}${d}% ${D.ELEMENTS[D.ELEM_ORDER[i]].name} ${word}`, d > 0]); });
+    }
+    return out;
+  }
+  // o: { compare, price: 'buy' | 'sell' | 'none' }
+  function detailCard(entry, o = {}) {
+    const P = G.P, it = D.ITEMS[entry.id], card = el('div', 'card'); card.style.setProperty('--rc', rar(it).css);
+    add(card, add(el('div', 'ttl'), icon(entry.id), add(el('div'), el('div', 'nm', rpg.entryName(entry) + (entry.n > 1 ? ` ×${entry.n}` : '')), el('div', 'sub', typeLine(it)))));
+    for (const line of rpg.statLines(rpg.entryStats(entry))) card.append(el('div', 'stl', line));
+    if (it.type === 'mount' && it.mspeed) card.append(el('div', 'stl', `Rides ${pct(it.mspeed - 1)} faster than walking`));
+    const slot = rpg.slotOf(it);
+    if (it.hero && it.hero !== P.hero) card.append(el('div', 'note bad', `Only ${D.HEROES[it.hero] ? D.HEROES[it.hero].name : 'another hero'} can use this.`));
+    else if (slot && o.compare) {
+      const eq = P.equip[slot];
+      if (!eq) card.append(el('div', 'note good', `You have no ${SLOT_NAME[slot]} equipped yet.`));
+      else {
+        const ds = deltas(rpg.entryStats(entry), rpg.entryStats(eq));
+        card.append(el('div', 'sec', 'If you swap from ' + rpg.entryName(eq)));
+        if (!ds.length) card.append(el('div', 'note', 'Exactly the same.'));
+        for (const [t, up] of ds) card.append(el('div', 'stl ' + (up ? 'up' : 'dn'), (up ? '▲ ' : '▼ ') + t));
+      }
+    }
+    if (it.desc) card.append(el('div', 'desc', it.desc));
+    const ut = rpg.useText ? rpg.useText(it) : ''; if (ut && it.type !== 'mount') card.append(el('div', 'note', ut));
+    if (o.price === 'buy') card.append(add(el('div', 'note'), 'Price: ', el('span', 'price', it.price)));
+    else if (o.price !== 'none') card.append(add(el('div', 'note'), 'Merchants pay ', el('span', 'price', rpg.sellPrice(entry)), entry.n > 1 ? ' each' : ''));
+    return card;
+  }
+  function sideCol(head, entry, cardOpts, buttons, headBtn) {
+    const c = el('div', 'col'), sc = el('div', 'scroll'); sc.dataset.sc = 'det';
+    add(c, add(el('div', 'col-h'), el('span', null, head), headBtn), add(sc, detailCard(entry, cardOpts)));
+    if (buttons && buttons.length) c.append(add(el('div', 'acts'), ...buttons));
+    return c;
+  }
+  const bagCount = (P) => P.bag.filter(Boolean).length;
+
+  // ---------------------------------------------------------------- BAG
+  function pBag(body) {
+    const P = G.P, h = heroOf(), S = G.stats();
+    // hero column: portrait, equipment, mounts
+    const c1 = el('div', 'col'), por = el('div', 'portrait'); por.dataset.elem = P.elem;
+    let src = ''; try { src = G.portrait(P.hero) || ''; } catch (e) { src = ''; }
+    if (src) { const img = el('img'); img.alt = ''; img.src = src; por.append(img); }
+    add(por, elemBadge(P.elem), el('span', 'lv', 'Lv ' + P.level), el('div', 'who', P.name && P.name !== h.name ? `${P.name} · ${h.name}` : `${h.name}, ${h.title}`));
+    const eq = el('div', 'equip');
+    for (const slot of SLOTS) {
+      const e = P.equip[slot];
+      if (e) eq.append(cell({ id: e.id, n: 1, enh: e.enh || 0 }, { sel: isSel('equip', slot), on: () => pick('equip', slot) }));
+      else { const g = el('div', 'cell ghost'); g.append(icon(slot === 'weapon' ? `w_${P.hero}_0` : slot === 'armor' ? 'a_0_m' : 'acc_vigor')); g.title = 'No ' + SLOT_NAME[slot]; g.addEventListener('click', () => { G.sfx('ui'); G.toast(`No ${SLOT_NAME[slot]} yet. Tap one in your bag, then Equip.`); }); eq.append(g); }
+    }
+    const sc1 = el('div', 'scroll'); sc1.dataset.sc = 'hero';
+    add(sc1, el('div', 'col-h', 'Equipped'), eq);
+    if (P.mounts && P.mounts.length) {
+      const ms = el('div', 'mounts');
+      for (const kind of P.mounts) {
+        const c = el('div', 'chip' + (P.mount === kind ? ' sel' : '')); add(c, icon('mount_' + kind), MOUNT_NAME[kind] || cap(kind));
+        c.addEventListener('click', () => { if (P.mount === kind) return; P.mount = kind; G.sfx('equip'); G.changed('mount'); render(); });
+        ms.append(c);
+      }
+      add(sc1, el('div', 'col-h', 'Mounts'), ms);
+    }
+    add(c1, por, sc1);
+    // bag grid
+    const c2 = el('div', 'col'), cells = el('div', 'cells scroll'); cells.dataset.sc = 'bag';
+    add(c2, add(el('div', 'col-h'), el('span', null, `Bag ${bagCount(P)} / ${P.bag.length}`), btn('Sort', 'plain', () => { rpg.sortBag(P); sel = null; G.sfx('ui'); G.changed('bag'); render(); })), cells);
+    P.bag.forEach((e, i) => cells.append(cell(e, { sel: isSel('bag', i), isNew: !!e && newIds.has(e.id), on: e ? () => pick('bag', i) : null })));
+    // right column: item details or the hero's stat sheet
+    const entry = selEntry(); let c3;
+    if (entry) {
+      const it = D.ITEMS[entry.id], i = sel.key, acts = [];
+      if (sel.src === 'equip') {
+        if (i === 'weapon') acts.push(el('div', 'note', 'A hero always carries a weapon. Equip another one to swap.'));
+        else acts.push(btn('Take off', 'alt', () => { const r = rpg.unequip(P, i); if (r.ok) sel = null; finish(r, 'equip', 'equip'); }));
+      } else {
+        if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) sel = { src: 'equip', key: slot }; finish(r, 'equip', 'equip'); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
+        else if (it.type === 'consumable' || it.type === 'mount') acts.push(btn(it.type === 'mount' ? 'Learn' : it.potion ? 'Drink' : 'Use', 'gold', () => { const r = G.useItem(i) || { ok: false }; say(r.msg, r.ok); G.sfx(r.ok ? 'ui' : 'error'); G.changed(it.type === 'mount' ? 'mount' : 'bag'); if (cur) render(); badges(); }));
+        acts.push(confirmBtn('Discard', 'warn', 'Tap again to throw away', () => { const r = rpg.discard(P, i); sel = null; finish(r, 'bag'); }));
+      }
+      c3 = sideCol(sel.src === 'equip' ? 'Equipped' : 'Item', entry, { compare: sel.src === 'bag' }, acts, btn('Hero stats', 'plain', () => { sel = null; G.sfx('ui'); render(); }));
+    } else {
+      c3 = el('div', 'col'); const sc = el('div', 'scroll'); sc.dataset.sc = 'sheet';
+      const sheet = el('div', 'sheet'), L = D.STAT_LABEL;
+      const rows = [[L.hp, S.maxHp], [L.atk, r1(S.atk)], [L.def, r1(S.def)], [L.crit, r1(S.crit) + '%'], [L.speed, pct(S.speed)], [L.cdr, S.cdr ? '-' + pct(S.cdr) : '0%'], [L.lifesteal, pct(S.lifesteal)], [L.regen, r1(S.regen) + '/s'], [L.xp, '+' + r1(S.xp) + '%'], [L.coin, '+' + r1(S.coin) + '%']];
+      for (const [k, v] of rows) sheet.append(add(el('div'), el('span', null, k), el('b', null, v)));
+      add(sc, sheet, el('div', 'sec', 'Elements'));
+      for (const e of D.ELEM_ORDER) {
+        const known = P.elems.includes(e), row = el('div', 'elrow' + (known ? '' : ' off'));
+        add(row, elemBadge(e), el('span', 'note', known ? `Mastery ${rpg.masteryLevel(P, e)}${P.elem === e ? ' · active' : ''}` : 'Not learned'), el('span', 'v', `${known ? '+' + pct(S.elemDmg[e]) + ' dmg · ' : ''}${pct(S.res[e])} resist`));
+        sc.append(row);
+      }
+      if (S.awakened) sc.append(el('div', 'awake', 'AWAKENED'));
+      add(c3, el('div', 'col-h', 'Hero stats'), sc, el('div', 'note', 'Tap an item to see what it does.'));
+    }
+    add(body, c1, c2, c3);
+  }
+
+  // ---------------------------------------------------------------- SKILLS
+  const PAS_WORD = { vit: 'maximum health', pow: 'attack', focus: 'critical chance', haste: 'faster skill recharge', attune: 'damage on a weakness' };
+  const pasTotal = (k, r) => { const p = D.PASSIVES[k].per * r; return `+${p < 1 ? Math.round(p * 100) : p}% ${PAS_WORD[k] || ''}`; };
+  const canSpend = (P) => !!P && P.sp > 0 && (P.skills.some((r) => r > 0 && r < D.MAX_RANK && D.rankCost(r) <= P.sp) || D.PASSIVE_ORDER.some((k) => (P.passives[k] || 0) < D.MAX_RANK && D.passiveCost(P.passives[k] || 0) <= P.sp));
+  function setElem(e) { const P = G.P; if (!P.elems.includes(e) || P.elem === e) return; for (let n = 0; n < 4 && P.elem !== e; n++) rpg.nextElem(P); G.sfx('equip'); G.changed('elem'); if (cur) render(); }
+  function pSkills(body) {
+    const P = G.P, h = heroOf(), S = G.stats(), ec = D.elemInfo(P.elem).css;
+    if (!st.skill) { const i = P.skills.findIndex((r) => r > 0); st.skill = { t: 's', k: i < 0 ? 0 : i }; }
+    // elements column
+    const c1 = el('div', 'col'), sc1 = el('div', 'scroll'); sc1.dataset.sc = 'elem';
+    add(sc1, wheel({ known: P.elems, active: P.elem, onPick: setElem }), el('div', 'note', P.elems.length > 1 ? 'Tap an element you know to switch to it.' : 'Pass temple trials to learn more elements.'));
+    for (const e of D.ELEM_ORDER) {
+      const known = P.elems.includes(e), l = rpg.masteryLevel(P, e), row = el('div', 'elrow' + (known ? '' : ' off')); row.dataset.elem = e;
+      add(row, elemBadge(e), el('span', 'note', known ? `Mastery ${l}` : 'Not learned'), el('span', 'v', known ? `+${l * 4}% damage` : ''));
+      if (known) { const mx = D.MASTERY_XP, a = mx[l], b = mx[l + 1], bar = el('div', 'mbar'), f = el('i'); f.style.width = (b ? Math.min(100, ((P.mastery[e] || 0) - a) / (b - a) * 100) : 100) + '%'; bar.title = b ? `${P.mastery[e] || 0} / ${b} defeated with ${D.ELEMENTS[e].name}` : 'Mastered'; row.append(add(bar, f)); }
+      sc1.append(row);
+    }
+    const tr = P.trials.length;
+    if (rpg.isAwakened(P)) add(sc1, el('div', 'awake', 'AWAKENED'), el('div', 'note', 'More health and power, a mightier Ultimate, +10% damage with every element.'));
+    else add(sc1, el('div', 'sec', `Temple trials ${tr} / 4`), pips(tr, 4, '#ffffff'), el('div', 'note', 'Pass all four to Awaken.'));
+    add(c1, el('div', 'col-h', 'Elements'), sc1);
+    // list column
+    const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'sk';
+    sc2.append(el('div', 'col-h', 'Skills'));
+    h.skills.forEach((s, i) => {
+      const r = P.skills[i], row = el('div', 'row' + (r ? '' : ' locked') + (st.skill.t === 's' && st.skill.k === i ? ' sel' : '')); row.dataset.elem = P.elem;
+      const tag = el('span', 'tag', s.ult ? 'ULT' : String(i + 1)); if (s.ult && r) { tag.style.color = 'var(--gold)'; tag.style.borderColor = 'var(--gold)'; }
+      add(row, tag, add(el('div', 'mid'), el('b', null, s.name), r ? pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec) : el('span', 'sub', 'Locked')));
+      if (r && r < D.MAX_RANK && D.rankCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
+      row.addEventListener('click', () => { st.skill = { t: 's', k: i }; G.sfx('ui'); render(); });
+      sc2.append(row);
+    });
+    sc2.append(el('div', 'col-h', 'Talents'));
+    for (const k of D.PASSIVE_ORDER) {
+      const p = D.PASSIVES[k], r = P.passives[k] || 0, row = el('div', 'row' + (st.skill.t === 'p' && st.skill.k === k ? ' sel' : ''));
+      const tag = el('span', 'tag', '✦'); tag.style.color = '#ffd75e'; tag.style.borderColor = '#8a6a1a';
+      add(row, tag, add(el('div', 'mid'), el('b', null, p.name), pips(r, D.MAX_RANK, '#ffd75e')));
+      if (r < D.MAX_RANK && D.passiveCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
+      row.addEventListener('click', () => { st.skill = { t: 'p', k }; G.sfx('ui'); render(); });
+      sc2.append(row);
+    }
+    add(c2, sc2);
+    // detail column
+    const c3 = el('div', 'col'), sc3 = el('div', 'scroll'), card = el('div', 'card'), acts = el('div', 'acts'); sc3.dataset.sc = 'skd';
+    const upBtn = (cost, fn) => { const b = btn(`Rank up · ${cost} SP`, 'gold', fn); if (P.sp < cost) { b.disabled = true; acts.append(el('div', 'note bad', `You need ${cost} SP (you have ${P.sp}). Level up, beat guardians and finish bounties to earn more.`)); } acts.append(b); };
+    if (st.skill.t === 's') {
+      const i = st.skill.k, s = h.skills[i], r = P.skills[i]; card.dataset.elem = P.elem;
+      const nm = el('div', 'nm', s.name); nm.style.color = s.ult ? 'var(--gold)' : ec;
+      add(card, add(el('div', 'ttl'), add(el('div'), nm, el('div', 'sub', `${D.SKILL_SLOTS[i]} · recharges in ${r1(rpg.skillCd(P, i, S))}s${G.isTouch ? '' : ` · key ${i + 1}`}`))), el('div', 'desc', s.desc));
+      if (!r) add(card, el('div', 'lockbox', D.SKILL_SOURCE[i]), el('div', 'sec', 'At rank 1'), ...rpg.skillLines(P.hero, i, 1).map((t) => el('div', 'stl', t)));
+      else {
+        const pp = pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec, st.pop === 's' + i); pp.classList.add('big');
+        add(card, pp, el('div', 'sec', `Rank ${r} of ${D.MAX_RANK}`), ...rpg.skillLines(P.hero, i, r).map((t) => el('div', 'stl', t)));
+        if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), ...rpg.skillLines(P.hero, i, r + 1).map((t) => el('div', 'stl up', '▲ ' + t))); upBtn(D.rankCost(r), () => { const res = rpg.skillUp(P, i); if (res.ok) st.pop = 's' + i; finish(res, 'skill', 'level'); }); }
+        else card.append(el('div', 'note good', 'Highest rank. Magnificent!'));
+        card.append(el('div', 'note', `Takes on your active element: ${D.elemInfo(P.elem).name}.`));
+      }
+    } else {
+      const k = st.skill.k, p = D.PASSIVES[k], r = P.passives[k] || 0, pp = pips(r, D.MAX_RANK, '#ffd75e', st.pop === 'p' + k); pp.classList.add('big');
+      add(card, add(el('div', 'ttl'), add(el('div'), el('div', 'nm', p.name), el('div', 'sub', 'Talent · always active'))), el('div', 'desc', p.desc), pp, el('div', 'sec', `Rank ${r} of ${D.MAX_RANK}`), el('div', 'stl', r ? pasTotal(k, r) : 'Not trained yet'));
+      if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), el('div', 'stl up', '▲ ' + pasTotal(k, r + 1))); upBtn(D.passiveCost(r), () => { const res = rpg.passiveUp(P, k); if (res.ok) st.pop = 'p' + k; finish(res, 'skill', 'level'); }); }
+      else card.append(el('div', 'note good', 'Highest rank. Magnificent!'));
+    }
+    st.pop = null;
+    add(c3, add(sc3, card), acts);
+    add(body, c1, c2, c3);
+  }
+
+  // ---------------------------------------------------------------- QUESTS
+  function rewardChips(r) {
+    const box = el('div', 'rew'), P = G.P; if (!r) return box;
+    if (r.xp) box.append(el('span', 'chip x', `${r.xp} XP`)); if (r.coins) box.append(el('span', 'chip c', `${r.coins} coins`)); if (r.sp) box.append(el('span', 'chip s', `${r.sp} SP`));
+    for (const tok of r.items || []) {
+      let o = null; try { o = rpg.resolveReward(P, tok); } catch (e) { o = null; }
+      const it = o && D.ITEMS[o.id]; if (!it) continue;
+      const c = el('span', 'chip'); c.style.color = rar(it).css; add(c, icon(o.id), `${o.n > 1 ? o.n + ' × ' : ''}${it.name}`); box.append(c);
+    }
+    if (r.unlock != null && heroOf().skills && heroOf().skills[r.unlock]) box.append(el('span', 'chip s', 'New skill: ' + heroOf().skills[r.unlock].name));
+    return box;
+  }
+  function bountyCard(P, withButtons) {
+    const b = P.bounty, card = el('div', 'card' + (b && b.n >= b.need ? ' gold' : ''));
+    if (!b) { add(card, el('div', 'note', 'No bounty right now. Bounty boards in the village and every camp offer hunts for coins, XP and SP.')); return card; }
+    const z = D.ZONE_INFO[b.zone] || {}, ready = b.n >= b.need;
+    add(card, add(el('div', 'ttl'), add(el('div'), el('div', 'nm', b.name), el('div', 'sub', z.name || ''))), pbar(Math.min(b.n, b.need), b.need), rewardChips(b));
+    if (withButtons) {
+      const acts = el('div', 'acts');
+      if (ready) acts.append(btn('Claim reward', 'gold', () => { const r = G.claimBounty() || { ok: false }; if (!r.ok) say(r.msg, false); st.claim = r.ok ? (r.lines || []) : null; G.sfx(r.ok ? 'coin' : 'error'); G.changed('quest'); if (cur) render(); badges(); }));
+      else acts.append(confirmBtn('Abandon', 'warn', 'Tap again to give up', () => finish(rpg.abandonBounty(P), 'quest')));
+      card.append(acts);
+    } else card.append(el('div', 'note' + (ready ? ' good' : ''), ready ? 'Done! Claim your reward at any bounty board.' : 'Hand it in at any bounty board when you are done.'));
+    return card;
+  }
+  function pQuests(body) {
+    const P = G.P, q = G.quest() || { steps: [], step: 0, kc: 0, shards: 0 };
+    const c1 = el('div', 'col'), sc1 = el('div', 'scroll'); sc1.dataset.sc = 'main';
+    const sh = el('div', 'qshards'); for (let k = 1; k <= 7; k++) { const i = el('i', k <= q.shards ? 'on' : ''); i.style.color = (D.ZONE_INFO[k] || {}).shardColor || '#fff'; i.title = (D.ZONE_INFO[k] || {}).shard || ''; sh.append(i); }
+    add(c1, add(el('div', 'col-h'), el('span', null, `Main quest · shards ${q.shards} / 7`), sh), sc1);
+    let curRow = null;
+    q.steps.forEach((s, i) => {
+      if (i === q.step) {
+        curRow = el('div', 'step cur'); add(curRow, el('span', 'lbl', 'NOW'), el('span', null, s.text));
+        if (s.type === 'kill') curRow.append(pbar(Math.min(q.kc, s.n), s.n));
+        curRow.append(rewardChips(s));
+        sc1.append(curRow);
+      } else sc1.append(el('div', 'step ' + (i < q.step ? 'done' : 'next'), s.text));
+    });
+    if (q.step >= q.steps.length) sc1.append(add(el('div', 'step cur'), el('span', 'lbl', 'COMPLETE'), el('span', null, 'The dimensions are whole again. Explore freely!')));
+    // side quests, bounty, tallies
+    const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'side';
+    add(sc2, el('div', 'col-h', 'Bounty'), bountyCard(P, false), el('div', 'col-h', 'Side quests'));
+    const act = rpg.activeSides(P);
+    if (!act.length) sc2.append(el('div', 'note', 'No side quests yet. Villagers, merchants and scouts have jobs for you: look for people with something to say.'));
+    for (const s of act) {
+      const [a, b] = rpg.sideProgress(P, s), ready = rpg.sideState(P, s) === 2, card = el('div', 'card' + (ready ? ' gold' : ''));
+      add(card, el('div', 'nm', s.name), el('div', 'desc', s.text), pbar(a, b), rewardChips(s.reward));
+      if (ready) card.append(el('div', 'note good', `Done! Return to ${D.NPC_NAMES[s.giver] || 'the quest giver'} for your reward.`));
+      sc2.append(card);
+    }
+    const doneN = D.SIDE.filter((s) => rpg.sideState(P, s) === 3).length; if (doneN) sc2.append(el('div', 'note', `Side quests finished: ${doneN} of ${D.SIDE.length}`));
+    const tl = el('div', 'tally'), C = P.counts || {};
+    for (const [k, label] of [['kills', 'Monsters'], ['elites', 'Elites'], ['chests', 'Chests'], ['bounties', 'Bounties'], ['harvests', 'Harvests'], ['deaths', 'Defeats']]) tl.append(add(el('div'), el('b', null, C[k] || 0), label));
+    add(sc2, el('div', 'col-h', 'Your adventure so far'), tl);
+    add(c2, sc2); add(body, c1, c2);
+    if (fresh && curRow) requestAnimationFrame(() => { sc1.scrollTop = Math.max(0, curRow.offsetTop - sc1.offsetTop - 34); });
+  }
+
+  // ---------------------------------------------------------------- GUIDE
+  function pGuide(body) {
+    const pages = D.GUIDE || [], c1 = el('div', 'col'), list = el('div', 'scroll glist'); list.dataset.sc = 'gl';
+    if (st.guide >= pages.length) st.guide = 0;
+    pages.forEach((p, i) => list.append(btn(p.title, i === st.guide ? 'on' : '', () => { st.guide = i; G.sfx('ui'); fresh = true; render(); })));
+    add(c1, el('div', 'col-h', 'How to play'), list);
+    const c2 = el('div', 'col'), sc = el('div', 'scroll gbody'), p = pages[st.guide] || { title: '', body: [] }; if (!fresh) sc.dataset.sc = 'gb';
+    sc.append(el('h3', null, p.title));
+    if (/element/i.test(p.title)) {
+      const leg = el('div', 'leg');
+      for (const e of WHEEL) add(leg, add(el('div'), elemBadge(e), ` beats ${D.ELEMENTS[D.ELEMENTS[e].beats].name} · ${D.ELEMENTS[e].status}`));
+      sc.append(add(el('div', 'gwheel'), wheel({ known: G.P ? G.P.elems : null, active: G.P ? G.P.elem : null }), leg));
+    }
+    const lines = p.body || (G.isTouch ? p.touch : p.desk) || [];
+    for (const t of lines) sc.append(el('p', p.body ? '' : 'li', t));
+    add(c2, sc); add(body, c1, c2);
+  }
+
+  // ---------------------------------------------------------------- SHOP
+  function pShop(body) {
+    const P = G.P, zone = opts.zone != null ? opts.zone : G.zone(), buying = st.shop === 'buy';
+    const c1 = el('div', 'col'), seg = el('div', 'seg');
+    add(seg, btn('Buy', buying ? 'on' : '', () => { st.shop = 'buy'; sel = null; G.sfx('ui'); render(); }), btn('Sell', buying ? '' : 'on', () => { st.shop = 'sell'; sel = null; G.sfx('ui'); render(); }));
+    const cells = el('div', 'cells scroll'); cells.dataset.sc = 'shop' + st.shop;
+    if (buying) {
+      for (const id of rpg.shopStock(P, zone, G.progress())) {
+        const it = D.ITEMS[id]; if (!it) continue;
+        const owned = it.type === 'mount' && P.mounts.includes(it.mount), pc = el('div', 'pcell' + (P.coins < it.price ? ' poor' : ''));
+        add(pc, cell({ id, n: 1 }, { sel: isSel('stock', id), dim: owned, on: () => pick('stock', id) }), owned ? 'owned' : String(it.price));
+        cells.append(pc);
+      }
+    } else P.bag.forEach((e, i) => cells.append(cell(e, { sel: isSel('bag', i), on: e ? () => pick('bag', i) : null })));
+    add(c1, seg, add(el('div', 'col-h'), el('span', null, buying ? 'For sale' : 'Your bag'), el('span', null, `Bag ${bagCount(P)} / ${P.bag.length}`)), cells);
+    const entry = selEntry(); let c2;
+    if (entry && (sel.src === 'stock') === buying) {
+      const it = D.ITEMS[entry.id], acts = [];
+      if (buying) {
+        const owned = it.type === 'mount' && P.mounts.includes(it.mount);
+        const mk = (n) => { const b = btn(owned ? 'Owned' : n > 1 ? `Buy ${n} · ${it.price * n}` : `Buy · ${it.price}`, 'gold', () => finish(rpg.buy(P, entry.id, n), 'shop', 'coin')); b.disabled = owned || P.coins < it.price * n; return b; };
+        if (!owned && P.coins < it.price) acts.push(el('div', 'note bad', `Not enough coins: you need ${it.price - P.coins} more.`));
+        acts.push(mk(1)); if (it.stack > 1) acts.push(mk(5));
+      } else {
+        const i = sel.key, each = rpg.sellPrice(entry), precious = (it.rarity || 0) >= 2 || (entry.enh || 0) > 0;
+        const go = (n) => () => finish(rpg.sell(P, i, n), 'shop', 'coin');
+        acts.push(precious ? confirmBtn(`Sell · +${each}`, 'alt', 'Tap again to sell', go(1)) : btn(entry.n > 1 ? `Sell 1 · +${each}` : `Sell · +${each}`, 'alt', go(1)));
+        if (entry.n > 1) acts.push(btn(`Sell all ${entry.n} · +${each * entry.n}`, 'alt', go(entry.n)));
+      }
+      c2 = sideCol(buying ? 'For sale' : 'Sell', entry, { compare: true, price: buying ? 'buy' : 'sell' }, acts);
+    } else {
+      sel = null; c2 = el('div', 'col');
+      add(c2, el('div', 'col-h', buying ? 'For sale' : 'Sell'), add(el('div', 'card'), el('div', 'desc', buying ? 'Tap something to see what it does and how it compares with your gear.' : 'Tap an item in your bag to sell it. Monster materials are only good for selling; keep ore for the smith.')));
+    }
+    add(body, c1, c2);
+  }
+
+  // ---------------------------------------------------------------- SMITH
+  function pSmith(body) {
+    const P = G.P;
+    for (const slot of ['weapon', 'armor']) {
+      const e = P.equip[slot], c = el('div', 'col card forge');
+      c.append(el('div', 'col-h', slot === 'weapon' ? 'Your weapon' : 'Your armour'));
+      if (!e || !D.ITEMS[e.id]) { add(c, el('div', 'note', 'Nothing equipped here. Put on some armour from your Bag and come back.')); body.append(c); continue; }
+      const it = D.ITEMS[e.id], lv = e.enh || 0, cost = rpg.enhCost(e); c.style.setProperty('--rc', rar(it).css);
+      const big = icon(e.id); big.classList.add('big');
+      add(c, big, el('div', 'nm', rpg.entryName(e)), pips(lv, D.MAX_ENH, '#ffd75e', st.pop === slot));
+      if (cost) {
+        const a = rpg.entryStats(e), b = rpg.entryStats({ ...e, enh: lv + 1 });
+        for (const k of ['atk', 'hp', 'def']) if (a[k] || b[k]) c.append(add(el('div', 'chg'), `${D.STAT_LABEL[k]} ${a[k]}`, el('i', null, '→'), el('span', 'up', String(b[k]))));
+        const have = rpg.countItem(P, cost.ore), row = el('div', 'cost'), ore = el('span', have < cost.n ? 'bad' : '');
+        add(ore, icon(cost.ore), ` ${cost.n} × ${D.ITEMS[cost.ore].name} (you have ${have})`);
+        add(row, el('span', 'price' + (P.coins < cost.coins ? ' bad' : ''), cost.coins), ore); c.append(row);
+        if (have < cost.n) c.append(el('div', 'note', 'Dig ore veins with your dig tool, or find ore in chests.'));
+        const b2 = btn(`Enhance to +${lv + 1}`, 'gold', () => { const r = rpg.enhance(P, slot); if (r.ok) st.pop = slot; finish(r, 'equip', 'equip'); });
+        b2.disabled = P.coins < cost.coins || have < cost.n; c.append(b2);
+      } else c.append(el('div', 'note good', lv >= D.MAX_ENH ? '+10: the finest there is!' : 'This cannot be enhanced.'));
+      body.append(c);
+    }
+    st.pop = null;
+    body.append(add(el('div', 'strip'), add(el('div', 'mid'), el('b', null, 'Each + adds 8% to attack, health and armour.'), el('span', null, 'Better gear needs rarer ore. Enhanced weapons glow and grow.'))));
+  }
+
+  // ---------------------------------------------------------------- STORAGE
+  function pStash(body) {
+    const P = G.P;
+    const side = (label, list, src, key) => {
+      const c = el('div', 'col'), cells = el('div', 'cells scroll'); cells.dataset.sc = key;
+      add(c, add(el('div', 'col-h'), el('span', null, `${label} ${list.filter(Boolean).length} / ${list.length}`), btn('Sort', 'plain', () => { rpg.sortBag(P, list); sel = null; G.sfx('ui'); G.changed('bag'); render(); })), cells);
+      list.forEach((e, i) => cells.append(cell(e, { sel: isSel(src, i), on: e ? () => pick(src, i) : null })));
+      return c;
+    };
+    add(body, side('Bag', P.bag, 'bag', 'sb'), side('Storage', P.stash, 'stash', 'ss'));
+    const strip = el('div', 'strip'), entry = selEntry();
+    if (entry) {
+      const it = D.ITEMS[entry.id], put = sel.src === 'bag', i = sel.key; strip.style.setProperty('--rc', rar(it).css);
+      const go = (n) => () => { const r = put ? rpg.stashPut(P, i, n) : rpg.stashTake(P, i, n); if ((put ? P.bag : P.stash)[i] == null) sel = null; finish(r, 'bag', 'equip'); };
+      add(strip, icon(entry.id), add(el('div', 'mid'), el('b', null, rpg.entryName(entry) + (entry.n > 1 ? ` ×${entry.n}` : '')), el('span', null, rpg.statLines(rpg.entryStats(entry)).join(' · ') || it.desc || '')));
+      if (entry.n > 1) strip.append(btn(put ? 'Store 1' : 'Take 1', 'plain', go(1)));
+      strip.append(btn(put ? (entry.n > 1 ? 'Store all' : 'Store') : (entry.n > 1 ? 'Take all' : 'Take'), 'gold', go(entry.n)));
+    } else add(strip, add(el('div', 'mid'), el('b', null, 'Tap an item to move it.'), el('span', null, 'Every storage chest opens the same storage, in the inn and in every camp.')));
+    body.append(strip);
+  }
+
+  // ---------------------------------------------------------------- BOUNTY BOARD
+  function pBoard(body) {
+    const P = G.P, zone = opts.zone != null ? opts.zone : G.zone(), day = G.dayKey();
+    const c1 = el('div', 'col'), sc1 = el('div', 'scroll');
+    add(sc1, bountyCard(P, true));
+    if (st.claim) { const card = el('div', 'card gold'); add(card, el('div', 'nm', 'Bounty complete!'), ...st.claim.map((t) => el('div', 'stl up', t))); sc1.append(card); }
+    add(c1, el('div', 'col-h', 'Your bounty'), sc1);
+    const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'offers';
+    for (const b of rpg.bounties(zone, day)) {
+      const card = el('div', 'card'), mine = P.bounty && P.bounty.id === b.id, doneToday = !!P.bountyDone[b.id];
+      add(card, el('div', 'nm', b.name), rewardChips(b));
+      if (doneToday) card.append(el('div', 'note good', '✓ Done today. New hunts are posted every morning.'));
+      else if (mine) card.append(el('div', 'note good', 'This is your bounty. Good hunting!'));
+      else { const a = btn('Accept', '', () => { st.claim = null; finish(rpg.takeBounty(P, b), 'quest'); }); a.disabled = !!P.bounty; card.append(add(el('div', 'acts'), a)); }
+      sc2.append(card);
+    }
+    if (P.bounty) sc2.append(el('div', 'note', 'One bounty at a time: finish or abandon yours to take another.'));
+    add(c2, el('div', 'col-h', `Today's hunts · ${(D.ZONE_INFO[zone] || {}).name || ''}`), sc2);
+    add(body, c1, c2);
+  }
+
+  // ---------------------------------------------------------------- FARM PLOT
+  const timeLeft = (s) => (s > 90 ? `${Math.ceil(s / 60)} min` : `${s} s`);
+  function pFarm(body) {
+    const P = G.P, plot = opts.plot != null ? opts.plot : 0, now = Date.now();
+    const c1 = el('div', 'col'), plots = el('div', 'plots');
+    P.farm.forEach((pl, i) => {
+      const cs = rpg.cropState(pl, now), t = el('div', 'plot' + (i === plot ? ' cur' : '') + (cs.ready ? ' ready' : ''));
+      if (pl && D.ITEMS[pl.seed]) add(t, icon(D.ITEMS[pl.seed].gives), cs.ready ? 'Ready!' : timeLeft(cs.left)); else t.append('Empty');
+      plots.append(t);
+    });
+    add(c1, el('div', 'col-h', 'Your field'), plots, el('div', 'note', 'Crops keep growing while you adventure, even when you are not playing. Every 8 harvests earns a skill point.'));
+    const c2 = el('div', 'col'), sc = el('div', 'scroll'), pl = P.farm[plot]; sc.dataset.sc = 'seeds';
+    if (pl && D.ITEMS[pl.seed]) {
+      const it = D.ITEMS[pl.seed], cs = rpg.cropState(pl, now), card = el('div', 'card' + (cs.ready ? ' gold' : ''));
+      add(card, add(el('div', 'ttl'), icon(it.gives), add(el('div'), el('div', 'nm', D.ITEMS[it.gives].name), el('div', 'sub', cs.ready ? 'Ready to harvest!' : `Growing: about ${timeLeft(cs.left)} to go`))), pips(cs.stage + 1, 4, '#8fd14f'));
+      card.append(el('div', 'note', cs.ready ? 'Close this and use the plot to harvest.' : 'Come back later. You can plant the other plots meanwhile.'));
+      add(sc, card); add(c2, el('div', 'col-h', `Plot ${plot + 1}`), sc, add(el('div', 'acts'), btn('Done', 'gold', close)));
+    } else {
+      const seeds = rpg.seedsInBag(P);
+      if (!seeds.length) sc.append(add(el('div', 'card'), el('div', 'desc', `You have no seeds. ${D.NPC_NAMES.merchant0 || 'The village trader'} sells them, and Farmer Tobin gives some to helpful heroes.`)));
+      for (const id of seeds) {
+        const it = D.ITEMS[id], row = el('div', 'row seedrow');
+        add(row, icon(id), add(el('div', 'mid'), el('b', null, `${it.name} ×${rpg.countItem(P, id)}`), el('span', 'sub', `${Math.ceil(it.grow / 60)} min · gives ${it.yield[0]}–${it.yield[1]} ${D.ITEMS[it.gives].name}`)), btn('Plant', 'gold', () => finish(rpg.plant(P, plot, id), 'farm', 'equip')));
+        sc.append(row);
+      }
+      add(c2, el('div', 'col-h', `Plot ${plot + 1} · pick a seed to plant`), sc);
+    }
+    add(body, c1, c2);
+  }
+
+  // ---------------------------------------------------------------- frame: header, tabs, open / close
+  const PANELS = { bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm };
+  function titleOf() {
+    const zone = opts.zone != null ? opts.zone : (G.zone ? G.zone() : 0), place = (D.ZONE_INFO[zone] || {}).place || '';
+    switch (cur) {
+      case 'shop': return [D.NPC_NAMES[opts.npc] || 'Merchant', place];
+      case 'smith': return [D.NPC_NAMES[opts.npc] || D.NPC_NAMES.smith || 'The Smith', 'makes your weapon and armour stronger'];
+      case 'stash': return ['Storage chest', ''];
+      case 'board': return ['Bounty board', place];
+      case 'farm': return ['Farm plot', 'Valley Village'];
+    }
+    return [cap(cur), ''];
+  }
+  function render() {
+    if (!cur) return;
+    const P = G.P, keep = {};
+    if (!fresh) root.querySelectorAll('[data-sc]').forEach((n) => { keep[n.dataset.sc] = n.scrollTop; });
+    root.textContent = ''; root.dataset.panel = cur;
+    const win = el('div', 'pn-win frame'), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
+    if (MAIN_TABS.some((t) => t[0] === cur)) {
+      const tabs = el('div', 'pn-tabs');
+      for (const [k, label] of MAIN_TABS) {
+        const b = btn(label, 'pn-tab' + (k === cur ? ' on' : ''), () => { if (k !== cur) { G.sfx('ui'); open(k); } });
+        if ((k === 'skills' && cur !== 'skills' && canSpend(P)) || (k === 'bag' && cur !== 'bag' && hasNew(P))) b.append(el('i', 'dot on'));
+        tabs.append(b);
+      }
+      hd.append(tabs);
+    } else { const [t, sub] = titleOf(), tt = el('div', 'pn-title', t); if (sub) tt.append(el('small', null, sub)); hd.append(tt); }
+    const res = el('div', 'pn-res'), coin = el('span', 'res coin', P.coins), sp = el('span', 'res sp' + (P.sp > 0 ? ' has' : ''), 'SP ' + P.sp);
+    if (st.coins != null && st.coins !== P.coins) coin.classList.add('bump'); if (st.sp != null && st.sp !== P.sp) sp.classList.add('bump'); st.coins = P.coins; st.sp = P.sp;
+    res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp);
+    const x = btn('✕', 'plain pn-x', () => { G.sfx('ui'); close(); }); x.setAttribute('aria-label', 'Close');
+    add(hd, res, x); add(win, hd, body); root.append(win);
+    try { PANELS[cur](body); } catch (err) { console.error('UI panel "' + cur + '" failed', err); body.append(el('div', 'note bad', 'Something went wrong showing this screen.')); }
+    root.querySelectorAll('[data-sc]').forEach((n) => { if (keep[n.dataset.sc]) n.scrollTop = keep[n.dataset.sc]; });
+    fresh = false;
+  }
+  function open(name, o) {
+    if (!PANELS[name] || !G.P) return;
+    cur = name; opts = o || {}; hideTip(true); sel = null; st.claim = null; st.pop = null; st.coins = null; st.sp = null; fresh = true;
+    if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); }
+    if (name === 'shop') st.shop = 'buy';
+    root.classList.remove('hidden'); document.body.classList.add('ui-open');
+    clearInterval(farmTimer); farmTimer = name === 'farm' ? setInterval(() => { if (cur === 'farm' && !root.querySelector('.armed')) render(); }, 5000) : 0;
+    render();
+    if (G.onOpen) G.onOpen(name);
+    badges();
+  }
+  function close() {
+    if (!cur) return;
+    cur = null; sel = null; clearInterval(farmTimer); farmTimer = 0;
+    root.classList.add('hidden'); root.textContent = ''; document.body.classList.remove('ui-open');
+    if (G.onClose) G.onClose();
+    badges(); pumpTips();
+  }
+  // nothing that happens on a panel may reach the game underneath
+  for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'wheel', 'touchstart', 'touchmove']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'click' && e.target === root) { G.sfx('ui'); close(); } }, { passive: true });
+  window.addEventListener('keydown', (e) => { if (cur && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
+
+  // ---------------------------------------------------------------- notification dots
+  const snapshot = (P) => { const m = new Map(); for (const e of P.bag) if (e) m.set(e.id, (m.get(e.id) || 0) + e.n); return m; };
+  function newSince(P) { const out = new Set(); if (!bagSeen) return out; for (const [id, n] of snapshot(P)) if (n > (bagSeen.get(id) || 0)) out.add(id); return out; }
+  const hasNew = (P) => newSince(P).size > 0;
+  function setDot(id, on) { const b = $(id), d = b && b.querySelector('.dot'); if (d) d.classList.toggle('on', !!on); }
+  function badges() {
+    const P = G.P; if (!P || !P.bag) return;
+    if (!bagSeen || cur === 'bag') bagSeen = snapshot(P);
+    else { const now = snapshot(P); for (const [id, n] of bagSeen) { const m = now.get(id) || 0; if (m < n) { if (m) bagSeen.set(id, m); else bagSeen.delete(id); } } }   // used-up items do not count as "seen" any more
+    setDot('bSkills', canSpend(P)); setDot('bBag', hasNew(P));
+    dressHotbar();
+  }
+
+  // ---------------------------------------------------------------- hotbar polish: pixel icons, keep the chosen slot in view on phones
+  const hb = $('hotbar');
+  function dressHotbar() {
+    if (!hb) return; const P = G.P, wid = P && P.equip && P.equip.weapon ? P.equip.weapon.id : '';
+    for (const s of hb.children) {
+      const t = s.childNodes.length === 1 && s.firstChild.nodeType === 3 ? s.textContent : '';
+      if (t === '⚔' && wid) { s.textContent = ''; s.dataset.ic = wid; s.append(icon(wid)); }
+      else if (t === '⛏') { s.textContent = ''; s.dataset.ic = 'dig'; s.append(icon('dig')); }
+      else if (s.dataset.ic && s.dataset.ic !== 'dig' && wid && s.dataset.ic !== wid && s.firstChild) { s.dataset.ic = wid; s.replaceChild(icon(wid), s.firstChild); }
+    }
+  }
+  if (hb && window.MutationObserver) new MutationObserver(() => { dressHotbar(); const s = hb.querySelector('.slot.sel'); if (s && hb.scrollWidth > hb.clientWidth) hb.scrollLeft = s.offsetLeft - (hb.clientWidth - s.offsetWidth) / 2; }).observe(hb, { childList: true });
+  // map zoom (the map is scrollable while zoomed in)
+  const bz = $('bMapZoom'), mw = $('mapWrap');
+  if (bz && mw) bz.addEventListener('click', () => { const z = mw.classList.toggle('zoom'); bz.textContent = z ? 'Zoom out' : 'Zoom in'; if (z) { mw.scrollLeft = (mw.scrollWidth - mw.clientWidth) / 2; mw.scrollTop = (mw.scrollHeight - mw.clientHeight) / 2; } });
+
+  // ---------------------------------------------------------------- tips
+  const tipCard = $('tipCard'), tipQ = []; let tipOn = false, tipT = 0;
+  function tip(key) {
+    const P = G.P, t = D.TIPS && D.TIPS[key]; if (!t || !P || !tipCard) return;
+    if (!P.tips) P.tips = {}; if (P.tips[key]) return;
+    P.tips[key] = 1; tipQ.push(t); pumpTips();
+  }
+  function pumpTips() {
+    if (tipOn || !tipQ.length || cur || !tipCard) return;
+    const [title, text] = tipQ.shift(), bb = $('bossbar'); tipOn = true;
+    tipCard.firstElementChild.textContent = title; tipCard.lastElementChild.textContent = text;
+    tipCard.classList.toggle('low', !!bb && !bb.classList.contains('hidden'));
+    tipCard.classList.remove('hidden', 'out'); void tipCard.offsetWidth;
+    clearTimeout(tipT); tipT = setTimeout(() => hideTip(false), 7000);
+  }
+  function hideTip(now) {
+    if (!tipOn || !tipCard) return; clearTimeout(tipT);
+    const end = () => { tipCard.classList.add('hidden'); tipCard.classList.remove('out'); tipOn = false; pumpTips(); };
+    if (now) end(); else { tipCard.classList.add('out'); tipT = setTimeout(end, 240); }
+  }
+  if (tipCard) tipCard.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); hideTip(false); });
+
+  // ---------------------------------------------------------------- hero select
+  function showSelect(cb, o = {}) {
+    const box = $('select'); if (!box) return; box.textContent = ''; box.classList.remove('hidden');
+    const order = D.HERO_ORDER, taken = o.taken || [];
+    let chosen = o.current && D.HEROES[o.current] ? o.current : order[0];
+    const mx = (k) => Math.max(...order.map((h) => D.HEROES[h][k] || 0));
+    const grid = el('div', 'sel-grid'), info = el('div', 'sel-info frame'), cards = {};
+    const portrait = (k) => { try { return G.portrait(k) || ''; } catch (e) { return ''; } };
+    function drawInfo() {
+      const h = D.HEROES[chosen]; info.textContent = ''; info.dataset.elem = h.elem;
+      const sc = el('div', 'scroll'), h3 = el('h3', null, h.name); h3.append(elemBadge(h.elem));
+      const chips = el('div', 'chips'); add(chips, el('span', 'chip', h.role), el('span', 'chip', 'Weapon: ' + h.weapon));
+      if (h.wings) chips.append(el('span', 'chip', 'Double-jumps and glides')); if (h.swim) chips.append(el('span', 'chip', 'Strong swimmer')); if (h.mine) chips.append(el('span', 'chip', 'Fast digger')); if (h.def) chips.append(el('span', 'chip', 'Heavy armour'));
+      add(sc, h3, el('div', 't', h.title), el('div', 'blurb', h.blurb), chips);
+      for (const [k, label, cls] of [['hp', 'Health', ''], ['atk', 'Attack', 'atk'], ['speed', 'Speed', 'spd']]) { const row = el('div', 'sbar ' + cls), f = el('i'); f.style.width = Math.round((h[k] || 0) / mx(k) * 100) + '%'; add(row, label, add(el('div'), f)); sc.append(row); }
+      h.skills.forEach((s, i) => { const c = el('div', 'sel-sk' + (s.ult ? ' ult' : '')); add(c, el('span', 'slotn', s.ult ? 'ULT' : String(i + 1)), el('b', null, s.name), el('span', 'd', s.desc), el('span', 'src', D.SKILL_SOURCE[i])); sc.append(c); });
+      const go = btn(`Play as ${h.name}`, 'gold', () => { G.sfx('level'); box.classList.add('hidden'); cb(chosen); });
+      add(info, sc, go);
+    }
+    for (const k of order) {
+      const h = D.HEROES[k], c = el('div', 'hcard' + (k === chosen ? ' sel' : '') + (taken.includes(k) ? ' taken' : '')); c.dataset.k = k; c.dataset.elem = h.elem;
+      const src = portrait(k); if (src) { const img = el('img'); img.alt = ''; img.src = src; c.append(img); }
+      add(c, elemBadge(h.elem, true), el('span', null, h.name));
+      c.addEventListener('click', () => { if (chosen === k) return; cards[chosen].classList.remove('sel'); chosen = k; c.classList.add('sel'); G.sfx('ui'); drawInfo(); });
+      cards[k] = c; grid.append(c);
+    }
+    drawInfo();
+    add(box, el('h2', null, 'Choose your hero'), add(el('div', 'sel-wrap'), grid, info));
+  }
+
+  const UI = {
+    open, close, tip, showSelect, icon, badges,
+    isOpen: () => !!cur,
+    refresh() { if (cur) render(); },
+    get current() { return cur; },
+  };
+  return UI;
+}

@@ -39,7 +39,7 @@ const mtof = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ------------------------------------------------------------------ low level voices
-function O(type, f, t0, t1, det) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; if (det) o.detune.value = det; o.start(t0); o.stop(t1); return o; }
+function O(type, f, t0, t1, det) { const o = ctx.createOscillator(); if (M.w[type]) o.setPeriodicWave(M.w[type]); else o.type = type; o.frequency.value = f; if (det) o.detune.value = det; o.start(t0); o.stop(t1); return o; }
 function G(v) { const g = ctx.createGain(); g.gain.value = v; return g; }
 function F(type, f, q) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = Math.min(f, ctx.sampleRate * 0.45); if (q != null) b.Q.value = q; return b; }
 function NZ(t0, t1) { const s = ctx.createBufferSource(); s.buffer = M.noise; s.loop = true; s.start(t0, rnd() * 1.5); s.stop(t1); return s; }
@@ -71,7 +71,7 @@ function pl(t, f, v, out, dec, br, w1, w2) {
 // 2-operator FM: bells, music box, glass, marimba
 function fm(t, f, v, out, ratio, idx, dec, a) {
   const g = G(0), end = perc(g.gain, t, v, dec, a), c = O('sine', f, t, end), m = O('sine', f * ratio, t, end), mg = G(0);
-  mg.gain.setValueAtTime(f * idx, t); mg.gain.setTargetAtTime(f * idx * 0.05, t, dec * 0.5);
+  idx *= Math.min(1, 900 / f); mg.gain.setValueAtTime(f * idx, t); mg.gain.setTargetAtTime(f * idx * 0.05, t, dec * 0.5);
   m.connect(mg); mg.connect(c.frequency); c.connect(g); g.connect(out); fin(c, [c, m, mg, g]);
 }
 // sustained voice: 1-2 oscillators, low-pass (optionally swept), ADSR, shared vibrato LFO
@@ -95,10 +95,10 @@ function pad(kind, t, fs, dur, v, out) {
   const end = env(g.gain, t, a, v * PADV[kind] * (fs.length > 2 ? 1 : 1.5), 1, 1, dur, r);
   let inp;
   if (ch) {
-    inp = G(1); const b1 = F('bandpass', 640, 2.2), b2 = F('bandpass', 1180, 3), b3 = F('lowpass', 450, 0.7), g3 = G(0.45);
-    inp.connect(b1); b1.connect(g); inp.connect(b2); b2.connect(g); inp.connect(b3); b3.connect(g3); g3.connect(g); nodes.push(inp, b1, b2, b3, g3);
+    inp = G(1); const b1 = F('bandpass', 640, 2.2), b2 = F('bandpass', 1180, 3), b3 = F('lowpass', 450, 0.7), g3 = G(0.4), b4 = F('bandpass', 2800, 4);
+    inp.connect(b1); b1.connect(g); inp.connect(b2); b2.connect(g); inp.connect(b3); b3.connect(g3); g3.connect(g); inp.connect(b4); b4.connect(g3); nodes.push(inp, b1, b2, b3, g3, b4);
   } else {
-    const c = kind === 'warm' ? 750 : tr ? 2200 : 1500; inp = F('lowpass', c, 0.5);
+    const c = kind === 'warm' ? 900 : tr ? 2800 : 2100; inp = F('lowpass', c, 0.5);
     inp.frequency.setValueAtTime(c * 0.55, t); inp.frequency.setTargetAtTime(c * 1.3, t, a + 0.25); inp.connect(g); nodes.push(inp);
   }
   let first = null;
@@ -114,24 +114,24 @@ function pad(kind, t, fs, dur, v, out) {
   last.connect(out); fin(first, nodes, undo);
 }
 const INS = {
-  pluck: (t, f, d, v, o) => pl(t, f, v * 0.17, o, damp(0.26, d), 5),
-  oud: (t, f, d, v, o) => pl(t, f, v * 0.18, o, damp(0.17, d), 7),
-  pizz: (t, f, d, v, o) => pl(t, f, v * 0.21, o, 0.085, 4),
-  harp: (t, f, d, v, o) => pl(t, f, v * 0.125, o, damp(0.45, d), 3, 'triangle', 'sine'),
+  pluck: (t, f, d, v, o) => pl(t, f, v * 0.17, o, damp(0.26, d), 7),
+  oud: (t, f, d, v, o) => pl(t, f, v * 0.18, o, damp(0.17, d), 9),
+  pizz: (t, f, d, v, o) => pl(t, f, v * 0.21, o, 0.085, 6),
+  harp: (t, f, d, v, o) => pl(t, f, v * 0.125, o, damp(0.45, d), 5, 'triangle', 'sawtooth'),
   marimba: (t, f, d, v, o) => fm(t, f, v * 0.27, o, 4, 0.9, 0.13),
   bell: (t, f, d, v, o) => fm(t, f, v * 0.2, o, 3.5, 1.5, damp(0.7, d)),
   mbox: (t, f, d, v, o) => fm(t, f, v * 0.22, o, 4, 0.6, damp(0.42, d)),
   glass: (t, f, d, v, o) => fm(t, f, v * 0.2, o, 2, 0.45, damp(1.0, d), 0.012),
-  flute: (t, f, d, v, o) => sv(t, f, d, v * 0.2, o, ['triangle'], 0, 0.05, 0.9, 0.07, f * 4, f * 4, 0, 0.5, 1),
-  clar: (t, f, d, v, o) => sv(t, f, d, v * 0.11, o, ['square'], 0, 0.035, 0.9, 0.07, f * 3.2, f * 3.2, 0, 0.7, 1),
-  reed: (t, f, d, v, o) => sv(t, f, d, v * 0.14, o, ['sawtooth'], 0, 0.025, 0.9, 0.06, 2600, 2600, 0, 5, 2),
-  fiddle: (t, f, d, v, o) => sv(t, f, d, v * 0.12, o, ['sawtooth', 'sawtooth'], 6, 0.04, 0.9, 0.08, Math.min(f * 5, 5200), Math.min(f * 5, 5200), 0, 1, 2),
+  flute: (t, f, d, v, o) => sv(t, f, d, v * 0.2, o, ['wflute'], 0, 0.05, 0.9, 0.07, f * 7, f * 7, 0, 0.5, 1),
+  clar: (t, f, d, v, o) => sv(t, f, d, v * 0.15, o, ['wclar'], 0, 0.035, 0.9, 0.07, f * 9, f * 9, 0, 0.5, 1),
+  reed: (t, f, d, v, o) => sv(t, f, d, v * 0.14, o, ['sawtooth'], 0, 0.025, 0.9, 0.06, 1900, 1900, 0, 3.5, 2),
+  fiddle: (t, f, d, v, o) => sv(t, f, d, v * 0.12, o, ['sawtooth', 'sawtooth'], 6, 0.04, 0.9, 0.08, Math.min(f * 6, 6500), Math.min(f * 6, 6500), 0, 1, 2),
   cello: (t, f, d, v, o) => sv(t, f, d, v * 0.16, o, ['sawtooth'], 0, 0.09, 0.9, 0.14, f * 3 + 300, f * 3 + 300, 0, 0.7, 1),
-  brass: (t, f, d, v, o) => sv(t, f, d, v * 0.14, o, ['sawtooth', 'sawtooth'], 7, 0.035, 0.8, 0.09, f * 1.3, Math.min(f * 4, 4500), 0.05, 1, 0),
-  horn: (t, f, d, v, o) => sv(t, f, d, v * 0.13, o, ['sawtooth', 'triangle'], 4, 0.07, 0.9, 0.12, f, f * 2.4, 0.09, 0.7, 0),
+  brass: (t, f, d, v, o) => sv(t, f, d, v * 0.14, o, ['sawtooth', 'sawtooth'], 7, 0.035, 0.8, 0.09, f * 1.5, Math.min(f * 5.5, 6000), 0.05, 1, 0),
+  horn: (t, f, d, v, o) => sv(t, f, d, v * 0.16, o, ['whorn', 'whorn'], 4, 0.07, 0.9, 0.12, f * 1.5, f * 6, 0.09, 0.7, 0),
   lead: (t, f, d, v, o) => sv(t, f, d, v * 0.09, o, ['square', 'sawtooth'], 8, 0.015, 0.85, 0.08, f * 6, f * 3.5, 0.2, 1.5, 1),
-  bass: (t, f, d, v, o) => sv(t, f, d, v * 0.17, o, ['triangle', 'sawtooth'], 0, 0.012, 0.7, 0.08, f * 6, f * 2 + 120, 0.12, 0.7, 0),
-  sbass: (t, f, d, v, o) => sv(t, f, d, v * 0.115, o, ['sawtooth', 'square'], 5, 0.006, 0.55, 0.05, f * 10, f * 2.5 + 100, 0.07, 3, 0),
+  bass: (t, f, d, v, o) => sv(t, f, d, v * 0.125, o, ['triangle', 'sawtooth'], 0, 0.012, 0.7, 0.08, f * 8, f * 3 + 250, 0.12, 0.7, 0),
+  sbass: (t, f, d, v, o) => sv(t, f, d, v * 0.085, o, ['sawtooth', 'square'], 5, 0.006, 0.55, 0.05, f * 12, f * 4 + 200, 0.07, 2.5, 0),
 };
 const BUS = { bass: 'd', sbass: 'd', pizz: 'm', pluck: 'm', oud: 'm', marimba: 'm', brass: 'm', horn: 'w', lead: 'm', reed: 'm', clar: 'w', fiddle: 'm', cello: 'm', flute: 'w', harp: 'w', bell: 'w', mbox: 'w', glass: 'w', pad: 'm', warm: 'm', choir: 'w', trem: 'm' };
 const LOWREG = { bass: 1, sbass: 1 };
@@ -148,19 +148,19 @@ function nz(t, v, tc, out, ft, fr, q, a) {
   s.connect(fl); fl.connect(g); g.connect(out); fin(s, [s, fl, g]);
 }
 const DR = {
-  k: (t, v, o) => tone(t, 150, 48, 0.07, v * 0.5, 0.1, o),
+  k: (t, v, o) => { tone(t, 160, 50, 0.07, v * 0.4, 0.09, o); nz(t, v * 0.1, 0.008, o, 'highpass', 2500); },
   s: (t, v, o) => { nz(t, v * 0.26, 0.07, o, 'highpass', 1500); tone(t, 220, 160, 0.03, v * 0.2, 0.05, o, 'triangle'); },
-  h: (t, v, o) => nz(t, v * 0.12, 0.018, o, 'highpass', 8000),
-  O: (t, v, o) => nz(t, v * 0.12, 0.09, o, 'highpass', 7000),
-  sh: (t, v, o) => nz(t, v * 0.16, 0.035, o, 'bandpass', 5500, 1.2, 0.012),
-  b: (t, v, o) => nz(t, v * 0.13, 0.06, o, 'highpass', 6500),
-  f: (t, v, o) => tone(t, 125, 62, 0.05, v * 0.45, 0.13, o),
-  F: (t, v, o) => { tone(t, 420, 300, 0.02, v * 0.18, 0.035, o, 'triangle'); nz(t, v * 0.07, 0.02, o, 'bandpass', 3000, 1); },
-  t: (t, v, o) => tone(t, 210, 130, 0.06, v * 0.36, 0.16, o),
-  T: (t, v, o) => tone(t, 140, 80, 0.06, v * 0.42, 0.2, o),
-  tk: (t, v, o) => { tone(t, 112, 46, 0.07, v * 0.48, 0.26, o); nz(t, v * 0.2, 0.05, o, 'lowpass', 500); },
-  ti: (t, v, o, f) => { f = f || 73; tone(t, f * 1.25, f, 0.04, v * 0.38, 0.34, o); nz(t, v * 0.08, 0.04, o, 'lowpass', 700); },
-  c: (t, v, o) => nz(t, v * 0.2, 0.5, o, 'highpass', 5000),
+  h: (t, v, o) => nz(t, v * 0.14, 0.018, o, 'highpass', 8000),
+  O: (t, v, o) => nz(t, v * 0.14, 0.09, o, 'highpass', 7000),
+  sh: (t, v, o) => nz(t, v * 0.22, 0.035, o, 'bandpass', 5500, 1.2, 0.012),
+  b: (t, v, o) => nz(t, v * 0.15, 0.06, o, 'highpass', 6500),
+  f: (t, v, o) => { tone(t, 135, 70, 0.05, v * 0.34, 0.12, o); nz(t, v * 0.07, 0.012, o, 'bandpass', 1200, 1); },
+  F: (t, v, o) => { tone(t, 420, 300, 0.02, v * 0.2, 0.035, o, 'triangle'); nz(t, v * 0.12, 0.02, o, 'bandpass', 3000, 1); },
+  t: (t, v, o) => tone(t, 230, 140, 0.06, v * 0.32, 0.15, o, 'triangle'),
+  T: (t, v, o) => tone(t, 150, 88, 0.06, v * 0.36, 0.18, o, 'triangle'),
+  tk: (t, v, o) => { tone(t, 118, 52, 0.07, v * 0.36, 0.24, o); nz(t, v * 0.3, 0.05, o, 'lowpass', 900); },
+  ti: (t, v, o, f) => { f = f || 73; tone(t, f * 1.25, f, 0.04, v * 0.3, 0.32, o, 'triangle'); nz(t, v * 0.12, 0.04, o, 'lowpass', 1200); },
+  c: (t, v, o) => nz(t, v * 0.24, 0.5, o, 'highpass', 4500),
   r: (t, v, o) => tone(t, 1100, 900, 0.02, v * 0.2, 0.022, o, 'triangle'),
   cl: (t, v, o) => { nz(t, v * 0.4, 0.05, o, 'bandpass', 1500, 1.2); nz(t + 0.012, v * 0.32, 0.05, o, 'bandpass', 1700, 1.2); },
   a: (t, v, o) => { tone(t, 1130, 1130, 1, v * 0.07, 0.09, o, 'square'); tone(t, 1667, 1667, 1, v * 0.05, 0.07, o, 'square'); },
@@ -168,7 +168,7 @@ const DR = {
 const DBUS = { s: 'm', c: 'w', ti: 'm', tk: 'm', cl: 'm', a: 'm' };
 // shaped noise sweep used by riser / whoosh / reverse cymbal
 function sweep(t, len, v, out, ft, f0, f1, q, up) {
-  const g = G(0), s = NZ(t, t + len + 0.3), fl = F(ft, f0, q);
+  const g = G(0), s = NZ(t, t + (up ? len + 0.3 : len * 1.6 + 0.3)), fl = F(ft, f0, q);
   fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + len);
   g.gain.setValueAtTime(0.0001, t);
   if (up) { g.gain.exponentialRampToValueAtTime(v, t + len); g.gain.setTargetAtTime(0, t + len, 0.03); }
@@ -186,7 +186,7 @@ const FX = {
     lp.frequency.setValueAtTime(4200, t); lp.frequency.setTargetAtTime(600, t, 0.45);
     [1, 2, 3, 4, 6, 8].forEach((m, i) => { const os = O('sawtooth', f * m, t, end, i % 2 ? 7 : -7); os.connect(lp); nodes.push(os); first = first || os; });
     lp.connect(g); g.connect(o); fin(first, nodes);
-    DR.tk(t, v * 0.8, o); DR.c(t, v * 1.1, o); tone(t, 70, 36, 0.25, v * 0.25, 0.4, o);
+    DR.tk(t, v * 0.9, o); DR.c(t, v * 1.1, o); tone(t, 80, 42, 0.25, v * 0.2, 0.35, o);
   },
   toll: (t, o, n, v) => fm(t, mtof(n || 50), (v || 1) * 0.22, o, 3.5, 2.2, 1.6),
   // floorboard creak: slow pulse train ringing two narrow resonances
@@ -380,14 +380,14 @@ T.zone6 = { key: 69, sc: 'lyd', bpm: 108, s: [
 const Z7A = '1 - - - 3 - 2 1 | 2 - - 1 7, - 1 - | 1 - - - 3 - 4 5 | 4 - 3 - 2 - - - | 5 - - - 6 - 5 4 | 5 - - 3 4 - 2 - | 3 - 2 1 2 - 1 7, | 1 - - - - - . .';
 const Z7D = { k: 'x...x...x...x.x.', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' };
 T.zone7 = { key: 60, sc: 'phr', bpm: 132, s: [
-  { bars: 8, ch: '1 | 2 1 | 1 | 4 2 | 3 | 1 7 | 1 2 | 1', p: [m('brass', Z7A), m('brass', Z7A, { o: -1, v: 0.6 }), a('sbass', '0 0 3 0 0 0 3 0', { r: 36, v: 0.8 }), st('pizz', 'x.xxx.xxx.xxx.xx', { d: 1, r: 48, v: 0.3, n: 1 }), c('warm', { v: 0.35, r: 48 }), dr(Object.assign({ a: '..........x.....' }, Z7D), { v: 0.85, n: 1 })] },
-  { bars: 8, ch: '1 | 6 1 | 6 4 | 1 2 | 1 | 6 1 | 7 | 1', p: [m('horn', TH, { v: 0.9 }), m('fiddle', TH, { o: 1, v: 0.4 }), a('sbass', '0 0 3 0 0 0 3 0', { r: 36, v: 0.8 }), c('choir', { v: 0.3, r: 48 }), dr(Object.assign({ a: '..x.......x.....', T: '..............xx' }, Z7D), { v: 0.85, n: 1 })] },
-  { bars: 4, ch: '1p | 1p | 2 | 1p', p: [a('sbass', '0 0 3 0 0 0 3 0', { r: 36, v: 0.8 }), st('brass', 'x..x..x.........', { d: 1, r: 48, v: 0.5, len: 2 }), dr({ k: 'x..x..x.x..x..x.', a: '....x.......x...', t: '..........xx....', T: '............xxxx', h: 'x.x.x.x.x.x.x.x.' }, { v: 0.85, n: 1 })] },
+  { bars: 8, ch: '1 | 2 1 | 1 | 4 2 | 3 | 1 7 | 1 2 | 1', p: [m('brass', Z7A), m('brass', Z7A, { o: -1, v: 0.6 }), a('sbass', '0 0 3 0 0 0 3 0', { r: 36, v: 0.65 }), st('pizz', 'x.xxx.xxx.xxx.xx', { d: 1, r: 48, v: 0.3, n: 1 }), c('warm', { v: 0.35, r: 48 }), dr(Object.assign({ a: '..........x.....' }, Z7D), { v: 0.85, n: 1 })] },
+  { bars: 8, ch: '1 | 6 1 | 6 4 | 1 2 | 1 | 6 1 | 7 | 1', p: [m('horn', TH, { v: 0.9 }), m('fiddle', TH, { o: 1, v: 0.4 }), a('sbass', '0 0 3 0 0 0 3 0', { r: 36, v: 0.65 }), c('choir', { v: 0.3, r: 48 }), dr(Object.assign({ a: '..x.......x.....', T: '..............xx' }, Z7D), { v: 0.85, n: 1 })] },
+  { bars: 4, ch: '1p | 1p | 2 | 1p', p: [a('sbass', '0 0 3 0 0 0 3 0', { r: 36, v: 0.65 }), st('brass', 'x..x..x.........', { d: 1, r: 48, v: 0.5, len: 2 }), dr({ k: 'x..x..x.x..x..x.', a: '....x.......x...', t: '..........xx....', T: '............xxxx', h: 'x.x.x.x.x.x.x.x.' }, { v: 0.85, n: 1 })] },
 ] };
 // ---- zone8 shadow: ominous C# minor; villain motif over choir and a heartbeat drum
 T.zone8 = { key: 61, sc: 'min', bpm: 60, s: [
-  { bars: 8, ch: '1 | 1 | 6 | 4 | 1 | 1 | 1 | 5M', p: [m('brass', VIL + ' | . . . . . . . . | . . . . . . . . | 1 . 3 . #4 - - 3 | 5 - - - #4 - - - | 1 - b2 - 1 - - - | . . . . . . . .', { o: -1 }), m('bell', ". . . . . . . . | . . . . . . . . | 3 - - - - - - - | 1 - - - - - - - | . . . . . . . . | . . . . . . . . | . . . . . . . . | 5 - - - - - - -", { o: -1, v: 0.5 }), a('bass', '0 - - - - - - -', { r: 37, v: 0.6 }), c('choir', { v: 0.45, r: 49 }), dr({ tk: 'x..o............' }, { v: 0.7, n: 1 })] },
-  { bars: 8, ch: '1 | 6 1 | 1 | 1 | 1 | 6 1 | 1 | 5M', p: [m('mbox', "1 - - 2 3 - 5 - | 6 - 5 3 5 - - - | . . . . . . . . | . . . . . . . . | 1 - - 2 3 - 5 - | 6 - 5 - #4 - - - | . . . . . . . . | . . . . . . . .", { o: 1, v: 0.7 }), m('brass', '. . . . . . . . | . . . . . . . . | 1 . 3 . #4 - - 3 | 1 - - - - - - - | . . . . . . . . | . . . . . . . . | 1 - b2 - 1 - - - | . . . . . . . .', { o: -1 }), a('bass', '0 - - - - - - -', { r: 37, v: 0.6 }), c('choir', { v: 0.45, r: 49 }), c('trem', { v: 0.2, r: 73, alt: 2 }), dr({ tk: 'x..o............' }, { v: 0.7, n: 1 })] },
+  { bars: 8, ch: '1 | 1 | 6 | 4 | 1 | 1 | 1 | 5M', p: [m('brass', VIL + ' | . . . . . . . . | . . . . . . . . | 1 . 3 . #4 - - 3 | 5 - - - #4 - - - | 1 - b2 - 1 - - - | . . . . . . . .', { o: -1 }), m('bell', ". . . . . . . . | . . . . . . . . | 3 - - - - - - - | 1 - - - - - - - | . . . . . . . . | . . . . . . . . | . . . . . . . . | 5 - - - - - - -", { o: -1, v: 0.5 }), a('bass', '0 - - - - - - -', { r: 37, v: 0.45 }), c('choir', { v: 0.45, r: 49 }), dr({ tk: 'x..o............' }, { v: 0.7, n: 1 })] },
+  { bars: 8, ch: '1 | 6 1 | 1 | 1 | 1 | 6 1 | 1 | 5M', p: [m('mbox', "1 - - 2 3 - 5 - | 6 - 5 3 5 - - - | . . . . . . . . | . . . . . . . . | 1 - - 2 3 - 5 - | 6 - 5 - #4 - - - | . . . . . . . . | . . . . . . . .", { o: 1, v: 0.7 }), m('brass', '. . . . . . . . | . . . . . . . . | 1 . 3 . #4 - - 3 | 1 - - - - - - - | . . . . . . . . | . . . . . . . . | 1 - b2 - 1 - - - | . . . . . . . .', { o: -1 }), a('bass', '0 - - - - - - -', { r: 37, v: 0.45 }), c('choir', { v: 0.45, r: 49 }), c('trem', { v: 0.2, r: 73, alt: 2 }), dr({ tk: 'x..o............' }, { v: 0.7, n: 1 })] },
 ] };
 // ---- night: stand-alone nocturne, E minor 3/4 — the lullaby on music box with crickets
 T.night = { key: 64, sc: 'min', bpm: 66, bar: 12, s: [
@@ -426,12 +426,12 @@ T.trial = { key: 69, sc: 'dor', bpm: 132, bar: 20, s: [
 // ---- boss1 Mossback the Elder Treant: lumbering 12/8 in E minor, low brass + wood
 const B1A = '1 - - 1 - 5, 1 - - 3 - 2 | 1 - - 1 - 5, 7, - - 2 - 1 | 1 - - 1 - 5, 1 - - 3 - 4 | 5 - - 4 - 3 2 - - #7, - -';
 const B1B = "5 - 6 5 - 3 1 - - 3 - 5 | 6 - 5 4 - 2 7, - - 2 - 4 | 5 - 6 5 - 3 1 - 3 5 - 1' | 5 - 6 5 - 4 3 - 2 1 - -";
-const B1D = { tk: 'X.....x..x..', r: '..x..x..x..x', k: 'x....xx.....' };
+const B1D = { tk: 'X.....x..x..', r: '..x..x..x..x', k: 'x....oo.....' };
 T.boss1 = { key: 64, sc: 'min', bpm: 104, bar: 12, spb: 3, s: [
-  { bars: 4, ch: '1 | 1 7 | 1 | 1 5M', p: [m('brass', B1A, { d: 1, o: -1 }), m('reed', B1A, { d: 1, v: 0.5, alt: 2 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.8 }), st('pizz', '..x..x..x..x', { d: 1, r: 52, v: 0.4 }), dr(B1D, { v: 0.9 })] },
-  { bars: 4, ch: '1 | 1 7 | 1 | 1 5M', p: [m('brass', B1A, { d: 1, o: -1 }), m('reed', B1A, { d: 1, v: 0.6 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.8 }), st('pizz', '..x..x..x..x', { d: 1, r: 52, v: 0.4 }), c('trem', { v: 0.3, r: 64 }), dr(Object.assign({ s: '...x.....x..' }, B1D), { v: 0.9 })] },
-  { bars: 4, ch: '1 | 4 7 | 1 | 5M 1', p: [m('reed', B1B, { d: 1 }), m('fiddle', B1B, { d: 1, v: 0.5 }), m('brass', '1 - - - - - 5, - - - - - | 4, - - - - - 7, - - - - - | 1 - - - - - 5, - - - - - | 5, - - - - - 1 - - - - -', { d: 1, o: -1, v: 0.7 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.8 }), c('warm', { v: 0.4, r: 52 }), dr(Object.assign({ s: '...x.....x..' }, B1D), { v: 0.9 })] },
-  { bars: 4, ch: '1 | 4 7 | 1 | 5M 1', p: [m('reed', B1B, { d: 1 }), m('fiddle', B1B, { d: 1, o: 1, v: 0.45 }), m('brass', B1B, { d: 1, o: -1, v: 0.6 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.8 }), c('trem', { v: 0.3, r: 64 }), dr(Object.assign({ s: '...x.....x..', T: tail(48, 'xxxxxxx') }, B1D), { v: 0.9 })] },
+  { bars: 4, ch: '1 | 1 7 | 1 | 1 5M', p: [m('brass', B1A, { d: 1, o: -1 }), m('reed', B1A, { d: 1, v: 0.5, alt: 2 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.65 }), st('pizz', '..x..x..x..x', { d: 1, r: 52, v: 0.4 }), dr(B1D, { v: 0.9 })] },
+  { bars: 4, ch: '1 | 1 7 | 1 | 1 5M', p: [m('brass', B1A, { d: 1, o: -1 }), m('reed', B1A, { d: 1, v: 0.6 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.65 }), st('pizz', '..x..x..x..x', { d: 1, r: 52, v: 0.4 }), c('trem', { v: 0.3, r: 64 }), dr(Object.assign({ s: '...x.....x..' }, B1D), { v: 0.9 })] },
+  { bars: 4, ch: '1 | 4 7 | 1 | 5M 1', p: [m('reed', B1B, { d: 1 }), m('fiddle', B1B, { d: 1, v: 0.5 }), m('brass', '1 - - - - - 5, - - - - - | 4, - - - - - 7, - - - - - | 1 - - - - - 5, - - - - - | 5, - - - - - 1 - - - - -', { d: 1, o: -1, v: 0.7 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.65 }), c('warm', { v: 0.4, r: 52 }), dr(Object.assign({ s: '...x.....x..' }, B1D), { v: 0.9 })] },
+  { bars: 4, ch: '1 | 4 7 | 1 | 5M 1', p: [m('reed', B1B, { d: 1 }), m('fiddle', B1B, { d: 1, o: 1, v: 0.45 }), m('brass', B1B, { d: 1, o: -1, v: 0.6 }), a('sbass', '0 - - 0 - 0 0 - - 0 - -', { d: 1, r: 40, v: 0.65 }), c('trem', { v: 0.3, r: 64 }), dr(Object.assign({ s: '...x.....x..', T: tail(48, 'xxxxxxx') }, B1D), { v: 0.9 })] },
 ] };
 // ---- boss2 Sandscourge the Scorpion King: scuttling 7/8 (2+2+3) in A phrygian-dominant
 const B2A = '1 2 1 7, 1 - 3 | 2 1 2 3 4 - 3 | 1 2 1 7, 1 - 5 | 4 3 2 3 1 - -';
@@ -455,8 +455,8 @@ const B4A = '1 - - 1 - - 5, - | 1 - - 3 - - 2 - | 1 - - 1 - - 5, - | 6, - - 7, -
 const B4B = '5 - - - 6 - 5 - | 3 - - - - - 1 - | 4 - - - 5 - 4 - | 2 - - - #7, - - -';
 const B4D = { tk: 'X.....x.....x...', s: '........X.......', a: '......o.......o.' };
 T.boss4 = { key: 65, sc: 'min', bpm: 96, s: [
-  { bars: 4, ch: '1p | 1p | 1p | 6 - - 7 - - 1p -', p: [m('brass', B4A, { o: -1 }), m('sbass', B4A, { o: -2, v: 0.8 }), st('brass', 'x..x..x.', { r: 53, v: 0.45, len: 1 }), dr(Object.assign({ c: head(64, 'x') }, B4D), { v: 1 })] },
-  { bars: 4, ch: '1p | 1p | 1p | 6 - - 7 - - 1p -', p: [m('brass', B4A, { o: -1 }), m('sbass', B4A, { o: -2, v: 0.8 }), m('lead', B4A, { v: 0.5 }), st('brass', 'x..x..x.', { r: 53, v: 0.45, len: 1 }), c('trem', { v: 0.3, r: 65 }), dr(Object.assign({ ti: tail(64, 'xxxxxxxxxxxxxxxx') }, B4D), { v: 1 })] },
+  { bars: 4, ch: '1p | 1p | 1p | 6 - - 7 - - 1p -', p: [m('brass', B4A, { o: -1 }), m('sbass', B4A, { o: -2, v: 0.65 }), st('brass', 'x..x..x.', { r: 53, v: 0.45, len: 1 }), dr(Object.assign({ c: head(64, 'x') }, B4D), { v: 1 })] },
+  { bars: 4, ch: '1p | 1p | 1p | 6 - - 7 - - 1p -', p: [m('brass', B4A, { o: -1 }), m('sbass', B4A, { o: -2, v: 0.65 }), m('lead', B4A, { v: 0.5 }), st('brass', 'x..x..x.', { r: 53, v: 0.45, len: 1 }), c('trem', { v: 0.3, r: 65 }), dr(Object.assign({ ti: tail(64, 'xxxxxxxxxxxxxxxx') }, B4D), { v: 1 })] },
   { bars: 4, ch: '1 | 6 | 4 | 5M', p: [m('horn', B4B), c('choir', { v: 0.5, r: 53 }), m('sbass', '1 - - 1 - - 1 - | 6, - - 6, - - 6, - | 4, - - 4, - - 4, - | 5, - - 5, - - 5, -', { o: -1, v: 0.8 }), dr(B4D, { v: 1 })] },
   { bars: 4, ch: '1 | 6 | 4 | 5M', p: [m('horn', B4B), m('fiddle', B4B, { o: 1, v: 0.5 }), c('choir', { v: 0.5, r: 53 }), m('sbass', '1 - - 1 - - 1 - | 6, - - 6, - - 6, - | 4, - - 4, - - 4, - | 5, - - 5, - - 5, -', { o: -1, v: 0.8 }), dr(Object.assign({ ti: tail(64, 'x.x.x.x.xxxxxxxx'), k: '..x.....x.x.....' }, B4D), { v: 1 })] },
 ] };
@@ -481,10 +481,10 @@ T.boss6 = { key: 59, sc: 'min', bpm: 168, s: [
 const B7R = "1 1 1' 1 1 1' 1 1 3 3 1 1 2 2 1 1 | 1 1 1' 1 1 1' 1 1 5 5 4 4 2 2 3 2";
 const B7A = '1 - . 1 - . 2 - | 1 - . 7, - . 1 - | 1 - . 1 - . 3 - | 2 - - - - - . . | 5 - . 5 - . 6 - | 5 - . 4 - . 3 - | 4 - . 3 - . 2 - | 1 - - - - - . .';
 const B7B = "5 - - - - - 6 5 | 4 - - - 3 - - - | 2 - - - - - 3 4 | 5 - - - - - - - | 1' - - - - - 2' 1' | 7 - - - 6 - - - | 5 - 4 - 3 - 2 - | 1 - - - . . . .";
-const B7D = { k: 'x.xxx.xxx.xxx.xx', s: '....X.......X...', h: 'x.x.x.x.x.x.x.x.' };
+const B7D = { k: 'x.oox.oox.oox.oo', s: '....X.......X...', h: 'x.x.x.x.x.x.x.x.' };
 T.boss7 = { key: 61, sc: 'phr', bpm: 176, s: [
-  { bars: 8, ch: '1p | 1p | 1p | 2 | 1p | 3 | 2 | 1p', p: [m('brass', B7A), m('brass', B7A, { o: -1, v: 0.6 }), m('sbass', B7R, { d: 1, o: -1, v: 0.75, g: 0.8 }), c('trem', { v: 0.25, r: 61, alt: 2 }), dr(Object.assign({ a: '......x.......x.' }, B7D), { v: 0.85 })] },
-  { bars: 8, ch: '1 | 4 3 | 2 | 1p | 6 | 7 6 | 3 2 | 1p', p: [m('lead', B7B, { o: 1, v: 0.9 }), m('fiddle', B7B, { v: 0.6 }), m('sbass', B7R, { d: 1, o: -1, v: 0.75, g: 0.8 }), c('choir', { v: 0.4, r: 61 }), dr(Object.assign({ c: head(64, 'x'), T: tail(128, 'xxxx') }, B7D), { v: 0.85 })] },
+  { bars: 8, ch: '1p | 1p | 1p | 2 | 1p | 3 | 2 | 1p', p: [m('brass', B7A), m('brass', B7A, { o: -1, v: 0.6 }), m('sbass', B7R, { d: 1, o: -1, v: 0.65, g: 0.8 }), c('trem', { v: 0.25, r: 61, alt: 2 }), dr(Object.assign({ a: '......x.......x.' }, B7D), { v: 0.85 })] },
+  { bars: 8, ch: '1 | 4 3 | 2 | 1p | 6 | 7 6 | 3 2 | 1p', p: [m('lead', B7B, { o: 1, v: 0.9 }), m('fiddle', B7B, { v: 0.6 }), m('sbass', B7R, { d: 1, o: -1, v: 0.65, g: 0.8 }), c('choir', { v: 0.4, r: 61 }), dr(Object.assign({ c: head(64, 'x'), T: tail(128, 'xxxx') }, B7D), { v: 0.85 })] },
 ] };
 // ---- boss8 Malgrath the Void King: D minor. ph0 ominous opening (villain motif over choir),
 //      ph1 battle (motif in fast brass over string ostinato), ph2 finale (the heroes' theme fights back)
@@ -591,6 +591,10 @@ function build() {
   const sr = ctx.sampleRate, nb = ctx.createBuffer(1, sr * 2, sr), nd = nb.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = rnd() * 2 - 1;
   M.noise = nb;
+  // band-limited custom timbres (one oscillator each): harmonic amplitudes from the fundamental up
+  M.w = {};
+  const wave = (name, h) => { const re = new Float32Array(h.length + 1), im = new Float32Array(h.length + 1); h.forEach((x, i) => { im[i + 1] = x; }); M.w[name] = ctx.createPeriodicWave(re, im); };
+  wave('wflute', [1, 0.5, 0.24, 0.11, 0.06, 0.03]); wave('wclar', [1, 0.04, 0.55, 0.03, 0.3, 0.02, 0.16, 0, 0.08]); wave('whorn', [1, 0.7, 0.5, 0.36, 0.24, 0.15, 0.09, 0.05, 0.03]);
   M.vol = G(on ? vol : 0); M.duck = G(1); M.mus = G(1); M.pre = G(PRE); M.rev = G(1); M.sting = G(1); M.fill = G(1);
   M.night = F('lowpass', 20000, 0.5);
   M.comp = ctx.createDynamicsCompressor();
@@ -600,7 +604,7 @@ function build() {
   for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, ax = Math.abs(x); cv[i] = ax < 0.6 ? x : Math.sign(x) * (0.6 + 0.35 * Math.tanh((ax - 0.6) / 0.35)); }
   M.clip.curve = cv;
   // reverb: synthetic impulse response (no asset), feedback-delay fallback if the convolver is refused
-  const rout = G(0.85), rlp = F('lowpass', 5200, 0.5);
+  const rout = G(0.85), rlp = F('lowpass', 7000, 0.5);
   try {
     const len = Math.floor(sr * (LOW ? 1.2 : 1.7)), ir = ctx.createBuffer(2, len, sr);
     for (let chn = 0; chn < 2; chn++) { const d = ir.getChannelData(chn); let lpv = 0; for (let i = 0; i < len; i++) { const x = i / len, w = (rnd() * 2 - 1) * Math.pow(1 - x, 2.4) * Math.min(1, i / (0.01 * sr)); lpv += (w - lpv) * (0.75 - 0.5 * x); d[i] = lpv; } }
@@ -611,10 +615,11 @@ function build() {
   }
   rlp.connect(rout); rout.connect(M.mus);
   M.fill.connect(M.mus); { const s = G(0.3); M.fill.connect(s); s.connect(M.rev); }
-  // decks + reverb -> night low-pass -> stinger duck -> pre-gain -> compressor -> soft clipper -> user volume
+  // decks + reverb -> night low-pass -> stinger duck -> pre-gain -> EQ tilt -> compressor -> soft clipper -> user volume
   M.mus.connect(M.night); M.night.connect(M.duck); M.duck.connect(M.pre);
   M.sting.connect(M.pre); { const s = G(0.3); M.sting.connect(s); s.connect(M.rev); }
-  M.pre.connect(M.comp); M.comp.connect(M.clip); M.clip.connect(M.vol); M.vol.connect(ctx.destination);
+  const hp = F('highpass', 40, 0.7), ls = F('lowshelf', 150), hs = F('highshelf', 3000); ls.gain.value = -3; hs.gain.value = 4; // phone-friendly tilt
+  M.pre.connect(hp); hp.connect(ls); ls.connect(hs); hs.connect(M.comp); M.comp.connect(M.clip); M.clip.connect(M.vol); M.vol.connect(ctx.destination);
   // shared LFOs (vibrato, tremolo) — run for the life of the context
   const v = ctx.createOscillator(); v.frequency.value = 5.3; M.vibS = G(7); M.vibM = G(15); v.connect(M.vibS); v.connect(M.vibM); v.start();
   const tr = ctx.createOscillator(); tr.frequency.value = 12.5; M.tremG = G(0.42); tr.connect(M.tremG); tr.start();
@@ -739,8 +744,8 @@ export const Music = {
       opts = opts || {};
       if (!T[id]) { if (/^zone\d+$/.test(id)) id = 'zone0'; else if (/^boss\d+$/.test(id)) id = 'boss1'; else return; }
       if (opts.night != null) night = !!opts.night;
-      if (opts.intensity !== undefined) inten = opts.intensity == null ? null : clamp(+opts.intensity, 0, 1);
-      if (want && !want.cs && want.id === id && !opts.restart) { if (ctx && on) applyNight(); return; }
+      if (want && !want.cs && want.id === id && !opts.restart) { if (opts.intensity !== undefined) this.setIntensity(opts.intensity); if (ctx && on) applyNight(); return; }
+      inten = opts.intensity == null ? null : clamp(+opts.intensity || 0, 0, 1); // intensity never leaks from one track to the next
       want = { id, cs: false, opts }; if (!ctx || !on) return;
       begin(T[id], id, opts.fade == null ? 1.2 : Math.max(0.02, +opts.fade), 0);
     } catch (e) { /* ignore */ }
