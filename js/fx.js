@@ -1,6 +1,7 @@
 // Adventure of Dimensions — visual effects (pure visuals, no gameplay). See "FX contract" in docs/DESIGN.md.
 //
-//   const fx = new Fx(scene, camera, { low: isTouch });   // low = phone budget (220 particles / 90 shapes instead of 500 / 170)
+//   const fx = new Fx(scene, camera, { low: isTouch });   // low = phone budget (220 particles / 90 shapes instead of 500 / 170);
+//                                                         // telegraphs, pools and monster beams may use 40 (low: 24) shapes beyond the cap
 //   fx.update(dt, time);                                  // once per frame
 //   primitives : burst(pos,color,n=8,speed=4)  ring(x,y,z,r,color)  beam(a,b,color,w=.35)  lightning(a,b,color)
 //                pillar(x,y,z,r,color,h=14)  marker(x,y,z,r,color,dur)  trail(pos,color)  elemHit(pos,elem,power=1)
@@ -10,8 +11,21 @@
 //   skills     : skill(kind, o)   kind nova|volley|beam|dash|meteor|buff|heal|spin|chain|cast
 //                o = { pos, dir, to, pts, r, len, w, dur, elem, rank:1..5, ult, obj }   (plain JSON except the optional obj)
 //                meteorDelay(i, n, dur = 1.2) -> seconds until strike i of n lands (see the method for the formula)
-//   ambience   : ambient(zone 0..8, nightF 0..1, camPos, dt)   every frame
+//   monsters   : telegraph(kind, o)   ground decal that fills over o.dur then flashes (danger red unless o.color)
+//                  circle {x,y,z | pos, r, dur, color}   line {a, b, w, dur, color}   cone {pos, dir, len, angle, dur, color}
+//                mobFx(kind, o)   every kind takes an optional color:
+//                  charge {a,b}  leap {a,b,dur,r}  slam {pos,r}  breath {pos,dir,len,angle,dur,elem}  beam {a,b,dur,w}
+//                  lob {a,b,dur,r}  pool {pos,r,dur}  web {pos}  freeze {pos}  poison {pos}  pull {a,b}  summon {pos}
+//                  split {pos}  explodeFuse {obj|pos,dur} -> { stop() }  explode {pos,r}  burrowIn {pos}  burrowOut {pos}
+//                  blink {a,b}  howl {pos,r}  heal {pos}  shieldBreak {pos}
+//                aura kinds for statuses: slow | poison | root | shield | stealth | enrage (plus the ones above)
+//   world      : ritual(kind, o)   light {pos}  break {pos,to}  bell {pos,r}  bossArrive {pos,r}  geyser {pos,dur,warn}
+//                  warp {a,b}  vent {pos}  bounce {pos}   (all take an optional color)
+//   party      : party(kind, o)   combo {pos,elemA,elemB}  riftOpen {pos,r} -> { stop() }  riftClose {pos}  wave {pos,r,n}
+//                  vaultOpen {pos,dir}  revive {pos}      (ritual() and party() share one table: either name works)
+//   ambience   : ambient(zone 0..9, nightF 0..1, camPos, dt, opts)   every frame; opts.underground hides sky weather
 //   housekeeping: clear()   extras: flash(color,strength,dur)  warm(renderer)  stats()  dispose()
+//   angles are the full cone angle in radians (values above 6.3 are read as degrees).
 //   `pos`, `a`, `b` accept a THREE.Vector3, any {x,y,z} or an [x,y,z] array.
 //
 // How it stays cheap: every particle is one instance of two InstancedMeshes (solid + additive cubes, 2 draw calls, hard
@@ -26,7 +40,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _c = new THREE.Color(), RGB = new Map();
 const rgb = (hex) => { let a = RGB.get(hex); if (!a) { _c.setHex(hex); RGB.set(hex, a = [_c.r, _c.g, _c.b]); } return a; };
 const tint = (h, k) => (Math.round((h >> 16 & 255) + (255 - (h >> 16 & 255)) * k) << 16) | (Math.round((h >> 8 & 255) + (255 - (h >> 8 & 255)) * k) << 8) | Math.round((h & 255) + (255 - (h & 255)) * k);
-const _a = new V3(), _b = new V3(), _d = new V3(), _o = new V3(), UP = new V3(0, 1, 0), DOWN = new V3(0, -1, 0), FWD = new V3(0, 0, 1);
+const dark = (h, k) => (Math.round((h >> 16 & 255) * k) << 16) | (Math.round((h >> 8 & 255) * k) << 8) | Math.round((h & 255) * k);
+const _q = new THREE.Quaternion(), _a = new V3(), _b = new V3(), _d = new V3(), _o = new V3(), UP = new V3(0, 1, 0), DOWN = new V3(0, -1, 0), FWD = new V3(0, 0, 1);
 const objPos = (o, out) => (o.parent && o.parent.parent ? o.getWorldPosition(out) : out.copy(o.position));
 
 // element palettes: c main, hi highlight, lo dark/secondary, x extra, w white-hot core, d volume (domes), g glow
@@ -40,6 +55,9 @@ const PAL = {
 const HEAL = { c: 0x5cf07a, hi: 0xd8ffd0, lo: 0x2fae5a, x: 0x9dffb0, w: 0xffffff, d: 0x5cf07a, g: 0x8dffa0 };
 const RARITY = [0xb8b8b8, 0x6fdc5a, 0x4aa8ff, 0xb86cff, 0xffc83c];
 const GOLD = 0xffd75e;
+// monster danger language: hot red telegraphs, orange highlights, void purple magic
+const DNG = { c: 0xff3a24, hi: 0xffb03c, lo: 0x8a1428, v: 0xa23cff, dust: 0xcbbd9c, dirt: 0x7a5a3a };
+const BREATH = { fire: [0xfff3c0, 0xffd23c, 0xc0260c, true], water: [0xffffff, 0xbfeaff, 0x6fb8ff, true], earth: [0xd8ff8a, 0x7fdc3c, 0x3a7a1c, false], wind: [0xffffff, 0xd8f4ff, 0xb48cff, true], none: [0xe8b0ff, 0xa23cff, 0x4a1c8a, true] };
 
 // ---------------------------------------------------------------- shared geometry (unit sized, built once)
 let G = null;
@@ -94,8 +112,14 @@ function geos() {
     box: alpha(new THREE.BoxGeometry(1, 1, 1), () => 1, (i) => FACE[i >> 2]),                                             // face-shaded cube
     cone: alpha(new THREE.ConeGeometry(1, 1, 4).rotateX(Math.PI), (x, y) => 0.35 + 0.65 * (0.5 - y)),                     // spear, tip down
     arc: arcGeo(2.5, 14, 0.36), plus: plusGeo(),
+    strip: alpha(R(new THREE.PlaneGeometry(1, 1, 10, 8)).translate(0, 0, 0.5), (x, y, z) => (Math.abs(x) > 0.42 || z < 0.01 || z > 0.99 ? 1 : 0.45)),                  // line telegraph along +Z, z 0..1
   };
   return G;
+}
+function secGeo(ang) { // flat sector (cone telegraph) centred on +Z, radius 1; one cached geometry per 10 degrees; returns its key
+  let deg = (ang || 1) > 6.3 ? ang : (ang || 1) * 180 / Math.PI; deg = clamp(Math.round(deg / 10) * 10, 10, 360); const k = 'sec' + deg, h = deg * Math.PI / 360;
+  if (!G[k]) G[k] = alpha(new THREE.RingGeometry(0.001, 1, Math.max(12, (deg / 5) | 0), 10, -Math.PI / 2 - h, 2 * h).rotateX(-Math.PI / 2), (x, y, z) => (Math.hypot(x, z) > 0.95 || (deg < 350 && Math.abs(Math.atan2(x, z)) > h - 0.045 / Math.max(0.2, Math.hypot(x, z))) ? 1 : 0.4)); // crisp border, soft inside
+  return k;
 }
 const hr = (v) => { const h = Math.sin(v) * 43758.5453; return (h - Math.floor(h)) * 2 - 1; }; // cheap hash -> -1..1
 function boltPath(s) { // jagged path from (x0,y0,z0) to (x1,y1,z1) written into the bolt's cross ribbon; same seed = same path
@@ -103,7 +127,7 @@ function boltPath(s) { // jagged path from (x0,y0,z0) to (x1,y1,z1) written into
   let ux = dz, uz = -dx, ul = Math.hypot(ux, uz); if (ul < 1e-3) { ux = 1; uz = 0; ul = 1; } ux /= ul; uz /= ul;
   const vx = dy * uz / len, vy = (dz * ux - dx * uz) / len, vz = -dy * ux / len, amp = Math.min(1.1, len * 0.12), w = s.w, sd = s.seed + s.q * 7.31;
   for (let i = 0, j = 0; i <= BOLT_N; i++) {
-    const f = i / BOLT_N, e = i && i < BOLT_N ? amp : 0, ju = hr(sd + i * 12.9898) * e, jv = hr(sd + i * 4.1414 + 3) * e, px = s.x0 + dx * f + ux * ju + vx * jv, py = s.y0 + dy * f + vy * jv, pz = s.z0 + dz * f + uz * ju + vz * jv;
+    const f = i / BOLT_N, e = i && i < BOLT_N ? amp : 0, ju = hr(sd + i * 12.9898) * e, jv = s.flat ? 0 : hr(sd + i * 4.1414 + 3) * e, px = s.x0 + dx * f + ux * ju + vx * jv, py = s.y0 + dy * f + vy * jv, pz = s.z0 + dz * f + uz * ju + vz * jv;
     A[j++] = px + ux * w; A[j++] = py; A[j++] = pz + uz * w; A[j++] = px - ux * w; A[j++] = py; A[j++] = pz - uz * w;
     A[j++] = px + vx * w; A[j++] = py + vy * w; A[j++] = pz + vz * w; A[j++] = px - vx * w; A[j++] = py - vy * w; A[j++] = pz - vz * w;
   }
@@ -129,12 +153,17 @@ const AMB = {
   glint: { c: [0x9ff0ff, 0xff9af0, 0xffffff, 0xb48cff], s: [0.1, 0.2], a: 1, v: [0, 0.05, 0], j: 0.08, wob: 0.08, wf: 0.6, tw: 1 },
   ember: { c: [0xff8a2c, 0xffd23c, 0xff4a1c], s: [0.09, 0.16], a: 1, v: [0.3, 1.3, 0.1], j: 0.4, wob: 0.6, wf: 1.7, tw: 0.6 },
   ash: { c: [0x6a6260, 0x8a8480, 0x4a4442], s: [0.09, 0.14], a: 0.8, v: [0.4, -0.5, 0.1], j: 0.2, wob: 0.4, wf: 0.9 },
-  mote: { c: [0xb44cff, 0x7a3cff, 0xe07cff, 0x30d0c0], s: [0.11, 0.2], a: 0.9, v: [0, 0.35, 0], j: 0.3, wob: 0.8, wf: 0.7, tw: 0.7 },
+  mote: { c: [0xb44cff, 0x7a3cff, 0xe07cff], s: [0.12, 0.22], a: 0.95, v: [0, 0.6, 0], j: 0.12, wob: 0.3, wf: 0.45, tw: 0.5 },          // low gravity: everything drifts up
+  vwisp: { c: [0x7a3cff, 0x4a2a9a], s: [1.6, 2.8], a: 0.2, v: [0.1, 0.3, 0.05], j: 0.1, wob: 0.1, wf: 0.3 },
+  glim: { c: [0x30d0c0, 0xe07cff, 0xffffff], s: [0.07, 0.12], a: 1, v: [0, 1, 0], j: 0.1, wob: 0.1, wf: 0.5, tw: 1 },
+  dust: { c: [0xffe2a8, 0xd8c8a0, 0xfff4d8], s: [0.05, 0.1], a: 0.7, v: [0.08, 0.03, 0.05], j: 0.12, wob: 0.15, wf: 0.5, tw: 0.5 },      // motes in lantern light
+  drip: { c: [0x9fd8ff, 0xd8f0ff], s: [0.06, 0.1], a: 0.9, v: [0, -8, 0], j: 0, wob: 0, wf: 0 },
+  spore: { c: [0x7fffd0, 0xb0ff7a, 0xc89cff, 0x6ad8ff], s: [0.1, 0.17], a: 1, v: [0, 0.12, 0], j: 0.12, wob: 0.3, wf: 0.6, tw: 0.7, lo: 1 },
   star: { c: [0xffffff, 0xcfe0ff, 0xfff0c0], s: [0.07, 0.12], a: 0.9, v: [0, 0.04, 0], j: 0.05, wob: 0.06, wf: 0.5, tw: 1, night: 1 },
 };
-// per zone: [main kind, every-8th kind, night kind (every 4th point)]
+// per zone: [main kind, every-8th kind, every-4th kind (night-only when the kind says so)]; 9 = caves, 10 = under a roof in any zone
 const ZONE_AMB = [['pollen', 'fly', 'firefly'], ['leaf', 'leaf', 'firefly'], ['sand', 'sand', 'star'], ['spray', 'spray', 'star'], ['gust', 'wisp', 'star'],
-  ['snow', 'snow', 'star'], ['glint', 'glint', 'star'], ['ember', 'ash', 'star'], ['mote', 'mote', 'star']];
+  ['snow', 'snow', 'star'], ['glint', 'glint', 'star'], ['ember', 'ash', 'star'], ['mote', 'vwisp', 'glim'], ['dust', 'drip', 'spore'], ['dust', 'dust', 'dust']];
 const AMB_H = 14; // half size of the weather box around the camera
 
 // ================================================================= Fx
@@ -146,6 +175,7 @@ export class Fx {
     this.shapeCap = opts.shapes || (this.low ? 90 : 170); // hard cap on live pooled meshes
     this.q = this.low ? 0.5 : 1;                         // particle-count multiplier
     this.soft = this.low ? 0.6 : 0.85;                   // above this share of shapeCap, additive extras are skipped
+    this.reserve = this.low ? 24 : 40; this.pri = false; // extra shapes only danger telegraphs / pools / monster beams may use, so they never get dropped
     this.root = new THREE.Group(); this.root.name = 'fx'; scene.add(this.root);
     // particles: struct pool + two instanced cube meshes
     this.P = []; this.pn = 0;
@@ -243,7 +273,7 @@ export class Fx {
   // acquire a shape. Animated by update(): scale a0->a1 (radius) and b0->b1 (length) with `ease`, opacity o with fade-in `fin` s,
   // full until `hold` (0..1 of life) then fading with exponent `pow`; mode 0 = (a,b,a), 1 = (a,a,b), 2 = (a,a,a).
   _sh(key, add, color, x, y, z, dur) {
-    if (this.sn >= this.shapeCap || (add && key !== 'glow' && this.sn > this.shapeCap * this.soft)) return this._ds; // over budget: additive garnish goes first
+    if (this.pri ? this.sn >= this.shapeCap + this.reserve : this.sn >= this.shapeCap || (add && key !== 'glow' && this.sn > this.shapeCap * this.soft)) return this._ds; // over budget: additive garnish goes first
     const pk = add ? key + '+' : key, pool = this.pools[pk] || (this.pools[pk] = []), s = pool.pop() || this._mk(key, add, pk), m = s.m;
     this.S[this.sn++] = s; m.position.set(x, y, z); m.quaternion.identity(); m.scale.setScalar(1e-4); m.material.color.setHex(color); m.material.opacity = 0; this.root.add(m);
     s.t = 0; s.dur = dur; s.delay = 0; s.a0 = s.a1 = s.b0 = s.b1 = 1; s.mode = 0; s.o = 1; s.fin = 0.04; s.hold = 0; s.pow = 1; s.ease = 0; s.spin = 0;
@@ -267,11 +297,11 @@ export class Fx {
   _arc(x, y, z, r, color, dur, spin, add, ang = 0) { const s = this._sh('arc', add, color, x, y, z, dur); s.m.rotation.y = ang; s.a0 = s.a1 = r; s.spin = spin; s.hold = 0.3; return s; }
   _bolt(a, b, color, w, dur, add, seed) { // bolts sharing a seed share a path (coloured glow + white core)
     const s = this._sh('bolt', add, color, 0, 0, 0, dur); if (s === this._ds) return s;
-    s.x0 = a.x; s.y0 = a.y; s.z0 = a.z; s.x1 = b.x; s.y1 = b.y; s.z1 = b.z; s.w = w; s.seed = seed; s.q = 0; s.fn = boltTick; s.flick = 0.35; s.hold = 0.4; boltPath(s); return s;
+    s.x0 = a.x; s.y0 = a.y; s.z0 = a.z; s.x1 = b.x; s.y1 = b.y; s.z1 = b.z; s.w = w; s.seed = seed; s.q = 0; s.flat = false; s.fn = boltTick; s.flick = 0.35; s.hold = 0.4; boltPath(s); return s;
   }
   _later(t, fn) { this.T.push({ t, fn }); }
   _em(dur, rate, fn, obj, x = 0, y = 0, z = 0) { // emitter: calls fn(m, fx) `rate` times a second for dur; follows obj; also the handle returned by aura()
-    if (this.E.length >= 48) return this._de;
+    if (this.E.length >= 64) return this._de;
     const m = { t: 0, dur, rate: rate * this.q, acc: 0, fn, obj: obj || null, x, y, z, i: 0, dead: false, shapes: null, stop: emStop };
     this.E.push(m); return m;
   }
@@ -404,7 +434,7 @@ export class Fx {
   // ---------------------------------------------------------------- auras (follow an Object3D)
   aura(obj, kind, color, dur) {
     if (!obj || !obj.isObject3D) return this._de;
-    const h = (obj.userData && obj.userData.h) || 1.8, rad = ((obj.userData && obj.userData.r) || 0.45) + 0.45, c = color === undefined || color === null ? ({ heal: HEAL.c, burn: PAL.fire.c, chill: 0x9fe0ff, guard: 0x9fd8ff }[kind] || 0xffffff) : color, hi = tint(c, 0.55);
+    const h = (obj.userData && obj.userData.h) || 1.8, rad = ((obj.userData && obj.userData.r) || 0.45) + 0.45, c = color === undefined || color === null ? ({ heal: HEAL.c, burn: PAL.fire.c, chill: 0x9fe0ff, guard: 0x9fd8ff, slow: 0xd8f0ff, poison: 0x7fdc3c, root: 0x6b4a2b, shield: 0x7fd0ff, stealth: 0x9a8cc8, enrage: 0xff2a1c }[kind] || 0xffffff) : color, hi = tint(c, 0.55);
     if (dur === undefined || dur === null) dur = kind === 'awaken' ? Infinity : 3;
     const { x, y, z } = objPos(obj, _a), shapes = [], F = this;
     const att = (key, add, col, oy, a, b, o, spin) => { const s = F._sh(key, add, col, x, y + oy, z, Infinity); if (s !== F._ds) { s.obj = obj; s.oy = oy; s.a0 = s.a1 = a; s.b0 = s.b1 = b; s.o = o; s.spin = spin; s.hold = 1; s.fin = 0.25; shapes.push(s); } return s; };
@@ -431,6 +461,22 @@ export class Fx {
       const EC = [PAL.earth.c, PAL.fire.c, PAL.water.c, 0xc9a8ff];
       att('halo', false, 0xffffff, 0.09, rad + 0.55, 1, 0.9, 1.4).pulse = 0.12; att('halo', false, 0xffffff, h + 0.4, 0.46, 1, 0.95, -2.6); if (!this.low) att('halo', false, 0xffffff, 0.1, rad + 0.95, 1, 0.4, -0.7);
       rate = 12; fn = (m) => { const k = m.i & 3; F._orb(0, 0.05, 0, rad + 0.1, m.t * 2.2 + k * TAU / 4, 2.6, -0.1, rnd(1.4, 2.2), 1.1, rnd(0.1, 0.16), tint(EC[k], 0.35), EC[k], m.i & 4, obj); };
+    } else if (kind === 'slow') { // web / ice clinging to the feet
+      att('disc', false, c, 0.07, rad + 0.35, 1, 0.35, 0.3); att('band', false, hi, 0.09, rad + 0.35, 1, 0.8, -0.5); rate = 5;
+      fn = (m) => { const p = F._orb(0, rnd(0.05, 0.5), 0, rad * rnd(0.7, 1.2), rnd(TAU), 0.8, 0, 0.15, 1, rnd(0.09, 0.14), 0xffffff, c, false, obj); p.stretch = 0; p.vrot = 2; };
+    } else if (kind === 'poison') { // green bubbles
+      att('band', false, c, 0.08, rad + 0.15, 1, 0.6, 0.8).pulse = 0.4; rate = 13; fn = (m) => { const a = rnd(TAU), d = rad * rnd(0.4, 0.9), p = F._p(m.x + Math.cos(a) * d, m.y + rnd(0.2, h * 0.8), m.z + Math.sin(a) * d, rs(0.3), rnd(0.7, 1.5), rs(0.3), rnd(0.5, 0.9), rnd(0.13, 0.25), hi, dark(c, 0.6), m.i % 4 === 0); p.vrot = rs(3); };
+    } else if (kind === 'root') { // roots gripping the legs
+      att('band', false, c, 0.08, rad + 0.2, 1, 0.9, 0.4); att('arc', false, 0x4f8a2c, 0.25, rad + 0.1, 1, 0.9, 1.2); att('arc', false, c, 0.5, rad, 1, 0.9, -1.4).m.rotation.y = 2; rate = 4;
+      fn = (m) => { const a = rnd(TAU), p = F._p(m.x + Math.cos(a) * rad, m.y + 0.1, m.z + Math.sin(a) * rad, 0, rnd(1.5, 2.6), 0, 0.6, rnd(0.1, 0.18), c, 0x4f8a2c, false); p.g = 9; p.vrot = rs(6); };
+    } else if (kind === 'shield') { // translucent bubble sized from the model
+      att('orb', false, c, h * 0.5, rad + 0.45, h * 0.68, 0.24, 0.5); att('orb', true, hi, h * 0.5, rad + 0.48, h * 0.7, 0.16, -0.8).pulse = 0.4; att('band', false, hi, 0.08, rad + 0.5, 1, 0.7, 1);
+      rate = 2; fn = (m) => F._orb(0, rnd(0.2, h), 0, rad + 0.45, rnd(TAU), 1.5, 0, 0.3, 0.5, 0.09, 0xffffff, c, true, obj);
+    } else if (kind === 'stealth') { // faint shimmer
+      rate = 6; fn = (m) => { const p = F._orb(0, rnd(0.1, h), 0, rad * rnd(0.5, 1), rnd(TAU), 1.2, 0, 0.9, 0.6, rnd(0.05, 0.09), c, dark(c, 0.4), true, obj); p.stretch = 0.3; };
+    } else if (kind === 'enrage') { // angry red sparks
+      att('band', false, c, 0.08, rad + 0.3, 1, 0.9, 4).pulse = 0.5; rate = 14;
+      fn = (m) => { const a = rnd(TAU), d = rad * rnd(0.6, 1), p = F._p(m.x + Math.cos(a) * d, m.y + rnd(0.2, h), m.z + Math.sin(a) * d, rs(1.2), rnd(2.5, 5), rs(1.2), rnd(0.25, 0.45), rnd(0.07, 0.13), m.i & 1 ? DNG.hi : 0xffffff, c, m.i % 3 !== 0); p.stretch = 0.14; };
     }
     const m = this._em(dur, rate, fn, obj, x, y, z);
     if (m === this._de) { for (const s of shapes) s.dur = 0; return m; }
@@ -486,9 +532,39 @@ export class Fx {
     if (ult) this._pil(b[0], b[1] - 0.8, b[2], 0.5, 12, pal.d, 0.6);
   }
 
+  // ---------------------------------------------------------------- monsters, rituals, party (v3)
+  _spray(x, y, z, n, c0, c1, sp = 4, up = 1, g = 14, sz = 0.16, add = false, st = 0) { // coloured cubes thrown up and out
+    for (n = this._n(n); n-- > 0;) { const a = rnd(TAU), h = sp * rnd(0.3, 1), p = this._p(x, y, z, Math.cos(a) * h, sp * up * rnd(0.4, 1.2), Math.sin(a) * h, rnd(0.45, 0.9), sz * rnd(0.7, 1.4), c0, c1, add); p.g = g; p.vrot = rs(8); p.stretch = st; }
+  }
+  _dust(x, y, z, n, r = 0.5, c = DNG.dust) { // soft billowing ground dust
+    for (n = this._n(n); n-- > 0;) { const a = rnd(TAU), d = r * rnd(), p = this._p(x + Math.cos(a) * d, y + 0.15, z + Math.sin(a) * d, Math.cos(a) * rnd(0.5, 2.5), rnd(0.3, 1.3), Math.sin(a) * rnd(0.5, 2.5), rnd(0.5, 1), rnd(0.18, 0.3), c, c, false); p.drag = 2.4; p.grow = 2.2; p.vrot = rs(2); }
+  }
+  // Ground warning that fills up over o.dur, then flashes as the attack lands. Ends by itself.
+  telegraph(kind, o = {}) {
+    const dur = Math.max(0.05, o.dur || 1), c = o.color == null ? DNG.c : o.color, F = this; let key = 'disc', x, y, z, w = 1, len = 1, line = false, q = null;
+    if (kind === 'line') {
+      this._v(o.a, _a); this._v(o.b, _b); len = _a.distanceTo(_b); if (len < 1e-3) return;
+      q = _q.setFromUnitVectors(FWD, _d.subVectors(_b, _a).multiplyScalar(1 / len)).clone(); key = 'strip'; line = true; w = o.w || 1.5; ({ x, y, z } = _a);
+    } else if (kind === 'cone') {
+      ({ x, y, z } = this._v(o.pos, _a)); const d = this._dir(o.dir) || FWD; _b.set(d.x, 0, d.z); if (_b.lengthSq() < 1e-6) _b.copy(FWD); // decals lie flat
+      q = _q.setFromUnitVectors(FWD, _b.normalize()).clone(); key = secGeo(o.angle); len = o.len || 6;
+    } else { if (o.pos) ({ x, y, z } = this._v(o.pos, _a)); else { x = +o.x || 0; y = +o.y || 0; z = +o.z || 0; } len = o.r || 2; }
+    const lay = (add, col, T, op, grow, oy) => {
+      F.pri = true; const s = F._sh(key, add, col, x, y + oy, z, T); F.pri = false; if (q) s.m.quaternion.copy(q);
+      if (line) { s.mode = 1; s.a0 = s.a1 = w; s.b0 = grow ? len * 0.03 : len; s.b1 = len; } else { s.a0 = grow ? len * 0.05 : len; s.a1 = len; }
+      s.ease = 1; s.o = op; s.hold = 0.96; s.fin = 0.1; return s;
+    };
+    lay(false, c, dur, line ? 0.6 : 0.45, false, 0.09).pulse = 0.25; lay(false, c, dur, 0.66, true, 0.1);                               // outline of the full area + the fill
+    if (key === 'disc') { this.pri = true; const s = this._sh('band', false, c, x, y + 0.11, z, dur); this.pri = false; s.a0 = s.a1 = len; s.o = 0.95; s.hold = 0.96; s.fin = 0.1; s.pulse = 0.25; }
+    this._later(dur, () => { const s = lay(false, tint(c, 0.8), 0.22, 0.95, false, 0.12); s.hold = 0; s.fin = 0.02; });   // the hit flash
+  }
+  mobFx(kind, o = {}) { const f = MOB[kind]; return f ? f(this, o || {}) : undefined; }
+  ritual(kind, o = {}) { const f = EV[kind]; return f ? f(this, o || {}) : undefined; }
+  party(kind, o = {}) { return this.ritual(kind, o); }
+
   // ---------------------------------------------------------------- ambience
-  ambient(zone, nightF, camPos, dt) {
-    const A = this.amb, nf = clamp(nightF || 0, 0, 1), cam = this._v(camPos, _a), t = this.time, H = AMB_H; zone = clamp(zone | 0, 0, 8); dt = clamp(dt || 0, 0, 0.1);
+  ambient(zone, nightF, camPos, dt, opts) { // opts.underground: no sky weather (rain, snow, sand, stars), only still dust
+    const A = this.amb, nf = clamp(nightF || 0, 0, 1), cam = this._v(camPos, _a), t = this.time, H = AMB_H; zone = clamp(zone | 0, 0, 9); dt = clamp(dt || 0, 0, 0.1); if (opts && opts.underground && zone !== 9) zone = 10;
     if (zone !== A.zone) { A.fade -= dt * 2.5; if (A.fade <= 0) { A.fade = 0; A.zone = zone; this._seed(zone, cam); } } // fade out, swap kinds, fade in
     else if (A.fade < 1) A.fade = Math.min(1, A.fade + dt * 1.3);
     const pos = A.pos, col = A.col, vel = A.vel;
@@ -683,5 +759,291 @@ const SK = {
       if (t) fx._later(t, () => fx._zap(a, b, c.e, c.R, c.ult)); else fx._zap(a, b, c.e, c.R, c.ult); t += 0.06;
     }
     if (c.ult && t) fx.flash(c.e === 'wind' ? c.pal.lo : c.pal.c, 0.2, 0.5);
+  },
+};
+
+// ================================================================= monster attacks (v3)
+// Each gets (fx, o). Positions are fresh vectors (the effects outlive the call); colours default to the danger palette.
+const at = (fx, p) => fx._v(p, new V3());
+const MOB = {
+  charge(fx, o) { // dust streak along the dash a -> b
+    const a = at(fx, o.a), b = at(fx, o.b), len = a.distanceTo(b); if (len < 1e-3) return; const d = b.clone().sub(a).multiplyScalar(1 / len), c = o.color ?? DNG.c;
+    fx._tube(a.x, a.y + 0.5, a.z, d, len, 0.7, DNG.dust, 0.5, false).o = 0.4;
+    for (let i = 0; i < 3; i++) fx._tube(a.x + rs(0.3), a.y + 0.3 + i * 0.4, a.z + rs(0.3), d, len, 0.05, i === 1 ? 0xffffff : c, 0.3 + i * 0.06, false);
+    for (let i = 0; i < 8; i++) { const f = rnd(); fx._dust(a.x + d.x * len * f, a.y + d.y * len * f, a.z + d.z * len * f, 1, 0.5); }
+    fx._ring(b.x, b.y, b.z, 1.4, c, 0.4); fx._dust(b.x, b.y, b.z, 5, 0.8); fx._dust(a.x, a.y, a.z, 3, 0.5);
+  },
+  leap(fx, o) { // shadow sliding a -> b under the jump, target filling at b, landing slam after dur
+    const a = at(fx, o.a), b = at(fx, o.b), dur = Math.max(0.1, o.dur || 0.7), c = o.color ?? DNG.c, r = o.r || 2;
+    fx._dust(a.x, a.y, a.z, 5, 0.6); fx._ring(a.x, a.y, a.z, 1.1, DNG.dust, 0.35);
+    const s = fx._sh('disc', false, 0x100808, a.x, a.y + 0.08, a.z, dur); s.o = 0.5; s.hold = 0.9;
+    s.fn = (s, k) => { s.m.position.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 0.08, a.z + (b.z - a.z) * k); const q = r * (0.55 - 0.25 * Math.sin(k * Math.PI)); s.m.scale.set(q, 1, q); };
+    fx._mark(b.x, b.y, b.z, r, c, dur, true); fx._later(dur, () => MOB.slam(fx, { pos: b, r, color: c }));
+  },
+  slam(fx, o) { // shockwave + debris around pos
+    const { x, y, z } = at(fx, o.pos), r = o.r || 3, c = o.color ?? DNG.c;
+    fx._ring(x, y, z, r, c, 0.5); fx._edge(x, y, z, r, tint(c, 0.6), 0.5); fx._wall(x, y, z, r, 0.9, c, 0.5); fx._glow(x, y + 0.5, z, r * 0.9, c, 0.25);
+    fx._puff('earth', x, y + 0.2, z, 8 + r, 4 + r * 0.5, 1); fx._dust(x, y, z, 6, r * 0.6);
+    const s = fx._sh('disc', false, 0x2a1c14, x, y + 0.08, z, 1.2); s.a0 = s.a1 = r * 0.5; s.o = 0.5; s.hold = 0.4;                // crater mark
+    if (!fx.low) fx._ring(x, y + 0.04, z, r * 0.6, DNG.hi, 0.6).delay = 0.08;
+  },
+  breath(fx, o) { // cone of particles flowing from pos along dir for dur (colour by elem unless color is given)
+    const p = at(fx, o.pos), d = (fx._dir(o.dir) || FWD).clone(), len = o.len || 7, dur = o.dur || 1.2, e = o.elem, T = 0.55;
+    const ha = Math.tan(clamp((o.angle > 6.3 ? o.angle * Math.PI / 180 : o.angle || 0.9) / 2, 0.05, 1.3)), B = o.color != null ? [tint(o.color, 0.6), o.color, dark(o.color, 0.6), true] : BREATH[e] || BREATH.none;
+    let ux = d.z, uz = -d.x; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;                                               // sideways; the cone also spreads along +Y
+    for (let i = 0; i < 2; i++) { const s = fx._sh('cone', !!i, B[i ? 0 : 1], p.x + d.x * len * 0.5, p.y + d.y * len * 0.5, p.z + d.z * len * 0.5, dur); s.m.quaternion.setFromUnitVectors(UP, d); s.a0 = s.a1 = len * ha * (i ? 0.6 : 1); s.b0 = len * 0.3; s.b1 = len; s.o = i ? 0.3 : 0.32; s.hold = 0.8; s.fin = 0.15; s.flick = 0.3; s.spin = i ? -5 : 4; s.fn = (s, k) => s.m.position.set(p.x + d.x * s.m.scale.y * 0.5, p.y + d.y * s.m.scale.y * 0.5, p.z + d.z * s.m.scale.y * 0.5); } // flickering cone volume, tip at the mouth
+    fx._em(dur, 90, (m) => {
+      const s = rs(ha), v = rs(ha * 0.6), sp = len / T * rnd(1, 1.4), q = fx._p(p.x, p.y, p.z, (d.x + ux * s) * sp, (d.y + v) * sp, (d.z + uz * s) * sp, T * rnd(0.8, 1.1), rnd(0.2, 0.4), B[0], m.i % 3 ? B[1] : B[2], B[3] && m.i % 2 === 0);
+      q.grow = 2.6; q.vrot = rs(5); if (B[3]) q.flick = 0.3;
+    });
+    const g = fx._glow(p.x + d.x * 0.5, p.y + d.y * 0.5, p.z + d.z * 0.5, 2.4, B[1], dur); g.a0 = g.a1; g.hold = 0.8; g.flick = 0.3;
+  },
+  beam(fx, o) { // held, menacing beam a -> b for dur, with sparks where it lands
+    const a = at(fx, o.a), b = at(fx, o.b), len = a.distanceTo(b); if (len < 1e-3) return; const d = b.clone().sub(a).multiplyScalar(1 / len), dur = o.dur || 1, w = o.w || 0.8, c = o.color ?? DNG.c;
+    const T = (rad, col, add, op, fl) => { fx.pri = !add; const s = fx._tube(a.x, a.y, a.z, d, len, rad, col, dur, add); fx.pri = false; s.a1 = rad; s.hold = 0.85; s.o = op; s.flick = fl; s.fin = 0.08; };
+    T(w * 0.55, dark(c, 0.4), false, 0.6, 0.2); T(w * 0.34, c, false, 0.95, 0.25); T(w * 0.12, 0xffffff, false, 1, 0.1); T(w * 0.8, c, true, 0.22, 0.6); // dark hull, body, core, crackle
+    for (const q of [a, b]) { const g = fx._glow(q.x, q.y, q.z, w * (q === b ? 4.5 : 3) + 1, c, dur); g.a0 = g.a1; g.hold = 0.85; g.flick = 0.35; }
+    fx._em(dur, 26, (m) => {
+      const p = fx._p(b.x, b.y, b.z, rs(4) - d.x * 2, rnd(1, 5), rs(4) - d.z * 2, rnd(0.3, 0.55), rnd(0.08, 0.15), 0xffffff, c, m.i & 1); p.g = 12; p.stretch = 0.12;
+      if (m.i % 5 === 0) fx._ring(b.x, b.y - 0.2, b.z, w * 1.6 + 0.4, c, 0.35);
+    });
+  },
+  lob(fx, o) { // blob arcing a -> b over dur (peak = max(2, 0.35 x distance) above the straight line), trail, burst on landing
+    const a = at(fx, o.a), b = at(fx, o.b), dur = Math.max(0.1, o.dur || 1), c = o.color ?? DNG.hi, hi = tint(c, 0.5), H = Math.max(2, a.distanceTo(b) * 0.35);
+    const path = (k, out) => out.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + H * 4 * k * (1 - k), a.z + (b.z - a.z) * k), fn = (s, k) => path(k, s.m.position);
+    let s = fx._sh('orb', false, c, a.x, a.y, a.z, dur); s.mode = 2; s.a0 = s.a1 = o.size || 0.48; s.hold = 1; s.spin = 6; s.fn = fn;
+    s = fx._glow(a.x, a.y, a.z, 1.8, c, dur); s.a0 = s.a1; s.hold = 1; s.fn = fn;
+    fx._em(dur, 30, (m) => { const q = path(m.t / dur, _b); fx._p(q.x, q.y, q.z, rs(0.4), rnd(0.2, 0.8), rs(0.4), 0.4, rnd(0.12, 0.22), m.i & 1 ? hi : c, c, m.i & 1).vrot = rs(6); });
+    fx._later(dur, () => { fx._ring(b.x, b.y, b.z, o.r || 1.6, c, 0.4); fx._glow(b.x, b.y + 0.3, b.z, 2.4, c, 0.25); fx._spray(b.x, b.y + 0.2, b.z, 9, hi, c, 3.5, 1.1, 14, 0.16); });
+  },
+  pool(fx, o) { // lingering ground pool that bubbles for dur (poison green by default)
+    const { x, y, z } = at(fx, o.pos), r = o.r || 2.5, dur = Math.max(0.6, o.dur || 4), c = o.color ?? 0x6fdc3c, hi = tint(c, 0.55), hold = 1 - 0.4 / dur;
+    const L = (key, col, sc, op, oy, spin) => { fx.pri = true; const s = fx._sh(key, false, col, x, y + oy, z, dur); fx.pri = false; s.a0 = s.a1 = r * sc; s.o = op; s.hold = hold; s.fin = 0.3; s.spin = spin; return s; };
+    L('disc', dark(c, 0.5), 1, 0.65, 0.07, 0); L('disc', c, 0.8, 0.5, 0.09, 0.6).pulse = 0.25; L('band', hi, 1, 0.85, 0.1, -0.4).pulse = 0.3;
+    fx._em(dur - 0.3, 4 + r * 2.5, (m) => {
+      const a = rnd(TAU), q = Math.sqrt(Math.random()) * r * 0.9, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q;
+      fx._p(px, y + 0.12, pz, 0, rnd(0.5, 1.4), 0, rnd(0.4, 0.8), rnd(0.12, 0.24), hi, c, m.i % 4 === 0).vrot = rs(3);
+      if (m.i % 4 === 0) { const s = fx._sh('band', false, hi, px, y + 0.11, pz, 0.4); s.a0 = 0.1; s.a1 = 0.45; s.o = 0.8; }       // a bubble pops
+    });
+    fx._spray(x, y + 0.1, z, 6, hi, c, 2.5, 1, 12, 0.15);
+  },
+  web(fx, o) { // sticky strands snapping onto the target
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0xf0f0f0;
+    for (let i = 0; i < (fx.low ? 5 : 8); i++) { const a = i * 0.785 + rnd(0.5), s = fx._tube(x, y + 0.9, z, _d.set(Math.cos(a), rnd(-0.6, 0.3), Math.sin(a)).normalize(), rnd(1, 1.8), 0.03, c, 0.7, false); s.a1 = 0.03; s.b0 = 0.1; s.ease = 0; s.hold = 0.6; s.o = 0.9; }
+    const s = fx._sh('band', false, c, x, y + 0.1, z, 0.7); s.a0 = 0.3; s.a1 = 1.4; s.o = 0.8; fx._spray(x, y + 0.9, z, 6, 0xffffff, c, 2, 0.6, 5, 0.1);
+  },
+  freeze(fx, o) { // frost burst: ice spikes + flakes
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0x9fe0ff;
+    for (let i = 0; i < (fx.low ? 4 : 7); i++) {
+      const a = i * 0.9 + rnd(0.5), s = fx._sh('cone', false, i & 1 ? 0xffffff : c, x + Math.cos(a) * 0.35, y + 0.55, z + Math.sin(a) * 0.35, 0.9);
+      s.m.quaternion.setFromUnitVectors(DOWN, _d.set(Math.cos(a) * 0.7, 1, Math.sin(a) * 0.7).normalize()); s.a0 = s.a1 = 0.16; s.b0 = 0.2; s.b1 = rnd(0.9, 1.6); s.o = 0.85; s.hold = 0.6;
+    }
+    fx._ring(x, y, z, 1.6, c, 0.45); fx._glow(x, y + 0.8, z, 2.4, c, 0.3); fx._spray(x, y + 0.8, z, 8, 0xffffff, c, 2.5, 0.7, 4, 0.12, true);
+  },
+  poison(fx, o) { // sickly green bubbles
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0x7fdc3c;
+    fx._glow(x, y + 0.8, z, 2, c, 0.3); fx._ring(x, y, z, 1.2, c, 0.4);
+    for (let i = fx._n(9); i-- > 0;) { const p = fx._p(x + rs(0.5), y + rnd(0.3, 1.4), z + rs(0.5), rs(0.6), rnd(0.8, 2), rs(0.6), rnd(0.5, 0.9), rnd(0.12, 0.24), tint(c, 0.5), dark(c, 0.6), i % 3 === 0); p.drag = 1.2; p.vrot = rs(3); }
+  },
+  pull(fx, o) { // tendril / chain from a to b for 0.4 s, motes dragged toward a
+    const a = at(fx, o.a), b = at(fx, o.b), len = a.distanceTo(b); if (len < 1e-3) return; const c = o.color ?? DNG.v, sd = rnd(99), d = b.clone().sub(a).multiplyScalar(1 / len);
+    fx._bolt(a, b, dark(c, 0.5), 0.2, 0.4, false, sd).flick = 0.1; fx._bolt(a, b, tint(c, 0.4), 0.07, 0.4, false, sd).flick = 0.1;
+    fx._glow(b.x, b.y, b.z, 1.6, c, 0.4); fx._glow(a.x, a.y, a.z, 1.2, c, 0.4);
+    for (let i = fx._n(8); i-- > 0;) { const f = rnd(0.3, 1), sp = len * 2.2, p = fx._p(a.x + d.x * len * f, a.y + d.y * len * f, a.z + d.z * len * f, -d.x * sp, -d.y * sp, -d.z * sp, f * 0.42, rnd(0.09, 0.15), tint(c, 0.5), c, i & 1); p.stretch = 0.12; }
+  },
+  summon(fx, o) { // rune circle + pillar
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? DNG.v, r = o.r || 1.6, hi = tint(c, 0.5);
+    let s = fx._sh('band', false, c, x, y + 0.1, z, 0.9); s.a0 = s.a1 = r; s.o = 0.95; s.spin = 3; s.hold = 0.6;
+    s = fx._sh('disc', false, dark(c, 0.5), x, y + 0.08, z, 0.9); s.a0 = s.a1 = r; s.o = 0.5; s.hold = 0.6;
+    s = fx._ring(x, y, z, r, hi, 0.5); s.a0 = r * 1.6; s.a1 = r * 0.2; s.ease = 2;
+    fx._pil(x, y, z, r * 0.45, 9, c, 0.8); fx._glow(x, y + 1, z, r * 2.2, c, 0.5);
+    for (let i = fx._n(10); i-- > 0;) fx._orb(x, y + rnd(0.3), z, r, i * 0.7, 6, -r * 0.8, rnd(2, 5), rnd(0.5, 0.8), rnd(0.09, 0.15), hi, c, i & 1);
+  },
+  split(fx, o) { // goo bursting into two halves
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0x7fdc6a, hi = tint(c, 0.5), a = rnd(TAU);
+    for (let i = 0; i < 2; i++) {
+      const sx = Math.cos(a + i * Math.PI) * 1.7, sz = Math.sin(a + i * Math.PI) * 1.7, s = fx._sh('orb', false, i ? hi : c, x, y + 0.6, z, 0.55); s.mode = 2; s.a0 = 0.7; s.a1 = 0.4; s.o = 0.9; s.hold = 0.6; s.spin = 5;
+      s.fn = (s, k) => s.m.position.set(x + sx * k, y + 0.6 + 3.2 * k * (1 - k) - 0.4 * k, z + sz * k);
+    }
+    fx._ring(x, y, z, 1.8, c, 0.45); fx._glow(x, y + 0.6, z, 2.4, c, 0.25); fx._spray(x, y + 0.6, z, 12, hi, c, 3.5, 1, 14, 0.18);
+  },
+  explodeFuse(fx, o) { // quickening warning pulses on a monster about to blow; follows obj (else stays at pos); returns { stop() }
+    const obj = o.obj && o.obj.isObject3D && o.obj.parent ? o.obj : null, p = obj ? objPos(obj, new V3()) : at(fx, o.pos), dur = o.dur || 1.5, c = o.color ?? DNG.c;
+    const h = (obj && obj.userData.h) || 1.6, rad = ((obj && obj.userData.r) || 0.5) + 0.5; let ph = 1;
+    const sh = fx._sh('orb', false, c, p.x, p.y + h * 0.5, p.z, dur); sh.obj = obj; sh.oy = h * 0.5; sh.a0 = rad * 0.9; sh.a1 = rad * 1.25; sh.b0 = h * 0.6; sh.b1 = h * 0.8; sh.ease = 2; sh.o = 0.4; sh.pulse = 0.6; sh.hold = 0.95; sh.fin = 0.2; // swelling red shell
+    return fx._em(dur, 30, (m) => {
+      ph += (2 + 9 * m.t / dur) / (30 * fx.q); if (ph < 1) return; ph -= 1;
+      const g = fx._glow(m.x, m.y + h * 0.5, m.z, rad * 3.4, m.i & 1 ? c : DNG.hi, 0.16); g.obj = m.obj; g.oy = h * 0.5;
+      const s = fx._sh('band', false, c, m.x, m.y + 0.1, m.z, 0.22); s.a0 = rad * 0.5; s.a1 = rad * 1.8; s.o = 0.9;
+      fx._p(m.x + rs(rad), m.y + h, m.z + rs(rad), rs(1), rnd(1.5, 3), rs(1), 0.35, 0.12, 0xffffff, c, true);
+    }, obj, p.x, p.y, p.z);
+  },
+  explode(fx, o) { // blast of radius r
+    const { x, y, z } = at(fx, o.pos), r = o.r || 3, c = o.color ?? DNG.c, hi = tint(c, 0.5);
+    fx._glow(x, y + 0.8, z, r * 2.2, hi, 0.3).flick = 0.3; fx._dome(x, y, z, r * 0.85, c, 0.45, 0.55); fx._ring(x, y, z, r, c, 0.5); fx._edge(x, y, z, r, 0xffffff, 0.5); fx._wall(x, y, z, r, 1, hi, 0.5);
+    fx._spray(x, y + 0.5, z, 14, 0xffffff, c, 5 + r * 0.6, 1, 10, 0.2, true); if (o.color == null) fx._puff('fire', x, y + 0.4, z, 8, 4 + r * 0.5, 1.1); fx._dust(x, y, z, 6, r * 0.5, 0x5a5048);
+    const s = fx._sh('disc', false, 0x1c1210, x, y + 0.08, z, 1.4); s.a0 = s.a1 = r * 0.6; s.o = 0.55; s.hold = 0.4;                // scorch
+  },
+  burrowIn(fx, o) { MOB.burrowOut(fx, o, true); },
+  burrowOut(fx, o, inward) { // dirt / sand / snow / rock fountain: pass the terrain colour
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? DNG.dirt, dk = dark(c, 0.65), hi = tint(c, 0.3);
+    for (let i = fx._n(inward ? 10 : 18); i-- > 0;) { const a = rnd(TAU), h = rnd(0.5, inward ? 2 : 3.2), p = fx._p(x + Math.cos(a) * 0.4, y + 0.1, z + Math.sin(a) * 0.4, Math.cos(a) * h, rnd(3, inward ? 6 : 10), Math.sin(a) * h, rnd(0.6, 1.1), rnd(0.14, 0.34), i % 3 ? c : hi, dk, false); p.g = 24; p.vrot = rs(10); p.floor = y; }
+    fx._dust(x, y, z, inward ? 5 : 8, 0.8, hi);
+    const s = fx._ring(x, y, z, inward ? 1.4 : 2.2, c, 0.5); if (inward) { s.a0 = 1.8; s.a1 = 0.3; s.ease = 2; }
+    const d = fx._sh('disc', false, dk, x, y + 0.08, z, 1.3); d.a0 = d.a1 = 1; d.o = 0.55; d.hold = 0.5;                             // the hole / mound
+  },
+  blink(fx, o) { // vanish puff at a, appear flash at b
+    const a = at(fx, o.a), b = at(fx, o.b), c = o.color ?? DNG.v, hi = tint(c, 0.5), len = a.distanceTo(b);
+    let s = fx._ring(a.x, a.y, a.z, 1.3, c, 0.3); s.a0 = 1.3; s.a1 = 0.1; s.ease = 2; fx._glow(a.x, a.y + 1, a.z, 2.4, c, 0.25);
+    s = fx._sh('cyl', false, c, a.x, a.y, a.z, 0.3); s.a0 = 0.5; s.a1 = 0.03; s.b0 = 2; s.b1 = 3.2; s.o = 0.7;
+    for (let i = fx._n(7); i-- > 0;) fx._orb(a.x, a.y + rnd(0.2, 1.6), a.z, 0.7, rnd(TAU), 9, -1.8, 1, 0.35, 0.1, hi, c, i & 1);
+    if (len > 0.5) fx._tube(a.x, a.y + 1, a.z, b.clone().sub(a).multiplyScalar(1 / len), len, 0.06, hi, 0.3, false).o = 0.5;
+    fx._later(0.12, () => {
+      fx._glow(b.x, b.y + 1, b.z, 3, c, 0.3); fx._ring(b.x, b.y, b.z, 1.5, c, 0.4); fx._spray(b.x, b.y + 1, b.z, 7, 0xffffff, c, 3, 0.6, 3, 0.11, true, 0.12);
+      const k = fx._sh('cyl', false, hi, b.x, b.y, b.z, 0.35); k.a0 = 0.1; k.a1 = 0.45; k.b0 = 3; k.b1 = 1.5; k.o = 0.75;
+    });
+  },
+  howl(fx, o) { // rings of sound rolling out from the head
+    const { x, y, z } = at(fx, o.pos), r = o.r || 8, c = o.color ?? DNG.hi;
+    for (let i = 0; i < 3; i++) { const s = fx._sh(i ? 'band' : 'ring', false, i === 1 ? 0xffffff : c, x, y + 1.2, z, 0.75); s.a0 = 0.4; s.a1 = r * (1 - i * 0.12); s.o = 0.75; s.delay = i * 0.13; s.pow = 1.4; s.ease = 1; }
+    fx._glow(x, y + 1.4, z, 2.2, c, 0.35);
+  },
+  heal(fx, o) { // green plus-shaped motes
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? HEAL.c;
+    fx._ring(x, y, z, 1.3, c, 0.45); fx._glow(x, y + 1, z, 2.2, HEAL.g, 0.4);
+    for (let i = 0; i < (fx.low ? 3 : 5); i++) { const s = fx._sh('plus', false, i & 1 ? HEAL.hi : c, x + rs(0.8), y + rnd(0.4, 1.4), z + rs(0.8), 0.9); s.mode = 2; s.a0 = 0.2; s.a1 = 0.46; s.vy = 1.5; s.hold = 0.5; s.delay = i * 0.07; s.m.quaternion.copy(fx.camera.quaternion); }
+    for (let i = fx._n(6); i-- > 0;) fx._orb(x, y + 0.1, z, 0.8, i, 3.5, -0.2, rnd(1.6, 2.4), 0.8, 0.12, HEAL.hi, c, i & 1);
+  },
+  shieldBreak(fx, o) { // bubble bursting into glass shards
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0x9fd8ff, hi = tint(c, 0.6), r = o.r || 1.3;
+    const s = fx._sh('orb', false, hi, x, y + 0.9, z, 0.3); s.mode = 2; s.a0 = r; s.a1 = r * 1.6; s.o = 0.6; fx._ring(x, y, z, r * 1.8, c, 0.4); fx._glow(x, y + 0.9, z, r * 3, hi, 0.2);
+    for (let i = fx._n(14); i-- > 0;) { const a = rnd(TAU), u = rnd(-0.3, 1), q = Math.sqrt(1 - Math.min(1, u * u)), sp = rnd(3, 6), p = fx._p(x + Math.cos(a) * q * r, y + 0.9 + u * r, z + Math.sin(a) * q * r, Math.cos(a) * q * sp, u * sp + 1.5, Math.sin(a) * q * sp, rnd(0.5, 0.9), rnd(0.1, 0.2), 0xffffff, c, i % 3 === 0); p.g = 16; p.stretch = 0.1; p.floor = y; }
+  },
+};
+
+// ================================================================= rituals, world events, party (v3)
+const steam = (fx, x, y, z) => { const p = fx._p(x, y, z, rs(0.3), rnd(1, 2.2), rs(0.3), rnd(0.6, 1), rnd(0.16, 0.26), 0xf4f4f4, 0xc8c8c8, false); p.drag = 1; p.grow = 2.4; p.vrot = rs(2); };
+const EV = {
+  light(fx, o) { // a brazier / lantern / pylon igniting, with a beam to the sky
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0xffb03c, hi = tint(c, 0.5);
+    fx._pil(x, y, z, 0.7, 34, c, 1.6); fx._glow(x, y + 0.6, z, 5, c, 0.7); fx._ring(x, y, z, 2.6, c, 0.6); fx._edge(x, y, z, 2.6, 0xffffff, 0.6); fx._ring(x, y, z, 4, hi, 0.9, true).delay = 0.15;
+    fx._spray(x, y + 0.5, z, 12, 0xffffff, c, 3, 1.4, 6, 0.13, true, 0.1);
+    fx._em(1.6, 16, (m) => fx._orb(x, y + 0.3, z, rnd(0.3, 0.8), rnd(TAU), 4, 0.2, rnd(3, 7), rnd(0.6, 1), rnd(0.08, 0.14), hi, c, m.i & 1));
+  },
+  break(fx, o) { // a seal shattering; the released wisp flies to o.to (the arena centre) when given
+    const p = at(fx, o.pos), c = o.color ?? DNG.v, hi = tint(c, 0.5);
+    MOB.shieldBreak(fx, { pos: p, color: c, r: 1.1 }); fx._ring(p.x, p.y, p.z, 3, c, 0.6); fx._edge(p.x, p.y, p.z, 3, 0xffffff, 0.6); fx._dome(p.x, p.y, p.z, 1.8, c, 0.5);
+    if (!o.to) return;
+    const b = at(fx, o.to), D = p.distanceTo(b), T = clamp(D / 14, 0.7, 2), H = 2.5 + D * 0.12;
+    const path = (k, out) => out.set(p.x + (b.x - p.x) * k, p.y + 1 + (b.y - p.y) * k + H * Math.sin(k * Math.PI), p.z + (b.z - p.z) * k);
+    const g = fx._glow(p.x, p.y + 1, p.z, 2.4, hi, T); g.a0 = g.a1; g.hold = 1; g.fn = (s, k) => path(k, s.m.position);
+    fx._em(T, 34, (m) => { const q = path(m.t / T, _b); fx._p(q.x + rs(0.1), q.y + rs(0.1), q.z + rs(0.1), rs(0.4), rs(0.4), rs(0.4), 0.5, rnd(0.1, 0.2), hi, c, m.i & 1).vrot = 4; });
+    fx._later(T, () => { fx._glow(b.x, b.y + 1, b.z, 3.5, c, 0.4); fx._ring(b.x, b.y, b.z, 2, c, 0.5); fx._spray(b.x, b.y + 1, b.z, 8, 0xffffff, c, 3, 0.8, 4, 0.12, true); });
+  },
+  bell(fx, o) { // visible rings of sound
+    const { x, y, z } = at(fx, o.pos), r = o.r || 12, c = o.color ?? GOLD;
+    for (let i = 0; i < 4; i++) { const s = fx._sh(i & 1 ? 'rim' : 'band', false, i & 1 ? 0xffffff : c, x, y + 0.3 + i * 0.25, z, 1.1); s.a0 = 0.5; s.a1 = r * (1 - i * 0.1); s.o = 0.85; s.delay = i * 0.16; s.ease = 1; s.pow = 1.3; }
+    fx._glow(x, y + 0.5, z, 3, c, 0.5); fx._spray(x, y + 0.5, z, 6, 0xffffff, c, 2.5, 1, 4, 0.1, true);
+  },
+  bossArrive(fx, o) { // about 2 s: the ground cracks and dust gathers (1.25 s), then pillar + shockwave
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? DNG.v, r = o.r || 6, hi = tint(c, 0.5), T = 1.25;
+    fx.telegraph('circle', { x, y, z, r, dur: T, color: c });
+    for (let i = 0; i < (fx.low ? 5 : 8); i++) { // cracks: flat static bolts creeping out
+      const a = i * 0.83 + rnd(0.4), l = r * rnd(0.7, 1.2); _a.set(x, y + 0.13, z); _b.set(x + Math.cos(a) * l, y + 0.13, z + Math.sin(a) * l);
+      const s = fx._bolt(_a, _b, i & 1 ? 0x140a0a : hi, i & 1 ? 0.16 : 0.07, 2.1, false, rnd(99)); s.flat = true; s.fn = null; s.flick = 0; s.hold = 0.8; s.fin = 0.4 + i * 0.1; if (s !== fx._ds) boltPath(s);
+    }
+    fx._em(T, 24, (m) => {
+      const a = rnd(TAU); if (m.i & 1) fx._dust(x + Math.cos(a) * r * rnd(0.3, 1), y, z + Math.sin(a) * r * rnd(0.3, 1), 1, 0.3, 0x6a5a50);
+      else fx._orb(x, y + rnd(0.2, 1), z, r * rnd(0.6, 1), a, 3 + 2 * m.t, -r * 0.7, rnd(1, 3), 0.7, rnd(0.1, 0.16), hi, c, true);
+    });
+    const g = fx._glow(x, y + 1, z, r * 0.9, c, T); g.a0 = r * 0.2; g.fin = T * 0.8; g.hold = 0.9; g.pulse = 0.3;
+    fx._later(T, () => {
+      fx._pil(x, y, z, r * 0.3, 36, c, 1); fx._dome(x, y, z, r * 0.9, c, 0.7, 0.5); fx._ring(x, y, z, r * 1.6, c, 0.7); fx._edge(x, y, z, r * 1.6, 0xffffff, 0.7); fx._wall(x, y, z, r * 1.6, 2.2, hi, 0.7);
+      fx._ring(x, y, z, r * 2.3, dark(c, 0.4), 1).delay = 0.12; fx._glow(x, y + 2, z, r * 2 + 3, hi, 0.6); fx._crown('earth', x, y, z, r * 0.7, 10, 1.3);
+      fx._spray(x, y + 0.5, z, 16, 0xffffff, c, 7, 1.2, 9, 0.2, true); fx._linger('none', x, y, z, r * 0.8, 0.7, 20); fx.flash(c, 0.16, 0.6);
+    });
+  },
+  geyser(fx, o) { // warn seconds of bubbling and steam, then a tall column for dur
+    const { x, y, z } = at(fx, o.pos), warn = o.warn == null ? 1 : Math.max(0, o.warn), dur = o.dur || 1.5, c = o.color ?? 0xff6a1c, hi = tint(c, 0.55), r = o.r || 1.3, h = o.h || 9;
+    if (warn > 0.05) {
+      fx.telegraph('circle', { x, y, z, r, dur: warn, color: c });
+      fx._em(warn, 12, (m) => { const a = rnd(TAU), d = rnd(r * 0.8), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (m.i & 1) fx._p(px, y + 0.1, pz, 0, rnd(1.5, 3) * (0.5 + m.t / warn), 0, 0.45, rnd(0.1, 0.18), hi, c, true).g = 6; else steam(fx, px, y + 0.2, pz); });
+    }
+    fx._later(warn, () => {
+      let s = fx._sh('cyl', false, c, x, y, z, dur); s.a0 = r * 0.75; s.a1 = r * 0.6; s.b0 = h * 0.2; s.b1 = h; s.o = 0.85; s.hold = 0.8; s.flick = 0.15; s.spin = 3;
+      s = fx._sh('cyl', true, 0xffffff, x, y, z, dur); s.a0 = r * 0.32; s.a1 = r * 0.25; s.b0 = h * 0.2; s.b1 = h * 0.9; s.o = 0.6; s.hold = 0.8; s.flick = 0.3;
+      fx._ring(x, y, z, r * 2.2, c, 0.5); s = fx._glow(x, y + 1, z, r * 4, c, dur); s.hold = 0.7;
+      fx._em(dur * 0.9, 34, (m) => {
+        if (m.i % 3 === 0) return steam(fx, x + rs(r), y + rnd(1, h * 0.7), z + rs(r));
+        const a = rnd(TAU), p = fx._p(x + rs(r * 0.4), y + 0.3, z + rs(r * 0.4), Math.cos(a) * rnd(0.5, 2.5), rnd(0.55, 1) * Math.sqrt(44 * h), Math.sin(a) * rnd(0.5, 2.5), rnd(0.7, 1.2), rnd(0.14, 0.3), hi, c, m.i & 1); p.g = 22; p.vrot = rs(8); p.floor = y;
+      });
+    });
+  },
+  warp(fx, o) { // teleport streak between two prism pads
+    const a = at(fx, o.a), b = at(fx, o.b), c = o.color ?? 0x9ff0ff, hi = tint(c, 0.6), len = a.distanceTo(b);
+    for (const q of [a, b]) { const k = fx._sh('cyl', false, c, q.x, q.y, q.z, 0.5); k.a0 = 0.7; k.a1 = 0.1; k.b0 = 2; k.b1 = 7; k.o = 0.7; fx._ring(q.x, q.y, q.z, 1.8, c, 0.45); fx._glow(q.x, q.y + 1, q.z, 3, c, 0.35); fx._spray(q.x, q.y + 1, q.z, 6, 0xffffff, c, 2.5, 1, 3, 0.11, true, 0.1); }
+    if (len < 0.5) return; const d = b.clone().sub(a).multiplyScalar(1 / len);
+    fx._tube(a.x, a.y + 1, a.z, d, len, 0.22, c, 0.4, false).o = 0.6; fx._tube(a.x, a.y + 1, a.z, d, len, 0.07, 0xffffff, 0.45, true);
+    for (let i = fx._n(10); i-- > 0;) { const f = rnd(); fx._p(a.x + d.x * len * f, a.y + 1 + d.y * len * f + rs(0.3), a.z + d.z * len * f, d.x * 6, rs(1), d.z * 6, rnd(0.3, 0.5), 0.1, hi, c, true).stretch = 0.15; }
+  },
+  vent(fx, o) { // upward wind burst
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0xe8f8ff, h = o.h || 8;
+    const s = fx._sh('cyl', false, c, x, y, z, 0.6); s.a0 = 1; s.a1 = 0.7; s.b0 = 1; s.b1 = h; s.o = 0.3; s.spin = 9; fx._ring(x, y, z, 2, c, 0.4);
+    for (let i = fx._n(16); i-- > 0;) { const p = fx._orb(x, y + rnd(0.5), z, rnd(0.3, 1), rnd(TAU), rnd(6, 11), 0.3, h * rnd(1, 1.8), rnd(0.4, 0.7), rnd(0.07, 0.13), 0xffffff, i & 1 ? PAL.wind.lo : c, i & 1); p.stretch = 0.2; p.delay = rnd(0.15); }
+    for (let i = 0; i < 2; i++) fx._arc(x, y + 0.4, z, 1.1, i ? 0xffffff : c, 0.55, 14, false, i * Math.PI).vy = h * 1.2;
+  },
+  bounce(fx, o) { // mushroom-cap spore puff
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0xff8ac8, hi = tint(c, 0.6);
+    fx._ring(x, y, z, 1.5, c, 0.35); fx._dust(x, y, z, 7, 0.6, hi);
+    for (let i = fx._n(8); i-- > 0;) { const p = fx._p(x + rs(0.5), y + 0.2, z + rs(0.5), rs(1.5), rnd(2, 5), rs(1.5), rnd(0.6, 1.1), rnd(0.07, 0.13), 0xffffff, c, i & 1); p.drag = 2.2; p.g = 1.5; }
+  },
+  // ---- party
+  combo(fx, o) { // two-colour reward burst: twin spirals + shock ring
+    const { x, y, z } = at(fx, o.pos), A = PAL[o.elemA] || PAL.none, B = PAL[o.elemB] || PAL.none, ca = o.elemA === 'wind' ? A.lo : A.c, cb = o.elemB === 'wind' ? B.lo : B.c;
+    fx._glow(x, y + 0.8, z, 5, 0xffffff, 0.3); fx._ring(x, y, z, 4.5, ca, 0.5); fx._edge(x, y, z, 4.5, 0xffffff, 0.5); fx._ring(x, y + 0.04, z, 3.4, cb, 0.6).delay = 0.08; fx._dome(x, y, z, 2.2, ca, 0.4, 0.4);
+    for (let i = 0; i < 4; i++) { const s = fx._arc(x, y + 0.5 + i * 0.5, z, 1.2 + i * 0.3, i & 1 ? cb : ca, 0.6, i & 1 ? -16 : 16, false, i * 1.57); s.a1 = 2.4 + i * 0.4; s.vy = 1.5; }
+    for (let i = fx._n(28); i-- > 0;) { const k = i & 1, p = fx._orb(x, y + 0.2, z, 0.3, i * 0.45 + k * Math.PI, k ? -8 : 8, 5, rnd(2.5, 4.5), rnd(0.6, 0.9), rnd(0.11, 0.18), 0xffffff, k ? cb : ca, i % 3 === 0); p.delay = i * 0.008; }
+    fx._pil(x, y, z, 0.5, 10, GOLD, 0.6); fx._puff(o.elemA, x, y + 0.5, z, 5, 4, 0.9); fx._puff(o.elemB, x, y + 0.5, z, 5, 4, 0.9); fx.flash(0xffffff, 0.1, 0.35);
+  },
+  riftOpen(fx, o) { // storm tear over the stone ring; keeps swirling until riftClose or stop() on the returned handle
+    const { x, y, z } = at(fx, o.pos), r = o.r || 6, hy = 3.4, V = 0x8a4cff, Bc = 0x4a8cff, shapes = [];
+    const att = (key, add, col, oy, a, b, op, spin) => { const s = fx._sh(key, add, col, x, y + oy, z, Infinity); if (s !== fx._ds) { s.a0 = s.a1 = a; s.b0 = s.b1 = b; s.o = op; s.spin = spin; s.hold = 1; s.fin = 0.6; shapes.push(s); } return s; };
+    att('orb', false, 0x1a0a3a, hy, r * 0.2, r * 0.5, 0.9, 1.5); att('orb', true, V, hy, r * 0.27, r * 0.6, 0.35, -2).pulse = 0.4;                                  // the tear
+    att('arc', false, V, hy, r * 0.6, 1, 0.9, 5); att('arc', false, Bc, hy + 0.5, r * 0.45, 1, 0.9, -7).m.rotation.y = 2; att('arc', true, 0xffffff, hy - 0.5, r * 0.5, 1, 0.6, 6).m.rotation.y = 4;
+    att('band', false, V, 0.1, r, 1, 0.8, 0.5).pulse = 0.3; att('ring', false, Bc, 0.08, r, 1, 0.35, -0.3).pulse = 0.3; att('disc', false, 0x241048, 0.07, r, 1, 0.3, 0);
+    const m = fx._em(Infinity, 16, (m) => {
+      const a = rnd(TAU); fx._orb(x, y + rnd(0.2, 1), z, r * rnd(0.7, 1), a, 2.5, -r * 0.8, rnd(1.5, 3.2), 1, rnd(0.1, 0.17), m.i & 1 ? Bc : 0xffffff, V, m.i % 3 !== 0);
+      if (m.i % 9 === 0) { const d = rnd(r * 0.9), sd = rnd(99); _a.set(x, y + hy, z); _b.set(x + Math.cos(a) * d, y + 0.1, z + Math.sin(a) * d); fx._bolt(_a, _b, V, 0.12, 0.22, false, sd); fx._bolt(_a, _b, 0xffffff, 0.045, 0.2, false, sd); fx._glow(_b.x, _b.y, _b.z, 1.6, Bc, 0.2); }
+    }, null, x, y, z);
+    if (m === fx._de) { for (const s of shapes) s.dur = 0; return m; }
+    for (const s of shapes) s.own = m; m.shapes = shapes; m.rift = r;
+    fx._pil(x, y, z, r * 0.25, 30, V, 0.9); fx._ring(x, y, z, r * 1.4, V, 0.7); fx._edge(x, y, z, r * 1.4, 0xffffff, 0.7); fx._dome(x, y, z, r * 0.8, Bc, 0.6); fx.flash(V, 0.14, 0.5);
+    return m;
+  },
+  riftClose(fx, o) { // closes the open rift nearest to pos (every open rift when no pos is given)
+    const p = o.pos ? at(fx, o.pos) : null; let best = null, bd = 1e9;
+    const shut = (m) => { m.stop(); const s = fx._ring(m.x, m.y, m.z, m.rift, 0x8a4cff, 0.5); s.a0 = m.rift; s.a1 = 0.3; s.ease = 2; fx._glow(m.x, m.y + 3.4, m.z, m.rift * 1.5, 0xffffff, 0.35); fx._spray(m.x, m.y + 3.4, m.z, 12, 0xffffff, 0x8a4cff, 5, 0.6, 4, 0.14, true, 0.1); };
+    for (const m of fx.E) if (m.rift && !m.dead) { if (!p) shut(m); else { const d = Math.hypot(m.x - p.x, m.z - p.z); if (d < bd) { bd = d; best = m; } } }
+    if (best) shut(best);
+  },
+  wave(fx, o) { // ring flash announcing wave n: n pillars light up around the ring
+    const { x, y, z } = at(fx, o.pos), r = o.r || 10, n = clamp(o.n | 0 || 1, 1, 8), c = o.color ?? DNG.hi;
+    fx._ring(x, y, z, r, c, 0.8); fx._edge(x, y, z, r, 0xffffff, 0.8); fx._glow(x, y + 1, z, r * 0.8, c, 0.4);
+    let s = fx._sh('band', false, c, x, y + 0.12, z, 1.3); s.a0 = s.a1 = r; s.o = 0.9; s.hold = 0.5; s.pulse = 0.4;
+    s = fx._ring(x, y, z, r, DNG.c, 0.7); s.a0 = r * 1.3; s.a1 = r * 0.9; s.delay = 0.25;
+    for (let i = 0; i < n; i++) { const a = i / n * TAU, k = fx._sh('cyl', false, c, x + Math.cos(a) * r, y, z + Math.sin(a) * r, 1.2); k.a0 = 0.35; k.a1 = 0.15; k.b0 = 1; k.b1 = 5; k.o = 0.8; k.delay = 0.1 + i * 0.07; }
+  },
+  vaultOpen(fx, o) { // golden light spilling out of the opened door (toward o.dir when given)
+    const { x, y, z } = at(fx, o.pos), d = fx._dir(o.dir), dx = d ? d.x : 0, dz = d ? d.z : 0;
+    let s = fx._sh('cyl', false, GOLD, x, y, z, 2.2); s.a0 = 0.8; s.a1 = 1.4; s.b0 = 1; s.b1 = 5; s.o = 0.55; s.hold = 0.5; s.spin = 1;
+    s = fx._sh('disc', false, GOLD, x + dx * 1.5, y + 0.09, z + dz * 1.5, 2.2); s.a0 = 0.5; s.a1 = 3.5; s.o = 0.45; s.hold = 0.5;
+    fx._ring(x, y, z, 3, GOLD, 0.7); fx._edge(x, y, z, 3, 0xffffff, 0.7); s = fx._glow(x, y + 1.2, z, 6, GOLD, 2); s.hold = 0.4; s.fin = 0.3;
+    fx._em(1.8, 22, (m) => { const a = rnd(TAU); fx._p(x + rs(0.6), y + rnd(0.2, 1.8), z + rs(0.6), dx * rnd(2, 5) + Math.cos(a) * 1.2, rnd(0.2, 1.6), dz * rnd(2, 5) + Math.sin(a) * 1.2, rnd(0.6, 1), rnd(0.08, 0.15), 0xffffff, GOLD, m.i & 1).drag = 1.2; });
+  },
+  revive(fx, o) { // uplifting column of light
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0xfff2b0;
+    fx._pil(x, y, z, 1, 20, c, 1.5); const s = fx._ring(x, y, z, 2.6, c, 0.6); s.a0 = 3; s.a1 = 0.4; s.ease = 2; fx._ring(x, y, z, 3, 0xffffff, 0.8, true).delay = 0.5; fx._glow(x, y + 1, z, 5, c, 1).fin = 0.3;
+    fx._em(1.3, 22, (m) => fx._orb(x, y + 0.1, z, 0.9, m.t * 6 + (m.i & 1) * Math.PI, 4, -0.3, rnd(3, 5), rnd(0.7, 1), rnd(0.09, 0.15), 0xffffff, m.i % 3 ? c : HEAL.c, m.i & 1));
+    for (let i = 0; i < 3; i++) { const k = fx._sh('band', false, i & 1 ? 0xffffff : c, x, y + 0.1, z, 0.9); k.a0 = 1.1; k.a1 = 0.5; k.vy = 3.2; k.o = 0.85; k.delay = 0.2 + i * 0.25; }
   },
 };
