@@ -328,6 +328,7 @@ function drawHotbar() {
 
 // ------------------------------------------------------------ camera & aiming
 const camT = new V3(), fwd = new V3(), _a = new V3(), _b = new V3(), _c = new V3();
+let camClose = false; // the camera is squeezed against the hero: hide the model so it does not fill the screen
 function updateCamera() {
   const cp = Math.cos(P.pitch);
   fwd.set(-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp);
@@ -343,6 +344,7 @@ function updateCamera() {
       if (world.solid(Math.floor(camT.x - fwd.x * d), Math.floor(camT.y - fwd.y * d), Math.floor(camT.z - fwd.z * d))) { dist = Math.max(0.2, d - 0.3); break; }
     }
     camera.position.set(camT.x - fwd.x * dist, camT.y - fwd.y * dist, camT.z - fwd.z * dist);
+    camClose = dist < 1.25;
   }
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.25; camera.position.y += rand(-1, 1) * shake * 0.25; }
   camera.lookAt(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
@@ -799,7 +801,7 @@ let safeList = null;
 function inSafe(x, z, pad = 0) {
   if (!safeList) {
     safeList = [[VILLAGE[0], VILLAGE[1], world.villageR || 58]];
-    for (const w of world.waystones) if (w.id !== 'village') safeList.push([w.x, w.z, w.id.startsWith('camp') ? 17 : 13]);
+    for (const w of world.waystones) if (w.id !== 'village') safeList.push([w.x, w.z, String(w.id || '').startsWith('post') ? 13 : 17]);
     for (const a of world.altars) if (a) safeList.push([a.x, a.z, 16]);
     for (const e in world.temples || {}) safeList.push([world.temples[e].x, world.temples[e].z, 13]);
     for (const l of world.lairs || []) if (l) safeList.push([l.x, l.z, 9]);
@@ -1205,7 +1207,7 @@ function buildNpcs() {
     const name = NPC_NAMES[key] || (key.startsWith('keeper') && ZONE_INFO[+key.slice(6)] ? ZONE_INFO[+key.slice(6)].keeper : null);
     if (name) addNpc(key, name, S[key]);
   }
-  const champ = (k, spot) => { const m = heroModel(k); const p = m.userData.parts; if (p && p.weapon && (k === 'leo' || k === 'luna')) p.weapon.visible = false; const n = addNpc(k, HEROES[k].name, spot, m); n.champ = true; twins[k] = n; };
+  const champ = (k, spot) => { const m = heroModel(k); const p = m.userData.parts; if (p && (k === 'leo' || k === 'luna')) { if (p.weapon) p.weapon.visible = false; if (p.offhand) p.offhand.visible = false; } const n = addNpc(k, HEROES[k].name, spot, m); n.champ = true; twins[k] = n; };
   if (S.twinA) champ('leo', S.twinA); if (S.twinB) champ('luna', S.twinB);
   for (const k in CHAMP_HOME) { const sp = S['keeper' + CHAMP_HOME[k]]; if (sp) { champ(k, [sp[0] + 2.2, sp[1], sp[2] + 1.6]); twins[k].fixY = true; } }
 }
@@ -1747,10 +1749,10 @@ function frame(now) {
   slowT -= dt; if (slowT <= 0) { slowT = 0.5; updateNpcs(); refreshCrops(); }
 
   // hero model (and mount)
-  const M = P.model, up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0; M.visible = !P.fp;
+  const M = P.model, up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0; M.visible = !P.fp && !camClose;
   M.position.copy(P.pos); M.position.y += up; M.rotation.y = P.yaw + Math.PI; M.rotation.x = P.down ? -1.4 : 0; if (P.down) M.position.y += 0.3;
   animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0 });
-  if (mountMesh) { mountMesh.visible = !P.fp; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
+  if (mountMesh) { mountMesh.visible = !P.fp && !camClose; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
   if (P.hurtT > 0) M.visible = M.visible && Math.sin(time * 50) > 0;
   // jewel
   const js = quest[P.step]; const showJ = !!js && js.type === 'jewel', ja = world.altars[8];
