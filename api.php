@@ -10,8 +10,10 @@ const TIMEOUT = 10.0; // seconds without a ping before a player is dropped
 
 function out($a) { echo json_encode($a); exit; }
 
-$room = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $_GET['room'] ?? ''));
-$id = preg_replace('/[^A-Za-z0-9]/', '', $_GET['id'] ?? '');
+$room = $_GET['room'] ?? ''; $id = $_GET['id'] ?? '';
+if (!is_string($room) || !is_string($id)) out(['err' => 'bad']);
+$room = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $room));
+$id = preg_replace('/[^A-Za-z0-9]/', '', $id);
 $since = intval($_GET['since'] ?? -1);
 if (strlen($room) < 3 || strlen($room) > 8 || strlen($id) < 4 || strlen($id) > 16) out(['err' => 'bad']);
 
@@ -30,10 +32,11 @@ $file = $dir . '/' . $room . '.json';
 $now = microtime(true);
 
 // occasional cleanup of stale rooms
-if (!empty($in['create']) && mt_rand(0, 4) === 0) {
+if (!empty($in['create'])) {
     foreach (glob($dir . '/*.json') ?: [] as $f) if (@filemtime($f) < time() - 3600) @unlink($f);
 }
 
+if (empty($in['create']) && !file_exists($file)) out(['err' => 'noroom']);
 $fp = @fopen($file, 'c+');
 if (!$fp) out(['err' => 'io']);
 flock($fp, LOCK_EX);
@@ -54,10 +57,14 @@ if (!isset($d['p'][$id])) {
 if ($err) { flock($fp, LOCK_UN); fclose($fp); out(['err' => $err]); }
 
 if (!empty($in['leave'])) unset($d['p'][$id]);
-else $d['p'][$id] = ['t' => $now, 's' => $in['s'] ?? null];
+else {
+    $st = $in['s'] ?? null;
+    if (strlen(json_encode($st)) > 20000) $st = null;
+    $d['p'][$id] = ['t' => $now, 's' => $st];
+}
 
 if (!empty($in['ev']) && is_array($in['ev'])) {
-    foreach (array_slice($in['ev'], 0, 80) as $e) { $d['seq']++; $d['ev'][] = ['n' => $d['seq'], 'f' => $id, 'd' => $e]; }
+    foreach (array_slice($in['ev'], 0, 80) as $e) { if (strlen(json_encode($e)) > 2000) continue; $d['seq']++; $d['ev'][] = ['n' => $d['seq'], 'f' => $id, 'd' => $e]; }
     if (count($d['ev']) > 300) $d['ev'] = array_slice($d['ev'], -300);
 }
 

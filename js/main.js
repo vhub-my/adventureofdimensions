@@ -842,10 +842,12 @@ function syncPeers() {
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; }
     // shared quest progress
     if (mode === 'play') {
-      if (s.q > P.step) adoptStep(s.q);
+      // live progress (one step) is shared by everyone; a bigger catch-up only flows from the party's host
+      if (s.q === P.step + 1 || (s.q > P.step && s.ho && !net.host)) adoptStep(s.q);
       else if (s.q === P.step && s.kc > P.kc && quest[P.step] && quest[P.step].type === 'kill') { P.kc = s.kc; if (P.kc >= quest[P.step].n) advance(); }
     }
     for (const a of s.m || []) {
+      if (!ZONE_INFO[a[1]] || !(a[2] === 2 ? ZONE_INFO[a[1]].boss : ZONE_INFO[a[1]].mobs[a[2]])) continue;
       seenMobs.add(a[0]);
       let m = mobById.get(a[0]);
       if (!m) m = makeMob(a[1], a[2], a[3], a[4], a[5], false, a[0], pid);
@@ -868,11 +870,16 @@ function updateOthers(dt) {
 function netState() {
   const m = [];
   for (const x of mobs) if (x.mine) m.push([x.id, x.zone, x.ti, r2(x.pos.x), r2(x.pos.y), r2(x.pos.z), r2(x.yaw), Math.max(0, Math.round(x.hp)), x.maxHp, x.anim]);
-  return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0, q: P.step, kc: P.kc, m };
+  return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0, q: P.step, kc: P.kc, ho: net.host ? 1 : 0, m };
 }
 function onNetEvents(list) {
   for (const { d } of list) {
     if (!d) continue;
+    try { netEvent(d); } catch (e) { /* ignore malformed party events */ }
+  }
+}
+function netEvent(d) {
+  {
     switch (d.t) {
       case 'dmg': { const m = mobById.get(d.m); if (m && m.mine) damageMob(m, d.d, d.kx || 0, d.kz || 0); break; }
       case 'hit': if (d.p === net.id) hurtPlayer(d.d, d); break;
@@ -1252,7 +1259,6 @@ function frame(now) {
   spawnMobs(dt);
   for (const m of mobs.slice()) updateMob(m, dt);
   updateProjs(dt); updateFx(dt); updateOthers(dt);
-  net.tick(dt, netState, onNetEvents);
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) { net.on = false; toast('Lost connection to the party — continuing solo', '#ffb0a0'); show('roomTag', false); for (const o of others.values()) if (o.model) scene.remove(o.model); others.clear(); for (const m of mobs.slice()) if (!m.mine) removeMob(m); }
   world.update(P.pos.x, P.pos.z, 1);
@@ -1281,6 +1287,8 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
+// network runs on a timer so the party stays alive even while the tab is in the background
+setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 200);
 buildNpcs();
 window.AOD = { P, world, mobs, net, quest, others, advance, teleport, summonBoss, get mode() { return mode; }, get modal() { return modal; } };
 requestAnimationFrame(frame);

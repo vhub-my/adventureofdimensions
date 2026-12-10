@@ -26,7 +26,7 @@ export class Net {
     let j;
     try { j = await this.call({ create: create ? 1 : 0, s: state }); } catch (e) { return 'offline'; }
     if (!j || j.err) return (j && j.err) || 'offline';
-    this.since = j.n; this.peers = j.p || {}; this.on = true; this.fail = 0;
+    this.since = j.n; this.peers = j.p || {}; this.on = true; this.fail = 0; this.host = !!create;
     return null;
   }
   send(ev) { if (this.on) this.out.push(ev); }
@@ -46,6 +46,7 @@ export class Net {
     const ev = this.out; this.out = [];
     this.call({ s: stateFn(), ev }).then((j) => {
       this.busy = false;
+      if (j && j.err === 'noroom' && this.host) { this.call({ create: 1, s: stateFn() }).then((r) => { if (r && r.ok) this.since = r.n; }).catch(() => {}); return; } // room expired while we were away: reopen it
       if (!j || j.err) { this.fail++; return; }
       this.fail = 0;
       this.since = j.n; this.peers = j.p || {}; this.rev = (this.rev || 0) + 1;
