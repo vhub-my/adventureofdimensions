@@ -308,7 +308,7 @@ export function initUI(G) {
       add(sc, sheet, el('div', 'sec', 'Elements'));
       for (const e of D.ELEM_ORDER) {
         const known = P.elems.includes(e), row = el('div', 'elrow' + (known ? '' : ' off'));
-        add(row, elemBadge(e), el('span', 'note', known ? `Mastery ${rpg.masteryLevel(P, e)}${P.elem === e ? ' · active' : ''}` : 'Not learned'), el('span', 'v', `${known ? '+' + pct(S.elemDmg[e]) + ' dmg · ' : ''}${pct(S.res[e])} resist`));
+        add(row, elemBadge(e), el('span', 'note', known ? `Mastery ${rpg.masteryLevel(P, e)}` : 'Not learned'), el('span', 'v', `${known ? '+' + pct(S.elemDmg[e]) + ' dmg · ' : ''}${pct(S.res[e])} resist`));
         sc.append(row);
       }
       if (S.awakened) sc.append(el('div', 'awake', 'AWAKENED'));
@@ -342,7 +342,7 @@ export function initUI(G) {
     const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'sk';
     sc2.append(el('div', 'col-h', 'Skills'));
     h.skills.forEach((s, i) => {
-      const r = P.skills[i], row = el('div', 'row' + (r ? '' : ' locked') + (st.skill.t === 's' && st.skill.k === i ? ' sel' : '')); row.dataset.elem = P.elem;
+      const r = P.skills[i], row = el('div', 'lrow' + (r ? '' : ' locked') + (st.skill.t === 's' && st.skill.k === i ? ' sel' : '')); row.dataset.elem = P.elem;
       const tag = el('span', 'tag', s.ult ? 'ULT' : String(i + 1)); if (s.ult && r) { tag.style.color = 'var(--gold)'; tag.style.borderColor = 'var(--gold)'; }
       add(row, tag, add(el('div', 'mid'), el('b', null, s.name), r ? pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec) : el('span', 'sub', 'Locked')));
       if (r && r < D.MAX_RANK && D.rankCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
@@ -351,7 +351,7 @@ export function initUI(G) {
     });
     sc2.append(el('div', 'col-h', 'Talents'));
     for (const k of D.PASSIVE_ORDER) {
-      const p = D.PASSIVES[k], r = P.passives[k] || 0, row = el('div', 'row' + (st.skill.t === 'p' && st.skill.k === k ? ' sel' : ''));
+      const p = D.PASSIVES[k], r = P.passives[k] || 0, row = el('div', 'lrow' + (st.skill.t === 'p' && st.skill.k === k ? ' sel' : ''));
       const tag = el('span', 'tag', '✦'); tag.style.color = '#ffd75e'; tag.style.borderColor = '#8a6a1a';
       add(row, tag, add(el('div', 'mid'), el('b', null, p.name), pips(r, D.MAX_RANK, '#ffd75e')));
       if (r < D.MAX_RANK && D.passiveCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
@@ -588,7 +588,7 @@ export function initUI(G) {
       const seeds = rpg.seedsInBag(P);
       if (!seeds.length) sc.append(add(el('div', 'card'), el('div', 'desc', `You have no seeds. ${D.NPC_NAMES.merchant0 || 'The village trader'} sells them, and Farmer Tobin gives some to helpful heroes.`)));
       for (const id of seeds) {
-        const it = D.ITEMS[id], row = el('div', 'row seedrow');
+        const it = D.ITEMS[id], row = el('div', 'lrow seedrow');
         add(row, icon(id), add(el('div', 'mid'), el('b', null, `${it.name} ×${rpg.countItem(P, id)}`), el('span', 'sub', `${Math.ceil(it.grow / 60)} min · gives ${it.yield[0]}–${it.yield[1]} ${D.ITEMS[it.gives].name}`)), btn('Plant', 'gold', () => finish(rpg.plant(P, plot, id), 'farm', 'equip')));
         sc.append(row);
       }

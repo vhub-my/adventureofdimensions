@@ -21,15 +21,19 @@
 //   chords  "1 | 4 5M | 6 -"    scale-degree triads, evenly spaced inside each bar; M m d s p(ower) 7
 //   arps    "0 2 3 . -"         chord-tone index (0 root, 1 third, 2 fifth, 3 root+8ve ...)
 //   drums   "x..X..o."          one char per step: X accent, x hit, o ghost
+// Parts may carry: d steps per token, o octave, v volume, r register, alt 1|2 (only on odd / even passes of a
+// section, so loops vary), n:1 (dropped at night), cr [from,to] crescendo, g gate, tr diatonic transpose.
+// Levels: at setVolume(1) zone tracks sit near -21 dBFS RMS, bosses -19, calm tracks -23; the output can
+// never exceed 0.89 x volume (compressor + soft clipper), so the default 0.5 leaves room for sound effects.
 
 const SC = {
   maj: [0, 2, 4, 5, 7, 9, 11], min: [0, 2, 3, 5, 7, 8, 10], dor: [0, 2, 3, 5, 7, 9, 10],
   phr: [0, 1, 3, 5, 7, 8, 10], lyd: [0, 2, 4, 6, 7, 9, 11], mix: [0, 2, 4, 5, 7, 9, 10],
   phd: [0, 1, 4, 5, 7, 8, 10], // phrygian dominant (desert)
 };
-const LOOK = 0.3, TICK = 45, PRE = 0.4;
+const LOOK = 0.45, TICK = 45, PRE = 0.4; // look-ahead (s) survives main-thread stalls of ~0.4 s without dropping a note
 const LOW = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-const MAXV = LOW ? 34 : 56; // polyphony cap (notes, not oscillators)
+const MAXV = LOW ? 48 : 72; // polyphony cap (notes incl. the ones pre-scheduled in the look-ahead window)
 
 let ctx = null, M = null, on = true, vol = 0.5, timer = null;
 let decks = [], cur = null, want = null, night = false, inten = null;
@@ -401,7 +405,7 @@ T.rest = { key: 65, sc: 'maj', bpm: 72, bar: 12, s: [
 ] };
 // ---- victory: brass fanfare, then the main theme as a jolly dance (loops from section 1)
 const VD = { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' };
-T.victory = { key: 60, sc: 'maj', bpm: 132, loop: 1, s: [
+T.victory = { key: 65, sc: 'maj', bpm: 132, loop: 1, s: [
   { bars: 4, ch: '1 | 1 | 4 5 | 1', p: [m('brass', FAN), m('brass', FAN_H, { v: 0.6 }), st('brass', 'x.......x.......', { d: 1, r: 48, v: 0.4, len: 6 }), a('bass', '0 . 0 . 0 . 0 .', { r: 36, v: 0.8 }), dr({ ti: 'x.x...x.x.x...x.x.x.x.x.x.xxxxxxx...............................', s: 'x.oox.oox.ooxxxx', c: 'x...............................................x...............' }, { v: 0.85 })] },
   { bars: 8, ch: TH_C, p: [m('pluck', TH), m('flute', TH, { o: 1, v: 0.7 }), a('bass', '0 . 2 . 0 . 2 .', { r: 36, v: 0.8 }), st('harp', '..x...x...x...x.', { d: 1, r: 55, v: 0.4 }), c('pad', { v: 0.35 }), dr(Object.assign({ cl: '....x.......x...' }, VD), { v: 0.8 })] },
   { bars: 8, ch: TH_C, p: [m('brass', TH, { v: 0.85 }), m('flute', TH, { o: 1, v: 0.6 }), m('fiddle', TH_H, { o: 1, v: 0.35 }), a('bass', '0 . 2 . 0 0 2 .', { r: 36, v: 0.8 }), st('pluck', '..x...x...x...x.', { d: 1, r: 55, v: 0.4 }), c('pad', { v: 0.35 }), dr(Object.assign({ b: '..x...x...x...x.', cl: '....x.......x.x.' }, VD), { v: 0.8 })] },
@@ -534,11 +538,11 @@ const CS = {
   ] },
   intro_party: { cs: 1, key: 67, sc: 'maj', bpm: 96, after: vamp(69), s: [
     // 0 the world was whole — warm hymn on the main theme
-    { bpm: 96, bars: 4, key: 67, ch: TH_CA, p: [m('choir', TH_A, { v: 0.8 }), m('horn', TH_A, { v: 0.5 }), c('warm', { v: 0.5, r: 55 }), c('pad', { v: 0.3, r: 67 }), st('harp', 'x.......x.......', { d: 1, r: 55, v: 0.5 }), a('bass', '0 - - - - - - -', { r: 43, v: 0.6 })] },
+    { bpm: 96, bars: 4, key: 67, ch: TH_CA, p: [m('choir', TH_A, { v: 0.65 }), m('horn', TH_A, { v: 0.45 }), c('warm', { v: 0.45, r: 55 }), c('pad', { v: 0.3, r: 67 }), st('harp', 'x.......x.......', { d: 1, r: 55, v: 0.5 }), a('bass', '0 - - - - - - -', { r: 43, v: 0.6 })] },
     // 1 Malgrath steals the Jewel — villain motif, three shattering hits
     { bpm: 76, bars: 3, key: 67, sc: 'min', ch: '1 | 1 | 1p', f: 'big', p: [m('brass', VIL + ' | . . . . . . . .', { o: -1 }), m('sbass', VIL + ' | . . . . . . . .', { o: -2, v: 0.6 }), c('choir', { v: 0.5, r: 55 }), dr({ tk: 'X...............|................|................', ti: '................|........o.o.oooo|................' }, { v: 0.9 }), fx([[0, 'toll', 55], [32, 'hit', 43, 0.8], [36, 'hit', 43, 0.9], [40, 'hit', 31, 1.2], [40, 'shatter', 1], [41, 'whoosh', 1.6, 0.6]])] },
     // 2 monsters pour out — dark march
-    { bpm: 104, bars: 4, key: 67, sc: 'min', ch: '1 | 5 | 1 | 5M', p: [m('brass', '1 - 1 - 3 - 2 1 | 5, - 5, - 7, - 1 - | 1 - 1 - 3 - 4 5 | #4 - - - 5 - - -', { o: -1 }), m('reed', '1 - 1 - 3 - 2 1 | 5, - 5, - 7, - 1 - | 1 - 1 - 3 - 4 5 | #4 - - - 5 - - -', { v: 0.4 }), a('sbass', '0 . 2 . 0 . 2 .', { r: 43, v: 0.8 }), c('choir', { v: 0.4, r: 55 }), dr({ s: 'x.ooxoo.x.ooxxoo', tk: 'x.......x.......' }, { v: 0.85 })] },
+    { bpm: 104, bars: 4, key: 67, sc: 'min', ch: '1 | 5 | 1 | 5M', p: [m('brass', '1 - 1 - 3 - 2 1 | 5, - 5, - 7, - 1 - | 1 - 1 - 3 - 4 5 | #4 - - - 5 - - -', { o: -1 }), m('reed', '1 - 1 - 3 - 2 1 | 5, - 5, - 7, - 1 - | 1 - 1 - 3 - 4 5 | #4 - - - 5 - - -', { v: 0.4 }), a('sbass', '0 . 2 . 0 . 2 .', { r: 43, v: 1 }), c('choir', { v: 0.55, r: 55 }), dr({ s: 'x.ooxoo.x.ooxxoo', tk: 'X.......x.......' }, { v: 1.05 })] },
     // 3 someone refuses to give up — hope returns: horn, then flute, then strings and drums
     { bpm: 100, bars: 4, key: 67, ch: TH_CA, p: [m('horn', TH_A), m('flute', ". . . . . . . . | 6 - 5 3 5 - - - | 1' - - 7 6 - 5 - | 3 - 2 1 2 - - -", { o: 1, v: 0.6 }), a('pluck', '. . . . . . . . | . . . . . . . . | 0 2 3 2 4 2 3 2 | 0 2 3 2 4 2 3 2', { v: 0.45 }), a('bass', '0 - - - - - 2 -', { r: 43, v: 0.6, cr: [0.5, 1] }), c('pad', { v: 0.45, cr: [0.4, 1.1] }), dr({ k: '................|................|x.......x.......|x.......x...x...', t: '................|................|................|..........x.xx..', T: '................|................|................|..............xx' }, { v: 0.7 })] },
     // 4 ...and two children from the Waking World — more voices join, lifting to a new key
@@ -574,7 +578,7 @@ const CS = {
   ] },
 };
 // per-track loudness trim (measured offline so every track sits at a similar level)
-const TRIM = {};
+const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9 };
 
 // ------------------------------------------------------------------ engine
 function mkBus(g) {
@@ -727,7 +731,7 @@ export const Music = {
     try {
       if (!audioCtx || ctx === audioCtx) return;
       stopTimer(); decks = []; cur = null; ctx = audioCtx; live = 0; build();
-      if (on && want) { const w = want; want = null; if (w.cs) { this.playCutscene(w.id); if (w.sec) this.cue(w.sec); } else this.play(w.id, w.opts); }
+      if (on && want) { const w = want; want = null; if (w.cs) this.playCutscene(w.id, w.sec); else this.play(w.id, w.opts); }
     } catch (e) { ctx = null; M = null; }
   },
   setEnabled(b) {
@@ -735,7 +739,7 @@ export const Music = {
       b = !!b; if (b === on) return; on = b; if (!ctx) return;
       const t = ctx.currentTime;
       if (!on) { stopTimer(); M.vol.gain.cancelScheduledValues(t); M.vol.gain.setTargetAtTime(0, t, 0.03); for (const d of decks) fadeBus(d.bus, t, 0.12); decks = []; cur = null; }
-      else { M.vol.gain.cancelScheduledValues(t); M.vol.gain.setTargetAtTime(vol, t, 0.05); const w = want; want = null; if (w) { if (w.cs) { this.playCutscene(w.id); if (w.sec) this.cue(w.sec); } else this.play(w.id, w.opts); } }
+      else { M.vol.gain.cancelScheduledValues(t); M.vol.gain.setTargetAtTime(vol, t, 0.05); const w = want; want = null; if (w) { if (w.cs) this.playCutscene(w.id, w.sec); else this.play(w.id, w.opts); } }
     } catch (e) { /* ignore */ }
   },
   setVolume(v) { try { vol = clamp(+v || 0, 0, 1); if (ctx && on) M.vol.gain.setTargetAtTime(vol, ctx.currentTime, 0.05); } catch (e) { /* ignore */ } },
@@ -757,10 +761,10 @@ export const Music = {
       cur = null;
     } catch (e) { /* ignore */ }
   },
-  playCutscene(id) {
+  playCutscene(id, section) { // section (optional) = slide to start on
     try {
-      if (!CS[id]) return; want = { id, cs: true, sec: 0 }; if (!ctx || !on) return;
-      begin(CS[id], id, 0.6, 0);
+      if (!CS[id]) return; const sec = clamp(section | 0, 0, CS[id].s.length - 1); want = { id, cs: true, sec }; inten = null; if (!ctx || !on) return;
+      begin(CS[id], id, 0.6, sec);
     } catch (e) { /* ignore */ }
   },
   cue(section) {
