@@ -12,8 +12,9 @@
 //                             setNight(true) (or play(id, {night:true})) is a variation applied to the
 //                             zone track that is playing: ~10 % slower, drums / busy layers muted, a
 //                             soft low-pass over the whole mix and the odd cricket. Use whichever suits.
-//   Music.setIntensity(0..1)  layers/phases for tracks that have them (boss8: <.34 ominous opening,
-//                             <.67 battle, else finale). null (default) = the track builds by itself.
+//   Music.setIntensity(0..1)  phases for tracks that have them (boss0, boss8, boss9, miniboss, rift):
+//                             <.34 phase 0, <.67 phase 1, else phase 2; the switch lands on the next bar.
+//                             null (default) = the track walks through its phases by itself.
 //   Music.section             cutscene section that is sounding right now (-1 when no cutscene)
 //   Music.onSection = fn(i)   optional callback fired when a cutscene section starts sounding
 // Notation used by the data below:
@@ -135,10 +136,11 @@ const INS = {
   horn: (t, f, d, v, o) => sv(t, f, d, v * 0.16, o, ['whorn', 'whorn'], 4, 0.07, 0.9, 0.12, f * 1.5, f * 6, 0.09, 0.7, 0),
   lead: (t, f, d, v, o) => sv(t, f, d, v * 0.09, o, ['square', 'sawtooth'], 8, 0.015, 0.85, 0.08, f * 6, f * 3.5, 0.2, 1.5, 1),
   bass: (t, f, d, v, o) => sv(t, f, d, v * 0.125, o, ['triangle', 'sawtooth'], 0, 0.012, 0.7, 0.08, f * 8, f * 3 + 250, 0.12, 0.7, 0),
+  tuba: (t, f, d, v, o) => sv(t, f, d, v * 0.17, o, ['whorn', 'sawtooth'], 6, 0.02, 0.75, 0.07, f * 7, f * 4 + 200, 0.1, 0.8, 2), // oom-pah with a wobble
   sbass: (t, f, d, v, o) => sv(t, f, d, v * 0.085, o, ['sawtooth', 'square'], 5, 0.006, 0.55, 0.05, f * 12, f * 4 + 200, 0.07, 2.5, 0),
 };
-const BUS = { bass: 'd', sbass: 'd', pizz: 'm', pluck: 'm', oud: 'm', marimba: 'm', brass: 'm', horn: 'w', lead: 'm', reed: 'm', clar: 'w', fiddle: 'm', cello: 'm', flute: 'w', harp: 'w', bell: 'w', mbox: 'w', glass: 'w', pad: 'm', warm: 'm', choir: 'w', trem: 'm' };
-const LOWREG = { bass: 1, sbass: 1 };
+const BUS = { bass: 'd', sbass: 'd', tuba: 'd', pizz: 'm', pluck: 'm', oud: 'm', marimba: 'm', brass: 'm', horn: 'w', lead: 'm', reed: 'm', clar: 'w', fiddle: 'm', cello: 'm', flute: 'w', harp: 'w', bell: 'w', mbox: 'w', glass: 'w', pad: 'm', warm: 'm', choir: 'w', trem: 'm' };
+const LOWREG = { bass: 1, sbass: 1, tuba: 1 };
 function note(i, t, n, dur, v, out) { if (PADV[i]) pad(i, t, [mtof(n)], dur, v * 2, out); else (INS[i] || INS.pluck)(t, mtof(n), dur, v, out); }
 
 // ------------------------------------------------------------------ percussion & effects
@@ -167,9 +169,10 @@ const DR = {
   c: (t, v, o) => nz(t, v * 0.24, 0.5, o, 'highpass', 4500),
   r: (t, v, o) => tone(t, 1100, 900, 0.02, v * 0.2, 0.022, o, 'triangle'),
   cl: (t, v, o) => { nz(t, v * 0.4, 0.05, o, 'bandpass', 1500, 1.2); nz(t + 0.012, v * 0.32, 0.05, o, 'bandpass', 1700, 1.2); },
+  dp: (t, v, o) => tone(t, 1300 + rnd() * 500, 2600, 0.05, v * 0.16, 0.03, o), // water drip
   a: (t, v, o) => { tone(t, 1130, 1130, 1, v * 0.07, 0.09, o, 'square'); tone(t, 1667, 1667, 1, v * 0.05, 0.07, o, 'square'); },
 };
-const DBUS = { s: 'm', c: 'w', ti: 'm', tk: 'm', cl: 'm', a: 'm' };
+const DBUS = { s: 'm', c: 'w', ti: 'm', tk: 'm', cl: 'm', a: 'm', dp: 'w' };
 // shaped noise sweep used by riser / whoosh / reverse cymbal
 function sweep(t, len, v, out, ft, f0, f1, q, up) {
   const g = G(0), s = NZ(t, t + (up ? len + 0.3 : len * 1.6 + 0.3)), fl = F(ft, f0, q);
@@ -192,6 +195,7 @@ const FX = {
     lp.connect(g); g.connect(o); fin(first, nodes);
     DR.tk(t, v * 0.9, o); DR.c(t, v * 1.1, o); tone(t, 80, 42, 0.25, v * 0.2, 0.35, o);
   },
+  rock: (t, o, v) => { v = v || 1; DR.tk(t, v, o); nz(t, v * 0.3, 0.16, o, 'lowpass', 1600); for (let i = 0; i < 4; i++) nz(t + 0.09 + i * 0.07 + rnd() * 0.03, v * 0.12, 0.03, o, 'bandpass', 900 + rnd() * 1500, 2); }, // rockfall
   toll: (t, o, n, v) => fm(t, mtof(n || 50), (v || 1) * 0.22, o, 3.5, 2.2, 1.6),
   // floorboard creak: slow pulse train ringing two narrow resonances
   creak: (t, o, len, v) => {
@@ -507,6 +511,51 @@ T.boss8 = { key: 62, sc: 'min', bpm: 150, loop: 1, s: [
   { ph: 2, bars: 8, ch: '1 | 6 1 | 5M | 1 | 1 7 | 6 5M | 4 3 | 5M', p: [m('brass', B82B), m('fiddle', B82B, { o: 1, v: 0.6 }), m('lead', B82B, { o: 1, v: 0.4 }), a('bell', '0 2 4 2 3 2 4 2', { r: 74, v: 0.3 }), a('sbass', '0 0 3 0 0 0 3 0', { r: 38, v: 0.8 }), c('choir', { v: 0.6, r: 62 }), dr(Object.assign({ c: head(64, 'x'), k: 'x.x.x...x.x.x...', ti: tail(128, 'x.x.x.x.xxxxxxxx') }, B8D), { v: 0.95 })] },
 ] };
 
+// ---- zone9 caves: sparse, echoing Eb major — low marimba, water drips, deep drone, a little wonder
+const Z9A = "1 - . 5 - . 3 - | . . 2 - 1 - . . | 6, - . 3 - . 2 - | . . 1 - 5, - . . | 1 - . 5 - . 6 - | . . 1' - 5 - . . | 4 - . 3 - . 2 - | 1 - - - . . . .";
+const Z9B = "1 - - 2 3 - 5 - | 6 - 5 - 3 - - - | . . . . . . . . | 5 - 3 - 2 - - - | 1 - - 2 3 - 5 - | 6 - - - 1' - - - | 5 - 3 - 2 - 3 - | 1 - - - . . . .";
+T.zone9 = { key: 63, sc: 'maj', bpm: 58, s: [
+  { bars: 8, ch: '1 | 1 | 6 | 1 | 4 | 1 | 4 5 | 1', p: [m('marimba', Z9A, { o: -1, bus: 'w' }), m('glass', ". . . . . . . . | . . . . . . 5' . | . . . . . . . . | . . 3' . . . . . | . . . . . . . . | . . . . . . . 1'' | . . . . . . . . | . . . . 5' . . .", { v: 0.3, alt: 2 }), a('bass', '0 - - - - - - -', { r: 39, v: 0.5 }), c('warm', { v: 0.4, r: 51 }), dr({ dp: '......x.........|...........o....|..x.............|.............x..' }, { v: 0.8 })] },
+  { bars: 8, ch: '1 | 4 1 | 6 | 5 | 1 | 4 | 5 | 1', p: [m('glass', Z9B, { v: 0.8 }), m('marimba', Z9B, { o: -1, v: 0.6, bus: 'w', alt: 2 }), a('marimba', '0 . . 2 . . 3 .', { r: 51, v: 0.4, bus: 'w' }), a('bass', '0 - - - - - - -', { r: 39, v: 0.5 }), c('warm', { v: 0.4, r: 51 }), c('choir', { v: 0.18, r: 63, alt: 2 }), dr({ dp: '..........x.....|....o...........|.......x........|..o.........x...' }, { v: 0.8 })] },
+] };
+// ---- boss0 King Gloop the Great Slime: bouncy comic menace, C dorian oom-pah with a wobbling tuba
+const G0A = "1 . 3 . 5 . 3 . | 4 . #4 . 5 - . . | 1 . 3 . 5 . 6 . | 5 . 4 . 2 - . . | 1 . 3 . 5 . 3 . | 4 . #4 . 5 - 7 - | 1' . 7 . 6 . 5 . | 4 2 7, 2 1 - . .";
+const G0B = "5 - 5 6 7 - 5 - | 1' - 7 6 5 - 3 - | 4 - 4 5 6 - 4 - | 5 - - - #4 - 5 - | 5 - 5 6 7 - 5 - | 1' - 7 6 5 - 3 - | 4 - 6 - 5 - 2 - | 1 - - - . . . .";
+const G0C = '1 | 4 5 | 1 | 5 | 1 | 4 5 | 1 4 | 5 1', G0T = a('tuba', '0 . 2 . 0 . 2 .', { r: 36, v: 0.9 }), G0S = st('pizz', '..x...x...x...x.', { d: 1, r: 55, v: 0.45 });
+T.boss0 = { key: 60, sc: 'dor', bpm: 126, s: [
+  { ph: 0, bars: 8, ch: G0C, p: [m('clar', G0A), m('marimba', G0A, { v: 0.6 }), G0T, G0S, dr({ f: 'x.......x.......', r: '....x.......x...', sh: 'o.o.o.o.o.o.o.o.' }, { v: 0.85 })] },
+  { ph: 1, bars: 8, ch: G0C, p: [m('clar', G0A), m('brass', G0A, { v: 0.7 }), m('marimba', G0A, { o: 1, v: 0.4 }), G0T, G0S, c('warm', { v: 0.3 }), dr({ k: 'x.......x.....x.', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' }, { v: 0.85 })] },
+  { ph: 2, bars: 8, ch: '1 | 1 | 4 | 5 | 1 | 1 | 4 5 | 1', p: [m('brass', G0B), m('fiddle', G0B, { o: 1, v: 0.5 }), m('clar', G0B, { v: 0.5 }), a('tuba', '0 . 2 . 0 0 2 .', { r: 36, v: 0.9 }), G0S, c('trem', { v: 0.25, r: 60 }), dr({ k: 'x.......x.x.....', s: '....x.......x.oo', h: 'x.x.x.x.x.x.x.x.', cl: '....x.......x...', c: head(128, 'x') }, { v: 0.9 })] },
+] };
+// ---- boss9 Gloomfang the Cavern Wyrm: Eb phrygian, grinding ostinato, rumbling low brass, rockfall
+const G9O = '1 . 1 1 2 . 1 . 1 . 1 1 3 . 2 .';
+const G9A = '1 - - - - - 2 - | 1 - - - - - 7, - | 1 - - - - - 2 - | 3 - - - 2 - - -';
+const G9B = '1 - . 1 2 - 1 - | 3 - - - 2 - 1 - | 1 - . 1 2 - 3 - | 4 - - - 3 - 2 - | 5 - . 5 6 - 5 - | 4 - - - 3 - 2 - | 3 - 2 - 1 - 7, - | 1 - - - - - . .';
+const G9C = '1p | 3 1p | 1p | 4 2 | 1p | 4 2 | 3 7 | 1p', G9G = m('sbass', G9O, { d: 1, o: -1, v: 0.7, g: 0.8 });
+T.boss9 = { key: 63, sc: 'phr', bpm: 112, s: [
+  { ph: 0, bars: 4, ch: '1p | 1p | 1p | 3 2', p: [m('brass', G9A, { o: -1 }), m('cello', G9A, { o: -1, v: 0.5 }), G9G, c('choir', { v: 0.35, r: 51 }), dr({ tk: 'X.....x.........', ti: '..........o.o.oo', T: '............o...' }, { v: 0.9 }), fx([[32, 'rock', 0.8]])] },
+  { ph: 1, bars: 8, ch: G9C, p: [m('brass', G9B, { o: -1 }), m('brass', G9B, { v: 0.5 }), G9G, c('choir', { v: 0.35, r: 51 }), dr({ tk: 'X.....x.....x...', k: 'x.....x...x.....', s: '........x.......', h: 'x.x.x.x.x.x.x.x.' }, { v: 0.9 }), fx([[0, 'rock', 0.9], [64, 'rock', 0.8]])] },
+  { ph: 2, bars: 8, ch: G9C, p: [m('brass', G9B, { o: -1 }), m('brass', G9B, { v: 0.6 }), m('lead', G9B, { o: 1, v: 0.5 }), G9G, a('fiddle', '0 0 2 0 1 0 2 0', { d: 1, r: 63, v: 0.3, g: 0.6 }), c('choir', { v: 0.5, r: 63 }), dr({ tk: 'X.....x.....x...', k: 'x.oox.oox.oox.oo', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', a: '......x.......x.', c: head(128, 'x'), ti: tail(128, 'x.x.xxxxxxxx') }, { v: 0.95 }), fx([[0, 'rock', 1], [48, 'rock', 0.8], [96, 'rock', 0.9]])] },
+] };
+// ---- miniboss: short, tense, driving A minor — smaller in scale than the guardian themes
+const MB0 = '1 - 1 3 - 1 5 - | 1 - 1 3 - 1 #4 5 | 1 - 1 3 - 1 5 - | 6 - 5 - 2 - #7, -';
+const MB1 = "1' - - 7 6 - 5 - | 6 - - 5 3 - 1 - | 4 - - 5 6 - 1' - | 7 - - - #7 - - -";
+const MBB = a('sbass', '0 0 . 0 0 . 0 2', { r: 45, v: 0.75 });
+T.miniboss = { key: 69, sc: 'min', bpm: 144, s: [
+  { ph: 0, bars: 4, ch: '1 | 1 | 1 | 6 5M', p: [m('marimba', MB0), m('pizz', MB0, { o: -1, v: 0.7 }), MBB, dr({ k: 'x.....x.x.......', r: '....x.......x...', sh: 'o.o.o.o.o.o.o.o.' }, { v: 0.85 })] },
+  { ph: 1, bars: 4, ch: '1 | 6 | 4 | 5 5M', p: [m('reed', MB1), a('marimba', '0 2 3 2 0 2 3 2', { r: 57, v: 0.5 }), MBB, c('warm', { v: 0.35, r: 57 }), dr({ k: 'x.....x.x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' }, { v: 0.85 })] },
+  { ph: 2, bars: 4, ch: '1 | 6 | 4 | 5 5M', p: [m('reed', MB1), m('brass', MB1, { o: -1, v: 0.7 }), a('marimba', '0 2 3 2 4 2 3 2', { d: 1, r: 57, v: 0.4 }), MBB, c('trem', { v: 0.25, r: 69 }), dr({ k: 'x.....x.x.....x.', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', T: tail(64, 'xx') }, { v: 0.9 })] },
+] };
+// ---- rift: Storm Rift party event — galloping, heroic E dorian; phase 2 brings in the main theme (team-up)
+const RFA = "1 - - 1 3 - 4 - | 5 - - - 4 - 3 - | 1 - - 1 3 - 4 - | 5 - - - 7 - - - | 1' - - 7 5 - 4 - | 5 - - - 3 - - - | 4 - - 3 1 - 7, - | 1 - - - - - . .";
+const RFC = '1 | 5 3 | 1 | 5 7 | 1 | 5 3 | 4 7 | 1', RFG = a('sbass', '0 . 0 0 0 . 0 0 0 . 0 0 0 . 0 0', { d: 1, r: 40, v: 0.75 });
+const RFD = { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx' };
+T.rift = { key: 64, sc: 'dor', bpm: 160, s: [
+  { ph: 0, bars: 8, ch: RFC, p: [m('brass', RFA), RFG, a('pizz', '0 . 2 1 0 . 2 1 0 . 2 1 3 . 2 1', { d: 1, r: 52, v: 0.4 }), c('warm', { v: 0.35, r: 52 }), dr({ k: 'x.......x.......', s: '....o.......o...', h: 'x.xxx.xxx.xxx.xx' }, { v: 0.8 })] },
+  { ph: 1, bars: 8, ch: RFC, p: [m('brass', RFA), m('fiddle', RFA, { o: 1, v: 0.5 }), m('horn', RFA, { o: -1, v: 0.5 }), RFG, a('pizz', '0 . 2 1 0 . 2 1 0 . 2 1 3 . 2 1', { d: 1, r: 52, v: 0.4 }), c('pad', { v: 0.35, r: 52 }), dr(Object.assign({ c: head(128, 'x') }, RFD), { v: 0.85 })] },
+  { ph: 2, bars: 8, ch: '1 | 4 1 | 3 4 | 1 7 | 1 | 4 1 | 7 | 1', p: [m('brass', TH), m('fiddle', TH, { o: 1, v: 0.55 }), m('horn', TH, { o: -1, v: 0.4 }), RFG, a('bell', '0 2 4 2 3 2 4 2', { r: 76, v: 0.28 }), c('choir', { v: 0.45, r: 64 }), dr(Object.assign({ c: head(128, 'x'), tk: 'x.......', ti: tail(128, 'x.x.xxxx') }, RFD), { v: 0.9 })] },
+] };
+
 // ------------------------------------------------------------------ cutscenes (one section per slide)
 const HD = { k: 'x.......x.......', s: 'x.oox.oox.ooxxoo', ti: 'x.....x.x.......' };
 // soft looping vamp on the main theme, played after the last slide until the game moves on
@@ -578,7 +627,7 @@ const CS = {
   ] },
 };
 // per-track loudness trim (measured offline so every track sits at a similar level)
-const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9 };
+const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11 };
 
 // ------------------------------------------------------------------ engine
 function mkBus(g) {
@@ -679,7 +728,7 @@ function tick() {
 function startTimer() { if (!timer && !Music._manual && typeof setInterval !== 'undefined') timer = setInterval(tick, TICK); }
 function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
 function applyNight() {
-  if (!ctx) return; const d = cur, z = !!(night && d && /^zone/.test(d.id));
+  if (!ctx) return; const d = cur, z = !!(night && d && /^zone[0-8]$/.test(d.id)); // zone9 (caves) has no day or night
   if (d) { d.night = z; d.ts = z ? 1 / 0.9 : 1; }
   M.night.frequency.setTargetAtTime(z ? 1500 : 20000, ctx.currentTime, 0.5);
 }
@@ -721,6 +770,7 @@ const ST = {
   boss_appear: { duck: [0.25, 2.2], f(t, k) { FX.hit(t, M.sting, k - 24, 1); N1('brass', t + 0.1, k - 12, 0.55, 1); N1('brass', t + 0.7, k - 6, 0.7, 1.1); N1('sbass', t + 0.1, k - 24, 0.55, 0.8); N1('sbass', t + 0.7, k - 18, 0.7, 0.9); for (let i = 0; i < 8; i++) DR.ti(t + 0.7 + i * 0.085, 0.3 + i * 0.09, M.sting, mtof(k - 18)); FX.rev(t + 0.6, M.sting, 0.8, 1); FX.hit(t + 1.4, M.sting, k - 23, 1.1); pad('choir', t + 1.4, [k - 11, k - 8, k - 4].map(mtof), 0.9, 1, M.sting); } },
   night: { duck: [0.7, 1.2], f(t, k) { [12, 7, 3, 0].forEach((s, i) => N1('glass', t + i * 0.22, k + 12 + s, 0.6, 0.7)); pad('warm', t + 0.3, [k - 12, k - 5, k + 3].map(mtof), 1.2, 0.8, M.sting); FX.owl(t + 0.95, M.sting, 1); FX.cricket(t + 0.5, M.sting, 1.5); } },
   dawn: { duck: [0.7, 1.2], f(t, k) { [0, 4, 7, 12, 16].forEach((s, i) => N1('harp', t + i * 0.11, k + s, 0.5, 0.8)); N1('flute', t + 0.33, k + 12, 0.2, 0.8); N1('flute', t + 0.55, k + 16, 0.2, 0.8); N1('flute', t + 0.77, k + 19, 0.6, 0.9); FX.birds(t + 0.9, M.sting, 1); FX.birds(t + 1.5, M.sting, 0.6); } },
+  combo: { f(t, k) { fm(t, mtof(k + 19), 0.16, M.sting, 4, 0.6, 0.06); fm(t + 0.09, mtof(k + 24), 0.2, M.sting, 4, 0.6, 0.09); } }, // tiny two-note ta-da, no ducking
   harmony: { duck: [0.3, 2.6], f(t, k) { N1('sbass', t, k - 12, 0.9, 1); N1('brass', t + 0.18, k - 5, 0.7, 1); N1('glass', t + 0.36, k + 16, 0.8, 1); N1('flute', t + 0.54, k + 23, 0.5, 1); FX.rev(t + 0.2, M.sting, 0.55, 1); FX.hit(t + 0.76, M.sting, k - 24, 0.9); pad('choir', t + 0.76, [k, k + 4, k + 7, k + 11].map(mtof), 1.7, 1.2, M.sting); pad('pad', t + 0.76, [k - 12, k - 5, k + 2].map(mtof), 1.7, 1, M.sting); FX.sparkle(t + 0.8, M.sting, k + 24, 1); FX.sparkle(t + 1.15, M.sting, k + 28, 0.8); [12, 16, 19, 23, 26].forEach((s, i) => N1('bell', t + 0.9 + i * 0.1, k + 12 + s, 0.6, 0.45)); } },
 };
 
@@ -782,7 +832,7 @@ export const Music = {
   stinger(name) {
     try {
       const s = ST[name]; if (!s || !ctx || !on) return; const t = ctx.currentTime;
-      if (lastSting[name] != null && t - lastSting[name] < 0.25 && t >= lastSting[name]) return; lastSting[name] = t;
+      if (lastSting[name] != null && t - lastSting[name] < (name === 'combo' ? 0.1 : 0.25) && t >= lastSting[name]) return; lastSting[name] = t;
       if (live > MAXV * 1.5) return;
       const key = cur ? cur.sec._key : 60;
       if (s.duck) duck(s.duck[0], s.duck[1]);

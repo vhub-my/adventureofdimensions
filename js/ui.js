@@ -123,7 +123,7 @@ function icon(id, px) {
 // ------------------------------------------------------------------ small shared widgets
 const elemBadge = (e, short) => { const i = D.elemInfo ? D.elemInfo(e) : { name: e, icon: '' }, b = el('span', 'eb', short ? i.icon : `${i.icon} ${i.name}`); b.dataset.elem = D.ELEMENTS[e] ? e : 'none'; return b; };
 function pips(n, max, color, pop) {
-  const p = el('div', 'pips'); if (color) p.style.setProperty('--pc', color);
+  const p = el('div', 'pips' + (max > 6 ? ' many' : '')); if (color) p.style.setProperty('--pc', color);
   for (let i = 0; i < max; i++) { const d = el('i', i < n ? 'on' : ''); if (pop && i === n - 1) d.classList.add('pop'); p.append(d); }
   return p;
 }
@@ -159,7 +159,7 @@ export function initUI(G) {
   const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Accessory', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount' };
   const MOUNT_NAME = { strider: 'Strider', wolf: 'Frostwolf', drake: 'Drake' };
   let cur = null, opts = {}, sel = null, fresh = false;
-  const st = { guide: 0, shop: 'buy', skill: null, claim: null, pop: null, coins: null, sp: null };
+  const st = { guide: 0, shop: 'buy', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
   let bagSeen = null, newIds = new Set(), farmTimer = 0;
   if (G.isTouch) document.body.classList.add('touch');
 
@@ -410,38 +410,109 @@ export function initUI(G) {
     } else card.append(el('div', 'note' + (ready ? ' good' : ''), ready ? 'Done! Claim your reward at any bounty board.' : 'Hand it in at any bounty board when you are done.'));
     return card;
   }
+  // quest manager helpers. Every G.* used here is optional: older hosts simply show less.
+  const fn = (k) => typeof G[k] === 'function';
+  const partyInfo = () => { let p = null; try { p = fn('party') ? G.party() : null; } catch (e) { p = null; } return { on: !!(p && p.on), size: (p && p.size) || 1, quests: (p && Array.isArray(p.quests)) ? p.quests : [] }; };
+  const trackedId = () => { try { return fn('tracked') ? G.tracked() : null; } catch (e) { return null; } };
+  const SHARD_ZONES = [1, 2, 3, 4, 9, 5, 6, 7];      // story order of the eight shard guardians
+  function giverPlace(s) {
+    if (s.zone != null && D.ZONE_INFO[s.zone]) return D.ZONE_INFO[s.zone].place || '';
+    const m = /(\d+)$/.exec(s.giver || ''), z = m && !/^v\d/.test(s.giver) ? +m[1] : 0;
+    return (D.ZONE_INFO[z] || D.ZONE_INFO[0] || {}).place || '';
+  }
+  function questReady(P) {
+    const out = { side: false, party: false, bounty: false };
+    try {
+      out.bounty = !!(P.bounty && P.bounty.n >= P.bounty.need);
+      out.side = (D.SIDE || []).some((s) => rpg.sideState(P, s) === 2);
+      out.party = partyInfo().quests.some((q) => q.state === 2);
+    } catch (e) { /* data still loading */ }
+    out.any = out.side || out.party || out.bounty; return out;
+  }
+  function trackBtn(id) {
+    if (!fn('track')) return null;
+    const on = trackedId() === id;
+    return btn(on ? '★ Tracking' : '☆ Track', 'plain mini-btn trk' + (on ? ' on' : ''), () => { G.track(on ? null : id); G.sfx('ui'); G.changed('quest'); render(); });
+  }
   function pQuests(body) {
-    const P = G.P, q = G.quest() || { steps: [], step: 0, kc: 0, shards: 0 };
-    const c1 = el('div', 'col'), sc1 = el('div', 'scroll'); sc1.dataset.sc = 'main';
-    const sh = el('div', 'qshards'); for (let k = 1; k <= 7; k++) { const i = el('i', k <= q.shards ? 'on' : ''); i.style.color = (D.ZONE_INFO[k] || {}).shardColor || '#fff'; i.title = (D.ZONE_INFO[k] || {}).shard || ''; sh.append(i); }
-    add(c1, add(el('div', 'col-h'), el('span', null, `Main quest · shards ${q.shards} / 7`), sh), sc1);
-    let curRow = null;
-    q.steps.forEach((s, i) => {
-      if (i === q.step) {
-        curRow = el('div', 'step cur'); add(curRow, el('span', 'lbl', 'NOW'), el('span', null, s.text));
-        if (s.type === 'kill') curRow.append(pbar(Math.min(q.kc, s.n), s.n));
-        curRow.append(rewardChips(s));
-        sc1.append(curRow);
-      } else sc1.append(el('div', 'step ' + (i < q.step ? 'done' : 'next'), s.text));
-    });
-    if (q.step >= q.steps.length) sc1.append(add(el('div', 'step cur'), el('span', 'lbl', 'COMPLETE'), el('span', null, 'The dimensions are whole again. Explore freely!')));
-    // side quests, bounty, tallies
-    const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'side';
-    add(sc2, el('div', 'col-h', 'Bounty'), bountyCard(P, false), el('div', 'col-h', 'Side quests'));
-    const act = rpg.activeSides(P);
-    if (!act.length) sc2.append(el('div', 'note', 'No side quests yet. Villagers, merchants and scouts have jobs for you: look for people with something to say.'));
-    for (const s of act) {
-      const [a, b] = rpg.sideProgress(P, s), ready = rpg.sideState(P, s) === 2, card = el('div', 'card' + (ready ? ' gold' : ''));
-      add(card, el('div', 'nm', s.name), el('div', 'desc', s.text), pbar(a, b), rewardChips(s.reward));
-      if (ready) card.append(el('div', 'note good', `Done! Return to ${D.NPC_NAMES[s.giver] || 'the quest giver'} for your reward.`));
-      sc2.append(card);
+    const P = G.P, q = G.quest() || { steps: [], step: 0, kc: 0, shards: 0 }, steps = q.steps || [], rdy = questReady(P), pi = partyInfo();
+    if (!['story', 'side', 'party', 'bounty'].includes(st.q)) st.q = 'story';
+    // left: the four sections + shards
+    const c1 = el('div', 'col'), list = el('div', 'glist qtabs');
+    for (const [k, label] of [['story', 'Story'], ['side', 'Side'], ['party', 'Party'], ['bounty', 'Bounties']]) {
+      const b = btn(label, k === st.q ? 'on' : '', () => { if (st.q !== k) { st.q = k; G.sfx('ui'); fresh = true; render(); } });
+      if (rdy[k]) b.append(el('i', 'dot on'));
+      list.append(b);
     }
-    const doneN = D.SIDE.filter((s) => rpg.sideState(P, s) === 3).length; if (doneN) sc2.append(el('div', 'note', `Side quests finished: ${doneN} of ${D.SIDE.length}`));
-    const tl = el('div', 'tally'), C = P.counts || {};
-    for (const [k, label] of [['kills', 'Monsters'], ['elites', 'Elites'], ['chests', 'Chests'], ['bounties', 'Bounties'], ['harvests', 'Harvests'], ['deaths', 'Defeats']]) tl.append(add(el('div'), el('b', null, C[k] || 0), label));
-    add(sc2, el('div', 'col-h', 'Your adventure so far'), tl);
-    add(c2, sc2); add(body, c1, c2);
-    if (fresh && curRow) requestAnimationFrame(() => { sc1.scrollTop = Math.max(0, curRow.offsetTop - sc1.offsetTop - 34); });
+    const sh = el('div', 'qshards'); SHARD_ZONES.forEach((z, k) => { const zi = D.ZONE_INFO[z] || {}, i = el('i', k < q.shards ? 'on' : ''); i.style.color = zi.shardColor || '#fff'; i.title = zi.shard || ''; sh.append(i); });
+    add(c1, list, el('div', 'col-h', `Shards ${Math.min(q.shards || 0, 8)} / 8`), sh);
+    const c2 = el('div', 'col'), sc = el('div', 'scroll'); sc.dataset.sc = 'q' + st.q; let curRow = null;
+
+    if (st.q === 'story') {
+      let ch = Array.isArray(q.chapters) && q.chapters.length ? q.chapters : [{ zone: null, name: 'The main story', from: 0 }];
+      ch = ch.map((c, i) => ({ ...c, a: i ? c.from : 0, b: i + 1 < ch.length ? ch[i + 1].from : steps.length }));
+      const finished = q.step >= steps.length;
+      c2.append(el('div', 'col-h', finished ? 'Story complete' : `Story · step ${Math.min(q.step + 1, steps.length)} of ${steps.length}`));
+      ch.forEach((c, ci) => {
+        const done = q.step >= c.b, isCur = !done && q.step >= c.a, open = isCur || st.ch === ci, zi = D.ZONE_INFO[c.zone] || {};
+        const head = el('div', 'chap ' + (done ? 'done' : isCur ? 'cur' : 'later'));
+        add(head, el('span', 'n', done ? '✓' : String(ci + 1)), add(el('div', 'mid'), el('b', null, c.name || zi.name || `Chapter ${ci + 1}`), el('span', 'sub', done ? 'Complete' : isCur ? `${q.step - c.a} of ${c.b - c.a} steps done` : 'Still ahead')));
+        if (done) { head.append(el('span', 'tw', open ? '▾' : '▸')); head.onclick = () => { st.ch = open ? null : ci; G.sfx('ui'); render(); }; }
+        sc.append(head);
+        if (!open) return;
+        for (let i = c.a; i < c.b; i++) {
+          const s = steps[i]; if (!s) continue;
+          if (i === q.step) {
+            curRow = el('div', 'step cur'); add(curRow, el('span', 'lbl', 'NOW'), el('span', null, s.text));
+            if (s.type === 'kill' && s.n) curRow.append(pbar(Math.min(q.kc || 0, s.n), s.n));
+            if (zi.name) curRow.append(el('span', 'note', 'Where: ' + zi.name + (zi.place ? ' · camp at ' + zi.place : '')));
+            curRow.append(rewardChips(s)); sc.append(curRow);
+          } else sc.append(el('div', 'step ' + (i < q.step ? 'done' : 'next'), i > q.step + 2 ? '???' : s.text));
+        }
+      });
+      if (finished) sc.append(add(el('div', 'step cur'), el('span', 'lbl', 'COMPLETE'), el('span', null, 'The dimensions are whole again. Explore freely!')));
+    } else if (st.q === 'side') {
+      const all = D.SIDE || [], by = (n) => all.filter((s) => rpg.sideState(P, s) === n), ready = by(2), act = by(1), avail = by(0), done = by(3);
+      c2.append(el('div', 'col-h', `Side quests · ${done.length} of ${all.length} done`));
+      if (!ready.length && !act.length) sc.append(el('div', 'note', 'No side quests on the go. Look for people with a ! above their head: they have jobs for you.'));
+      for (const s of [...ready, ...act]) {
+        const [a, b] = rpg.sideProgress(P, s), isR = rpg.sideState(P, s) === 2, card = el('div', 'card qcard' + (isR ? ' gold' : '')), who = D.NPC_NAMES[s.giver] || 'the quest giver';
+        add(card, add(el('div', 'qh'), el('div', 'nm', s.name), trackBtn(s.id)), el('div', 'desc', s.text), pbar(a, b), rewardChips(s.reward));
+        card.append(el('div', 'note' + (isR ? ' good' : ''), isR ? `Done! Return to ${who} in ${giverPlace(s)} for your reward.` : `From ${who} · ${giverPlace(s)}`));
+        sc.append(card);
+      }
+      if (avail.length) sc.append(el('div', 'sec', 'Waiting for you'));
+      for (const s of avail) sc.append(add(el('div', 'card qcard dim'), el('div', 'nm', s.name), el('div', 'note', `Talk to ${D.NPC_NAMES[s.giver] || 'a villager'} in ${giverPlace(s)}`), rewardChips(s.reward)));
+      if (done.length) sc.append(el('div', 'sec', 'Finished'));
+      for (const s of done) sc.append(el('div', 'step done', s.name));
+    } else if (st.q === 'party') {
+      c2.append(el('div', 'col-h', pi.on ? `Party quests · ${pi.size} heroes together` : 'Party quests'));
+      if (st.pclaim) { const cd = el('div', 'card gold'); add(cd, el('div', 'nm', 'Party reward!'), ...st.pclaim.map((t) => el('div', 'stl', t))); sc.append(cd); }
+      if (!pi.on) {
+        const ex = el('div', 'card');
+        add(ex, el('div', 'nm', 'Better together!'), el('div', 'desc', 'Party quests need at least two heroes. On the title screen tap Host a party and share the 4-letter code with a friend, or type their code and tap Join.'),
+          el('div', 'sec', 'Things only a party can do'));
+        for (const t of ['Storm Rifts: open a Rift Stone and beat three waves and a Rift Horror', 'Twin Seal vaults: stand on both rune plates at once', 'Element combos: hit the same monster with two different elements', 'Revive a fallen friend by standing next to them', 'Boss rematches: tougher guardians, better loot']) ex.append(el('div', 'step', t));
+        sc.append(ex);
+      }
+      for (const pq of pi.quests) {
+        const isR = pq.state === 2, isD = pq.state === 3, card = el('div', 'card qcard' + (isR ? ' gold' : '') + (!pi.on || isD ? ' dim' : ''));
+        add(card, add(el('div', 'qh'), el('div', 'nm', (isD ? '✓ ' : '') + (pq.name || 'Party quest')), isD ? null : trackBtn(pq.id)), el('div', 'desc', pq.text || ''));
+        if (!isD) card.append(pbar(Math.min(pq.have || 0, pq.need || 1), pq.need || 1));
+        if (pq.reward && typeof pq.reward === 'object') card.append(rewardChips(pq.reward)); else if (pq.reward) card.append(el('div', 'note', String(pq.reward)));
+        if (isR && fn('claimParty')) card.append(btn('Claim', 'gold', () => { const r = G.claimParty(pq.id) || { ok: false, msg: 'Could not claim that yet.' }; if (!r.ok) say(r.msg, false); st.pclaim = r.ok ? [r.msg, ...(r.lines || [])].filter(Boolean) : null; G.sfx(r.ok ? 'coin' : 'error'); G.changed('quest'); fresh = true; if (cur) render(); badges(); }));
+        sc.append(card);
+      }
+      if (pi.on && !pi.quests.length) sc.append(el('div', 'note', 'No party quests right now. Try a Storm Rift together!'));
+    } else {
+      c2.append(el('div', 'col-h', 'Bounties'));
+      add(sc, bountyCard(P, false), el('div', 'note', 'Bounty boards stand in the village and every camp. Each board has three new hunts every day.'));
+      const tl = el('div', 'tally'), C = P.counts || {};
+      for (const [k, label] of [['kills', 'Monsters'], ['elites', 'Elites'], ['chests', 'Chests'], ['bounties', 'Bounties'], ['harvests', 'Harvests'], ['deaths', 'Defeats']]) tl.append(add(el('div'), el('b', null, C[k] || 0), label));
+      add(sc, el('div', 'sec', 'Your adventure so far'), tl);
+    }
+    add(c2, sc); add(body, c1, c2);
+    if (fresh && curRow) requestAnimationFrame(() => { sc.scrollTop = Math.max(0, curRow.offsetTop - sc.offsetTop - 60); });
   }
 
   // ---------------------------------------------------------------- GUIDE
@@ -620,7 +691,7 @@ export function initUI(G) {
       const tabs = el('div', 'pn-tabs');
       for (const [k, label] of MAIN_TABS) {
         const b = btn(label, 'pn-tab' + (k === cur ? ' on' : ''), () => { if (k !== cur) { G.sfx('ui'); open(k); } });
-        if ((k === 'skills' && cur !== 'skills' && canSpend(P)) || (k === 'bag' && cur !== 'bag' && hasNew(P))) b.append(el('i', 'dot on'));
+        if ((k === 'skills' && cur !== 'skills' && canSpend(P)) || (k === 'bag' && cur !== 'bag' && hasNew(P)) || (k === 'quests' && cur !== 'quests' && questReady(P).any)) b.append(el('i', 'dot on'));
         tabs.append(b);
       }
       hd.append(tabs);
@@ -636,7 +707,7 @@ export function initUI(G) {
   }
   function open(name, o) {
     if (!PANELS[name] || !G.P) return;
-    cur = name; opts = o || {}; hideTip(true); sel = null; st.claim = null; st.pop = null; st.coins = null; st.sp = null; fresh = true;
+    cur = name; opts = o || {}; hideTip(true); sel = null; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
     if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); }
     if (name === 'shop') st.shop = 'buy';
     root.classList.remove('hidden'); document.body.classList.add('ui-open');
@@ -665,7 +736,7 @@ export function initUI(G) {
     const P = G.P; if (!P || !P.bag) return;
     if (!bagSeen || cur === 'bag') bagSeen = snapshot(P);
     else { const now = snapshot(P); for (const [id, n] of bagSeen) { const m = now.get(id) || 0; if (m < n) { if (m) bagSeen.set(id, m); else bagSeen.delete(id); } } }   // used-up items do not count as "seen" any more
-    setDot('bSkills', canSpend(P)); setDot('bBag', hasNew(P));
+    setDot('bSkills', canSpend(P)); setDot('bBag', hasNew(P)); const qb = $('quest'); if (qb) qb.classList.toggle('ready', questReady(P).any);
     dressHotbar();
   }
 

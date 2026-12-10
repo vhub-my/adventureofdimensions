@@ -3,6 +3,7 @@
 import {
   HEROES, ITEMS, ELEMENTS, ELEM_ORDER, MASTERY_XP, PASSIVES, MAX_RANK, rankCost, passiveCost, BAG_SIZE, STASH_SIZE, MAX_ENH, ENH_STEP, SELL_RATE,
   ENH_ORE, SHOP_EXTRA, ZONE_INFO, AVATARS, FEARS, SIDE, STAT_LABEL, STAT_UNIT, MAX_LEVEL, xpNeed, zoneLevel,
+  CHAPTER, STORY, spForLevel, rankLevel, MASTERY_PER, PARTY_QUESTS, TIER_COUNT,
 } from './data.js';
 
 const ok = (msg = '') => ({ ok: true, msg });
@@ -20,7 +21,13 @@ export function newState(hero) {
     bag: new Array(BAG_SIZE).fill(null), stash: new Array(STASH_SIZE).fill(null),
     mounts: [], mount: null,              // owned mount kinds, selected kind
     side: {},                             // id -> { s: 1 active | 2 claimed, base }
-    elites: {},                           // zone -> 1 when its lair elite has been beaten
+    elites: {},                           // (v2, unused)
+    minis: {},                            // 'zone-i' -> times that mini boss was beaten
+    bosses: {},                           // zone -> times that guardian was beaten
+    party: { kills: 0, combos: 0, rifts: 0, riftZones: [], vaults: 0, revives: 0, bosses: 0, minis: 0 }, partyDone: {}, // party quest counters, id -> 1 claimed
+    vaults: {},                           // zone -> 1 when its Twin Seal treasure was taken
+    riftDay: {},                          // zone -> dayKey of the last full Storm Rift reward
+    track: null,                          // tracked side/party quest id
     bounty: null, bountyDone: {},         // active bounty, id -> dayKey claimed
     farm: new Array(8).fill(null),        // { seed, t } per plot (t = Date.now() when planted)
     counts: { kills: 0, chests: 0, harvests: 0, elites: 0, bounties: 0, deaths: 0 },
@@ -34,7 +41,8 @@ export function newState(hero) {
 export function fixState(P) {
   const d = newState(P.hero);
   for (const k in d) if (P[k] === undefined || P[k] === null && k !== 'mount' && k !== 'bounty') P[k] = d[k];
-  for (const k of ['mastery', 'passives', 'counts']) P[k] = { ...d[k], ...P[k] };
+  for (const k of ['mastery', 'passives', 'counts', 'party']) P[k] = { ...d[k], ...P[k] };
+  P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK));
   P.equip = { weapon: null, armor: null, accessory: null, ...P.equip };
   for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
   if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };
@@ -45,7 +53,7 @@ export function fixState(P) {
   return P;
 }
 export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
-  'side', 'elites', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips'];
+  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips'];
 
 // ------------------------------------------------------------------ items
 export const itemOf = (e) => (e ? ITEMS[e.id] : null);
@@ -96,11 +104,12 @@ export function sortBag(P, list = P.bag) {
   for (let i = 0; i < list.length; i++) list[i] = es[i] || null;
 }
 export const slotOf = (it) => (it && ['weapon', 'armor', 'accessory'].includes(it.type) ? it.type : null);
-export function canEquip(P, id) { const it = ITEMS[id]; return !!slotOf(it) && (!it.hero || it.hero === P.hero); }
+export function canEquip(P, id) { const it = ITEMS[id]; return !!slotOf(it) && (!it.hero || it.hero === P.hero) && P.level >= (it.lvl || 1); }
 export function equip(P, bagIdx) {
   const e = P.bag[bagIdx], it = itemOf(e); if (!it) return no('Nothing there.');
   const slot = slotOf(it); if (!slot) return no('That cannot be equipped.');
   if (it.hero && it.hero !== P.hero) return no(`Only ${HEROES[it.hero].name} can use that.`);
+  if (P.level < (it.lvl || 1)) return no(`You need level ${it.lvl} to use that.`);
   const old = P.equip[slot]; P.equip[slot] = { id: e.id, enh: e.enh || 0 };
   P.bag[bagIdx] = old ? { id: old.id, n: 1, ...(old.enh ? { enh: old.enh } : {}) } : null;
   return ok(`Equipped ${entryName(e)}.`);
@@ -133,9 +142,9 @@ export const potionCount = (P) => P.bag.reduce((n, e) => n + (e && ITEMS[e.id].p
 // ------------------------------------------------------------------ shops & smith
 export const buyPrice = (id) => ITEMS[id].price;
 export function sellPrice(e) { const it = itemOf(e); return it ? Math.max(1, Math.round(it.price * SELL_RATE * (1 + 0.25 * (e.enh || 0)))) : 0; }
-// what a merchant in `zone` sells to this hero. progress = number of shards the hero holds (the village shop grows with it).
+// what a merchant in `zone` sells to this hero. progress = the furthest chapter reached (the village shop grows with it).
 export function shopStock(P, zone, progress = 0) {
-  const t = zone === 0 ? clamp(progress, 0, 7) : zone, out = [];
+  const t = zone === 0 ? clamp(progress, 0, TIER_COUNT - 1) : CHAPTER[zone], out = [];
   const gear = (k) => { out.push(`w_${P.hero}_${k}`, `a_${k}_m`, `a_${k}_g`); };
   if (zone === 0) { gear(0); if (t > 0) gear(t); } else gear(t);
   for (const id of SHOP_EXTRA[zone] || []) out.push(id);
@@ -172,6 +181,7 @@ export function enhance(P, slot) {
 
 // ------------------------------------------------------------------ stats
 export const isAwakened = (P) => P.trials.length >= 4;
+export const masteryPer = MASTERY_PER;
 export function masteryLevel(P, e) { const x = P.mastery[e] || 0; let l = 0; while (l < MASTERY_XP.length - 1 && x >= MASTERY_XP[l + 1]) l++; return l; }
 // a kill made with element e; returns the new mastery level when it rises, else 0
 export function addMastery(P, e) { if (!ELEMENTS[e]) return 0; const a = masteryLevel(P, e); P.mastery[e] = (P.mastery[e] || 0) + 1; const b = masteryLevel(P, e); return b > a ? b : 0; }
@@ -188,12 +198,12 @@ export function calcStats(P) {
     for (const e in s.elemDmg || {}) elemDmg[e] += s.elemDmg[e];
   }
   const aw = isAwakened(P), awM = aw ? 1.1 : 1;
-  for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * 0.04 + (aw ? 0.1 : 0); res[e] = Math.min(0.6, res[e]); }
+  for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * MASTERY_PER + (aw ? 0.1 : 0); res[e] = Math.min(0.6, res[e]); }
   const w = itemOf(P.equip.weapon), a = itemOf(P.equip.armor);
-  const maxHp = Math.round((70 + 12 * (P.level - 1) + g.hp) * h.hp * (1 + P.passives.vit * PASSIVES.vit.per) * awM);
+  const maxHp = Math.round((80 + 14 * (P.level - 1) + g.hp) * h.hp * (1 + P.passives.vit * PASSIVES.vit.per) * awM);
   return {
     maxHp,
-    atk: (6 + 1.6 * (P.level - 1) + g.atk) * h.atk * (1 + P.passives.pow * PASSIVES.pow.per) * (1 + buffValue(P, 'atk')) * awM,
+    atk: (6 + 1.25 * (P.level - 1) + g.atk) * h.atk * (1 + P.passives.pow * PASSIVES.pow.per) * (1 + buffValue(P, 'atk')) * awM,
     def: g.def + (h.def || 0),
     crit: 8 + g.crit + P.passives.focus * PASSIVES.focus.per,              // percent
     speed: 1 + g.speed / 100 + buffValue(P, 'speed'),                      // multiplier
@@ -205,16 +215,16 @@ export function calcStats(P) {
     look: { wTier: w ? w.tier : 0, wEnh: P.equip.weapon ? P.equip.weapon.enh || 0 : 0, wGuardian: !!(w && w.guardian), aTier: a ? a.tier : -1, aStyle: a ? a.style : '', aEnh: P.equip.armor ? P.equip.armor.enh || 0 : 0, elem: P.elem, harmony: aw },
   };
 }
-// adds xp; returns the number of levels gained (each level also grants 2 SP)
+// adds xp; returns the number of levels gained (each level also grants SP: see spForLevel)
 export function gainXp(P, n) {
   let up = 0; P.xp += Math.max(0, Math.round(n));
-  while (P.level < MAX_LEVEL && P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; P.sp += 2; up++; }
+  while (P.level < MAX_LEVEL && P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; P.sp += spForLevel(P.level); up++; }
   if (P.level >= MAX_LEVEL) P.xp = Math.min(P.xp, xpNeed(P.level) - 1);
   return up;
 }
 
 // ------------------------------------------------------------------ skills
-const at = (v, rank) => (Array.isArray(v) ? v[clamp(rank, 1, 5) - 1] : v);
+const at = (v, rank) => (Array.isArray(v) ? v[clamp(rank, 1, v.length) - 1] : v);
 // the skill in slot i resolved for a rank: { name, desc, cd, ult, rank, e: [{kind, ...numbers}] }
 export function skillInfo(hero, i, rank) {
   const s = HEROES[hero].skills[i], r = Math.max(1, rank);
@@ -244,6 +254,7 @@ export function unlockSkill(P, i) { if (P.skills[i] > 0) return false; P.skills[
 export function skillUp(P, i) {
   const r = P.skills[i]; if (!r) return no('You have not learned this skill yet.');
   if (r >= MAX_RANK) return no('Already at the highest rank.');
+  if (P.level < rankLevel(r)) return no(`Rank ${r + 1} needs level ${rankLevel(r)}.`);
   if (P.sp < rankCost(r)) return no(`You need ${rankCost(r)} SP.`);
   P.sp -= rankCost(r); P.skills[i]++; return ok(`${HEROES[P.hero].skills[i].name} is now rank ${P.skills[i]}!`);
 }
@@ -285,7 +296,7 @@ export function nextElem(P) { const i = P.elems.indexOf(P.elem); P.elem = P.elem
 // ------------------------------------------------------------------ rewards
 // 'W:3' | 'WG:3' | 'A:3' | 'id' | 'id*n'  ->  { id, n }
 export function resolveReward(P, tok) {
-  const [a, b] = tok.split('*'), n = b ? +b : 1, m = /^(W|WG|A):(\d)$/.exec(a);
+  const [a, b] = tok.split('*'), n = b ? +b : 1, m = /^(W|WG|A):(\d+)$/.exec(a);
   if (!m) return { id: a, n };
   if (m[1] === 'W') return { id: `w_${P.hero}_${m[2]}`, n };
   if (m[1] === 'WG') return { id: `w_${P.hero}_${m[2]}g`, n };
@@ -307,40 +318,68 @@ export function grant(P, r, stats) {
 }
 
 // ------------------------------------------------------------------ monsters
-// kind: 'mob' | 'elite' | 'boss' | 'avatar'
+// kind: 'mob' | 'mini' | 'boss' | 'avatar' | 'rift' | 'totem'
 export function mobLevel(zone, kind = 'mob', night = false, rnd = Math.random) {
-  if (kind === 'boss') return zoneLevel(zone) + 3;
-  if (kind === 'elite') return zoneLevel(zone) + 3;
-  return zoneLevel(zone) + Math.floor(rnd() * 3) + (night ? 1 : 0);
+  const L = zoneLevel(zone);
+  if (kind === 'boss') return L + 10;
+  if (kind === 'mini') return L + 5;
+  if (kind === 'rift') return L + 8;
+  if (kind === 'totem') return L + 6;
+  return L + Math.floor(rnd() * 5) + (night ? 1 : 0);
 }
 export function mobStats(L, def = {}, kind = 'mob') {
-  let hp = 14 + 9 * L + 0.16 * L * L, dmg = 2 + 1.15 * L, xp = 6 + 3 * L, coins = 2 + 0.7 * L, spd = 3.2 + Math.min(1, L * 0.03);
-  if (def.tough) { hp *= 1.4; dmg *= 1.1; xp *= 1.2; } if (def.small) { hp *= 0.75; xp *= 0.9; } if (def.ranged) hp *= 0.85; if (def.fast || def.model === 'quad') spd += 0.9;
-  if (kind === 'elite') { hp *= 6; dmg *= 1.5; xp *= 8; coins *= 10; spd += 0.4; }
-  if (kind === 'boss') { hp *= 16; dmg *= 1.9; xp = 0; coins = 0; spd = 3.9; }
-  if (kind === 'avatar') { hp *= 9; dmg *= 1.6; xp *= 6; coins *= 8; spd = 3.8; }
-  return { hp: Math.round(hp), dmg, xp: Math.round(xp), coins: Math.round(coins), spd };
+  let hp = 16 + 7 * L + 0.12 * L * L, dmg = 3 + 1.0 * L + 0.006 * L * L, xp = 5 + 3 * L, coins = 2 + 0.8 * L, spd = 3.2 + Math.min(1, L * 0.02);
+  hp *= def.hp || 1; if (def.small) { hp *= 0.75; xp *= 0.9; } spd += def.spd || 0; if (def.armor) dmg *= 1.05;
+  if (['shot', 'spread', 'lob', 'beam'].includes(def.atk)) hp *= 0.85;
+  if (kind === 'mini') { hp *= 9; dmg *= 1.5; xp *= 10; coins *= 10; spd += 0.4; }
+  if (kind === 'boss') { hp *= 18; dmg *= 1.8; xp *= 25; coins *= 20; spd = 3.9 + Math.min(1, L * 0.01); }
+  if (kind === 'avatar') { hp *= 10; dmg *= 1.6; xp *= 8; coins *= 8; spd = 3.8; }
+  if (kind === 'rift') { hp *= 14; dmg *= 1.6; xp *= 15; coins *= 15; spd = 3.6; }
+  if (kind === 'totem') { hp *= 3; dmg *= 0.6; xp *= 2; coins = 0; spd = 0; }
+  return { hp: Math.round(hp), dmg, xp: Math.round(xp), coins: Math.round(coins), spd: Math.max(1.2, spd) };
 }
+const potFor = (t) => (t < 2 ? 'potion_s' : t < 5 ? 'potion_m' : 'potion_l');
 // loot for the player from one kill: [{id, n}] (coins are separate, see mobStats)
 export function rollDrops(P, def, zone, kind = 'mob', rnd = Math.random) {
-  const out = [], t = clamp(zone, 0, 8), pot = t < 2 ? 'potion_s' : t < 5 ? 'potion_m' : 'potion_l';
+  const out = [], t = CHAPTER[zone] ?? 0, pot = potFor(t);
   if (def.drop && rnd() < (kind === 'mob' ? 0.45 : 1)) out.push({ id: def.drop, n: kind === 'mob' ? 1 : 3 });
   if (kind === 'mob') {
     if (rnd() < 0.05) out.push({ id: pot, n: 1 });
     if (rnd() < 0.03) out.push({ id: ENH_ORE[t], n: 1 });
-    if (rnd() < 0.022) out.push({ id: rnd() < 0.5 ? `w_${P.hero}_${t}` : `a_${t}_${rnd() < 0.5 ? 'm' : 'g'}`, n: 1 });
-  } else if (kind === 'elite' || kind === 'avatar') {
+    if (rnd() < 0.02) out.push({ id: rnd() < 0.5 ? `w_${P.hero}_${t}` : `a_${t}_${rnd() < 0.5 ? 'm' : 'g'}`, n: 1 });
+  } else if (kind === 'mini' || kind === 'avatar') {
     out.push({ id: 'm_trophy', n: 1 }, { id: pot, n: 2 }, { id: ENH_ORE[t], n: 3 });
+    if (rnd() < 0.35) out.push({ id: rnd() < 0.5 ? `w_${P.hero}_${t}` : `a_${t}_${HEROES[P.hero].gear}`, n: 1 });
+  } else if (kind === 'boss') {
+    out.push({ id: pot, n: 3 }, { id: ENH_ORE[t], n: 5 });
+    if (rnd() < 0.25) out.push({ id: `w_${P.hero}_${t}g`, n: 1 });
+  } else if (kind === 'totem') {
+    if (rnd() < 0.5) out.push({ id: ENH_ORE[t], n: 1 });
   }
   return out;
 }
 export function chestLoot(P, zone, rnd = Math.random) {
-  const t = clamp(zone, 0, 8), items = [(t < 2 ? 'potion_s' : t < 5 ? 'potion_m' : 'potion_l') + '*' + (1 + (rnd() < 0.4 ? 1 : 0))];
+  const t = CHAPTER[zone] ?? 0, items = [potFor(t) + '*' + (1 + (rnd() < 0.4 ? 1 : 0))];
   const r = rnd();
   if (r < 0.3) items.push(ENH_ORE[t] + '*' + (2 + Math.floor(rnd() * 3)));
   else if (r < 0.45) items.push(rnd() < 0.5 ? 'W:' + t : 'A:' + t);
-  else if (r < 0.55) items.push(['elixir_atk', 'elixir_guard', 'scroll_home', 'seed_starfruit'][Math.floor(rnd() * 4)]);
-  return { coins: 20 + 16 * t + Math.floor(rnd() * 12), xp: Math.round(xpNeed(zoneLevel(t)) * 0.12), items };
+  else if (r < 0.55) items.push(['elixir_atk', 'elixir_guard', 'scroll_home', 'seed_starfruit', 'antidote*2'][Math.floor(rnd() * 5)]);
+  return { coins: 20 + 30 * t + Math.floor(rnd() * 12), xp: Math.round(xpNeed(zoneLevel(zone)) * 0.12), items };
+}
+// party treasures. full = first Storm Rift of the day in that dimension (later ones give a little less)
+export function riftLoot(P, zone, full = true, rnd = Math.random) {
+  const t = CHAPTER[zone] ?? 0, L = zoneLevel(zone), items = ['m_riftcore', ENH_ORE[t] + '*4', potFor(t) + '*2'];
+  if (full) {
+    items.push(rnd() < 0.5 ? 'W:' + t : 'A:' + t);
+    const r = rnd(); items.push(r < 0.04 && P.level >= 70 ? 'acc_heart' : r < 0.18 && P.level >= 40 ? 'acc_rift' : r < 0.4 ? 'acc_storm' : 'elixir_atk*2');
+  }
+  return { coins: Math.round((60 + 90 * t) * (full ? 1 : 0.4)), xp: Math.round(xpNeed(L + 5) * (full ? 0.6 : 0.25)), sp: full ? 1 : 0, items };
+}
+export function vaultLoot(P, zone, rnd = Math.random) {
+  const t = CHAPTER[zone] ?? 0;
+  const items = [rnd() < 0.5 ? 'W:' + t : 'A:' + t, ENH_ORE[t] + '*5', potFor(t) + '*3'];
+  if (rnd() < 0.5) items.push('acc_twin'); else items.push(['acc_fang', 'acc_boots', 'acc_tooth', 'acc_locket'][Math.floor(rnd() * 4)]);
+  return { coins: 120 + 120 * t, xp: Math.round(xpNeed(zoneLevel(zone) + 3) * 0.5), sp: 1, items };
 }
 export const deathCost = (P) => Math.floor(P.coins * 0.1);
 
@@ -378,6 +417,8 @@ export function sideProgress(P, q) {
   switch (q.type) {
     case 'collect': return [Math.min(q.n, countItem(P, q.item)), q.n];
     case 'elite': return [P.elites[q.zone] ? 1 : 0, 1];
+    case 'mini': return [P.minis[q.zone + '-' + q.i] ? 1 : 0, 1];
+    case 'bounties': return [Math.min(q.n, P.counts.bounties - (st.base || 0)), q.n];
     case 'harvest': return [Math.min(q.n, P.counts.harvests - (st.base || 0)), q.n];
     case 'chests': return [Math.min(q.n, P.counts.chests - (st.base || 0)), q.n];
     case 'elements': return [P.trials.length, 4];
@@ -391,7 +432,7 @@ export function sideState(P, q) {
 }
 export function acceptSide(P, q) {
   if (P.side[q.id]) return no('Already accepted.');
-  P.side[q.id] = { s: 1, base: q.type === 'harvest' ? P.counts.harvests : q.type === 'chests' ? P.counts.chests : 0 };
+  P.side[q.id] = { s: 1, base: q.type === 'harvest' ? P.counts.harvests : q.type === 'chests' ? P.counts.chests : q.type === 'bounties' ? P.counts.bounties : 0 };
   for (const tok of q.give || []) { const { id, n } = resolveReward(P, tok); addItem(P, id, n); }
   return ok(`New quest: ${q.name}`);
 }
@@ -401,6 +442,8 @@ export function claimSide(P, q, stats) {
   if (q.type === 'collect') removeItem(P, q.item, q.n);
   P.side[q.id].s = 2; return { ok: true, msg: `Quest complete: ${q.name}`, ...grant(P, q.reward, stats) };
 }
+// can this side quest be offered yet? (prerequisite quest and level)
+export function sideAvailable(P, q) { return (!q.req || sideState(P, sideById(q.req)) === 3) && P.level >= (q.lvl || 1); }
 export const activeSides = (P) => SIDE.filter((q) => { const s = sideState(P, q); return s === 1 || s === 2; });
 
 // ------------------------------------------------------------------ bounties (repeatable hunts from the boards)
@@ -433,6 +476,22 @@ export function claimBounty(P, stats) {
   return { ok: true, msg: 'Bounty complete!', ...grant(P, { coins: b.coins, xp: b.xp, sp: b.sp }, stats) };
 }
 
+// ------------------------------------------------------------------ party quests
+export const partyById = (id) => PARTY_QUESTS.find((q) => q.id === id);
+export function partyProgress(P, q) { const v = P.party[q.type]; return [Math.min(q.n, Array.isArray(v) ? v.length : v || 0), q.n]; }
+// 0 active, 2 ready to claim, 3 claimed
+export function partyState(P, q) { if (P.partyDone[q.id]) return 3; const [a, b] = partyProgress(P, q); return a >= b ? 2 : 0; }
+export function partyCount(P, type, v = 1) {
+  if (type === 'riftZones') { if (!P.party.riftZones.includes(v)) P.party.riftZones.push(v); }
+  else P.party[type] = (P.party[type] || 0) + v;
+  return PARTY_QUESTS.filter((q) => q.type === type && partyState(P, q) === 2 && !P.partyDone[q.id]);
+}
+export function claimParty(P, id, stats) {
+  const q = partyById(id); if (!q) return no('Unknown quest.');
+  if (partyState(P, q) !== 2) return no(P.partyDone[id] ? 'Already claimed.' : 'Not finished yet.');
+  P.partyDone[id] = 1; return { ok: true, msg: `Party quest complete: ${q.name}`, ...grant(P, q.reward, stats) };
+}
+
 // one-line summary used on the title screen and party list
 export function heroLine(P) { const h = HEROES[P.hero]; return `${h.name}, ${h.title} · level ${P.level}`; }
-export { AVATARS };
+export { AVATARS, STORY, CHAPTER };
