@@ -58,21 +58,21 @@ export class Room {
     this.jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshLambertMaterial({ color: 0xff70e0, emissive: 0xff70e0, emissiveIntensity: 0.9 }));
     this.jewel.position.set(0.5, 1.72, -3.86); s.add(this.jewel);
     // the twins
-    this.austin = heroModel('austin'); this.abigail = heroModel('abigail');
-    for (const m of [this.austin, this.abigail]) { const p = m.userData.parts; if (p.weapon) p.weapon.visible = false; }
-    const ap = this.abigail.userData.parts; ap.wingL.visible = ap.wingR.visible = ap.halo.visible = false;
-    add(this.austin, this.abigail);
+    this.leo = heroModel('leo'); this.luna = heroModel('luna');
+    for (const m of [this.leo, this.luna]) { const p = m.userData.parts; if (p.weapon) p.weapon.visible = false; }
+    const ap = this.luna.userData.parts; ap.wingL.visible = ap.wingR.visible = ap.halo.visible = false;
+    add(this.leo, this.luna);
     this.from = new THREE.Vector3(); this.to = new THREE.Vector3();
   }
   pose(m, x, y, z, ry, lying) { m.position.set(x, y, z); m.rotation.set(lying ? -Math.PI / 2 : 0, lying ? 0 : ry, 0); }
   // returns false for slides rendered from the game world ("dream")
   apply(cam, t) {
     if (cam === 'dream' || cam.startsWith('zone')) return false;
-    const A = this.austin, G = this.abigail;
+    const A = this.leo, G = this.luna;
     let night = true, glow = 0, plankUp = 0, scroll = false, jewel = false;
     const asleep = () => { this.pose(A, -2.3, 0.72, -1.55, 0, true); this.pose(G, 2.3, 0.72, -1.55, 0, true); };
     switch (cam) {
-      case 'wide': asleep(); this.from.set(5.2, 4.2, 6.2); this.to.set(0, 0.8, -1); break;
+      case 'wide': asleep(); this.from.set(3.5, 3.5, 3.6); this.to.set(-0.4, 0.6, -1.6); break;
       case 'beds': asleep(); this.from.set(0, 3.4, 2.2); this.to.set(0, 0.6, -2.6); break;
       case 'awake': this.pose(A, -0.9, 0, -0.2, Math.PI / 2); this.pose(G, 0.9, 0, -0.2, -Math.PI / 2); this.from.set(0, 1.9, 4.4); this.to.set(0, 1.1, 0); break;
       case 'plank': this.pose(A, -1.6, 0, 0.9, Math.PI / 2); this.pose(G, 0.7, 0, 0.9, -Math.PI / 2); plankUp = 0.5; this.from.set(-0.2, 1.0, 3.4); this.to.set(-0.7, 0.3, 0.9); break;
