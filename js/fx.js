@@ -1,0 +1,684 @@
+// Adventure of Dimensions — visual effects (pure visuals, no gameplay). See "FX contract" in docs/DESIGN.md.
+//
+//   const fx = new Fx(scene, camera, { low: isTouch });   // low = phone budget (220 particles / 90 shapes instead of 500 / 170)
+//   fx.update(dt, time);                                  // once per frame
+//   primitives : burst(pos,color,n=8,speed=4)  ring(x,y,z,r,color)  beam(a,b,color,w=.35)  lightning(a,b,color)
+//                pillar(x,y,z,r,color,h=14)  marker(x,y,z,r,color,dur)  trail(pos,color)  elemHit(pos,elem,power=1)
+//                levelUp(pos)  loot(pos,rarity 0..4)
+//   follow     : aura(obj,kind,color,dur) -> { stop() }   kinds guard|buff|heal|spin|burn|chill|awaken; ends by itself when
+//                dur runs out or obj leaves the scene; dur defaults to 3 s (Infinity for 'awaken')
+//   skills     : skill(kind, o)   kind nova|volley|beam|dash|meteor|buff|heal|spin|chain|cast
+//                o = { pos, dir, to, pts, r, len, w, dur, elem, rank:1..5, ult, obj }   (plain JSON except the optional obj)
+//                meteorDelay(i, n, dur = 1.2) -> seconds until strike i of n lands (see the method for the formula)
+//   ambience   : ambient(zone 0..8, nightF 0..1, camPos, dt)   every frame
+//   housekeeping: clear()   extras: flash(color,strength,dur)  warm(renderer)  stats()  dispose()
+//   `pos`, `a`, `b` accept a THREE.Vector3, any {x,y,z} or an [x,y,z] array.
+//
+// How it stays cheap: every particle is one instance of two InstancedMeshes (solid + additive cubes, 2 draw calls, hard
+// cap); every ring/dome/pillar/arc/bolt is a pooled mesh with its own reusable material (hard cap, shared geometry);
+// weather is one recycled Points cloud. Nothing is allocated per frame and nothing is loaded from the network.
+import * as THREE from 'three';
+
+const TAU = Math.PI * 2, V3 = THREE.Vector3, ADD = THREE.AdditiveBlending;
+const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+const rs = (a = 1) => (Math.random() * 2 - 1) * a;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const _c = new THREE.Color(), RGB = new Map();
+const rgb = (hex) => { let a = RGB.get(hex); if (!a) { _c.setHex(hex); RGB.set(hex, a = [_c.r, _c.g, _c.b]); } return a; };
+const tint = (h, k) => (Math.round((h >> 16 & 255) + (255 - (h >> 16 & 255)) * k) << 16) | (Math.round((h >> 8 & 255) + (255 - (h >> 8 & 255)) * k) << 8) | Math.round((h & 255) + (255 - (h & 255)) * k);
+const _a = new V3(), _b = new V3(), _d = new V3(), _o = new V3(), UP = new V3(0, 1, 0), DOWN = new V3(0, -1, 0), FWD = new V3(0, 0, 1);
+const objPos = (o, out) => (o.parent && o.parent.parent ? o.getWorldPosition(out) : out.copy(o.position));
+
+// element palettes: c main, hi highlight, lo dark/secondary, x extra, w white-hot core, d volume (domes), g glow
+const PAL = {
+  earth: { c: 0x8fd14f, hi: 0xd6f58a, lo: 0x6b4a2b, x: 0x8a7a62, w: 0xf4ffd8, d: 0x8fd14f, g: 0xc8f07a },
+  fire: { c: 0xff6a2c, hi: 0xffd23c, lo: 0xc0260c, x: 0xff9a3c, w: 0xfff3c0, d: 0xff5a1c, g: 0xff7a2c },
+  water: { c: 0x3cb8ff, hi: 0xbfeaff, lo: 0x1c6fd6, x: 0x7fd8ff, w: 0xffffff, d: 0x3cb8ff, g: 0x5cc8ff },
+  wind: { c: 0xd8f4ff, hi: 0xffffff, lo: 0xb48cff, x: 0x8fe8dc, w: 0xffffff, d: 0xb9a0ff, g: 0xc4b0ff },
+  none: { c: 0xdddddd, hi: 0xffffff, lo: 0x9a9aa6, x: 0xc8c8d0, w: 0xffffff, d: 0xdddddd, g: 0xffffff },
+};
+const HEAL = { c: 0x5cf07a, hi: 0xd8ffd0, lo: 0x2fae5a, x: 0x9dffb0, w: 0xffffff, d: 0x5cf07a, g: 0x8dffa0 };
+const RARITY = [0xb8b8b8, 0x6fdc5a, 0x4aa8ff, 0xb86cff, 0xffc83c];
+const GOLD = 0xffd75e;
+
+// ---------------------------------------------------------------- shared geometry (unit sized, built once)
+let G = null;
+function alpha(g, f, shade) { // RGBA vertex colours: white (or per-vertex shade) with alpha f(x, y, z)
+  const p = g.attributes.position, c = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) { const s = shade ? shade(i) : 1; c[i * 4] = c[i * 4 + 1] = c[i * 4 + 2] = s; c[i * 4 + 3] = f(p.getX(i), p.getY(i), p.getZ(i)); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 4)); return g;
+}
+function arcGeo(span, n, w) { // crescent blade in the XZ plane, radius 1; bright thick head at angle 0, thin faded tail
+  const pos = [], col = [], idx = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, a = f * span, ri = 1 - w * Math.sin(Math.PI * Math.min(1, f * 0.9 + 0.1)) * (1 - f * 0.5), al = Math.pow(1 - f, 0.8);
+    pos.push(Math.cos(a) * ri, 0, Math.sin(a) * ri, Math.cos(a), 0, Math.sin(a)); col.push(1, 1, 1, al * 0.15, 1, 1, 1, al);
+    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); return g;
+}
+function plusGeo() { // chunky "+" (heal)
+  const a = new THREE.BoxGeometry(1, 0.34, 0.3).toNonIndexed(), b = new THREE.BoxGeometry(0.34, 1, 0.3).toNonIndexed(), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...a.attributes.position.array, ...b.attributes.position.array], 3)); a.dispose(); b.dispose(); return g;
+}
+const BOLT_N = 9;
+function boltGeo() { // cross ribbon rewritten on every (re)strike
+  const g = new THREE.BufferGeometry(), idx = [];
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((BOLT_N + 1) * 12), 3).setUsage(THREE.DynamicDrawUsage));
+  for (let i = 0; i < BOLT_N; i++) { const b = i * 4; idx.push(b, b + 1, b + 4, b + 1, b + 5, b + 4, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6); }
+  g.setIndex(idx); return g;
+}
+function geos() {
+  if (G) return G;
+  const R = (g) => g.rotateX(-Math.PI / 2), FACE = [0.82, 0.7, 1, 0.5, 0.9, 0.62];
+  const tex = new Uint8Array(64 * 64 * 4);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const d = clamp(1 - Math.hypot(x - 31.5, y - 31.5) / 31.5, 0, 1), i = (y * 64 + x) * 4; tex[i] = tex[i + 1] = tex[i + 2] = 255; tex[i + 3] = 255 * d * d * (0.6 + 0.4 * d); }
+  const glowTex = new THREE.DataTexture(tex, 64, 64); glowTex.magFilter = glowTex.minFilter = THREE.LinearFilter; glowTex.needsUpdate = true;
+  const halo = R(new THREE.RingGeometry(0.78, 1, 40, 1)), hc = new Float32Array(halo.attributes.position.count * 4), EC = [PAL.earth.c, PAL.fire.c, PAL.water.c, 0xc9a8ff];
+  for (let i = 0; i < hc.length / 4; i++) { // four element colours blended around the ring
+    const a = (Math.atan2(halo.attributes.position.getZ(i), halo.attributes.position.getX(i)) / TAU + 1) % 1 * 4, k = a % 1, c0 = rgb(EC[a | 0]), c1 = rgb(EC[((a | 0) + 1) % 4]);
+    for (let j = 0; j < 3; j++) hc[i * 4 + j] = c0[j] + (c1[j] - c0[j]) * k * k * (3 - 2 * k); hc[i * 4 + 3] = 1;
+  }
+  halo.setAttribute('color', new THREE.BufferAttribute(hc, 4));
+  G = {
+    glowTex, halo,
+    ring: alpha(R(new THREE.RingGeometry(0.6, 1, 40, 2)), (x, y, z) => Math.pow(clamp((Math.hypot(x, z) - 0.6) / 0.4, 0, 1), 2.2)),   // soft inside, crisp shock front
+    band: alpha(R(new THREE.RingGeometry(0.92, 1, 40, 1)), () => 1),
+    disc: alpha(R(new THREE.CircleGeometry(1, 32)), (x, y, z) => 0.2 + 0.8 * (x * x + z * z)),
+    dome: alpha(new THREE.SphereGeometry(1, 18, 6, 0, TAU, 0, Math.PI / 2), (x, y) => 1 - 0.88 * clamp(y, 0, 1)),                      // bright rim, faint crown
+    orb: alpha(new THREE.IcosahedronGeometry(1, 1), () => 1, (i) => 0.45 + 0.55 * ((i / 3 | 0) * 0.618 % 1)),              // faceted shell
+    cyl: alpha(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), (x, y) => Math.pow(clamp(1 - y, 0, 1), 1.4)),    // light column fading upward
+    tube: alpha(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), () => 1),      // beam along +Z, z 0..1
+    box: alpha(new THREE.BoxGeometry(1, 1, 1), () => 1, (i) => FACE[i >> 2]),                                             // face-shaded cube
+    cone: alpha(new THREE.ConeGeometry(1, 1, 4).rotateX(Math.PI), (x, y) => 0.35 + 0.65 * (0.5 - y)),                     // spear, tip down
+    arc: arcGeo(2.5, 14, 0.36), plus: plusGeo(),
+  };
+  return G;
+}
+const hr = (v) => { const h = Math.sin(v) * 43758.5453; return (h - Math.floor(h)) * 2 - 1; }; // cheap hash -> -1..1
+function boltPath(s) { // jagged path from (x0,y0,z0) to (x1,y1,z1) written into the bolt's cross ribbon; same seed = same path
+  const pos = s.m.geometry.attributes.position, A = pos.array, dx = s.x1 - s.x0, dy = s.y1 - s.y0, dz = s.z1 - s.z0, len = Math.hypot(dx, dy, dz) || 1;
+  let ux = dz, uz = -dx, ul = Math.hypot(ux, uz); if (ul < 1e-3) { ux = 1; uz = 0; ul = 1; } ux /= ul; uz /= ul;
+  const vx = dy * uz / len, vy = (dz * ux - dx * uz) / len, vz = -dy * ux / len, amp = Math.min(1.1, len * 0.12), w = s.w, sd = s.seed + s.q * 7.31;
+  for (let i = 0, j = 0; i <= BOLT_N; i++) {
+    const f = i / BOLT_N, e = i && i < BOLT_N ? amp : 0, ju = hr(sd + i * 12.9898) * e, jv = hr(sd + i * 4.1414 + 3) * e, px = s.x0 + dx * f + ux * ju + vx * jv, py = s.y0 + dy * f + vy * jv, pz = s.z0 + dz * f + uz * ju + vz * jv;
+    A[j++] = px + ux * w; A[j++] = py; A[j++] = pz + uz * w; A[j++] = px - ux * w; A[j++] = py; A[j++] = pz - uz * w;
+    A[j++] = px + vx * w; A[j++] = py + vy * w; A[j++] = pz + vz * w; A[j++] = px - vx * w; A[j++] = py - vy * w; A[j++] = pz - vz * w;
+  }
+  pos.needsUpdate = true;
+}
+const boltTick = (s) => { const q = (s.t / 0.05) | 0; if (q !== s.q) { s.q = q; boltPath(s); } };
+const tumble = (s, k, dt) => { s.m.rotateX(dt * 7); s.m.rotateZ(dt * 4); };
+function emStop() { this.dead = true; }
+
+// ---------------------------------------------------------------- weather kinds (ambient)
+// c colours, s size range (world units), a alpha, v drift, j random drift, wob/wf sway, tw twinkle, lo = hug the ground,
+// night = only visible at night, dn = fades out at night
+const AMB = {
+  pollen: { c: [0xfff6b0, 0xffffff, 0xe4f7a0], s: [0.08, 0.14], a: 0.85, v: [0.3, 0.1, 0.1], j: 0.25, wob: 0.4, wf: 0.8, tw: 0.3, dn: 0.7 },
+  fly: { c: [0xff8ac8, 0xffe06a, 0xffffff, 0x8ad0ff], s: [0.14, 0.2], a: 1, v: [0, 0, 0], j: 0.6, wob: 1.5, wf: 2.6, dn: 1, lo: 1 },
+  leaf: { c: [0x6fae3c, 0xc8a03c, 0xd9742c, 0x8fd14f], s: [0.14, 0.24], a: 1, v: [0.5, -1.1, 0.2], j: 0.3, wob: 0.9, wf: 1.4 },
+  firefly: { c: [0xd8ff6a, 0xfff08a], s: [0.12, 0.18], a: 1, v: [0, 0, 0], j: 0.4, wob: 0.7, wf: 0.9, tw: 0.95, night: 1, lo: 1 },
+  sand: { c: [0xe8cf96, 0xd8b878, 0xf4e4b8], s: [0.07, 0.13], a: 0.85, v: [7, -0.1, 1.6], j: 1.4, wob: 0.5, wf: 2, lo: 1 },
+  spray: { c: [0xffffff, 0xcfeeff], s: [0.08, 0.16], a: 0.65, v: [1.2, 0.45, 0.3], j: 0.6, wob: 0.5, wf: 1.1 },
+  gust: { c: [0xffffff, 0xe4f4ff], s: [0.07, 0.12], a: 0.6, v: [3.6, 0, 1], j: 0.7, wob: 0.3, wf: 1.2 },
+  wisp: { c: [0xffffff, 0xeaf6ff], s: [1.6, 3], a: 0.1, v: [1.3, 0, 0.4], j: 0.2, wob: 0.15, wf: 0.4 },
+  snow: { c: [0xffffff, 0xe8f4ff], s: [0.1, 0.17], a: 0.95, v: [0.6, -1.6, 0.2], j: 0.3, wob: 0.6, wf: 1.2 },
+  glint: { c: [0x9ff0ff, 0xff9af0, 0xffffff, 0xb48cff], s: [0.1, 0.2], a: 1, v: [0, 0.05, 0], j: 0.08, wob: 0.08, wf: 0.6, tw: 1 },
+  ember: { c: [0xff8a2c, 0xffd23c, 0xff4a1c], s: [0.09, 0.16], a: 1, v: [0.3, 1.3, 0.1], j: 0.4, wob: 0.6, wf: 1.7, tw: 0.6 },
+  ash: { c: [0x6a6260, 0x8a8480, 0x4a4442], s: [0.09, 0.14], a: 0.8, v: [0.4, -0.5, 0.1], j: 0.2, wob: 0.4, wf: 0.9 },
+  mote: { c: [0xb44cff, 0x7a3cff, 0xe07cff, 0x30d0c0], s: [0.11, 0.2], a: 0.9, v: [0, 0.35, 0], j: 0.3, wob: 0.8, wf: 0.7, tw: 0.7 },
+  star: { c: [0xffffff, 0xcfe0ff, 0xfff0c0], s: [0.07, 0.12], a: 0.9, v: [0, 0.04, 0], j: 0.05, wob: 0.06, wf: 0.5, tw: 1, night: 1 },
+};
+// per zone: [main kind, every-8th kind, night kind (every 4th point)]
+const ZONE_AMB = [['pollen', 'fly', 'firefly'], ['leaf', 'leaf', 'firefly'], ['sand', 'sand', 'star'], ['spray', 'spray', 'star'], ['gust', 'wisp', 'star'],
+  ['snow', 'snow', 'star'], ['glint', 'glint', 'star'], ['ember', 'ash', 'star'], ['mote', 'mote', 'star']];
+const AMB_H = 16; // half size of the weather box around the camera
+
+// ================================================================= Fx
+export class Fx {
+  constructor(scene, camera, opts = {}) {
+    geos();
+    this.scene = scene; this.camera = camera; this.low = !!opts.low; this.time = 0;
+    this.cap = opts.cap || (this.low ? 220 : 500);       // hard cap on live particles
+    this.shapeCap = opts.shapes || (this.low ? 90 : 170); // hard cap on live pooled meshes
+    this.q = this.low ? 0.5 : 1;                         // particle-count multiplier
+    this.soft = this.low ? 0.6 : 0.85;                   // above this share of shapeCap, additive extras are skipped
+    this.root = new THREE.Group(); this.root.name = 'fx'; scene.add(this.root);
+    // particles: struct pool + two instanced cube meshes
+    this.P = []; this.pn = 0;
+    for (let i = 0; i < this.cap; i++) this.P.push({ t: 0, life: 1, delay: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, size: 0.1, grow: 1, r0: 1, g0: 1, b0: 1, r1: 1, g1: 1, b1: 1, add: false, rot: 0, vrot: 0, stretch: 0, flick: 0, floor: -1e9, mode: 0, cx: 0, cy: 0, cz: 0, h: 0, ang: 0, w: 0, rad: 0, vrad: 0, obj: null });
+    this._dp = { ...this.P[0] };                         // scratch particle handed out when the cap is hit
+    const inst = (add) => {
+      const m = new THREE.InstancedMesh(G.box, new THREE.MeshBasicMaterial(add ? { vertexColors: true, transparent: true, blending: ADD, depthWrite: false, fog: false } : { vertexColors: true }), this.cap);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3), 3);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false; m.count = 0; m.visible = false; this.root.add(m); return m;
+    };
+    this.solid = inst(false); this.glowM = inst(true);
+    // pooled shapes, emitters (auras), timers
+    this.S = []; this.sn = 0; this.pools = {}; this.made = 0; this._ds = { m: new THREE.Mesh(G.box, new THREE.MeshBasicMaterial()) }; // scratch shape handed out when the cap is hit
+    this.E = []; this.T = []; this._de = { stop() {} };
+    // full-screen tint for ultimates (clip-space quad, additive, vignette shaped so the centre stays readable)
+    this.fl = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { c: { value: new THREE.Color() }, o: { value: 0 } }, transparent: true, blending: ADD, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 u; void main(){ u = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: 'uniform vec3 c; uniform float o; varying vec2 u; void main(){ gl_FragColor = vec4(c, o * (.3 + .7 * dot(u, u) * .5));\n#include <colorspace_fragment>\n}',
+    }));
+    this.fl.frustumCulled = false; this.fl.renderOrder = 999; this.fl.visible = false; this.flT = 0; this.flD = 1; this.flO = 0; this.root.add(this.fl);
+    // weather: one Points cloud recycled around the camera
+    const n = this.low ? 120 : 240, g = new THREE.BufferGeometry(), A = this.amb = { n, zone: -1, fade: 0, kind: new Array(n), vel: new Float32Array(n * 3), ph: new Float32Array(n) };
+    g.setAttribute('position', new THREE.BufferAttribute(A.pos = new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(A.col = new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aSize', new THREE.BufferAttribute(A.size = new Float32Array(n), 1));
+    const pm = new THREE.PointsMaterial({ size: 1, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false });
+    pm.onBeforeCompile = (sh) => { // per-point size; never sub-pixel, never a giant square right in front of the lens
+      sh.vertexShader = 'attribute float aSize;\n' + sh.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;').replace('#include <logdepthbuf_vertex>', 'gl_PointSize = clamp( gl_PointSize, 1.5, scale * ( aSize > 1.0 ? 0.5 : 0.045 ) );\n#include <logdepthbuf_vertex>');
+    };
+    A.pts = new THREE.Points(g, pm); A.pts.frustumCulled = false; A.pts.visible = false; this.root.add(A.pts);
+  }
+
+  // ---------------------------------------------------------------- core: particles
+  _v(p, out) { return !p ? out.set(0, 0, 0) : p.x !== undefined ? out.set(p.x, p.y, p.z) : out.set(+p[0] || 0, +p[1] || 0, +p[2] || 0); }
+  _dir(d) { if (!d) return null; this._v(d, _d); const l = _d.length(); return l < 1e-4 ? null : _d.multiplyScalar(1 / l); }
+  _n(n) { const v = n * this.q * (this.pn > this.cap * 0.7 ? 0.5 : 1); return (v | 0) + (Math.random() < v % 1 ? 1 : 0); } // budgeted count
+  _p(x, y, z, vx, vy, vz, life, size, c0, c1, add) { // one cube particle; c0 -> c1 over its life; returns it for extra fields
+    if (this.pn >= this.cap) return this._dp;
+    const p = this.P[this.pn++], a = rgb(c0), b = rgb(c1);
+    p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.life = life; p.size = size; p.add = !!add;
+    p.r0 = a[0]; p.g0 = a[1]; p.b0 = a[2]; p.r1 = b[0]; p.g1 = b[1]; p.b1 = b[2];
+    p.t = 0; p.delay = 0; p.g = 0; p.drag = 0; p.grow = 1; p.rot = rnd(TAU); p.vrot = 0; p.stretch = 0; p.flick = 0; p.floor = -1e9; p.mode = 0; p.obj = null;
+    return p;
+  }
+  _orb(cx, cy, cz, rad, ang, w, vrad, vy, life, size, c0, c1, add, obj) { // particle orbiting a vertical axis (follows obj when given: cx..cz become offsets)
+    const p = this._p(cx, cy, cz, 0, vy, 0, life, size, c0, c1, add);
+    p.mode = 1; p.cx = obj ? 0 : cx; p.cy = obj ? 0 : cy; p.cz = obj ? 0 : cz; p.h = obj ? cy : 0; p.obj = obj || null; p.rad = rad; p.ang = ang; p.w = w; p.vrad = vrad; p.stretch = 0.08;
+    return p;
+  }
+  _puff(e, x, y, z, n, sp = 4, sz = 1, raw) { // the element's signature particles
+    const pal = PAL[e] || PAL.none; if (!raw) n = this._n(n);
+    for (let i = 0; i < n; i++) {
+      const a = rnd(TAU), h = sp * rnd(0.35, 1), cx = Math.cos(a) * h, cz = Math.sin(a) * h, j = (Math.random() * 6) | 0; let p;
+      if (e === 'earth') { // chunky tumbling rocks that bounce, plus puffs of dust
+        if (j < 4) { p = this._p(x, y, z, cx, sp * rnd(0.7, 1.6), cz, rnd(0.6, 1.1), sz * rnd(0.16, 0.4), j ? (j & 1 ? pal.x : pal.lo) : pal.c, j & 1 ? pal.lo : 0x4a3a2a, false); p.g = 26; p.vrot = rs(10); p.floor = y - 0.15; }
+        else { p = this._p(x, y + 0.1, z, cx * 0.8, rnd(0.3, 1.4), cz * 0.8, rnd(0.5, 0.9), sz * rnd(0.16, 0.26), 0xcbbd9c, 0x9a8a6c, false); p.drag = 2.6; p.grow = 2.2; p.vrot = rs(2); }
+      } else if (e === 'fire') { // rising, flickering embers: yellow -> orange -> dark red
+        p = this._p(x, y, z, cx * 0.6, sp * rnd(0.2, 1), cz * 0.6, rnd(0.45, 1), sz * rnd(0.1, 0.26), j ? pal.hi : pal.w, j & 1 ? pal.lo : pal.c, j < 3); p.g = -6; p.drag = 1.8; p.flick = 0.5; p.vrot = rs(6);
+      } else if (e === 'water') { // arcing droplets, stretched along their flight
+        p = this._p(x, y, z, cx, sp * rnd(0.7, 1.5), cz, rnd(0.5, 0.9), sz * rnd(0.09, 0.2), j < 2 ? pal.w : pal.hi, j & 1 ? pal.c : pal.lo, j === 5); p.g = 17; p.stretch = 0.13;
+      } else if (e === 'wind') { // fast pale spiral streaks
+        p = this._orb(x, y, z, sz * rnd(0.15, 0.5), a, rnd(7, 13), sp * rnd(0.3, 0.75), rnd(0.3, 2.6), rnd(0.35, 0.7), sz * rnd(0.07, 0.15), j < 2 ? pal.lo : j < 4 ? pal.hi : pal.x, j & 1 ? pal.lo : pal.c, j & 1); p.stretch = 0.2;
+      } else { // white sparks
+        p = this._p(x, y, z, cx * 1.3, sp * rnd(0.2, 1.2), cz * 1.3, rnd(0.25, 0.55), sz * rnd(0.07, 0.15), pal.hi, j & 1 ? pal.lo : pal.c, j & 1); p.g = 9; p.stretch = 0.12;
+      }
+    }
+  }
+  _crown(e, x, y, z, r, n, sz = 1) { // element accents around a circle (rock crown, flame ring, splash ring, wind spiral)
+    n = Math.round(n * (this.low ? 0.6 : 1)); const pal = PAL[e] || PAL.none, a0 = rnd(TAU);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + i / n * TAU;
+      if (e === 'wind') { const p = this._orb(x, y + rnd(0.2, 0.6), z, r * rnd(0.5, 1), a, 6.5, r * 0.5, rnd(1, 4), rnd(0.5, 0.8), sz * rnd(0.1, 0.18), i & 1 ? pal.lo : pal.hi, i & 1 ? pal.c : pal.x, i & 1); p.stretch = 0.2; }
+      else this._puff(e, x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, 2, 3.4, sz);
+    }
+  }
+  _linger(e, x, y, z, r, dur, rate) { // afterglow: element particles drifting up over an area for a while
+    this._em(dur, rate, (m) => { const a = rnd(TAU), d = Math.sqrt(Math.random()) * r; this._puff(e, x + Math.cos(a) * d, y + rnd(0.1, 0.6), z + Math.sin(a) * d, 1, 1.4, 0.75, true); });
+  }
+
+  // ---------------------------------------------------------------- core: pooled shapes
+  _mk(key, add, pk) {
+    let m; this.made++;
+    if (key === 'glow') m = new THREE.Sprite(new THREE.SpriteMaterial({ map: G.glowTex, transparent: true, blending: ADD, depthWrite: false, depthTest: false, fog: false }));
+    else {
+      const geo = key === 'bolt' ? boltGeo() : G[key];
+      m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, vertexColors: !!geo.attributes.color, blending: add ? ADD : THREE.NormalBlending, fog: !add }));
+      if (key === 'bolt') m.frustumCulled = false;
+    }
+    return { m, pk };
+  }
+  // acquire a shape. Animated by update(): scale a0->a1 (radius) and b0->b1 (length) with `ease`, opacity o with fade-in `fin` s,
+  // full until `hold` (0..1 of life) then fading with exponent `pow`; mode 0 = (a,b,a), 1 = (a,a,b), 2 = (a,a,a).
+  _sh(key, add, color, x, y, z, dur) {
+    if (this.sn >= this.shapeCap || (add && key !== 'glow' && this.sn > this.shapeCap * this.soft)) return this._ds; // over budget: additive garnish goes first
+    const pk = add ? key + '+' : key, pool = this.pools[pk] || (this.pools[pk] = []), s = pool.pop() || this._mk(key, add, pk), m = s.m;
+    this.S[this.sn++] = s; m.position.set(x, y, z); m.quaternion.identity(); m.scale.setScalar(1e-4); m.material.color.setHex(color); m.material.opacity = 0; this.root.add(m);
+    s.t = 0; s.dur = dur; s.delay = 0; s.a0 = s.a1 = s.b0 = s.b1 = 1; s.mode = 0; s.o = 1; s.fin = 0.04; s.hold = 0; s.pow = 1; s.ease = 0; s.spin = 0;
+    s.vx = s.vy = s.vz = 0; s.obj = null; s.ox = s.oy = s.oz = 0; s.flick = 0; s.pulse = 0; s.fn = null; s.own = null;
+    return s;
+  }
+  _rel(i) { // back to its pool (pools are bounded; surplus meshes are freed)
+    const s = this.S[i], pool = this.pools[s.pk]; this.root.remove(s.m); s.obj = s.fn = s.own = null; this.S[i] = this.S[--this.sn]; this.S[this.sn] = null;
+    if (pool.length < 40) pool.push(s); else { s.m.material.dispose(); if (s.pk.startsWith('bolt')) s.m.geometry.dispose(); }
+  }
+  _ring(x, y, z, r, color, dur = 0.45, add = false, r0 = 0.12) { const s = this._sh('ring', add, color, x, y + 0.12, z, dur); s.a0 = r * r0; s.a1 = r; s.pow = 1.5; if (add) s.o = 0.5; return s; }
+  _glow(x, y, z, size, color, dur = 0.3) { const s = this._sh('glow', true, color, x, y, z, dur); s.mode = 2; s.a0 = size * 0.55; s.a1 = size; s.o = 0.7; return s; }
+  _dome(x, y, z, r, color, dur = 0.5, o = 0.45) { const s = this._sh('dome', false, color, x, y, z, dur); s.mode = 2; s.a0 = r * 0.2; s.a1 = r; s.o = o; s.pow = 1.3; return s; }
+  _edge(x, y, z, r, color, dur = 0.45) { const s = this._sh('band', true, color, x, y + 0.14, z, dur); s.a0 = r * 0.12; s.a1 = r; s.pow = 1.5; return s; } // bright leading rim of a shock ring
+  _wall(x, y, z, r, h, color, dur = 0.45) { const s = this._sh('cyl', false, color, x, y, z, dur); s.a0 = r * 0.12; s.a1 = r; s.b0 = h; s.b1 = h * 0.4; s.o = 0.5; s.pow = 1.5; return s; } // low wall of light riding a ring
+  _pil(x, y, z, r, h, color, dur = 0.7) { // column of light: tinted body + white additive core
+    const s = this._sh('cyl', false, color, x, y, z, dur); s.a0 = r; s.a1 = r * 0.25; s.b0 = h * 0.5; s.b1 = h; s.o = 0.5; s.spin = 2;
+    const k = this._sh('cyl', true, 0xffffff, x, y, z, dur * 0.8); k.a0 = r * 0.36; k.a1 = r * 0.06; k.b0 = h * 0.6; k.b1 = h; k.o = 0.6; return s;
+  }
+  _tube(x, y, z, d, len, rad, color, dur, add) { const s = this._sh('tube', add, color, x, y, z, dur); s.m.quaternion.setFromUnitVectors(FWD, d); s.mode = 1; s.a0 = rad; s.a1 = rad * 0.1; s.b0 = s.b1 = len; s.ease = 2; s.hold = 0.35; return s; }
+  _arc(x, y, z, r, color, dur, spin, add, ang = 0) { const s = this._sh('arc', add, color, x, y, z, dur); s.m.rotation.y = ang; s.a0 = s.a1 = r; s.spin = spin; s.hold = 0.3; return s; }
+  _bolt(a, b, color, w, dur, add, seed) { // bolts sharing a seed share a path (coloured glow + white core)
+    const s = this._sh('bolt', add, color, 0, 0, 0, dur); if (s === this._ds) return s;
+    s.x0 = a.x; s.y0 = a.y; s.z0 = a.z; s.x1 = b.x; s.y1 = b.y; s.z1 = b.z; s.w = w; s.seed = seed; s.q = 0; s.fn = boltTick; s.flick = 0.35; s.hold = 0.4; boltPath(s); return s;
+  }
+  _later(t, fn) { this.T.push({ t, fn }); }
+  _em(dur, rate, fn, obj, x = 0, y = 0, z = 0) { // emitter: calls fn(m, fx) `rate` times a second for dur; follows obj; also the handle returned by aura()
+    if (this.E.length >= 48) return this._de;
+    const m = { t: 0, dur, rate: rate * this.q, acc: 0, fn, obj: obj || null, x, y, z, i: 0, dead: false, shapes: null, stop: emStop };
+    this.E.push(m); return m;
+  }
+
+  // ---------------------------------------------------------------- frame update
+  update(dt, time) {
+    dt = clamp(dt || 0, 0, 0.1); this.time = time === undefined ? this.time + dt : time;
+    const T = this.T, E = this.E, S = this.S, P = this.P;
+    for (let i = T.length - 1; i >= 0; i--) { const tm = T[i]; if ((tm.t -= dt) <= 0) { T[i] = T[T.length - 1]; T.pop(); tm.fn(); } }
+    for (let i = E.length - 1; i >= 0; i--) {
+      const m = E[i]; m.t += dt;
+      if (m.obj) { if (!m.obj.parent) m.dead = true; else { objPos(m.obj, _o); m.x = _o.x; m.y = _o.y; m.z = _o.z; } }
+      if (m.dead || m.t >= m.dur) { // finished: fade its shapes out
+        if (m.shapes) for (const s of m.shapes) if (s.own === m) { s.own = null; s.dur = s.t + 0.3; s.hold = s.t / s.dur; s.obj = m.obj && m.obj.parent ? m.obj : null; }
+        m.shapes = m.obj = null; E[i] = E[E.length - 1]; E.pop(); continue;
+      }
+      if (m.fn) { m.acc += m.rate * dt; while (m.acc >= 1) { m.acc -= 1; m.i++; m.fn(m, this); } }
+    }
+    // shapes
+    for (let i = this.sn - 1; i >= 0; i--) {
+      const s = S[i], m = s.m;
+      if (s.delay > 0) { s.delay -= dt; continue; }
+      s.t += dt; if (s.t >= s.dur) { this._rel(i); continue; }
+      const k = s.t / s.dur, e = s.ease === 0 ? 1 - (1 - k) * (1 - k) * (1 - k) : s.ease === 1 ? k : k * k, a = s.a0 + (s.a1 - s.a0) * e, b = s.b0 + (s.b1 - s.b0) * e;
+      if (s.mode === 0) m.scale.set(a, b, a); else if (s.mode === 1) m.scale.set(a, a, b); else m.scale.set(a, a, a);
+      if (s.obj) { if (!s.obj.parent) s.obj = null; else { objPos(s.obj, _o); m.position.set(_o.x + s.ox, _o.y + s.oy, _o.z + s.oz); } }
+      else if (s.vx || s.vy || s.vz) { m.position.x += s.vx * dt; m.position.y += s.vy * dt; m.position.z += s.vz * dt; }
+      if (s.spin) m.rotateY(s.spin * dt);
+      let op = s.o * Math.min(1, s.t / s.fin); if (k > s.hold) op *= 1 - Math.pow((k - s.hold) / (1 - s.hold), s.pow);
+      if (s.flick) op *= 1 - s.flick * Math.random();
+      if (s.pulse) op *= 1 + s.pulse * Math.sin(this.time * 6 + i);
+      m.material.opacity = op;
+      if (s.fn) s.fn(s, k, dt);
+    }
+    // particles -> instance buffers
+    const sm = this.solid.instanceMatrix.array, sc = this.solid.instanceColor.array, gm = this.glowM.instanceMatrix.array, gc = this.glowM.instanceColor.array;
+    let ns = 0, ng = 0;
+    for (let i = this.pn - 1; i >= 0; i--) {
+      const p = P[i];
+      if (p.delay > 0) { p.delay -= dt; continue; }
+      p.t += dt; if (p.t >= p.life) { p.obj = null; P[i] = P[--this.pn]; P[this.pn] = p; continue; }
+      const k = p.t / p.life;
+      if (p.mode === 1) { // orbit
+        p.ang += p.w * dt; p.rad = Math.max(0, p.rad + p.vrad * dt); p.h += p.vy * dt;
+        let cx = p.cx, cy = p.cy, cz = p.cz; if (p.obj) { objPos(p.obj, _o); cx = _o.x; cy = _o.y; cz = _o.z; }
+        const cs = Math.cos(p.ang), sn = Math.sin(p.ang);
+        p.x = cx + cs * p.rad; p.y = cy + p.h; p.z = cz + sn * p.rad; p.vx = -sn * p.rad * p.w + cs * p.vrad; p.vz = cs * p.rad * p.w + sn * p.vrad;
+      } else {
+        p.vy -= p.g * dt; if (p.drag) { const f = Math.max(0, 1 - p.drag * dt); p.vx *= f; p.vy *= f; p.vz *= f; }
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        if (p.y < p.floor) { p.y = p.floor; p.vy *= -0.38; p.vx *= 0.6; p.vz *= 0.6; p.vrot *= 0.5; }
+      }
+      let sz = p.size * (1 + (p.grow - 1) * k) * (k > 0.65 ? (1 - k) / 0.35 : 1) * (p.t < 0.05 ? 0.4 + p.t * 12 : 1); if (p.flick) sz *= 1 - p.flick * Math.random();
+      const add = p.add, M = add ? gm : sm, C = add ? gc : sc, o = (add ? ng++ : ns++), m = o * 16, c = o * 3, fade = add && k > 0.5 ? (1 - k) * 2 : 1;
+      C[c] = (p.r0 + (p.r1 - p.r0) * k) * fade; C[c + 1] = (p.g0 + (p.g1 - p.g0) * k) * fade; C[c + 2] = (p.b0 + (p.b1 - p.b0) * k) * fade;
+      const sp2 = p.vx * p.vx + p.vy * p.vy + p.vz * p.vz;
+      if (p.stretch && sp2 > 0.01) { // long axis along the velocity
+        const sp = Math.sqrt(sp2), dx = p.vx / sp, dy = p.vy / sp, dz = p.vz / sp, l = sz * (1 + Math.min(7, sp * p.stretch * 4));
+        let ux = dz, uz = -dx, ul = Math.hypot(ux, uz); if (ul < 1e-3) { ux = 1; uz = 0; ul = 1; } ux /= ul; uz /= ul;
+        sz *= 0.7; M[m] = ux * sz; M[m + 1] = 0; M[m + 2] = uz * sz; M[m + 4] = dy * uz * sz; M[m + 5] = (dz * ux - dx * uz) * sz; M[m + 6] = -dy * ux * sz; M[m + 8] = dx * l; M[m + 9] = dy * l; M[m + 10] = dz * l;
+      } else { // tumbling cube
+        p.rot += p.vrot * dt; const ca = Math.cos(p.rot), sa = Math.sin(p.rot), cb = Math.cos(p.rot * 0.7), sb = Math.sin(p.rot * 0.7);
+        M[m] = ca * sz; M[m + 1] = 0; M[m + 2] = -sa * sz; M[m + 4] = sa * sb * sz; M[m + 5] = cb * sz; M[m + 6] = ca * sb * sz; M[m + 8] = sa * cb * sz; M[m + 9] = -sb * sz; M[m + 10] = ca * cb * sz;
+      }
+      M[m + 3] = M[m + 7] = M[m + 11] = 0; M[m + 12] = p.x; M[m + 13] = p.y; M[m + 14] = p.z; M[m + 15] = 1;
+    }
+    this._flush(this.solid, ns); this._flush(this.glowM, ng);
+    // screen tint
+    if (this.fl.visible) { this.flT += dt; const k = this.flT / this.flD; if (k >= 1) this.fl.visible = false; else this.fl.material.uniforms.o.value = this.flO * (k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85); }
+  }
+  _flush(m, n) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } }
+
+  // ---------------------------------------------------------------- primitives
+  burst(pos, color, n = 8, speed = 4) { // little cubes thrown up and out
+    const o = this._v(pos, _a), hi = tint(color, 0.4); n = Math.max(1, this._n(n));
+    for (let i = 0; i < n; i++) { const p = this._p(o.x, o.y, o.z, rs(speed), rnd(0.3, 1.2) * speed, rs(speed), rnd(0.4, 0.8), rnd(0.11, 0.2), i % 3 ? color : hi, color, false); p.g = 14; p.vrot = rs(9); }
+  }
+  ring(x, y, z, r, color) { this._ring(x, y + 0.03, z, r, color, 0.46); if (!this.low) this._edge(x, y + 0.03, z, r, tint(color, 0.6), 0.46); } // expanding ground ring
+  beam(a, b, color, w = 0.35) { // fading straight beam
+    this._v(a, _a); this._v(b, _b); const len = _a.distanceTo(_b); if (len < 1e-3) return; _d.subVectors(_b, _a).multiplyScalar(1 / len);
+    this._tube(_a.x, _a.y, _a.z, _d, len, w * 0.5, color, 0.35, false).o = 0.85; this._tube(_a.x, _a.y, _a.z, _d, len, w * 0.22, 0xffffff, 0.3, true);
+    this._glow(_b.x, _b.y, _b.z, w * 4 + 0.6, color, 0.25);
+  }
+  lightning(a, b, color) { // jagged flickering bolt
+    this._v(a, _a); this._v(b, _b); const sd = rnd(99); this._bolt(_a, _b, color, 0.16, 0.24, false, sd).o = 0.9; this._bolt(_a, _b, 0xffffff, 0.06, 0.2, false, sd);
+    this._glow(_b.x, _b.y, _b.z, 1.6, color, 0.2);
+  }
+  pillar(x, y, z, r, color, h = 14) { // column of light
+    this._pil(x, y, z, r, h, color, 0.8); this._ring(x, y, z, r * 1.8, color, 0.5); this._glow(x, y + 0.5, z, r * 3 + 1, color, 0.4);
+    for (let i = this._n(6); i-- > 0;) this._orb(x, y + rnd(0.5), z, r * rnd(0.6, 1.1), rnd(TAU), 4, -r * 0.3, rnd(3, 7), rnd(0.5, 0.9), rnd(0.08, 0.14), 0xffffff, color, i & 1);
+  }
+  marker(x, y, z, r, color, dur) { this._mark(x, y, z, r, color, dur, false); } // ground telegraph that fills over dur
+  _mark(x, y, z, r, color, dur, lite) {
+    dur = Math.max(0.05, dur || 1);
+    let s = this._sh('disc', false, color, x, y + 0.1, z, dur); s.a0 = r * 0.05; s.a1 = r; s.ease = 1; s.o = 0.5; s.hold = 0.97; s.fin = 0.1;
+    if (lite) return;
+    s = this._sh('band', false, color, x, y + 0.11, z, dur); s.a0 = s.a1 = r; s.o = 0.95; s.hold = 0.97; s.fin = 0.1; s.pulse = 0.25;
+  }
+  trail(pos, color) { // one puff; call per frame for each projectile
+    if (this.pn > this.cap * 0.8 || (this.low && (this._tr = !this._tr))) return;
+    const o = this._v(pos, _a), add = (this._ta = !this._ta);
+    this._p(o.x + rs(0.06), o.y + rs(0.06), o.z + rs(0.06), rs(0.5), rnd(0.1, 0.7), rs(0.5), this.low ? 0.24 : 0.32, rnd(0.14, 0.24), add ? tint(color, 0.45) : color, color, add).vrot = rs(6);
+  }
+  elemHit(pos, elem, power = 1) { // impact flavoured by element
+    const o = this._v(pos, _a), e = PAL[elem] ? elem : 'none', pal = PAL[e], k = clamp(power, 0.3, 3), { x, y, z } = o;
+    this._puff(e, x, y, z, 4 + 5 * k, 2.4 + 1.4 * k, 0.7 + 0.22 * k);
+    this._glow(x, y, z, 1.1 + k, pal.g, 0.22);
+    if (e === 'water') { const s = this._ring(x, y - 0.1, z, 0.7 + 0.5 * k, pal.hi, 0.35); s.o = 0.85; }
+    else if (e === 'wind') this._arc(x, y, z, 0.5 + 0.35 * k, pal.lo, 0.3, 22, false, rnd(TAU)).a1 = 1 + 0.5 * k;
+    else if (e === 'fire') this._glow(x, y + 0.2, z, 0.7 + 0.6 * k, pal.w, 0.14).flick = 0.4;
+    else if (e === 'none') this._ring(x, y - 0.1, z, 0.5 + 0.4 * k, pal.hi, 0.25, true);
+  }
+  levelUp(pos) {
+    const { x, y, z } = this._v(pos, _a);
+    this._pil(x, y, z, 1, 14, GOLD, 1.1); this._ring(x, y, z, 2.4, GOLD, 0.6); this._ring(x, y, z, 3.6, 0xffffff, 0.8, true).delay = 0.15; this._glow(x, y + 1, z, 5, GOLD, 0.6);
+    for (let i = this._n(18); i-- > 0;) { const p = this._orb(x, y + rnd(0.2), z, 0.9, i * 1.05, 6, -0.3, rnd(2.5, 5), rnd(0.7, 1.2), rnd(0.09, 0.15), 0xffffff, GOLD, i & 1); p.delay = i * 0.02; }
+    for (let i = this._n(12); i-- > 0;) { const p = this._p(x, y + 1, z, rs(3.5), rnd(3, 7), rs(3.5), rnd(0.6, 1), rnd(0.1, 0.18), i & 1 ? 0xffffff : GOLD, GOLD, false); p.g = 11; p.vrot = rs(9); }
+    this.flash(GOLD, 0.12, 0.4);
+  }
+  loot(pos, rarity = 0) { // rarity 0..4: grey, green, blue, purple, gold beam
+    const { x, y, z } = this._v(pos, _a), q = clamp(rarity | 0, 0, 4), c = RARITY[q], hi = tint(c, 0.5), h = 3 + q * 2.2;
+    const s = this._sh('cyl', false, c, x, y, z, 1.1 + q * 0.25); s.a0 = 0.16 + q * 0.04; s.a1 = s.a0 * 0.4; s.b0 = h * 0.3; s.b1 = h; s.o = 0.85; s.hold = 0.5;
+    this._ring(x, y, z, 0.8 + q * 0.25, c, 0.5); this._glow(x, y + 0.4, z, 1.4 + q * 0.5, c, 0.45);
+    for (let i = this._n(3 + q * 3); i-- > 0;) { const p = this._p(x, y + 0.2, z, rs(1.6), rnd(2.5, 5 + q), rs(1.6), rnd(0.5, 0.9), rnd(0.08, 0.15), hi, c, i & 1); p.g = 9; p.vrot = rs(8); }
+    if (q >= 2) { const k = this._sh('cyl', true, 0xffffff, x, y, z, 1 + q * 0.2); k.a0 = 0.09; k.a1 = 0.03; k.b0 = h * 0.4; k.b1 = h; k.o = 0.8; }
+    if (q >= 3) { this._ring(x, y, z, 1.9 + q * 0.3, hi, 0.7, true).delay = 0.12; for (let i = this._n(8); i-- > 0;) this._orb(x, y, z, 0.6, i * 0.8, 5, 0.1, rnd(2, 4), rnd(0.7, 1.1), 0.1, 0xffffff, c, true).delay = i * 0.04; }
+    if (q >= 4) { this._pil(x, y, z, 0.6, h + 4, c, 1.2); this._dome(x, y, z, 2.2, c, 0.6); this._linger('none', x, y, z, 1.2, 1, 14); }
+  }
+
+  // ---------------------------------------------------------------- auras (follow an Object3D)
+  aura(obj, kind, color, dur) {
+    if (!obj || !obj.isObject3D) return this._de;
+    const h = (obj.userData && obj.userData.h) || 1.8, rad = ((obj.userData && obj.userData.r) || 0.45) + 0.45, c = color === undefined || color === null ? ({ heal: HEAL.c, burn: PAL.fire.c, chill: 0x9fe0ff, guard: 0x9fd8ff }[kind] || 0xffffff) : color, hi = tint(c, 0.55);
+    if (dur === undefined || dur === null) dur = kind === 'awaken' ? Infinity : 3;
+    const { x, y, z } = objPos(obj, _a), shapes = [], F = this;
+    const att = (key, add, col, oy, a, b, o, spin) => { const s = F._sh(key, add, col, x, y + oy, z, Infinity); if (s !== F._ds) { s.obj = obj; s.oy = oy; s.a0 = s.a1 = a; s.b0 = s.b1 = b; s.o = o; s.spin = spin; s.hold = 1; s.fin = 0.25; shapes.push(s); } return s; };
+    let rate = 8, fn = null;
+    if (kind === 'guard') { // faceted shell + foot ring + sparks crawling up the shell
+      att('orb', true, c, h * 0.5, rad + 0.35, h * 0.62, 0.3, 0.9).pulse = 0.3; att('orb', false, hi, h * 0.5, rad + 0.32, h * 0.6, 0.13, -0.5); att('band', false, c, 0.08, rad + 0.5, 1, 0.8, 1.5);
+      rate = 5; fn = (m) => F._orb(0, rnd(0.1, h), 0, rad + 0.3, rnd(TAU), 2.5, 0, 0.5, 0.6, 0.08, 0xffffff, c, true, obj);
+    } else if (kind === 'buff') { // rising motes
+      att('band', false, c, 0.08, rad + 0.25, 1, 0.75, 2.5); rate = 14;
+      fn = (m) => { const p = F._orb(0, 0.05, 0, rad, m.i * 2.4, 3.2, -0.12, rnd(1.6, 2.6), rnd(0.7, 1), rnd(0.1, 0.17), hi, c, m.i % 3 === 0, obj); if (m.i % 3 === 0) { p.w = 0; p.stretch = 0.25; p.vy = 3.4; } };
+    } else if (kind === 'heal') { // twin green spirals + the odd "+"
+      att('band', false, c, 0.08, rad + 0.25, 1, 0.75, -2); rate = 16;
+      fn = (m) => { F._orb(0, 0.05, 0, rad, m.t * 5 + (m.i & 1) * Math.PI, 3.5, -0.15, 1.9, 0.95, rnd(0.1, 0.16), m.i & 2 ? 0xffffff : hi, c, m.i % 3 === 0, obj);
+        if (m.i % 7 === 0) { const s = F._sh('plus', false, c, m.x + rs(rad), m.y + rnd(0.6, h), m.z + rs(rad), 0.8); s.mode = 2; s.a0 = 0.12; s.a1 = 0.3; s.vy = 1.2; s.hold = 0.5; s.m.quaternion.copy(F.camera.quaternion); } };
+    } else if (kind === 'spin') { // whirling blades
+      att('arc', false, c, h * 0.45, rad + 1, 1, 0.9, 13); att('arc', true, 0xffffff, h * 0.6, rad + 0.8, 1, 0.8, 13).m.rotation.y = Math.PI; att('arc', false, hi, h * 0.3, rad + 0.55, 1, 0.7, -17);
+      rate = 9; fn = (m) => { F._orb(0, rnd(0.3, h * 0.8), 0, rad + 0.9, rnd(TAU), 8, 1.2, rnd(-0.4, 0.8), 0.4, 0.09, hi, c, m.i & 1, obj).stretch = 0.18; };
+    } else if (kind === 'burn') { // embers licking upward (status on monsters: particles only)
+      rate = 14; fn = (m) => { const a = rnd(TAU), d = rad * rnd(0.55, 0.9), p = F._p(m.x + Math.cos(a) * d, m.y + rnd(0.1, h * 0.9), m.z + Math.sin(a) * d, rs(0.4), rnd(1, 2.4), rs(0.4), rnd(0.45, 0.75), rnd(0.12, 0.24), m.i & 1 ? PAL.fire.hi : PAL.fire.w, m.i & 2 ? PAL.fire.lo : c, m.i % 3 === 0); p.g = -4; p.flick = 0.4; p.vrot = rs(5); };
+    } else if (kind === 'chill') { // frosty ring + slow sinking flakes
+      att('band', false, c, 0.08, rad + 0.2, 1, 0.75, 0.6); att('ring', false, 0xffffff, 0.07, rad + 0.45, 1, 0.4, -0.4).pulse = 0.3; rate = 9;
+      fn = (m) => { const p = F._orb(0, rnd(h * 0.4, h + 0.3), 0, rad * rnd(0.6, 1.1), rnd(TAU), 1.4, 0, -0.8, 1, rnd(0.1, 0.17), 0xffffff, c, false, obj); p.stretch = 0; p.vrot = 3; };
+    } else if (kind === 'awaken') { // persistent four-colour halo: ground ring, head ring, rising motes in the element colours
+      const EC = [PAL.earth.c, PAL.fire.c, PAL.water.c, 0xc9a8ff];
+      att('halo', false, 0xffffff, 0.09, rad + 0.55, 1, 0.9, 1.4).pulse = 0.12; att('halo', false, 0xffffff, h + 0.4, 0.46, 1, 0.95, -2.6); if (!this.low) att('halo', false, 0xffffff, 0.1, rad + 0.95, 1, 0.4, -0.7);
+      rate = 12; fn = (m) => { const k = m.i & 3; F._orb(0, 0.05, 0, rad + 0.1, m.t * 2.2 + k * TAU / 4, 2.6, -0.1, rnd(1.4, 2.2), 1.1, rnd(0.1, 0.16), tint(EC[k], 0.35), EC[k], m.i & 4, obj); };
+    }
+    const m = this._em(dur, rate, fn, obj, x, y, z);
+    if (m === this._de) { for (const s of shapes) s.dur = 0; return m; }
+    for (const s of shapes) s.own = m; m.shapes = shapes; return m;
+  }
+
+  // ---------------------------------------------------------------- skills
+  // Strike i of n lands at  dur * (0.4 + 0.6 * i / (n - 1))  seconds after the call (a lone strike lands at dur):
+  // the first hit comes after 40% of dur (time to read the telegraph), the last exactly at dur. dur defaults to 1.2 s.
+  meteorDelay(i, n, dur = 1.2) { return (dur || 1.2) * (0.4 + 0.6 * (n > 1 ? clamp(i / (n - 1), 0, 1) : 1)); }
+  skill(kind, o = {}) {
+    const f = SK[kind]; if (!f) return;
+    const e = PAL[o.elem] ? o.elem : 'none', c = { e, pal: PAL[e], R: clamp(Math.round(o.rank || 1), 1, 5), ult: !!o.ult, obj: o.obj && o.obj.isObject3D && o.obj.parent ? o.obj : null, p: new V3() };
+    if (o.pos) this._v(o.pos, c.p); else if (c.obj) objPos(c.obj, c.p);
+    f(this, o, c);
+  }
+  _ult(e, x, y, z, r) { // the ultimate flourish: sky pillar, shock dome, wide rings, lingering particles, screen glow
+    const pal = PAL[e];
+    this._pil(x, y, z, Math.min(2, r * 0.25), 34, pal.d, 1.1); this._dome(x, y, z, r * 1.25, pal.d, 0.8, 0.4); this._wall(x, y, z, r * 1.9, 2.4, pal.hi, 0.7);
+    this._ring(x, y, z, r * 1.9, pal.hi, 0.7, true).o = 0.6; this._ring(x, y, z, r * 2.5, pal.c, 0.9).delay = 0.12; { const k = this._edge(x, y, z, r * 2.5, pal.w, 0.9); k.delay = 0.12; k.o = 0.7; } this._glow(x, y + 1.5, z, r * 1.6 + 3, pal.g, 0.7);
+    this._crown(e, x, y, z, r * 1.2, 14, 1.3); this._linger(e, x, y, z, r * 1.3, 1.8, 36); this.flash(pal.g, 0.2, 0.65);
+  }
+  _impact(e, x, y, z, r, R, lite) { // a meteor lands
+    const pal = PAL[e];
+    this._ring(x, y, z, r, pal.c, 0.45); this._puff(e, x, y + 0.2, z, lite ? 5 : 6 + 2 * R, 4.5 + r * 0.5, 0.95 + 0.09 * R);
+    if (!lite || !this.low) this._glow(x, y + 0.5, z, r * 1.3, pal.g, 0.3);
+    if (lite) return;
+    this._edge(x, y, z, r, pal.w, 0.45); this._crown(e, x, y, z, r * 0.6, 2 + R, 1.05);
+    if (e === 'water') { const s = this._sh('cyl', false, pal.hi, x, y, z, 0.6); s.a0 = r * 0.22; s.a1 = r * 0.1; s.b0 = 1; s.b1 = 3 + R; s.o = 0.8; } // geyser
+    else if (e === 'wind') this._arc(x, y + 0.5, z, r * 0.7, pal.lo, 0.4, 20, false).a1 = r;
+    else { const s = this._sh('disc', false, e === 'fire' ? 0x3a1408 : 0x3a3024, x, y + 0.08, z, 1.3); s.a0 = s.a1 = r * 0.55; s.o = 0.55; s.hold = 0.4; }       // scorch / crater mark
+    if (R >= 3) { this._dome(x, y, z, r * 0.75, pal.d, 0.45); this._wall(x, y, z, r, 0.4 + 0.15 * R, pal.c, 0.45); }
+    if (R >= 4) this._pil(x, y, z, r * 0.22, 5 + R, pal.hi, 0.55);
+    if (R >= 5) { this._ring(x, y, z, r * 1.3, pal.hi, 0.7, true).delay = 0.1; this._linger(e, x, y, z, r * 0.7, 0.6, 12); }
+  }
+  _body(e, x, y, z, r, fall, R, lite) { // the falling thing: rock / fireball / water spear / wind blade / star
+    const pal = PAL[e], k = fall / 0.42, ox = 4.2 * k, oy = 13 * k, oz = 2.2 * k, sz = clamp(r * 0.26, 0.35, 1.3) * (1 + 0.05 * R), key = e === 'water' ? 'cone' : e === 'wind' ? 'arc' : 'box';
+    const s = this._sh(key, false, e === 'earth' ? pal.x : e === 'fire' ? pal.c : pal.hi, x + ox, y + oy, z + oz, fall), ivx = -ox / fall, ivy = -oy / fall, ivz = -oz / fall;
+    s.vx = ivx; s.vy = ivy; s.vz = ivz; s.hold = 1;
+    if (key === 'cone') { s.a0 = s.a1 = sz * 0.5; s.b0 = s.b1 = sz * 3.4; s.m.quaternion.setFromUnitVectors(DOWN, _d.set(ivx, ivy, ivz).normalize()); }
+    else if (key === 'arc') { s.a0 = s.a1 = sz * 1.5; s.m.rotation.set(0, rnd(TAU), Math.PI / 2); s.spin = 26; }
+    else { s.mode = 2; s.a0 = s.a1 = sz * (e === 'earth' ? 1.25 : 0.9); s.m.rotation.set(rnd(3), rnd(3), 0.6); s.fn = tumble; }
+    if (e !== 'earth') { const g = this._glow(x + ox, y + oy, z + oz, sz * 4.5, pal.c, fall); g.vx = ivx; g.vy = ivy; g.vz = ivz; g.a0 = g.a1; g.hold = 1; }
+    if (!lite) this._em(fall, 36, (m) => { const f = m.t; this._puff(e, x + ox + ivx * f, y + oy + ivy * f, z + oz + ivz * f, 1, 1.3, 0.8, true); });
+  }
+  _zap(a, b, e, R, ult) { // one chain hop
+    const pal = PAL[e], col = e === 'wind' ? pal.lo : pal.c, sd = rnd(99); _a.set(a[0], a[1], a[2]); _b.set(b[0], b[1], b[2]);
+    this._bolt(_a, _b, col, 0.14 + 0.03 * R, 0.26 + 0.02 * R, false, sd).o = 0.9; this._bolt(_a, _b, pal.w, 0.05 + 0.012 * R, 0.26 + 0.02 * R, false, sd);
+    this._glow(b[0], b[1], b[2], 1.5 + 0.35 * R, col, 0.25); this._puff('none', b[0], b[1], b[2], 3 + 2 * R, 3.5, 0.8); this._puff(e, b[0], b[1], b[2], 1 + R, 2.5, 0.7);
+    if (R >= 3) this._bolt(_a, _b, pal.hi, 0.06, 0.3, false, sd + 50).o = 0.85;                                           // forked twin
+    if (R >= 4) this._ring(b[0], b[1] - 0.3, b[2], 0.9 + 0.15 * R, pal.c, 0.35);
+    if (R >= 5) this._later(0.13, () => { _a.set(a[0], a[1], a[2]); _b.set(b[0], b[1], b[2]); this._bolt(_a, _b, pal.w, 0.09, 0.2, false, sd + 9); this._puff(e, b[0], b[1], b[2], 4, 3, 0.8); });
+    if (ult) this._pil(b[0], b[1] - 0.8, b[2], 0.5, 12, pal.d, 0.6);
+  }
+
+  // ---------------------------------------------------------------- ambience
+  ambient(zone, nightF, camPos, dt) {
+    const A = this.amb, nf = clamp(nightF || 0, 0, 1), cam = this._v(camPos, _a), t = this.time, H = AMB_H; zone = clamp(zone | 0, 0, 8); dt = clamp(dt || 0, 0, 0.1);
+    if (zone !== A.zone) { A.fade -= dt * 2.5; if (A.fade <= 0) { A.fade = 0; A.zone = zone; this._seed(zone, cam); } } // fade out, swap kinds, fade in
+    else if (A.fade < 1) A.fade = Math.min(1, A.fade + dt * 1.3);
+    const pos = A.pos, col = A.col, vel = A.vel;
+    for (let i = 0; i < A.n; i++) {
+      const K = A.kind[i], j = i * 3, ph = A.ph[i], w = t * K.wf + ph, lo = K.lo ? -3 : -5, hi = K.lo ? 2.5 : 9;
+      let x = pos[j] + (vel[j] + Math.sin(w) * K.wob) * dt, y = pos[j + 1] + (vel[j + 1] + Math.cos(w * 1.3) * K.wob * 0.5) * dt, z = pos[j + 2] + (vel[j + 2] + Math.cos(w * 0.8) * K.wob) * dt;
+      const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;                                                               // recycle around the camera
+      if (dx > H) x = dx > H * 1.5 ? cam.x + rs(H) : x - 2 * H; else if (dx < -H) x = dx < -H * 1.5 ? cam.x + rs(H) : x + 2 * H;
+      if (dz > H) z = dz > H * 1.5 ? cam.z + rs(H) : z - 2 * H; else if (dz < -H) z = dz < -H * 1.5 ? cam.z + rs(H) : z + 2 * H;
+      if (dy > hi) y = dy > hi + 8 ? cam.y + rnd(lo, hi) : y - (hi - lo); else if (dy < lo) y = dy < lo - 8 ? cam.y + rnd(lo, hi) : y + (hi - lo);
+      pos[j] = x; pos[j + 1] = y; pos[j + 2] = z;
+      col[i * 4 + 3] = K.a * A.fade * (K.tw ? 1 - K.tw * (0.5 + 0.5 * Math.sin(t * 2.6 + ph * 9)) : 1) * (K.night ? nf : 1 - nf * (K.dn || 0));
+    }
+    A.pts.geometry.attributes.position.needsUpdate = true; A.pts.geometry.attributes.color.needsUpdate = true; A.pts.visible = true;
+  }
+  _seed(zone, cam) {
+    const A = this.amb, Z = ZONE_AMB[zone];
+    for (let i = 0; i < A.n; i++) {
+      const K = AMB[i % 4 === 3 ? Z[2] : i % 8 === 2 ? Z[1] : Z[0]], c = rgb(K.c[(Math.random() * K.c.length) | 0]), j = i * 3;
+      A.kind[i] = K; A.ph[i] = rnd(TAU); A.size[i] = rnd(K.s[0], K.s[1]);
+      A.pos[j] = cam.x + rs(AMB_H); A.pos[j + 1] = cam.y + rnd(K.lo ? -3 : -5, K.lo ? 2.5 : 9); A.pos[j + 2] = cam.z + rs(AMB_H);
+      A.vel[j] = K.v[0] + rs(K.j); A.vel[j + 1] = K.v[1] + rs(K.j * 0.5); A.vel[j + 2] = K.v[2] + rs(K.j);
+      A.col[i * 4] = c[0]; A.col[i * 4 + 1] = c[1]; A.col[i * 4 + 2] = c[2]; A.col[i * 4 + 3] = 0;
+    }
+    A.pts.geometry.attributes.aSize.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------- housekeeping / extras
+  flash(color, strength = 0.25, dur = 0.5) { // brief full-screen additive tint (kept faint in the centre)
+    if (this.fl.visible && this.flO * (1 - this.flT / this.flD) > strength) return;
+    this.fl.material.uniforms.c.value.setHex(color); this.fl.material.uniforms.o.value = 0; this.flO = Math.min(0.5, strength) * (this.low ? 0.8 : 1); this.flD = dur; this.flT = 0; this.fl.visible = true;
+  }
+  clear() { // remove everything (zone teleport, quitting); pools are kept for reuse
+    while (this.sn) this._rel(this.sn - 1);
+    for (let i = 0; i < this.pn; i++) this.P[i].obj = null;
+    for (const m of this.E) { m.dead = true; m.shapes = m.obj = null; }
+    this.pn = 0; this.E.length = 0; this.T.length = 0; this.solid.count = this.glowM.count = 0; this.solid.visible = this.glowM.visible = this.fl.visible = false;
+    this.amb.zone = -1; this.amb.fade = 0; this.amb.pts.visible = false;
+  }
+  stats() { let pooled = 0; for (const k in this.pools) pooled += this.pools[k].length; return { particles: this.pn, shapes: this.sn, emitters: this.E.length, timers: this.T.length, pooled, made: this.made, children: this.root.children.length }; }
+  warm(renderer) { // optional: compile every FX shader up front so the first skill does not hitch
+    const keys = ['ring', 'band', 'disc', 'dome', 'orb', 'cyl', 'tube', 'box', 'cone', 'arc', 'plus', 'halo', 'bolt', 'glow'], n = this.sn, vis = [this.solid, this.glowM, this.fl, this.amb.pts].map((m) => { const v = m.visible; m.visible = true; return [m, v]; });
+    for (const k of keys) { this._sh(k, false, 0xffffff, 0, 0, 0, 1); if (k !== 'glow') this._sh(k, true, 0xffffff, 0, 0, 0, 1); }
+    try { renderer.compile(this.root, this.camera, this.scene); } catch (err) { /* compile is only an optimisation */ }
+    while (this.sn > n) this._rel(this.sn - 1); for (const [m, v] of vis) m.visible = v;
+  }
+  dispose() { // free GPU resources owned by this instance (shared unit geometry stays for other instances)
+    this.clear(); this.scene.remove(this.root);
+    for (const k in this.pools) for (const s of this.pools[k]) { s.m.material.dispose(); if (k.startsWith('bolt')) s.m.geometry.dispose(); }
+    this.pools = {}; for (const m of [this.solid, this.glowM, this.fl, this.amb.pts]) { m.material.dispose(); if (m !== this.solid && m !== this.glowM) m.geometry.dispose(); else m.dispose(); }
+  }
+}
+
+// ================================================================= skill effects
+// Each gets (fx, o, c) with c = { e: element, pal, R: rank 1..5, ult, obj, p: Vector3 position (o.pos, else obj) }.
+const SK = {
+  cast(fx, o, c) { // flourish at the caster's feet when a skill starts
+    const { x, y, z } = c.p, { pal, R, e } = c, r = 0.9 + 0.2 * R + (c.ult ? 0.9 : 0);
+    let s = fx._ring(x, y, z, r, pal.c, 0.42); s.a0 = r * 1.4; s.a1 = r * 0.3; s.ease = 2; s.pow = 3;                    // charge ring closing in
+    fx._glow(x, y + 1, z, 1.5 + 0.4 * R, pal.c, 0.35); fx._puff(e, x, y + 0.15, z, 2 + 2 * R, 2.2, 0.6);
+    for (let i = fx._n(4 + 3 * R); i-- > 0;) fx._orb(x, y + rnd(0.1, 0.5), z, r * rnd(0.8, 1.2), rnd(TAU), 7, -r * 1.3, rnd(2, 4.5), rnd(0.4, 0.7), rnd(0.07, 0.13), pal.hi, e === 'wind' ? pal.lo : pal.c, i & 1);
+    if (R >= 2) { s = fx._sh('band', false, pal.hi, x, y + 0.14, z, 0.45); s.a0 = r * 0.4; s.a1 = r * 1.1; s.o = 0.8; }
+    if (R >= 3) for (let i = 0; i < 2; i++) fx._arc(x, y + 0.2 + i * 0.5, z, r * (1 - i * 0.2), i ? pal.hi : pal.c, 0.5, i ? -11 : 11, !!i, i * Math.PI);
+    if (R >= 4) { s = fx._sh('disc', true, pal.c, x, y + 0.1, z, 0.5); s.a0 = s.a1 = r * 1.2; s.o = 0.4; }
+    if (R >= 5) fx._pil(x, y, z, 0.5, 5.5, pal.hi, 0.55);
+    if (c.ult) { fx._pil(x, y, z, 0.6, 20, pal.d, 0.9); fx._ring(x, y, z, r * 3, pal.hi, 0.6, true); fx._edge(x, y, z, r * 3, pal.w, 0.6); fx._dome(x, y, z, r * 1.6, pal.d, 0.55); fx._crown(e, x, y, z, r, 8, 1); fx.flash(pal.g, 0.16, 0.45); }
+  },
+  nova(fx, o, c) { // expanding ground ring(s) + shock dome + debris, radius o.r
+    const { x, y, z } = c.p, { pal, R, e } = c, r = o.r || 4;
+    fx._ring(x, y, z, r, pal.c, 0.5); fx._edge(x, y, z, r, pal.w, 0.5);
+    fx._glow(x, y + 0.6, z, r * (0.5 + 0.08 * R), pal.g, 0.32);
+    fx._puff(e, x, y + 0.2, z, 6 + 4 * R, 4 + r * 0.5, 0.9 + 0.08 * R); fx._crown(e, x, y, z, r * 0.85, 4 + 2 * R, 0.8 + 0.1 * R);
+    if (R >= 2) { fx._ring(x, y + 0.04, z, r * 0.68, pal.hi, 0.58).delay = 0.07; fx._wall(x, y, z, r, 0.5 + 0.2 * R, pal.c, 0.5); }
+    if (R >= 3) { fx._dome(x, y, z, r * 0.8, pal.d, 0.5); const s = fx._sh('disc', true, pal.d, x, y + 0.1, z, 0.4); s.a0 = r * 0.3; s.a1 = r * 0.95; s.o = 0.3; }
+    if (R >= 4) { fx._ring(x, y + 0.06, z, r * 1.15, pal.lo, 0.7).delay = 0.13; fx._later(0.13, () => fx._crown(e, x, y, z, r * 0.5, 7, 1.15)); fx._dome(x, y, z, r * 0.5, pal.hi, 0.35, 0.35); }
+    if (R >= 5) { fx._ring(x, y + 0.08, z, r * 1.32, pal.hi, 0.85, true).delay = 0.2; fx._pil(x, y, z, r * 0.14, 8, pal.d, 0.55); fx._linger(e, x, y, z, r * 0.8, 0.8, 26); }
+    if (c.ult) fx._ult(e, x, y, z, r);
+  },
+  volley(fx, o, c) { // muzzle flash / cast burst toward dir (flat all-round burst when no dir: 'ring' volleys)
+    const { x, y, z } = c.p, { pal, R, e } = c, dd = fx._dir(o.dir), d = dd ? dd.clone() : UP, n = 1 + (R >= 3) + (R >= 5) + (c.ult ? 2 : 0), dx = d.x, dy = d.y, dz = d.z;
+    fx._glow(x + dx * 0.4, y + dy * 0.4, z + dz * 0.4, 1.3 + 0.35 * R + (c.ult ? 1.5 : 0), pal.hi, 0.24);
+    for (let i = 0; i < n; i++) { // shock rings stepping out along the shot
+      const f = dd ? 0.4 + i * 0.75 : 0, s = fx._ring(x + dx * f, y + dy * f - 0.12, z + dz * f, (dd ? 0.55 + 0.16 * R + i * 0.3 : 1.2 + 0.3 * R + i * 0.9), i & 1 ? pal.hi : pal.c, 0.3 + i * 0.07, !!(i & 1));
+      s.m.quaternion.setFromUnitVectors(UP, d); s.delay = i * 0.045; if (dd) { s.vx = dx * 3; s.vy = dy * 3; s.vz = dz * 3; }
+    }
+    for (let i = fx._n(4 + 3 * R); i-- > 0;) { // sparks thrown forward (or outward)
+      const sp = rnd(4, 9 + R), a = rnd(TAU), fx_ = dd ? dx * sp + rs(1.8) : Math.cos(a) * sp, fz = dd ? dz * sp + rs(1.8) : Math.sin(a) * sp;
+      const p = fx._p(x, y, z, fx_, dd ? dy * sp + rs(1.8) : rnd(0.5, 2.5), fz, rnd(0.25, 0.5), rnd(0.07, 0.14), pal.hi, e === 'wind' ? pal.lo : pal.c, i & 1); p.stretch = 0.12; p.drag = 3;
+    }
+    fx._puff(e, x, y, z, 2 + R, 2.2, 0.6);
+    if (dd) { fx._tube(x, y, z, d, 1.4 + 0.5 * R, 0.14 + 0.04 * R, e === 'wind' ? pal.d : pal.c, 0.2, false); fx._tube(x, y, z, d, 1.8 + 0.6 * R, 0.06 + 0.015 * R, pal.w, 0.24, true); } // muzzle streak
+    if (R >= 4) fx._arc(x, y, z, 0.8 + 0.1 * R, pal.hi, 0.3, 18, true, rnd(TAU)).m.quaternion.setFromUnitVectors(UP, d);
+    if (c.ult) { fx._dome(x, y - 1, z, 3, pal.d, 0.5); fx._ring(x, y - 1, z, 4.5, pal.hi, 0.6, true); fx._linger(e, x, y - 0.8, z, 2, 0.9, 20); fx.flash(pal.g, 0.16, 0.4); }
+  },
+  beam(fx, o, c) { // thick layered beam from pos along dir
+    const { x, y, z } = c.p, { pal, R, e } = c, d0 = fx._dir(o.dir) || FWD, dx = d0.x, dy = d0.y, dz = d0.z, d = new V3(dx, dy, dz), len = o.len || 16, w = (o.w || 1) * (c.ult ? 1.3 : 1);
+    const T = 0.34 + 0.04 * R + (c.ult ? 0.2 : 0), ex = x + dx * len, ey = y + dy * len, ez = z + dz * len;
+    fx._tube(x, y, z, d, len, w * 0.5, e === 'wind' ? pal.d : pal.c, T, false).o = 0.8;                                   // saturated body (reads in daylight)
+    { const g = fx._tube(x, y, z, d, len, w * 0.3, pal.hi, T * 0.9, true); g.flick = 0.3; g.o = 0.6; } fx._tube(x, y, z, d, len, w * 0.1, pal.w, T * 1.1, false); // flickering glow + white-hot core
+    if (R >= 4) { const s = fx._tube(x, y, z, d, len, w * 0.8, e === 'wind' ? pal.lo : pal.c, T * 0.75, true); s.o = 0.3; s.flick = 0.6; } // crackling halo
+    fx._glow(x, y, z, w * 2 + 1.2, pal.g, T); fx._glow(ex, ey, ez, w * 2.6 + 1.2, pal.g, T * 1.2);
+    for (let i = fx._n(5 + 3 * R); i-- > 0;) { // streaks racing along the outside of the beam
+      const f = rnd(0.7), sp = len * rnd(1.2, 2.4), p = fx._p(x + dx * len * f + rs(w * 0.55), y + dy * len * f + rs(w * 0.55), z + dz * len * f + rs(w * 0.55), dx * sp, dy * sp, dz * sp, rnd(0.2, 0.34), rnd(0.08, 0.14), pal.w, pal.hi, i & 1); p.stretch = 0.1; p.delay = rnd(0.12);
+    }
+    for (let i = R >= 3 ? R - 1 : 0; i-- > 0;) { // crescents drilling around the beam
+      const f = (i + 0.3) / R, s = fx._arc(x + dx * len * f, y + dy * len * f, z + dz * len * f, w * (0.75 + 0.1 * i), i & 1 ? pal.w : pal.hi, T, i & 1 ? -24 : 24, !(i & 1), i * 2);
+      s.m.quaternion.setFromUnitVectors(UP, d); s.vx = dx * 5; s.vy = dy * 5; s.vz = dz * 5; s.hold = 0.5;
+    }
+    const nr = (R >= 2 ? R : 0) + (c.ult ? 2 : 0);                                                                         // shock rings threaded on the beam
+    for (let i = 0; i < nr; i++) { const f = (i + 0.6) / nr, s = fx._ring(x + dx * len * f, y + dy * len * f - 0.12, z + dz * len * f, w * (0.9 + 0.2 * R), i & 1 ? pal.hi : pal.c, 0.4, !!(i & 1)); s.m.quaternion.setFromUnitVectors(UP, d); s.delay = f * 0.14; }
+    for (let i = fx._n(6 + 5 * R); i-- > 0;) { const f = rnd(); fx._puff(e, x + dx * len * f + rs(w * 0.4), y + dy * len * f + rs(w * 0.4), z + dz * len * f + rs(w * 0.4), 1, 2.6, 0.75, true); }
+    fx.elemHit([ex, ey, ez], e, 1 + R * 0.3); fx._ring(ex, ey - 0.12, ez, w * 1.1 + 0.25 * R, pal.hi, 0.4, true).m.quaternion.setFromUnitVectors(UP, d);
+    if (R >= 5) { const s = fx._tube(x, y, z, d, len, w * 0.07, pal.hi, T + 0.55, true); s.o = 0.7; s.hold = 0.2; s.a1 = s.a0 * 0.6; fx._dome(ex, ey - 0.5, ez, w * 1.6, pal.d, 0.45); } // afterglow line
+    if (c.ult) { fx._dome(ex, ey - 1, ez, w * 3, pal.d, 0.7); fx._pil(ex, ey - 1, ez, w * 0.7, 18, pal.d, 0.8); fx._linger(e, ex, ey - 0.8, ez, w * 1.6, 1.2, 24); fx._ring(x, y - 1, z, 4, pal.hi, 0.6, true); fx.flash(pal.g, 0.24, 0.55); }
+  },
+  dash(fx, o, c) { // streak + afterimages from pos to `to`, slash arcs along the path
+    const a = c.p, { pal, R, e } = c, b = fx._v(o.to || o.pos, new V3()), len = Math.max(0.01, a.distanceTo(b)), d = new V3().subVectors(b, a).multiplyScalar(1 / len), hy = 0.9, yaw = Math.atan2(d.x, d.z);
+    fx._tube(a.x, a.y + hy, a.z, d, len, 0.55 + 0.06 * R, pal.d, 0.32, false).o = 0.45;                                       // soft wake
+    for (let i = 0; i < 3; i++) fx._tube(a.x + rs(0.12), a.y + 0.35 + i * 0.55, a.z + rs(0.12), d, len * rnd(0.85, 1), 0.035 + 0.009 * R, i === 1 ? pal.w : pal.hi, 0.3 + i * 0.07, false); // speed lines
+    const ng = Math.min(R, fx.low ? 2 : 4), ns = 1 + R + (c.ult ? 2 : 0);
+    for (let i = 0; i < ng; i++) { // afterimages: translucent hero-sized blocks, the latest most solid
+      const f = (i + 0.5) / ng, s = fx._sh('box', false, i & 1 ? pal.hi : pal.c, a.x + d.x * len * f, a.y + d.y * len * f + hy, a.z + d.z * len * f, 0.32 + f * 0.25);
+      s.m.rotation.y = yaw; s.a0 = 0.55; s.a1 = 0.4; s.b0 = 1.7; s.b1 = 1.5; s.o = 0.3 + 0.45 * f; s.delay = f * 0.06;
+    }
+    for (let i = 0; i < ns; i++) { // slashes crossing the path
+      const f = (i + 0.7) / (ns + 0.4), s = fx._arc(a.x + d.x * len * f, a.y + d.y * len * f + hy, a.z + d.z * len * f, 1.2 + 0.2 * R, i & 1 ? pal.w : (e === 'wind' ? pal.lo : pal.c), 0.28, i & 1 ? -15 : 15, false);
+      s.m.rotation.set(rs(1.1), yaw + rs(0.6), (i & 1 ? 1 : -1) * rnd(0.5, 1.3)); s.a0 = s.a1 * 0.6; s.delay = f * 0.12;
+    }
+    for (let i = fx._n(4 + 4 * R); i-- > 0;) { const f = rnd(); fx._puff(e, a.x + d.x * len * f, a.y + d.y * len * f + rnd(0.2, 1.4), a.z + d.z * len * f, 1, 2.2, 0.7, true); }
+    fx._ring(b.x, b.y, b.z, 1.1 + 0.25 * R, pal.c, 0.4); fx._glow(b.x, b.y + hy, b.z, 2 + 0.4 * R, pal.c, 0.3); fx._ring(a.x, a.y, a.z, 0.9, pal.hi, 0.35, true);
+    if (R >= 3) fx._crown(e, b.x, b.y, b.z, 1, 3 + R, 0.8);
+    if (R >= 4) fx._ring(b.x, b.y + 0.03, b.z, 1.8 + 0.2 * R, pal.hi, 0.55, true).delay = 0.08;
+    if (R >= 5) { fx._dome(b.x, b.y, b.z, 1.9, pal.d, 0.45); fx._linger(e, (a.x + b.x) / 2, a.y, (a.z + b.z) / 2, len * 0.4, 0.5, 18); }
+    if (c.ult) fx._ult(e, b.x, b.y, b.z, 3);
+  },
+  meteor(fx, o, c) { // telegraph, falling body and impact at each point, staggered (see Fx.meteorDelay)
+    const pts = o.pts || [], n = pts.length, dur = o.dur || 1.2, r = o.r || 2.5, { pal, R, e } = c, lite = n > (fx.low ? 4 : 8); let sx = 0, sy = 0, sz = 0;
+    for (let i = 0; i < n; i++) {
+      const { x, y, z } = fx._v(pts[i], _a), t = fx.meteorDelay(i, n, dur), fall = Math.min(0.42, t); sx += x / n; sy += y / n; sz += z / n;
+      fx._mark(x, y, z, r, e === 'wind' ? pal.lo : pal.c, t, lite && i % 2 === 1);
+      fx._later(t - fall, () => fx._body(e, x, y, z, r, fall, R, lite)); fx._later(t, () => fx._impact(e, x, y, z, r, R, lite));
+    }
+    if (!n) return;
+    if (R >= 4 || c.ult) { const s = fx._ring(sx, sy + 13, sz, r * 1.6 + 2, pal.hi, dur, true); s.a0 = s.a1 * 0.6; s.hold = 0.7; s.spin = 2; s.o = 0.6; }   // rift in the sky
+    if (c.ult) { fx.flash(pal.g, 0.14, dur * 0.8); fx._later(dur, () => fx._ult(e, sx, sy, sz, r * 1.2)); }
+  },
+  buff(fx, o, c, heal) { // rising spirals around obj/pos for o.dur, plus a party ring of radius o.r
+    const { R, e } = c, pal = heal ? HEAL : c.pal, dur = o.dur || (heal ? 1.5 : 3), obj = c.obj, { x, y, z } = c.p, strands = 2 + (R >= 3) + (R >= 5);
+    const body = (key, add, col, oy, a, b, op, spin) => { const s = fx._sh(key, add, col, x, y + oy, z, dur); s.obj = obj; s.oy = oy; s.a0 = s.a1 = a; s.b0 = s.b1 = b; s.o = op; s.spin = spin; s.hold = 0.88; s.fin = 0.25; return s; };
+    fx._glow(x, y + 1, z, 2.2 + 0.45 * R, pal.g, 0.45); fx._ring(x, y, z, 1.4 + 0.25 * R, pal.c, 0.5); fx._edge(x, y, z, 1.4 + 0.25 * R, pal.w, 0.5);
+    body('band', false, pal.c, 0.1, 0.95, 1, 0.85, 2); body('ring', false, pal.c, 0.08, 1.2 + 0.1 * R, 1, 0.55, -1).pulse = 0.35;   // lasting foot ring
+    fx._em(dur, 7 + 4 * R, (m) => { // helix strands; every 4th mote is a fast vertical streak
+      const p = fx._orb(m.x, m.y + 0.05, m.z, 0.8, m.t * 5 + (m.i % strands) * TAU / strands, 3.6, -0.22, rnd(1.7, 2.3), rnd(0.8, 1.1), rnd(0.1, 0.16), m.i & 1 ? pal.w : pal.hi, heal && m.i % 3 === 0 ? c.pal.c : pal.c, m.i & 1, m.obj);
+      if (m.i % 4 === 0) { p.w = 0; p.ang = rnd(TAU); p.stretch = 0.3; p.vy = 4; p.life = 0.5; }
+    }, obj, x, y, z);
+    if (heal) fx._em(Math.min(dur, 1.6), 3 + 1.5 * R, (m) => { const k = fx._sh('plus', false, m.i & 1 ? pal.hi : pal.c, m.x + rs(0.8), m.y + rnd(0.5, 1.6), m.z + rs(0.8), 0.9); k.mode = 2; k.a0 = 0.14; k.a1 = 0.3 + 0.03 * R; k.vy = 1.5; k.hold = 0.5; k.m.quaternion.copy(fx.camera.quaternion); }, obj, x, y, z);
+    if (R >= 2) { fx._pil(x, y, z, 0.7, 3 + R, pal.d, 0.6); fx._em(dur, (1 + 0.25 * R) / fx.q, (m) => { const k = fx._sh('band', false, pal.hi, m.x, m.y + 0.1, m.z, 0.75); k.a0 = 1; k.a1 = 0.55; k.vy = 2.7; k.o = 0.85; }, obj, x, y, z); } // rings climbing the body
+    if (R >= 3) { for (let i = 0; i < 2; i++) body('arc', false, i ? pal.hi : pal.c, 0.6 + i * 0.6, 0.85, 1, 0.85, 7).m.rotation.y = i * Math.PI;         // ribbons circling the body
+      const s = fx._sh('orb', true, pal.d, x, y + 0.9, z, 0.7); s.obj = obj; s.oy = 0.9; s.a0 = 0.5; s.a1 = 1.15; s.b0 = 0.6; s.b1 = 1.3; s.o = 0.5; s.spin = 3; }                     // shell flash
+    if (R >= 4 && !fx.low) for (let i = 0; i < 2; i++) body('arc', true, pal.w, 1.5 - i * 1.1, 0.7, 1, 0.75, -10).m.rotation.y = i * Math.PI + 1.5;
+    if (R >= 5) { body('band', false, pal.hi, 2.3, 0.5, 1, 0.95, -4); if (!fx.low) body('orb', true, pal.d, 0.9, 1.05, 1.25, 0.14, 1.5).pulse = 0.5; fx._linger(heal ? 'none' : e, x, y, z, 1.2, 0.8, 14); } // crown + faint shell
+    if (o.r) { // party ring
+      const r = o.r; fx._ring(x, y, z, r, pal.c, 0.75); fx._edge(x, y, z, r, pal.w, 0.75); fx._wall(x, y, z, r, 0.5 + 0.15 * R, pal.c, 0.75);
+      const ds = fx._sh('disc', false, pal.d, x, y + 0.1, z, 0.6); ds.a0 = r * 0.2; ds.a1 = r; ds.o = 0.2;
+      for (let i = Math.round((8 + 3 * R) * fx.q); i-- > 0;) { const p = fx._orb(x, y + 0.1, z, 0.3, i * 2.4, 2.5, r * rnd(1.6, 2.2), rnd(0.8, 2.2), rnd(0.5, 0.9), rnd(0.09, 0.15), pal.w, pal.c, i & 1); p.delay = rnd(0.1); }
+      if (R >= 3) fx._ring(x, y + 0.04, z, r * 0.7, pal.hi, 0.8).delay = 0.12;
+      if (R >= 5) { fx._dome(x, y, z, r * 0.6, pal.d, 0.7, 0.35); fx._ring(x, y + 0.06, z, r * 1.1, pal.hi, 0.95, true).delay = 0.22; }
+    }
+    if (c.ult) { fx._pil(x, y, z, 1.1, 26, pal.d, 1); fx._dome(x, y, z, Math.max(3, (o.r || 4) * 0.5), pal.d, 0.8, 0.5); fx._linger(heal ? 'none' : e, x, y, z, 2.5, 1.6, 26); fx.flash(pal.g, 0.24, 0.6); }
+  },
+  heal(fx, o, c) { SK.buff(fx, o, c, true); },
+  spin(fx, o, c) { // whirling blades of radius o.r around obj/pos for o.dur
+    const { pal, R, e } = c, r = o.r || 3, dur = o.dur || 2.5, obj = c.obj, { x, y, z } = c.p, nb = 2 + (R >= 2) + (R >= 4);
+    const blade = (i, n, rr, oy, col, spin, add) => { const s = fx._arc(x, y + oy, z, rr, col, dur, spin, add, i * TAU / n); s.obj = obj; s.oy = oy; s.hold = 0.85; s.fin = 0.12; return s; };
+    for (let i = 0; i < nb; i++) blade(i, nb, r, 0.7 + (i & 1) * 0.45, i & 1 ? pal.hi : (e === 'wind' ? pal.lo : pal.c), 13, false);
+    blade(0.5, nb, r * 0.97, 0.9, pal.w, 13, true);
+    if (R >= 3) for (let i = 0; i < 2; i++) blade(i, 2, r * 0.55, 1.3, pal.w, -18, true);                                    // inner counter-rotating pair
+    if (R >= 5) { for (let i = 0; i < 2; i++) blade(i, 2, r * 1.18, 0.3, pal.lo, 9, false); const s = fx._sh('cyl', true, pal.c, x, y, z, dur); s.obj = obj; s.a0 = s.a1 = r * 0.85; s.b0 = 2; s.b1 = 4.5; s.o = 0.22; s.spin = 8; s.hold = 0.8; s.fin = 0.3; } // vortex wall
+    let s = fx._sh('band', false, pal.c, x, y + 0.1, z, dur); s.obj = obj; s.oy = 0.1; s.a0 = s.a1 = r; s.o = 0.55; s.hold = 0.85; s.spin = -3; s.pulse = 0.3;
+    fx._em(dur, 12 + 6 * R, (m) => { // sparks torn off the rim + element debris
+      const a = rnd(TAU); fx._orb(m.x, m.y + rnd(0.3, 1.5), m.z, r * rnd(0.8, 1), a, 5.5, 1, rnd(-0.3, 1.2), 0.45, rnd(0.08, 0.14), pal.hi, e === 'wind' ? pal.lo : pal.c, m.i & 1, m.obj).stretch = 0.16;
+      if (m.i % 3 === 0) fx._puff(e, m.x + Math.cos(a) * r * 0.9, m.y + 0.3, m.z + Math.sin(a) * r * 0.9, 1, 3, 0.75, true);
+    }, obj, x, y, z);
+    if (R >= 3) fx._em(dur, 2.4 / fx.q, (m) => fx._ring(m.x, m.y, m.z, r * 1.05, m.i & 1 ? pal.hi : pal.c, 0.4, !!(m.i & 1)), obj, x, y, z); // pulse rings
+    if (c.ult) fx._ult(e, x, y, z, r);
+  },
+  chain(fx, o, c) { // lightning between consecutive points (from pos when given), sparks at each
+    let prev = o.pos || c.obj ? [c.p.x, c.p.y, c.p.z] : null, t = 0;
+    for (const q of o.pts || []) {
+      const b = fx._v(q, _a).toArray(), a = prev; prev = b;
+      if (!a || Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.3) continue;
+      if (t) fx._later(t, () => fx._zap(a, b, c.e, c.R, c.ult)); else fx._zap(a, b, c.e, c.R, c.ult); t += 0.06;
+    }
+    if (c.ult && t) fx.flash(c.e === 'wind' ? c.pal.lo : c.pal.c, 0.2, 0.5);
+  },
+};
