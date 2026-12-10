@@ -259,3 +259,237 @@ HUD / static DOM ids that `main.js` drives (all inside `#hud` unless noted):
 - `bMusic` (title screen music toggle), `cutBar` (thin progress bar on the cutscene; main sets its width %),
   `tipCard` (owned by UI.tip), `panel` (root element for UI panels, direct child of body).
 - `#bigmap` canvas is 640x640 (the world is 1280 blocks; main draws at 2 blocks per pixel).
+
+---
+
+# v3 — ten maps, unique monsters, sunlight, party play, level 100
+
+v3 extends v2. Everything above still holds unless this section changes it.
+
+## Maps
+Ten dimensions. Zone ids stay as they are and **Caves is zone 9** (no renumbering).
+Story order and monster base level (`ZONE_LVL[zone]`):
+
+| order | zone | name | base lvl | camp | boss lvl |
+|---|---|---|---|---|---|
+| 1 | 0 | Valley | 1 | Valley Village | 8 |
+| 2 | 1 | Woods | 8 | Fernhollow Camp | 18 |
+| 3 | 2 | Sand | 18 | Dune Rest | 28 |
+| 4 | 3 | Water | 28 | Port Coral | 38 |
+| 5 | 4 | Mountains | 38 | Highpass Lodge | 48 |
+| 6 | 9 | Caves | 48 | Lantern Rest | 58 |
+| 7 | 5 | Frost | 58 | Snowdrift Haven | 68 |
+| 8 | 6 | Crystal | 68 | Prism Hollow | 78 |
+| 9 | 7 | Lava | 78 | Cinder Outpost | 90 |
+| 10 | 8 | Shadow | 90 | Rift Landing | 100 |
+
+Max level is 100. Eight shards (zones 1–7 and 9) open the Rift Gate.
+
+### Each map plays differently
+| zone | terrain mechanic (block or site) | boss arena | summoning ritual |
+|---|---|---|---|
+| 0 Valley | gentle farmland, tutorial | Slime Hollow: muddy dell with a pond | `touch` — ring the Old Bell |
+| 1 Woods | `BOUNCE` giant mushroom caps (jump pads), `WEB` patches (slow) | Heart Grove: ring of giant trees, roots everywhere | `break` — destroy 3 Corrupted Roots |
+| 2 Sand | `QUICKSAND` patches (slow, sink a little), oases | Sunken Colosseum: stepped pit arena | `light` — light 4 Sun Braziers |
+| 3 Water | islands, bridges, piers, shallow reefs | Shipwreck Cove: a broken galleon in a lagoon, fight on deck and sand | `waves` — ring the Ship's Bell, beat 2 waves of crew |
+| 4 Mountains | `VENT` wind vents that launch you upward, narrow ledges | Summit Crown: a flat peak above the clouds reached by a long climb | `touch` — the Summit Cairn |
+| 9 Caves | real underground: tunnels and great caverns, dark, glowing mushrooms and crystals, rich ore veins, underground lake | The Deep Hall: huge cavern with stalagmites and a lake | `light` — light 3 Great Lanterns |
+| 5 Frost | `ICE` is slippery, frozen rivers and lakes | Frozen Lake: wide flat ice ringed by ice spires | `break` — shatter 3 Ice Seals |
+| 6 Crystal | warp prisms: paired teleport pads (`world.warps`) | Prism Spire: terraced crystal amphitheatre | `light` — align 4 Prism Pylons |
+| 7 Lava | lava rivers, geysers that erupt on a timer (`world.geysers`) | The Caldera: island in a lava lake, reached by basalt bridges | `waves` — strike the War Gong, beat 2 waves |
+| 8 Shadow | floating islands, low gravity (handled in main.js) | Void Throne: floating platform with a ring of pillars | `break` — break 4 Void Anchors |
+
+### World contract additions (`js/world.js`)
+- `ZONES[9]` = caves `{ id: 'caves', c, camp, altar, outpost, elem: 'earth' }`; waystones `camp9` (Lantern Rest) and
+  `post9` (Mushroom Grotto); NPC spots `keeper9, merchant9, scout9`; chests, rest spot, stash, board as for other camps.
+  `zoneAt(x, z)` returns 9 over the whole cave region. The caves must be truly enclosed (rock ceiling) with at least
+  two walk-in entrances reached by road (one from the Mountains side), signposted on the surface.
+  `world.surfaceY`/`calcColumn` keep describing the surface above; add `world.caveFloor(x, z)` → floor y of the main
+  cavern level at that column, or -1 (main.js uses it for spawning monsters and for the map).
+- Valley gets a boss arena too: `altars[0]`.
+- `world.arenas[zone]` for zones 0..9: `{ x, y, z, r, kind, name, nodes: [{ x, y, z }, …], spawn: [x, y, z] }`.
+  `kind` is the ritual from the table; `nodes` are the ritual objects (bell, roots, braziers, pylons, seals,
+  anchors, lanterns, gong); `spawn` is where the boss appears. `r` is the clear fighting radius (≥ 14) —
+  the floor inside must be walkable and free of deep holes. `world.altars[zone]` stays as an alias of the
+  arena centre (`{ x, y, z, zone }`) so old code keeps working.
+  Each arena must be visibly its own place (see table), not a copy of one altar template.
+  `light` nodes: a block at `node.y` that main.js swaps to a lit version with `world.set` — export
+  `B.BRAZIER_OFF/B.BRAZIER_ON` (also used for lanterns and pylons, or provide separate ids and a
+  `node.on`/`node.off` block id pair on each node).
+- `world.lairs[zone]` becomes an array of **two** mini-boss dens per zone, for all ten zones:
+  `[{ x, y, z }, { x, y, z }]`, each a small distinct set piece (den, nest, ruin, wreck…), ≥ 70 blocks apart.
+- `world.rifts[zone]` `{ x, y, z }` for zones 0..9: a Storm Rift site — a cracked stone ring on open flat ground
+  (radius ≥ 12 clear) with a Rift Stone in the middle. Party event site.
+- `world.vaults[zone]` for zones 1..9: Twin Seal vault
+  `{ plates: [[x, y, z], [x, y, z]], door: [[x, y, z], …], chest: { id, x, y, z, zone }, x, y, z }`.
+  A small sealed stone vault: two rune pressure plates 6–10 blocks apart outside, a door made of the
+  listed blocks (main.js clears them when two heroes stand on both plates), a treasure chest inside. The
+  vault chest must **not** be in `world.chests`.
+- Mechanic blocks exported in `B`: `ICE` (if not already), `QUICKSAND`, `BOUNCE`, `VENT`, `WEB` (non-solid),
+  each with its own tile; `world.geysers` `[{ x, y, z }]` (zone 7, on walkable ground beside paths, ≥ 20),
+  `world.warps` `[{ a: [x, y, z], b: [x, y, z] }]` (zone 6, ≥ 4 pairs, each end a visible prism pad).
+- Lighting data (see Lighting): per-vertex AO, sky light and block light baked by the mesher.
+
+## Monsters
+Every map has its own four species (the fourth is night-only), **two mini bosses** and **one boss**.
+No species is reused between maps. `def.model` is the species key; `models.js` has one builder per key.
+
+`atk` = main attack. Melee: `bite` (touch), `charge` (telegraphed dash), `leap` (jump + landing splash),
+`slam` (telegraphed ring around itself), `spin`, `swoop` (flyers dive). Ranged: `shot`, `spread` (3–5),
+`lob` (arc to a ground marker), `beam` (telegraphed line), `breath` (cone).
+Traits: `web`/`freeze` (hit slows), `burn`/`poison` (damage over time), `pull` (hook), `howl` (buffs pack),
+`heal` (heals allies), `summon`, `split` (on death or at HP marks), `explode` (on death, with fuse),
+`burrow` (untargetable dive, emerges under you), `blink` (teleports), `stealth` (invisible until close),
+`shield` (bubble: big damage cut until broken by a Weak hit or it times out), `armor` (basic attacks
+do less, skills do full), `leech` (heals on hit).
+
+| zone | species key — name (element) | attacks |
+|---|---|---|
+| 0 | `slime` Meadow Slime (none) | hop `bite` |
+| 0 | `boar` Wild Boar (none) | `charge` |
+| 0 | `wasp` Field Wasp (wind, flyer) | `shot` stinger |
+| 0 | `bat` Moon Bat (none, flyer, night) | `swoop`, `leech` |
+| 0 mini | `boar` giant — Big Bertha | `charge`, `slam` |
+| 0 mini | `wasp` giant — Queen Buzz | `spread`, `summon` wasps |
+| 0 boss | `kingslime` — King Gloop, the Great Slime (none) | `leap`, gel pools (slow), `split` at 66% and 33% |
+| 1 | `wolf` Thorn Wolf (earth) | `leap`, `howl` |
+| 1 | `sprite` Bark Sprite (earth, small twig creature) | `lob` acorns |
+| 1 | `spider` Web Spider (none) | `shot` + `web`, `poison` bite |
+| 1 | `wisp` Glow Wisp (wind, night) | `shot`, `blink` |
+| 1 mini | `wolf` giant — Old Grimfang | `leap`, `howl`, `summon` wolves |
+| 1 mini | `spider` giant — Mother Weaver | `spread` + `web`, `summon` spiders |
+| 1 boss | `treant` — Mossback, the Elder Treant (earth) | `slam`, root line (`beam`), `summon` sprites |
+| 2 | `scorpion` Dune Scorpion (fire) | `bite` + `poison`, `armor` |
+| 2 | `mummy` Dust Mummy (earth) | `pull`, slow heavy `bite` |
+| 2 | `sandworm` Sand Wyrm (fire) | `burrow`, `shot` spit |
+| 2 | `cactus` Cactus Golem (earth, night) | `spread` needles all round |
+| 2 mini | `scorpion` giant — Queen Sting | `charge`, `lob` + `poison` |
+| 2 mini | `mummy` giant — Pharaoh Dustwrap | `summon` mummies, `pull`, `beam` |
+| 2 boss | `scorpionking` — Sandscourge, the Scorpion King (fire) | `charge`, `burrow`, tail `spread`, `slam` |
+| 3 | `crab` Reef Crab (water) | `bite`, `armor` |
+| 3 | `jelly` Stinger Jelly (water, immune water, floats) | `slam` shock + `freeze` |
+| 3 | `sailor` Drowned Sailor (water) | `charge` lunge |
+| 3 | `seaserpent` Tide Serpent (water, night) | `beam` water jet |
+| 3 mini | `tentacle` — The Kraken's Claw (stationary) | `slam`, `lob` |
+| 3 mini | `sailor` giant — Bosun Barnacle | `spin`, `lob` cannonballs, `summon` sailors |
+| 3 boss | `captain` — Captain Brine, the Drowned Tyrant (water) | `lob` volleys, `charge`, `summon` crew, `pull` whirlpool |
+| 4 | `golem` Rock Golem (earth) | `slam`, `armor` |
+| 4 | `harpy` Cliff Harpy (wind, flyer) | `swoop`, `spread` feathers |
+| 4 | `ram` Mountain Ram (none) | `charge` |
+| 4 | `stormcloud` Thunderhead (wind, immune wind, floats, night) | `lob` lightning strike |
+| 4 mini | `harpy` giant — Stormfeather | `swoop`, `spread`, `summon` harpies |
+| 4 mini | `golem` giant — Boulderback | `charge` roll, `lob` rocks |
+| 4 boss | `colossus` — Granitus, the Stone Colossus (earth) | `slam`, `leap`, rockfall (`lob` ×6), `charge` |
+| 9 | `beetle` Lantern Beetle (earth) | `charge`, `armor` |
+| 9 | `cavebat` Gloom Bat (wind, flyer) | `swoop`, screech (`web` slow) |
+| 9 | `shroom` Spore Cap (earth, mushroom folk) | `lob` spores + `poison`, `explode` |
+| 9 | `lurker` Deep Lurker (none, night) | `stealth`, `pull`, `bite` |
+| 9 mini | `shroom` giant — Morel, the Fungus King | `lob` spore pools, `summon` shrooms, `heal` |
+| 9 mini | `mole` — Old Diggory | `burrow`, `slam`, `lob` rocks |
+| 9 boss | `wyrm` — Gloomfang, the Cavern Wyrm (earth) | `burrow`, rockfall (`lob` ×6), poison `breath`, `summon` beetles |
+| 5 | `sabrecat` Frost Sabre (water) | `leap`, `freeze` bite |
+| 5 | `yeti` Snow Yeti (water) | `lob` snowballs + `freeze`, `slam` |
+| 5 | `icicle` Ice Shardling (water, immune water, floats) | `spread`, `explode` |
+| 5 | `mammoth` Woolly Tusker (water, night) | `charge` |
+| 5 mini | `sabrecat` giant — Whiteout | `stealth`, `leap`, `howl` |
+| 5 mini | `snowmage` — Jack Rime | freeze `beam`, `blink`, `summon` shardlings |
+| 5 boss | `yetiking` — Frostmaw, the Yeti King (water) | `slam`, snowball `lob` volley, ice `breath`, `leap`, `summon` |
+| 6 | `gembeetle` Gem Scarab (earth) | `charge`, `armor` |
+| 6 | `prism` Prism Eye (wind, immune wind, floats) | `beam` |
+| 6 | `shardgolem` Shard Golem (earth) | `slam`, `spread` |
+| 6 | `mirrorknight` Mirror Knight (wind, night) | `blink`, `spin`, `shield` |
+| 6 mini | `glassspider` — The Glass Widow | `shot` + `web`, `beam`, `summon` |
+| 6 mini | `mirrorknight` giant — Facet, the Twin Mirror | `split` into two at 50%, `blink`, `spin` |
+| 6 boss | `seraph` — Prisma, the Shard Seraph (wind, flyer) | sweeping `beam`, `spread` volleys, `blink`, `shield`, `summon` prisms |
+| 7 | `imp` Ember Imp (fire) | `shot` fireball, `blink` |
+| 7 | `hound` Lava Hound (fire) | `charge`, `burn` bite |
+| 7 | `tortoise` Magma Tortoise (fire) | `lob` lava (`burn` pool), `armor` |
+| 7 | `wraith` Ash Wraith (fire, night) | `stealth`, `leech` |
+| 7 mini | `hound` giant — Cinderjaw | `charge`, `breath` |
+| 7 mini | `forgetitan` — Slag, the Forge Titan | `slam`, `lob` pools, `shield` |
+| 7 boss | `drake` — Ignarok, the Magma Drake (fire) | fire `breath`, fireball `spread`, `charge`, meteor rain, `summon` imps |
+| 8 | `voidknight` Void Knight (none) | `charge`, `spin`, `shield` |
+| 8 | `shade` Shade (none) | `stealth`, `blink`, `leech` |
+| 8 | `gazer` Gazer (none, floats) | `beam`, `pull` |
+| 8 | `voidspawn` Void Spawn (none, night) | `split`, `explode` |
+| 8 mini | `shadowhero` — The Hollow Twin | `charge`, `spread`, `blink` |
+| 8 mini | `gazer` giant — Oculon, the Dread Gazer | `beam` sweeps, `summon` gazers, `pull` |
+| 8 boss | `voidking` — Malgrath, the Void King | everything, cycles elements, three phases |
+
+Other creature keys: `totem` (ritual objects for `break`: `def.variant` = `root | iceseal | anchor`),
+`rifthorror` (the Storm Rift boss: a tear in the air with claws), avatars keep their v2 look.
+
+### Models contract additions (`js/models.js`)
+- `mobModel(def)`: `def.model` is one of the species keys above; `def.mini` (giant variant: about 1.9× with
+  a crest or extra features so it does not read as a recolour), `def.boss`, plus the old options. Unknown
+  keys fall back to a generic biped. Returned `userData`: `anim(t, moving, atk, state)` where `state` is
+  optional `{ burrow: 0..1, stealth: 0..1, shield: bool, charge: bool, cast: 0..1 }` — burrow sinks the
+  body and shows a dirt mound, stealth fades it (materials must allow opacity), shield shows a bubble;
+  plus `h, r, s` as now.
+- Every mesh keeps working with real-time shadows (`castShadow` is set by main.js on the root, recursively).
+- Weapon and armour tiers go to 10 (`look.wTier`, `look.aTier` 0..9).
+
+## Combat numbers (level 100)
+- `MAX_LEVEL = 100`. `xpNeed(l) = round(40 + 16 l + 0.3 l²)`. Monster XP `5 + 2.5 L`; mini ×8; boss ×25.
+- SP: 1 per level, +1 more every 5th level; skills have **10 ranks** (visual tier = ceil(rank / 2)),
+  passives 10 ranks. Quests, bosses, trials, party quests give SP too.
+- Gear: 10 tiers, one per map in story order; a tier needs the map's base level to equip.
+
+## Lighting (`js/sky.js` + mesher)
+Goal: clear sunlight and readable shadows — the "ray-traced" look — at 60 fps on a mid-range phone.
+- Mesher bakes per vertex: ambient occlusion (the classic 3-neighbour voxel AO), **sky light** (0..1,
+  open sky = 1, falls off under roofs/canopy/in caves, with a flood-fill so cave mouths glow inward
+  ~12 blocks) and **block light** (0..1 from glowing blocks: lava, lamps, braziers, crystals, glow
+  mushrooms, torches; ~10 block reach). Face shading by normal stays.
+- World materials are lit: final = albedo × AO × (sky × (ambient + sun × N·L × shadow) + block × warm).
+  `world.matSolid` / `world.matWater` remain the two materials; they take scene lights and three.js
+  shadow maps. `world.lightAt(x, y, z)` → `{ sky, block }` for lighting characters.
+- `js/sky.js` exports `class Sky { constructor(scene, renderer, camera, world, { quality }) ;
+  update(dt, { phase, nightF, zone, zoneInfo, focus /* Vector3 */, time }) ; setQuality(q) ; quality ;
+  sunDir /* Vector3, read-only */ ; dispose() }`. It owns: gradient sky dome with horizon haze, sun
+  and moon discs with glow, stars, drifting clouds, the hemisphere + directional lights, the shadow
+  camera that follows `focus`, fog colour, and cheap light shafts/lens glow near sunrise and sunset.
+  Underground (low sky light at `focus`) it fades ambient and sun for characters.
+- Quality: `0` low — no shadow map (AO + sky light + blob shadows under characters, drawn by sky.js for
+  objects registered with `sky.addBlob(object3d, radius)` / `removeBlob`); `1` medium — one 1024 shadow
+  map, ~30 block radius, refreshed every 2nd–3rd frame, snapped to texels; `2` high — 2048, ~48 block
+  radius, soft PCF. `quality: 'auto'` picks by device and steps down if the frame time stays high.
+
+## Quests
+Three kinds, all shown in the quest manager (`UI.open('quests')`):
+- **Story** — the main chain, grouped by chapter (one chapter per map). Each chapter: meet the keeper,
+  thin the monsters, a map-specific task, defeat a mini boss, perform the ritual and defeat the boss.
+- **Side** — given by NPCs (marked `!`), turned in to them (`?`): materials, chests, mini bosses,
+  farming, mounts, elements, map mechanics.
+- **Party** — only progress while at least two heroes are together. Listed for everyone; claimed in the
+  quest manager.
+- Bounties stay on the boards (repeatable, change each day) and are listed in the manager too.
+- The manager can **track** one side or party quest: it shows under the story quest on the HUD and gets
+  a marker on the map.
+
+### Party-only activities
+- **Storm Rifts** (every map): two or more heroes at a Rift Stone can open it. Three waves of that
+  map's monsters, then a Rift Horror. Everyone nearby gets a reward chest. Repeatable daily for loot.
+- **Twin Seal vaults** (maps 1–9): two heroes must stand on the two rune plates at the same time to
+  open the vault and its treasure.
+- **Element combos**: when two different heroes hit the same monster with two different elements within
+  4 seconds it triggers a Combo burst for bonus damage.
+- **Revive**: stand by a fallen friend to bring them back.
+- **Boss rematches**: any defeated guardian can be summoned again at its arena; in a party it is stronger
+  and drops better loot.
+
+### UI contract additions (`js/ui.js`, `index.html`)
+- Quest manager tabs: Story (chapters, current step highlighted, rewards), Side, Party, Bounties. `Track`
+  button on side/party quests calls `G.track(id)`; `G.tracked()` returns the id. Party quests show
+  progress and a `Claim` button → `G.claimParty(id)`. With no party, the Party tab explains how to host
+  or join one.
+- `G.quest()` now returns `{ steps, step, kc, shards, chapters: [{ zone, name, from, to }] }`;
+  `G.party()` → `{ on, size, quests: [{ id, name, text, have, need, state /* 0 active, 2 ready, 3 done */, reward }] }`.
+- Shards row has 8 slots. Level display fits `Lv 100`. Skill ranks go to 10.
+- Pause menu gets Graphics: Auto / High / Medium / Low → `G.setQuality(q)`, `G.quality()`.
+- HUD: `#debuffs` row for slow / burn / poison / rooted, shown beside `#buffs` (main.js fills it).
+
+## Music additions
+`zone9` (caves: echoing, dripping, low marimba/kalimba, sparse), `boss0` (King Gloop: bouncy, comic
+menace), `boss9` (Gloomfang: deep drums, rumbling low brass), `miniboss` (shared mini-boss theme: tense,
+driving, shorter loop), `rift` (Storm Rift party event: urgent, heroic, team feel), stinger `combo`.
