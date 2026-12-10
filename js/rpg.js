@@ -1,0 +1,438 @@
+// Adventure of Dimensions — RPG rules. Pure logic on the player state object `P` (no DOM, no three.js).
+// Functions that change something return { ok, msg } unless noted. Persistent fields of P are listed in newState().
+import {
+  HEROES, ITEMS, ELEMENTS, ELEM_ORDER, MASTERY_XP, PASSIVES, MAX_RANK, rankCost, passiveCost, BAG_SIZE, STASH_SIZE, MAX_ENH, ENH_STEP, SELL_RATE,
+  ENH_ORE, SHOP_EXTRA, ZONE_INFO, AVATARS, FEARS, SIDE, STAT_LABEL, STAT_UNIT, MAX_LEVEL, xpNeed, zoneLevel,
+} from './data.js';
+
+const ok = (msg = '') => ({ ok: true, msg });
+const no = (msg) => ({ ok: false, msg });
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// ------------------------------------------------------------------ state
+export function newState(hero) {
+  const P = {
+    hero, level: 1, xp: 0, sp: 0, coins: 0,
+    elems: [HEROES[hero].elem], elem: HEROES[hero].elem, trials: [], mastery: { earth: 0, fire: 0, water: 0, wind: 0 },
+    skills: [0, 0, 0, 0],                 // rank per slot, 0 = not learned yet
+    passives: { vit: 0, pow: 0, focus: 0, haste: 0, attune: 0 },
+    equip: { weapon: { id: `w_${hero}_0`, enh: 0 }, armor: null, accessory: null },
+    bag: new Array(BAG_SIZE).fill(null), stash: new Array(STASH_SIZE).fill(null),
+    mounts: [], mount: null,              // owned mount kinds, selected kind
+    side: {},                             // id -> { s: 1 active | 2 claimed, base }
+    elites: {},                           // zone -> 1 when its lair elite has been beaten
+    bounty: null, bountyDone: {},         // active bounty, id -> dayKey claimed
+    farm: new Array(8).fill(null),        // { seed, t } per plot (t = Date.now() when planted)
+    counts: { kills: 0, chests: 0, harvests: 0, elites: 0, bounties: 0, deaths: 0 },
+    buffs: [],                            // { k: 'atk'|'guard'|'speed'|'regen'|'xp', v, t } seconds left
+    tips: {},
+  };
+  addItem(P, 'potion_s', 2);
+  return P;
+}
+// fill in anything missing after loading an older save
+export function fixState(P) {
+  const d = newState(P.hero);
+  for (const k in d) if (P[k] === undefined || P[k] === null && k !== 'mount' && k !== 'bounty') P[k] = d[k];
+  for (const k of ['mastery', 'passives', 'counts']) P[k] = { ...d[k], ...P[k] };
+  P.equip = { weapon: null, armor: null, accessory: null, ...P.equip };
+  for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
+  if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };
+  const fit = (a, n) => { a = (a || []).map((e) => (e && ITEMS[e.id] ? e : null)); while (a.length < n) a.push(null); return a.slice(0, n); };
+  P.bag = fit(P.bag, BAG_SIZE); P.stash = fit(P.stash, STASH_SIZE);
+  while (P.farm.length < 8) P.farm.push(null);
+  if (!P.elems.includes(P.elem)) P.elem = P.elems[0];
+  return P;
+}
+export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
+  'side', 'elites', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips'];
+
+// ------------------------------------------------------------------ items
+export const itemOf = (e) => (e ? ITEMS[e.id] : null);
+export function entryName(e) { const it = itemOf(e); return it ? it.name + (e.enh ? ` +${e.enh}` : '') : ''; }
+// stats of a bag/equip entry with enhancement applied (atk, hp, def grow 8% per +1)
+export function entryStats(e) {
+  const it = itemOf(e); if (!it || !it.stats) return {};
+  const m = 1 + ENH_STEP * (e.enh || 0), s = { ...it.stats };
+  for (const k of ['atk', 'hp', 'def']) if (s[k]) s[k] = Math.round(s[k] * m * 10) / 10;
+  return s;
+}
+// human readable stat lines for tooltips: ['+12 Attack', '+18% Fire damage', ...]
+export function statLines(s) {
+  const out = [];
+  for (const k in STAT_LABEL) if (s[k]) out.push(`+${s[k]}${STAT_UNIT[k] || ''} ${STAT_LABEL[k]}`);
+  const group = (o, f) => {
+    if (!o) return; const ks = Object.keys(o);
+    if (ks.length === 4 && ks.every((k) => o[k] === o[ks[0]])) out.push(f('all elements', o[ks[0]]));
+    else for (const k of ks) out.push(f(ELEMENTS[k].name, o[k]));
+  };
+  group(s.elemDmg, (n, v) => `+${Math.round(v * 100)}% ${n === 'all elements' ? 'damage with all elements' : n + ' damage'}`);
+  group(s.res, (n, v) => `-${Math.round(v * 100)}% damage from ${n === 'all elements' ? 'all elements' : n}`);
+  return out;
+}
+export function useText(it) {
+  if (it.type === 'seed') return 'Plant it in a farm plot in Valley Village.';
+  if (it.type === 'mount') return 'Use to learn this mount.';
+  return '';
+}
+export function countItem(P, id) { let n = 0; for (const e of P.bag) if (e && e.id === id) n += e.n; return n; }
+export const freeSlots = (P) => P.bag.filter((e) => !e).length;
+// returns how many could NOT be added (0 = everything fitted)
+export function addItem(P, id, n = 1, enh = 0, list = P.bag) {
+  const it = ITEMS[id]; if (!it) return n;
+  if (it.stack > 1) for (const e of list) if (e && e.id === id && e.n < it.stack && n > 0) { const k = Math.min(n, it.stack - e.n); e.n += k; n -= k; }
+  for (let i = 0; i < list.length && n > 0; i++) if (!list[i]) { const k = Math.min(n, it.stack); list[i] = { id, n: k, ...(enh ? { enh } : {}) }; n -= k; }
+  return n;
+}
+export function removeItem(P, id, n = 1) {
+  if (countItem(P, id) < n) return false;
+  for (let i = P.bag.length - 1; i >= 0 && n > 0; i--) { const e = P.bag[i]; if (e && e.id === id) { const k = Math.min(n, e.n); e.n -= k; n -= k; if (e.n <= 0) P.bag[i] = null; } }
+  return true;
+}
+function takeFrom(list, i, n) { const e = list[i]; if (!e) return null; n = Math.min(n, e.n); e.n -= n; if (e.n <= 0) list[i] = null; return { ...e, n }; }
+export function sortBag(P, list = P.bag) {
+  const order = { weapon: 0, armor: 1, accessory: 2, mount: 3, consumable: 4, seed: 5, material: 6 };
+  const es = list.filter(Boolean).sort((a, b) => order[ITEMS[a.id].type] - order[ITEMS[b.id].type] || (ITEMS[b.id].tier || 0) - (ITEMS[a.id].tier || 0) || a.id.localeCompare(b.id));
+  for (let i = 0; i < list.length; i++) list[i] = es[i] || null;
+}
+export const slotOf = (it) => (it && ['weapon', 'armor', 'accessory'].includes(it.type) ? it.type : null);
+export function canEquip(P, id) { const it = ITEMS[id]; return !!slotOf(it) && (!it.hero || it.hero === P.hero); }
+export function equip(P, bagIdx) {
+  const e = P.bag[bagIdx], it = itemOf(e); if (!it) return no('Nothing there.');
+  const slot = slotOf(it); if (!slot) return no('That cannot be equipped.');
+  if (it.hero && it.hero !== P.hero) return no(`Only ${HEROES[it.hero].name} can use that.`);
+  const old = P.equip[slot]; P.equip[slot] = { id: e.id, enh: e.enh || 0 };
+  P.bag[bagIdx] = old ? { id: old.id, n: 1, ...(old.enh ? { enh: old.enh } : {}) } : null;
+  return ok(`Equipped ${entryName(e)}.`);
+}
+export function unequip(P, slot) {
+  const e = P.equip[slot]; if (!e) return no('Nothing equipped.');
+  if (slot === 'weapon') return no('A hero always carries a weapon. Equip another to swap.');
+  if (addItem(P, e.id, 1, e.enh || 0)) return no('Your bag is full.');
+  P.equip[slot] = null; return ok(`Removed ${entryName(e)}.`);
+}
+export function stashPut(P, bagIdx, n = 1e9) {
+  const e = P.bag[bagIdx]; if (!e) return no('Nothing there.');
+  n = Math.min(n, e.n); const left = addItem(P, e.id, n, e.enh || 0, P.stash);
+  takeFrom(P.bag, bagIdx, n - left); return left ? no('Storage is full.') : ok('Stored.');
+}
+export function stashTake(P, stashIdx, n = 1e9) {
+  const e = P.stash[stashIdx]; if (!e) return no('Nothing there.');
+  n = Math.min(n, e.n); const left = addItem(P, e.id, n, e.enh || 0);
+  takeFrom(P.stash, stashIdx, n - left); return left ? no('Your bag is full.') : ok('Taken.');
+}
+export function discard(P, bagIdx) { if (!P.bag[bagIdx]) return no('Nothing there.'); P.bag[bagIdx] = null; return ok('Discarded.'); }
+// the best potion in the bag (used by the quick HEAL button): prefers the smallest one that fully heals the missing health
+export function bestPotion(P, missingFrac) {
+  let best = -1, bestScore = 1e9;
+  P.bag.forEach((e, i) => { const it = itemOf(e); if (!it || !it.potion) return; const h = it.use.heal, score = h >= missingFrac ? h - missingFrac : 10 + missingFrac - h; if (score < bestScore) { bestScore = score; best = i; } });
+  return best;
+}
+export const potionCount = (P) => P.bag.reduce((n, e) => n + (e && ITEMS[e.id].potion ? e.n : 0), 0);
+
+// ------------------------------------------------------------------ shops & smith
+export const buyPrice = (id) => ITEMS[id].price;
+export function sellPrice(e) { const it = itemOf(e); return it ? Math.max(1, Math.round(it.price * SELL_RATE * (1 + 0.25 * (e.enh || 0)))) : 0; }
+// what a merchant in `zone` sells to this hero. progress = number of shards the hero holds (the village shop grows with it).
+export function shopStock(P, zone, progress = 0) {
+  const t = zone === 0 ? clamp(progress, 0, 7) : zone, out = [];
+  const gear = (k) => { out.push(`w_${P.hero}_${k}`, `a_${k}_m`, `a_${k}_g`); };
+  if (zone === 0) { gear(0); if (t > 0) gear(t); } else gear(t);
+  for (const id of SHOP_EXTRA[zone] || []) out.push(id);
+  if (zone === 0 && t >= 2) out.push('potion_m'); if (zone === 0 && t >= 5) out.push('potion_l', 'elixir_atk', 'elixir_guard');
+  return [...new Set(out)];
+}
+export function buy(P, id, n = 1) {
+  const it = ITEMS[id]; if (!it) return no('Unknown item.');
+  if (it.type === 'mount' && P.mounts.includes(it.mount)) return no('You already own that mount.');
+  const cost = it.price * n; if (P.coins < cost) return no('Not enough coins.');
+  if (it.type === 'mount') { P.coins -= cost; learnMount(P, it.mount); return ok(`${it.name} is yours!`); }
+  const left = addItem(P, id, n); const got = n - left; P.coins -= it.price * got;
+  return got ? ok(`Bought ${got > 1 ? got + ' × ' : ''}${it.name}.`) : no('Your bag is full.');
+}
+export function sell(P, bagIdx, n = 1) {
+  const e = P.bag[bagIdx]; if (!e) return no('Nothing there.');
+  n = Math.min(n, e.n); const gain = sellPrice(e) * n; takeFrom(P.bag, bagIdx, n); P.coins += gain;
+  return ok(`Sold for ${gain} coins.`);
+}
+export function learnMount(P, kind) { if (!P.mounts.includes(kind)) P.mounts.push(kind); P.mount = kind; }
+export function enhCost(e) {
+  const it = itemOf(e); if (!it || !slotOf(it) || it.type === 'accessory') return null;
+  const lv = e.enh || 0; if (lv >= MAX_ENH) return null;
+  return { coins: Math.round(25 * (lv + 1) * (1 + (it.tier || 0) * 0.6)), ore: ENH_ORE[it.tier || 0], n: 1 + (lv >> 1) };
+}
+export function enhance(P, slot) {
+  const e = P.equip[slot]; if (!e) return no('Nothing equipped there.');
+  const c = enhCost(e); if (!c) return no(e.enh >= MAX_ENH ? 'Already at +10, the finest there is.' : 'That cannot be enhanced.');
+  if (P.coins < c.coins) return no('Not enough coins.');
+  if (countItem(P, c.ore) < c.n) return no(`You need ${c.n} ${ITEMS[c.ore].name}. Dig ore veins with your dig tool.`);
+  P.coins -= c.coins; removeItem(P, c.ore, c.n); e.enh = (e.enh || 0) + 1;
+  return ok(`${entryName(e)}!`);
+}
+
+// ------------------------------------------------------------------ stats
+export const isAwakened = (P) => P.trials.length >= 4;
+export function masteryLevel(P, e) { const x = P.mastery[e] || 0; let l = 0; while (l < MASTERY_XP.length - 1 && x >= MASTERY_XP[l + 1]) l++; return l; }
+// a kill made with element e; returns the new mastery level when it rises, else 0
+export function addMastery(P, e) { if (!ELEMENTS[e]) return 0; const a = masteryLevel(P, e); P.mastery[e] = (P.mastery[e] || 0) + 1; const b = masteryLevel(P, e); return b > a ? b : 0; }
+export function buffValue(P, k) { let v = 0; for (const b of P.buffs) if (b.k === k && b.t > 0) v = Math.max(v, b.v); return v; }
+export function addBuff(P, k, v, t) { const b = P.buffs.find((x) => x.k === k); if (!b) P.buffs.push({ k, v, t }); else if (v > b.v) { b.v = v; b.t = t; } else if (v === b.v) b.t = Math.max(b.t, t); }
+export function tickBuffs(P, dt) { let ch = false; for (let i = P.buffs.length - 1; i >= 0; i--) { P.buffs[i].t -= dt; if (P.buffs[i].t <= 0) { P.buffs.splice(i, 1); ch = true; } } return ch; }
+export function calcStats(P) {
+  const h = HEROES[P.hero], g = { atk: 0, hp: 0, def: 0, crit: 0, speed: 0, cdr: 0, lifesteal: 0, xp: 0, coin: 0, regen: 0 };
+  const res = { earth: 0, fire: 0, water: 0, wind: 0 }, elemDmg = { earth: 0, fire: 0, water: 0, wind: 0 };
+  for (const slot in P.equip) {
+    const s = entryStats(P.equip[slot]);
+    for (const k in g) if (s[k]) g[k] += s[k];
+    for (const e in s.res || {}) res[e] += s.res[e];
+    for (const e in s.elemDmg || {}) elemDmg[e] += s.elemDmg[e];
+  }
+  const aw = isAwakened(P), awM = aw ? 1.1 : 1;
+  for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * 0.04 + (aw ? 0.1 : 0); res[e] = Math.min(0.6, res[e]); }
+  const w = itemOf(P.equip.weapon), a = itemOf(P.equip.armor);
+  const maxHp = Math.round((70 + 12 * (P.level - 1) + g.hp) * h.hp * (1 + P.passives.vit * PASSIVES.vit.per) * awM);
+  return {
+    maxHp,
+    atk: (6 + 1.6 * (P.level - 1) + g.atk) * h.atk * (1 + P.passives.pow * PASSIVES.pow.per) * (1 + buffValue(P, 'atk')) * awM,
+    def: g.def + (h.def || 0),
+    crit: 8 + g.crit + P.passives.focus * PASSIVES.focus.per,              // percent
+    speed: 1 + g.speed / 100 + buffValue(P, 'speed'),                      // multiplier
+    cdr: Math.min(50, g.cdr + P.passives.haste * PASSIVES.haste.per) / 100, // 0..0.5
+    lifesteal: g.lifesteal / 100, xp: g.xp + buffValue(P, 'xp'), coin: g.coin,
+    regen: g.regen + buffValue(P, 'regen') * maxHp,                        // health per second
+    guard: buffValue(P, 'guard'),                                           // 0..0.9 damage reduction
+    res, elemDmg, awakened: aw,
+    look: { wTier: w ? w.tier : 0, wEnh: P.equip.weapon ? P.equip.weapon.enh || 0 : 0, wGuardian: !!(w && w.guardian), aTier: a ? a.tier : -1, aStyle: a ? a.style : '', aEnh: P.equip.armor ? P.equip.armor.enh || 0 : 0, elem: P.elem, harmony: aw },
+  };
+}
+// adds xp; returns the number of levels gained (each level also grants 2 SP)
+export function gainXp(P, n) {
+  let up = 0; P.xp += Math.max(0, Math.round(n));
+  while (P.level < MAX_LEVEL && P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; P.sp += 2; up++; }
+  if (P.level >= MAX_LEVEL) P.xp = Math.min(P.xp, xpNeed(P.level) - 1);
+  return up;
+}
+
+// ------------------------------------------------------------------ skills
+const at = (v, rank) => (Array.isArray(v) ? v[clamp(rank, 1, 5) - 1] : v);
+// the skill in slot i resolved for a rank: { name, desc, cd, ult, rank, e: [{kind, ...numbers}] }
+export function skillInfo(hero, i, rank) {
+  const s = HEROES[hero].skills[i], r = Math.max(1, rank);
+  return { name: s.name, desc: s.desc, cd: s.cd, ult: !!s.ult, rank, e: s.e.map((fx) => { const o = {}; for (const k in fx) o[k] = at(fx[k], r); return o; }) };
+}
+const pct = (v) => Math.round(v * 100) + '%';
+// short numeric summary lines for the skills screen
+export function skillLines(hero, i, rank) {
+  const out = [];
+  for (const e of skillInfo(hero, i, rank).e) {
+    switch (e.kind) {
+      case 'nova': out.push(`${pct(e.dmg)} damage within ${e.r} blocks`); break;
+      case 'volley': out.push(`${e.n} × ${pct(e.dmg)} damage${e.rad ? `, explodes (${e.rad} blocks)` : ''}${e.pierce ? ', pierces' : ''}`); break;
+      case 'beam': out.push(`${pct(e.dmg)} damage in a ${e.len}-block line`); break;
+      case 'dash': out.push(`Dash ${e.dist} blocks for ${pct(e.dmg)} damage`); break;
+      case 'meteor': out.push(`${e.n} strike${e.n > 1 ? 's' : ''} of ${pct(e.dmg)} damage (${e.r} blocks each)`); break;
+      case 'buff': out.push([e.guard && `-${pct(e.guard)} damage taken`, e.atk && `+${pct(e.atk)} attack`, e.speed && `+${pct(e.speed)} speed`, e.regen && `heals ${pct(e.regen)} per second`].filter(Boolean).join(', ') + ` for ${e.dur}s${e.party ? ' (allies too)' : ''}`); break;
+      case 'heal': out.push(`Heals ${pct(e.pct)} of health to you and allies within ${e.r} blocks`); break;
+      case 'spin': out.push(`${pct(e.dmg)} damage 3 times a second for ${e.dur}s (${e.r} blocks)`); break;
+      case 'chain': out.push(`${pct(e.dmg)} damage, leaps to ${e.jumps} enemies`); break;
+    }
+  }
+  return out;
+}
+export function skillCd(P, i, stats) { const s = HEROES[P.hero].skills[i]; return s.cd * (1 - stats.cdr) * (s.ult && stats.awakened ? 0.8 : 1); }
+export function unlockSkill(P, i) { if (P.skills[i] > 0) return false; P.skills[i] = 1; return true; }
+export function skillUp(P, i) {
+  const r = P.skills[i]; if (!r) return no('You have not learned this skill yet.');
+  if (r >= MAX_RANK) return no('Already at the highest rank.');
+  if (P.sp < rankCost(r)) return no(`You need ${rankCost(r)} SP.`);
+  P.sp -= rankCost(r); P.skills[i]++; return ok(`${HEROES[P.hero].skills[i].name} is now rank ${P.skills[i]}!`);
+}
+export function passiveUp(P, k) {
+  const r = P.passives[k] || 0; if (!PASSIVES[k]) return no('Unknown talent.');
+  if (r >= MAX_RANK) return no('Already at the highest rank.');
+  if (P.sp < passiveCost(r)) return no(`You need ${passiveCost(r)} SP.`);
+  P.sp -= passiveCost(r); P.passives[k] = r + 1; return ok(`${PASSIVES[k].name} is now rank ${r + 1}!`);
+}
+
+// ------------------------------------------------------------------ elements
+// damage multiplier of an attack of element `e` on a monster { elem, immune:[...] }.  tag: '' | 'weak' | 'resist' | 'immune'
+export function elemMult(P, stats, e, mob) {
+  const me = mob.elem; let m = 1, tag = '';
+  if (mob.immune && mob.immune.includes(e)) return { m: 0, tag: 'immune' };
+  if (ELEMENTS[e] && ELEMENTS[me]) {
+    if (ELEMENTS[e].beats === me) { m = 1.5 + (P.passives.attune || 0) * PASSIVES.attune.per; tag = 'weak'; }
+    else if (ELEMENTS[me].beats === e) { m = 0.65; tag = 'resist'; }
+  }
+  if (ELEMENTS[e]) m *= 1 + (stats.elemDmg[e] || 0);
+  return { m, tag };
+}
+// multiplier on damage a hero takes from a monster of element me while attuned to element pe
+export function elemDefMult(stats, pe, me) {
+  let m = 1; if (!ELEMENTS[me]) return m;
+  if (ELEMENTS[pe] && ELEMENTS[pe].beats === me) m = 0.8; else if (ELEMENTS[pe] && ELEMENTS[me].beats === pe) m = 1.25;
+  return m * (1 - (stats.res[me] || 0));
+}
+// Passing the trial of the temple of element e. Returns { elem: newly learned element or null, awakened: true when this completed the set }.
+export function passTrial(P, e) {
+  if (P.trials.includes(e)) return { elem: null, awakened: false, repeat: true };
+  P.trials.push(e);
+  let learn = e; for (let i = 0; i < 4 && P.elems.includes(learn); i++) learn = FEARS[learn];
+  if (P.elems.includes(learn)) learn = null; else P.elems.push(learn);
+  return { elem: learn, awakened: P.trials.length >= 4 };
+}
+export function nextElem(P) { const i = P.elems.indexOf(P.elem); P.elem = P.elems[(i + 1) % P.elems.length]; return P.elem; }
+
+// ------------------------------------------------------------------ rewards
+// 'W:3' | 'WG:3' | 'A:3' | 'id' | 'id*n'  ->  { id, n }
+export function resolveReward(P, tok) {
+  const [a, b] = tok.split('*'), n = b ? +b : 1, m = /^(W|WG|A):(\d)$/.exec(a);
+  if (!m) return { id: a, n };
+  if (m[1] === 'W') return { id: `w_${P.hero}_${m[2]}`, n };
+  if (m[1] === 'WG') return { id: `w_${P.hero}_${m[2]}g`, n };
+  return { id: `a_${m[2]}_${HEROES[P.hero].gear}`, n };
+}
+// gives { xp, coins, sp, items:[tokens] }. Items that do not fit go to storage. Returns { lines, levels, got:[{id,n}] }.
+export function grant(P, r, stats) {
+  const lines = [], got = []; let levels = 0;
+  if (r.coins) { P.coins += r.coins; lines.push(`+${r.coins} coins`); }
+  if (r.sp) { P.sp += r.sp; lines.push(`+${r.sp} SP`); }
+  for (const tok of r.items || []) {
+    const { id, n } = resolveReward(P, tok), it = ITEMS[id]; if (!it) continue;
+    if (it.type === 'mount') { if (!P.mounts.includes(it.mount)) { learnMount(P, it.mount); lines.push(`New mount: ${it.name}`); got.push({ id, n: 1 }); } else { P.coins += Math.round(it.price * SELL_RATE); lines.push(`+${Math.round(it.price * SELL_RATE)} coins`); } continue; }
+    const left = addItem(P, id, n); if (left) addItem(P, id, left, 0, P.stash);
+    lines.push(`${n > 1 ? n + ' × ' : ''}${it.name}${left ? ' (sent to storage)' : ''}`); got.push({ id, n });
+  }
+  if (r.xp) { const x = Math.round(r.xp * (1 + ((stats && stats.xp) || 0) / 100)); levels = gainXp(P, x); lines.unshift(`+${x} XP`); }
+  return { lines, levels, got };
+}
+
+// ------------------------------------------------------------------ monsters
+// kind: 'mob' | 'elite' | 'boss' | 'avatar'
+export function mobLevel(zone, kind = 'mob', night = false, rnd = Math.random) {
+  if (kind === 'boss') return zoneLevel(zone) + 3;
+  if (kind === 'elite') return zoneLevel(zone) + 3;
+  return zoneLevel(zone) + Math.floor(rnd() * 3) + (night ? 1 : 0);
+}
+export function mobStats(L, def = {}, kind = 'mob') {
+  let hp = 14 + 9 * L + 0.16 * L * L, dmg = 2 + 1.15 * L, xp = 6 + 3 * L, coins = 2 + 0.7 * L, spd = 3.2 + Math.min(1, L * 0.03);
+  if (def.tough) { hp *= 1.4; dmg *= 1.1; xp *= 1.2; } if (def.small) { hp *= 0.75; xp *= 0.9; } if (def.ranged) hp *= 0.85; if (def.fast || def.model === 'quad') spd += 0.9;
+  if (kind === 'elite') { hp *= 6; dmg *= 1.5; xp *= 8; coins *= 10; spd += 0.4; }
+  if (kind === 'boss') { hp *= 16; dmg *= 1.9; xp = 0; coins = 0; spd = 3.9; }
+  if (kind === 'avatar') { hp *= 9; dmg *= 1.6; xp *= 6; coins *= 8; spd = 3.8; }
+  return { hp: Math.round(hp), dmg, xp: Math.round(xp), coins: Math.round(coins), spd };
+}
+// loot for the player from one kill: [{id, n}] (coins are separate, see mobStats)
+export function rollDrops(P, def, zone, kind = 'mob', rnd = Math.random) {
+  const out = [], t = clamp(zone, 0, 8), pot = t < 2 ? 'potion_s' : t < 5 ? 'potion_m' : 'potion_l';
+  if (def.drop && rnd() < (kind === 'mob' ? 0.45 : 1)) out.push({ id: def.drop, n: kind === 'mob' ? 1 : 3 });
+  if (kind === 'mob') {
+    if (rnd() < 0.05) out.push({ id: pot, n: 1 });
+    if (rnd() < 0.03) out.push({ id: ENH_ORE[t], n: 1 });
+    if (rnd() < 0.022) out.push({ id: rnd() < 0.5 ? `w_${P.hero}_${t}` : `a_${t}_${rnd() < 0.5 ? 'm' : 'g'}`, n: 1 });
+  } else if (kind === 'elite' || kind === 'avatar') {
+    out.push({ id: 'm_trophy', n: 1 }, { id: pot, n: 2 }, { id: ENH_ORE[t], n: 3 });
+  }
+  return out;
+}
+export function chestLoot(P, zone, rnd = Math.random) {
+  const t = clamp(zone, 0, 8), items = [(t < 2 ? 'potion_s' : t < 5 ? 'potion_m' : 'potion_l') + '*' + (1 + (rnd() < 0.4 ? 1 : 0))];
+  const r = rnd();
+  if (r < 0.3) items.push(ENH_ORE[t] + '*' + (2 + Math.floor(rnd() * 3)));
+  else if (r < 0.45) items.push(rnd() < 0.5 ? 'W:' + t : 'A:' + t);
+  else if (r < 0.55) items.push(['elixir_atk', 'elixir_guard', 'scroll_home', 'seed_starfruit'][Math.floor(rnd() * 4)]);
+  return { coins: 20 + 16 * t + Math.floor(rnd() * 12), xp: Math.round(xpNeed(zoneLevel(t)) * 0.12), items };
+}
+export const deathCost = (P) => Math.floor(P.coins * 0.1);
+
+// ------------------------------------------------------------------ farming
+export function cropState(plot, now = Date.now()) {
+  if (!plot) return { stage: -1, ready: false, left: 0 };
+  const it = ITEMS[plot.seed], f = clamp((now - plot.t) / 1000 / it.grow, 0, 1);
+  return { crop: it.crop, stage: f >= 1 ? 3 : f >= 0.6 ? 2 : f >= 0.25 ? 1 : 0, ready: f >= 1, left: Math.ceil(it.grow * (1 - f)) };
+}
+export function plant(P, plot, seedId, now = Date.now()) {
+  if (P.farm[plot]) return no('Something is already growing here.');
+  const it = ITEMS[seedId]; if (!it || it.type !== 'seed') return no('That is not a seed.');
+  if (!removeItem(P, seedId, 1)) return no('You have none of those seeds.');
+  P.farm[plot] = { seed: seedId, t: now }; return ok(`Planted ${it.name.replace(' Seeds', '').toLowerCase()}. Come back in ${Math.ceil(it.grow / 60)} minutes.`);
+}
+// returns { ok, msg, id, n, xp, sp }
+export function harvest(P, plot, now = Date.now(), rnd = Math.random) {
+  const pl = P.farm[plot], st = cropState(pl, now);
+  if (!pl) return no('Nothing is planted here.');
+  if (!st.ready) return no(`Not ready yet: about ${st.left > 90 ? Math.ceil(st.left / 60) + ' minutes' : st.left + ' seconds'} to go.`);
+  const it = ITEMS[pl.seed], n = it.yield[0] + Math.floor(rnd() * (it.yield[1] - it.yield[0] + 1));
+  if (addItem(P, it.gives, n)) return no('Your bag is full.');
+  P.farm[plot] = null; P.counts.harvests++;
+  const sp = P.counts.harvests % 8 === 0 ? 1 : 0; if (sp) P.sp += sp;
+  return { ok: true, msg: `Harvested ${n} × ${ITEMS[it.gives].name}`, id: it.gives, n, xp: 6 + Math.round(it.grow / 12) + P.level * 2, sp };
+}
+export const seedsInBag = (P) => [...new Set(P.bag.filter((e) => e && ITEMS[e.id].type === 'seed').map((e) => e.id))];
+
+// ------------------------------------------------------------------ side quests
+export const sideById = (id) => SIDE.find((q) => q.id === id);
+export const sidesOf = (npcKey) => SIDE.filter((q) => q.giver === npcKey);
+// [have, need]
+export function sideProgress(P, q) {
+  const st = P.side[q.id] || {};
+  switch (q.type) {
+    case 'collect': return [Math.min(q.n, countItem(P, q.item)), q.n];
+    case 'elite': return [P.elites[q.zone] ? 1 : 0, 1];
+    case 'harvest': return [Math.min(q.n, P.counts.harvests - (st.base || 0)), q.n];
+    case 'chests': return [Math.min(q.n, P.counts.chests - (st.base || 0)), q.n];
+    case 'elements': return [P.trials.length, 4];
+  }
+  return [0, 1];
+}
+// 0 not taken, 1 active, 2 ready to hand in, 3 done
+export function sideState(P, q) {
+  const st = P.side[q.id]; if (!st) return 0; if (st.s === 2) return 3;
+  const [a, b] = sideProgress(P, q); return a >= b ? 2 : 1;
+}
+export function acceptSide(P, q) {
+  if (P.side[q.id]) return no('Already accepted.');
+  P.side[q.id] = { s: 1, base: q.type === 'harvest' ? P.counts.harvests : q.type === 'chests' ? P.counts.chests : 0 };
+  for (const tok of q.give || []) { const { id, n } = resolveReward(P, tok); addItem(P, id, n); }
+  return ok(`New quest: ${q.name}`);
+}
+// hands the quest in; returns grant() result plus ok
+export function claimSide(P, q, stats) {
+  if (sideState(P, q) !== 2) return no('Not finished yet.');
+  if (q.type === 'collect') removeItem(P, q.item, q.n);
+  P.side[q.id].s = 2; return { ok: true, msg: `Quest complete: ${q.name}`, ...grant(P, q.reward, stats) };
+}
+export const activeSides = (P) => SIDE.filter((q) => { const s = sideState(P, q); return s === 1 || s === 2; });
+
+// ------------------------------------------------------------------ bounties (repeatable hunts from the boards)
+const seeded = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+// three offers per zone, new ones every game day (dayKey = integer day number)
+export function bounties(zone, dayKey) {
+  const r = seeded(zone * 7919 + dayKey * 104729 + 17), zi = ZONE_INFO[zone], L = zoneLevel(zone), out = [];
+  for (let i = 0; i < 3; i++) {
+    const mob = Math.floor(r() * zi.mobs.length), need = [6, 8, 10][i] + Math.floor(r() * 3), m = zi.mobs[mob];
+    out.push({ id: `b${zone}_${dayKey}_${i}`, zone, mob, need, name: `Hunt ${need} ${m.name}${m.name.endsWith('s') ? '' : 's'}${m.night ? ' (they come out at night)' : ''}`,
+      coins: Math.round((18 + 9 * L) * need / 6), xp: Math.round(xpNeed(L) * 0.35 * need / 8), sp: i === 2 ? 2 : 1 });
+  }
+  return out;
+}
+export function takeBounty(P, b) {
+  if (P.bounty) return no('Finish or abandon your current bounty first.');
+  if (P.bountyDone[b.id]) return no('You have already done that one today.');
+  P.bounty = { ...b, n: 0 }; return ok(`Bounty accepted: ${b.name}`);
+}
+export function abandonBounty(P) { P.bounty = null; return ok('Bounty abandoned.'); }
+// call on every kill; true when the bounty has just been completed
+export function bountyKill(P, zone, mobIdx) {
+  const b = P.bounty; if (!b || b.zone !== zone || b.mob !== mobIdx || b.n >= b.need) return false;
+  b.n++; return b.n >= b.need;
+}
+export function claimBounty(P, stats) {
+  const b = P.bounty; if (!b || b.n < b.need) return no('Not finished yet.');
+  P.bounty = null; P.bountyDone[b.id] = 1; P.counts.bounties++;
+  const keys = Object.keys(P.bountyDone); if (keys.length > 40) for (const k of keys.slice(0, keys.length - 40)) delete P.bountyDone[k];
+  return { ok: true, msg: 'Bounty complete!', ...grant(P, { coins: b.coins, xp: b.xp, sp: b.sp }, stats) };
+}
+
+// one-line summary used on the title screen and party list
+export function heroLine(P) { const h = HEROES[P.hero]; return `${h.name}, ${h.title} · level ${P.level}`; }
+export { AVATARS };

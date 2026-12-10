@@ -189,3 +189,73 @@ fx.ambient(zone, nightF, camPos, dt);                 // 0 pollen/butterflies, 1
 fx.clear();                                           // remove everything (zone teleport, quitting)
 ```
 Colours: element palette comes from `ELEMENTS[e].color` in `data.js` (earth 0x8fd14f, fire 0xff6a2c, water 0x3cb8ff, wind 0xd8f4ff).
+
+## UI contract (`js/ui.js` + `index.html`, owned by the UI agent)
+
+`main.js` owns the 3D game, input and HUD values; `ui.js` owns every panel (full-screen overlays) and the hero-select
+screen; `index.html` holds all CSS and static DOM. Game rules live in `js/rpg.js` (pure functions on the player state
+`P`) and content in `js/data.js` — the UI never re-implements a rule, it calls `rpg.*` and then `G.changed()`.
+
+```js
+import { initUI } from './ui.js';
+const UI = initUI(G);          // once, after the DOM is ready
+```
+Host object `G` (provided by main.js):
+```js
+G.P                      // live player state: fields of rpg.newState() plus name (string)
+G.stats()                // cached rpg.calcStats(P)
+G.changed(what)          // call after ANY state change: main recalculates stats, updates the hero model, HUD and save.
+                         // what: 'equip' | 'skill' | 'bag' | 'shop' | 'farm' | 'quest' | 'elem' | 'mount'
+G.useItem(bagIdx)        // consumables (potions, food, elixirs, scrolls): main applies the effect -> { ok, msg }
+G.claimBounty()          // hands in P.bounty (main shows rewards, level-ups) -> { ok, msg, lines }
+G.toast(msg, color)      // small message
+G.sfx(name)              // 'ui' | 'coin' | 'level' | 'equip' | 'error'
+G.isTouch                // boolean
+G.portrait(heroKey)      // data URL of a rendered hero portrait
+G.quest()                // { steps:[{type,text,zone,n,...}], step:index of current, kc:kills counted, shards:0..7 }
+G.zone()                 // index of the dimension the hero stands in (0..8)
+G.progress()             // number of shards held (the village shop stock grows with it)
+G.dayKey()               // integer game-day number (bounty offers change with it)
+G.onOpen(name), G.onClose()   // UI must call these when a panel opens / the last panel closes
+```
+`UI` object (returned by initUI):
+```js
+UI.open(name, opts)      // 'bag' | 'skills' | 'quests' | 'guide' | 'shop' {zone, npc} | 'smith' {npc} | 'stash' | 'board' {zone} | 'farm' {plot}
+UI.close()               // close whatever is open
+UI.isOpen()              // boolean;  UI.current -> name or null
+UI.refresh()             // re-render the open panel (main calls it when state changes underneath)
+UI.tip(key)              // show TIPS[key] ([title, text]) once per save (set P.tips[key] = 1), non-blocking card, auto-hides, tap to dismiss
+UI.showSelect(cb)        // render the hero select screen into #select and call cb(heroKey) when the player confirms
+UI.icon(id, px)          // -> HTMLCanvasElement: procedural pixel icon for an item id (also used by main for loot toasts)
+UI.badges()              // refresh notification dots on #bBag / #bSkills (unspent SP, new items since the bag was last opened)
+```
+Panels: Bag (30-slot grid, 3 equipment slots, stat sheet, item details with Equip / Use / Discard, stat comparison
+against the equipped item, mounts), Skills (SP, 3 skills + Ultimate with rank pips, current and next-rank numbers from
+`rpg.skillLines`, locked slots show `SKILL_SOURCE`, passive talents, element wheel with known elements, mastery levels
+and Awakening state), Quests (main quest steps, side quests with progress, bounty, tallies), Guide (`GUIDE`, using
+`touch` or `desk` lines for the Controls page; an element wheel picture), Shop (Buy from `rpg.shopStock`, Sell from
+the bag), Smith (enhance weapon / armour: cost from `rpg.enhCost`, before and after), Storage (bag <-> stash), Bounty
+board (`rpg.bounties(zone, dayKey)`, accept / abandon / claim through `G.claimBounty`), Farm plot (pick a seed to
+plant with `rpg.plant`).
+
+HUD / static DOM ids that `main.js` drives (all inside `#hud` unless noted):
+- kept from v1: `game hud hurt stats pName hpFill hpText xpBar xpFill lvl coins pots clock shards party mini miniC
+  topBtns bMap bPause roomTag quest questText bossbar bossName bossFill banner toasts cross mineBar prompt hotbar
+  deskInfo floats downed downText bRespawn touch joy joyKnob tAct tJump tPot tUse title pname pcode bSolo bHost bJoin
+  saveInfo titleMsg select cut cutText endStats bCutSkip bCutNext dialog dName dText menu menuT menuBody menuNote
+  menuClose mapview bigmap bMapClose flash loading rotate` (removed: `tAbil`, `statLine`, `heroGrid`, `heroInfo` —
+  `#select` is now filled by `UI.showSelect`).
+- new: `spText` (unspent SP beside coins), `buffs` (row of small buff chips; main writes its innerHTML as
+  `<i class="buff b-atk" title="...">ATK 12s</i>`), `questSub` (second line in the quest box: side quest / bounty
+  tracking), `bossElem` (element mark beside the boss name; main sets `data-elem` and text), `bBag`, `bSkills` (top
+  buttons, each containing a `.dot` badge element), `elemBtn` (round element switch, visible on touch and desktop;
+  main sets `data-elem="earth|fire|water|wind"` and its text to the element icon; hidden while only one element is
+  known), `skillbar` containing four buttons `sk0 sk1 sk2 sk3` (sk3 = Ultimate, visibly special). Each `.sk` has
+  children `.nm` (skill name, short), `.cd` (cooldown seconds text) and `.key` (keyboard hint, hidden on touch).
+  main toggles classes `locked` / `cool` / `ready` / `on` and sets the CSS variable `--cd` (1 = just used, 0 = ready)
+  for a radial or vertical sweep. On touch the four are round thumb buttons arranged with `tAct`, `tJump`, `tDodge`
+  (new roll button), `tPot`, `tMount` (new, hidden when the hero has no mount) and `tUse` on the right side; on
+  desktop the skill bar sits at the bottom centre next to the hotbar.
+- `bMusic` (title screen music toggle), `cutBar` (thin progress bar on the cutscene; main sets its width %),
+  `tipCard` (owned by UI.tip), `panel` (root element for UI panels, direct child of body).
+- `#bigmap` canvas is 640x640 (the world is 1280 blocks; main draws at 2 blocks per pixel).
