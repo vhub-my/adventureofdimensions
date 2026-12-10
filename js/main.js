@@ -1186,7 +1186,7 @@ const npcs = [];
 function addNpc(key, name, spot, model) {
   const m = model || npcModel(key); m.position.set(spot[0], spot[1], spot[2]);
   const tag = nameSprite(name, '#ffe9a0'); tag.position.y = 2.35; m.add(tag); scene.add(m);
-  const n = { key, name, model: m, pos: m.position, mark: null, markKey: '', champ: false }; npcs.push(n); return n;
+  const n = { key, name, model: m, pos: m.position, tag, mark: null, markKey: '', champ: false }; npcs.push(n); return n;
 }
 const CHAMP_HOME = { kael: 4, rokh: 2, ignis: 7, nerissa: 3, zia: 6, yuki: 5 };
 const CHAMP_LINES = {
@@ -1225,7 +1225,8 @@ function updateNpcs() {
   const used = new Set([P.hero]); for (const o of others.values()) used.add(o.hero);
   for (const n of npcs) {
     if (n.champ) n.model.visible = !used.has(n.key);
-    if (Math.hypot(n.pos.x - P.pos.x, n.pos.z - P.pos.z) > 60) continue;
+    const nd = Math.hypot(n.pos.x - P.pos.x, n.pos.z - P.pos.z); n.tag.visible = nd < 26; // name tags show through walls, so only nearby ones are drawn
+    if (nd > 60) continue;
     if (n.fixY) { const g = world.groundBelow(n.pos.x, Math.min(WH - 2, n.pos.y + 6), n.pos.z); if (g > 0) { n.pos.y = g; n.fixY = false; } }
     const k = npcMark(n);
     if (k !== n.markKey) {
@@ -1311,6 +1312,8 @@ function talk(n) {
   else if (k.startsWith('scout')) {
     const z = +k.slice(5), zi = ZONE_INFO[z];
     say(n.name, P.elites[z] ? [`With ${zi.elite.name} gone, the roads are safer. It will be back one day, though — beasts like that always are.`, 'Rest by the fire before you go.'] : [`${zi.elite.name} prowls its lair not far from here. Look for the red mark on your map.`]);
+  } else if (k === 'keeper8') {
+    say(n.name, !s ? ['The shadow is lifting. You did it.'] : ['This is the last safe fire in all the dimensions.', 'Malgrath changes his element as he fights — watch the element shown beside his name and switch yours to beat it.', 'Rest, mend your gear, and go together if you can.'], () => { if (P.hp < P.maxHp) { heal(P.maxHp); toast('You rest by the fire'); } });
   } else if (k.startsWith('keeper')) {
     const z = +k.slice(6), zi = ZONE_INFO[z];
     const beaten = P.step > questIdx((q) => q.type === 'boss' && q.zone === z);

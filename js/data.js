@@ -445,7 +445,7 @@ export const SIDE = [
 export const NPC_NAMES = {
   elder: 'Elder Rowan', smith: 'Brenna the Smith', inn: 'Mira the Innkeeper', merchant0: 'Tilly the Trader', stable: 'Stablemaster Jory', trainer: 'Trainer Hale',
   v1: 'Farmer Tobin', v2: 'Little Pip', v3: 'Old Wren', v4: 'Guard Dunn', v5: 'Baker Suli',
-  merchant1: 'Pedlar Ivo', merchant2: 'Trader Samir', merchant3: 'Chandler Nell', merchant4: 'Outfitter Greta', merchant5: 'Furrier Kai', merchant6: 'Gemcutter Rin', merchant7: 'Quartermaster Vol',
+  merchant1: 'Pedlar Ivo', merchant2: 'Trader Samir', merchant3: 'Chandler Nell', merchant4: 'Outfitter Greta', merchant5: 'Furrier Kai', merchant6: 'Gemcutter Rin', merchant7: 'Quartermaster Vol', merchant8: 'Wanderer Nyx', keeper8: 'Warden Sol',
   scout1: 'Scout Bram', scout2: 'Scout Laila', scout3: 'Scout Finn', scout4: 'Scout Astrid', scout5: 'Scout Niko', scout6: 'Scout Mei', scout7: 'Scout Dax',
 };
 export const VILLAGERS = {
