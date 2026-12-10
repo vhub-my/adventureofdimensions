@@ -76,7 +76,7 @@ export class Room {
       case 'beds': asleep(); this.from.set(0, 3.4, 2.2); this.to.set(0, 0.6, -2.6); break;
       case 'awake': this.pose(A, -0.9, 0, -0.2, Math.PI / 2); this.pose(G, 0.9, 0, -0.2, -Math.PI / 2); this.from.set(0, 1.9, 4.4); this.to.set(0, 1.1, 0); break;
       case 'plank': this.pose(A, -1.6, 0, 0.9, Math.PI / 2); this.pose(G, 0.7, 0, 0.9, -Math.PI / 2); plankUp = 0.5; this.from.set(-0.2, 1.0, 3.4); this.to.set(-0.7, 0.3, 0.9); break;
-      case 'scroll': this.pose(A, -1.6, 0, 0.9, Math.PI / 2); this.pose(G, 0.4, 0, 0.9, -Math.PI / 2); plankUp = 1.3; scroll = true; glow = 0.6; this.from.set(-0.6, 1.5, 2.6); this.to.set(-0.6, 0.1, 0.9); break;
+      case 'scroll': this.pose(A, -1.6, 0, 0.9, Math.PI / 2); this.pose(G, 0.4, 0, 0.9, -Math.PI / 2); plankUp = 1.3; scroll = true; glow = 0.6; this.from.set(0.2, 2.5, 3.6); this.to.set(-0.6, 0.3, 0.9); break;
       case 'touch': case 'flash': this.pose(A, -1.4, 0, 0.9, Math.PI / 2); this.pose(G, 0.2, 0, 0.9, -Math.PI / 2); plankUp = 1.3; scroll = true; glow = 3 + Math.sin(t * 9) * 0.8; this.from.set(1.6, 1.7, 3.6); this.to.set(-0.6, 0.6, 0.9); break;
       case 'morning': night = false; this.pose(A, -0.9, 0, 0.4, 0.3); this.pose(G, 0.9, 0, 0.4, -0.3); this.from.set(4.6, 3.4, 5.8); this.to.set(0, 1, -1); break;
       default: night = false; jewel = true; this.pose(A, -0.6, 0, -1.6, Math.PI); this.pose(G, 0.9, 0, -1.6, Math.PI); this.from.set(1.9, 2.3, -0.4); this.to.set(0.4, 1.6, -3.9);
