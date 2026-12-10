@@ -219,7 +219,26 @@ export function introSlides() {
     { cam: 'dream', text: 'In the world of dimensions, six young champions felt the scroll awaken — and set out to meet the children it had chosen.' },
   ];
 }
-export function endingSlides() {
+// Opening for party play: works for any number and mix of heroes.
+export function partyIntroSlides() {
+  return [
+    { cam: 'zone0', text: 'Once, the world was whole — one land beneath one sky, watched over by seven gentle guardians.' },
+    { cam: 'zone8', text: 'Then Malgrath, the Void King, stole the Jewel of Dimension. With one terrible word he shattered the world into nine drifting dimensions.' },
+    { cam: 'zone7', text: 'Monsters poured from the cracks between them. One by one the guardians fell under his shadow, and the roads grew dark.' },
+    { cam: 'zone4', text: 'But in every dimension someone refused to give up: a knight of the mountains, a ranger of the dunes, a bombardier of the lava fields...' },
+    { cam: 'zone6', text: '...a tidecaller of the sea, a mage of the crystal hollows, a blade of the frozen north — and two children from the Waking World, pulled in by a dusty old scroll.' },
+    { cam: 'zone0', text: 'In Valley Village, Elder Rowan lit the Beacon of Calling. Its light crossed every dimension, and the heroes followed it.' },
+    { cam: 'flash', text: 'Alone, each of them would fall. Together, they might just mend the world. Your party gathers at the fountain...' },
+  ];
+}
+export function endingSlides(party) {
+  if (party) return [
+    { cam: 'zone8', text: "The Jewel of Dimension blazed in the party's hands. Malgrath's throne cracked, and the shadows fell apart like smoke." },
+    { cam: 'zone6', text: 'The nine dimensions drifted together again: valley and woods, sand and sea, mountain, frost, crystal and fire.' },
+    { cam: 'zone0', text: 'In Valley Village the Beacon burned gold. Elder Rowan wept, the smith rang her anvil like a bell, and the feast lasted three days.' },
+    { cam: 'zone0', text: 'No single hero could have done it. They had crossed every dimension side by side — and one world, whole again, would never forget their names.' },
+    { cam: 'zone0', text: 'THE END', end: true },
+  ];
   return [
     { cam: 'dream', text: "The Jewel of Dimension blazed. Malgrath's throne cracked, and the shadows fell apart like smoke." },
     { cam: 'dream', text: 'The nine dimensions drifted together again: valley and woods, sand and sea, mountain, frost, crystal and fire. One world, whole.' },

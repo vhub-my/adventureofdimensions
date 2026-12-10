@@ -67,7 +67,7 @@ export class Room {
   pose(m, x, y, z, ry, lying) { m.position.set(x, y, z); m.rotation.set(lying ? -Math.PI / 2 : 0, lying ? 0 : ry, 0); }
   // returns false for slides rendered from the game world ("dream")
   apply(cam, t) {
-    if (cam === 'dream') return false;
+    if (cam === 'dream' || cam.startsWith('zone')) return false;
     const A = this.austin, G = this.abigail;
     let night = true, glow = 0, plankUp = 0, scroll = false, jewel = false;
     const asleep = () => { this.pose(A, -2.3, 0.72, -1.55, 0, true); this.pose(G, 2.3, 0.72, -1.55, 0, true); };

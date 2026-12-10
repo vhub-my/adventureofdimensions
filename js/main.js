@@ -1,7 +1,7 @@
 // Adventure of Dimensions — main game.
 import * as THREE from 'three';
 import { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } from './world.js';
-import { HEROES, HERO_ORDER, TIERS, TIER_COST, POTION_COST, ZONE_INFO, buildQuest, VILLAGERS, introSlides, endingSlides } from './data.js';
+import { HEROES, HERO_ORDER, TIERS, TIER_COST, POTION_COST, ZONE_INFO, buildQuest, VILLAGERS, introSlides, partyIntroSlides, endingSlides } from './data.js';
 import { heroModel, npcModel, mobModel, animateHumanoid, nameSprite } from './models.js';
 import { makePortraits, Room } from './scenes.js';
 import { Net } from './net.js';
@@ -682,7 +682,7 @@ function damageMob(m, d, kx, kz) {
 function creditKill(ev) {
   if (Math.hypot(ev.x - P.pos.x, ev.zz - P.pos.z) > 55) return;
   let mates = 0; for (const o of others.values()) if (o.pos.distanceTo(P.pos) < 45) mates++;
-  gainXp(ev.xp * (1 + 0.1 * mates)); P.coins += ev.c; P.kills++;
+  gainXp(ev.xp * (1 + 0.1 * mates) * (nightF > 0.6 ? 1.25 : 1)); P.coins += ev.c; P.kills++;
   const s = quest[P.step];
   if (ev.b) {
     sfx.level(); banner(ev.n.split(',')[0] + ' is defeated!', ZONE_INFO[ev.z].shard ? 'The party gains the ' + ZONE_INFO[ev.z].shard : 'The Void King has fallen');
@@ -705,9 +705,9 @@ function slam(m) {
   net.send({ t: 'slam', x: r2(m.pos.x), y: r2(m.pos.y), z: r2(m.pos.z), r: R, d: Math.round(m.dmg * 1.5), c: m.def.accent || 0xffffff });
 }
 function spawnMobs(dt) {
-  spawnT -= dt; if (spawnT > 0 || P.down) return; spawnT = 1.1;
+  spawnT -= dt; if (spawnT > 0 || P.down) return; spawnT = nightF > 0.6 ? 0.7 : 1.1;
   let near = 0; for (const m of mobs) if (!m.boss && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 48) near++;
-  if (near >= 8) return;
+  if (near >= (nightF > 0.6 ? 12 : 8)) return;
   const a = rand(Math.PI * 2), d = rand(20, 36), x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d;
   if (x < 6 || z < 6 || x > WORLD - 6 || z > WORLD - 6 || inSafe(x, z)) return;
   for (const o of others.values()) if (Math.hypot(o.pos.x - x, o.pos.z - z) < 12) return;
@@ -1115,7 +1115,7 @@ function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).text
 function updateHud() {
   $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%'; setText('hpText', `${Math.ceil(P.hp)} / ${P.maxHp}`);
   $('xpFill').style.width = (P.xp / xpNeed(P.level) * 100) + '%';
-  setText('pName', `${P.name} — ${hero().title}`); setText('lvl', 'Lv ' + P.level); setText('coins', '● ' + P.coins); setText('pots', '✚ ' + P.potions);
+  setText('pName', `${P.name} — ${hero().title}`); setText('lvl', 'Lv ' + P.level); { const hr = (sunAngle(dayPhase()) / (Math.PI * 2) * 24 + 6) % 24; setText('clock', (nightF > 0.6 ? '☾ ' : '☀ ') + String(hr | 0).padStart(2, '0') + ':' + String((hr % 1) * 60 | 0).padStart(2, '0')); } setText('coins', '● ' + P.coins); setText('pots', '✚ ' + P.potions);
   const s = quest[P.step];
   setText('questText', s ? s.text + (s.type === 'kill' ? ` (${P.kc}/${s.n})` : '') : 'The dimensions are whole again. Explore freely!');
   const ab = hero().ability, cd = Math.max(0, P.abilCd);
@@ -1134,16 +1134,44 @@ function updateHud() {
 }
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// ------------------------------------------------------------ atmosphere
-const skyT = new THREE.Color(), lightCur = { v: 1 };
-function updateSky(dt) {
-  const z = world.zoneAt(P.pos.x, P.pos.z);
-  if (z !== curZone) { curZone = z; if (mode === 'play') banner(ZONE_INFO[z].name, z === 0 ? 'A peaceful land of meadows and rivers' : 'Monsters here are stronger'); }
+// ------------------------------------------------------------ atmosphere, day & night
+// The clock comes from real time, so everyone in a party sees the same sun and moon.
+const DAY_LEN = 720; // seconds for a full day
+function dayPhase() { return ((Date.now() / 1000 + dayOffset) % DAY_LEN) / DAY_LEN; } // 0 = sunrise
+let dayOffset = 0, nightF = 0, wasNight = false;
+const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const skyT = new THREE.Color(), lightCur = { v: 1 }, duskC = new THREE.Color(1.0, 0.55, 0.3), nightC = new THREE.Color(0.006, 0.01, 0.035);
+const sky = new THREE.Group(); scene.add(sky);
+const sunM = new THREE.Mesh(new THREE.BoxGeometry(26, 26, 1), new THREE.MeshBasicMaterial({ color: 0xfff2b0, fog: false }));
+const moonM = new THREE.Mesh(new THREE.BoxGeometry(18, 18, 1), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, fog: false }));
+const starGeo = new THREE.BufferGeometry();
+{ const a = []; for (let i = 0; i < 260; i++) { const u = Math.random() * Math.PI * 2, v = Math.random() * 0.95 + 0.05, r = 300; a.push(Math.cos(u) * Math.sqrt(1 - v * v) * r, v * r, Math.sin(u) * Math.sqrt(1 - v * v) * r); } starGeo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); }
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+sky.add(sunM, moonM, stars);
+const sunAngle = (ph) => (ph < 0.65 ? ph / 0.65 * Math.PI : Math.PI + (ph - 0.65) / 0.35 * Math.PI);
+function updateSky(dt, x = P.pos.x, z = P.pos.z) {
+  const zn = world.zoneAt(x, z);
+  if (zn !== curZone) { curZone = zn; if (mode === 'play') banner(ZONE_INFO[zn].name, zn === 0 ? 'A peaceful land of meadows and rivers' : 'Monsters here are stronger'); }
+  const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
+  nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
+  const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
   const zi = ZONE_INFO[curZone]; skyT.setRGB(zi.sky[0], zi.sky[1], zi.sky[2]);
-  scene.background.lerp(skyT, Math.min(1, dt * 1.2)); scene.fog.color.copy(scene.background);
-  lightCur.v += (zi.light - lightCur.v) * Math.min(1, dt * 1.2);
-  world.matSolid.color.setScalar(lightCur.v); world.matWater.color.setScalar(lightCur.v);
-  amb.intensity = 1.5 * lightCur.v; sun.intensity = 1.5 * lightCur.v;
+  skyT.lerp(duskC, dusk * 0.55).lerp(nightC, nightF * 0.96);
+  scene.background.lerp(skyT, Math.min(1, dt * 1.5)); scene.fog.color.copy(scene.background);
+  const L = zi.light * (1 - 0.78 * nightF);
+  lightCur.v += (L - lightCur.v) * Math.min(1, dt * 1.5);
+  world.matSolid.color.setRGB(lightCur.v * (1 + dusk * 0.06), lightCur.v, lightCur.v * (1 + nightF * 0.25));
+  world.matWater.color.copy(world.matSolid.color);
+  amb.intensity = 1.5 * (0.35 + 0.65 * lightCur.v); sun.intensity = 1.5 * lightCur.v;
+  // sun, moon and stars ride with the camera
+  sky.position.copy(camera.position);
+  const ang = sunAngle(ph);
+  sunM.position.set(Math.cos(ang) * 320, Math.sin(ang) * 320, 60); sunM.lookAt(sky.position);
+  moonM.position.set(-Math.cos(ang) * 320, -Math.sin(ang) * 320, -60); moonM.lookAt(sky.position);
+  sunM.visible = sunM.position.y > -30; moonM.visible = moonM.position.y > -30;
+  stars.material.opacity = nightF * (curZone === 8 ? 0.4 : 0.95); stars.rotation.y = ang * 0.2;
+  const night = nightF > 0.6;
+  if (night !== wasNight) { wasNight = night; if (mode === 'play') toast(night ? 'Night falls — more monsters prowl, but they give bonus XP' : 'The sun rises — the land grows calmer', night ? '#b8c8ff' : '#ffe08a'); }
 }
 
 // ------------------------------------------------------------ title, hero select, cutscenes
@@ -1170,7 +1198,7 @@ async function startFromTitle(kind) {
   const s = loadSave();
   show('title', false);
   if (s) { applySave(s); P.name = name || HEROES[s.hero].name; setHero(s.hero); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
-  else startCut(introSlides(), () => showSelect());
+  else startCut(kind === 'solo' ? introSlides() : partyIntroSlides(), () => showSelect());
 }
 $('bSolo').addEventListener('click', () => startFromTitle('solo'));
 $('bHost').addEventListener('click', () => startFromTitle('host'));
@@ -1213,7 +1241,9 @@ async function beginPlay(fresh) {
   teleport(P.pos.x, P.pos.y, P.pos.z);
   mode = 'play'; modal = null; show('hud'); show('touch', isTouch); show('loading', false); show('downed', false);
   drawShards(); hotbarKey = ''; drawHotbar(); curZone = -1; P.safeT = 3; P.down = false;
-  if (fresh) { flash(); say('Adventure of Dimensions', [`${P.name} tumbles out of the light and lands in soft grass, beside a village fountain.`, 'This is the Dimension of Valley. Someone here must know what is going on... look for the village elder.']); }
+  if (fresh) { flash(); say('Adventure of Dimensions', net.on
+      ? [`${P.name} follows the Beacon's light to the fountain of Valley Village, where the party is gathering.`, 'Elder Rowan called you all here. Find him in the stone hall — and stay close to your friends: you share quests, rewards and danger.']
+      : [`${P.name} tumbles out of the light and lands in soft grass, beside a village fountain.`, 'This is the Dimension of Valley. Someone here must know what is going on... look for the village elder.']); }
   saveGame();
 }
 
@@ -1233,7 +1263,7 @@ $('bCutNext').addEventListener('click', cutNext);
 $('bCutSkip').addEventListener('click', cutEnd);
 function startEnding() {
   closeModal(); exitLock();
-  startCut(endingSlides(), () => { mode = 'play'; show('hud'); show('touch', isTouch); const w = world.waystones[0]; teleport(w.x + 1.5, w.y, w.z + 0.5); toast('The world is at peace. Keep exploring with your friends!', '#ffd75e'); saveGame(); });
+  startCut(endingSlides(net.on || others.size > 0), () => { mode = 'play'; show('hud'); show('touch', isTouch); const w = world.waystones[0]; teleport(w.x + 1.5, w.y, w.z + 0.5); toast('The world is at peace. Keep exploring with your friends!', '#ffd75e'); saveGame(); });
 }
 
 // ------------------------------------------------------------ main loop
@@ -1244,12 +1274,16 @@ function frame(now) {
   if (mapRow < 160) mapStep(mode === 'play' ? 1 : 3);
 
   if (mode === 'boot' || mode === 'title' || mode === 'select' || mode === 'cut') {
-    const left = world.update(320, 340, mode === 'boot' ? 3 : 1);
+    let fx = 320, fz = 340, fy = 28;
+    const cc = mode === 'cut' && cut ? cut.slides[cut.i].cam : '';
+    if (cc.startsWith('zone')) { const zn = ZONES[+cc.slice(4)], st = zn.altar && +cc.slice(4) !== 0 ? zn.altarSite : zn.campSite; fx = st.x; fz = st.z; fy = st.h + 2; }
+    const left = world.update(fx, fz, mode === 'boot' ? 3 : 2);
     if (mode === 'boot') { $('loading').textContent = `Building the world… ${Math.max(0, 100 - left)}%`; if (left === 0) showTitle(); }
     let useRoom = false;
     if (mode === 'cut' && cut) { cut.t += dt; useRoom = room.apply(cut.slides[cut.i].cam, cut.t); }
     if (useRoom) { renderer.render(room.scene, room.camera); return; }
-    const a = time * 0.07; camera.position.set(320 + Math.sin(a) * 46, 52, 340 + Math.cos(a) * 46); camera.lookAt(320, 28, 340);
+    const a = time * 0.07; camera.position.set(fx + Math.sin(a) * 46, fy + 24, fz + Math.cos(a) * 46); camera.lookAt(fx, fy, fz);
+    updateSky(dt, fx, fz);
     if (P.model) P.model.visible = false;
     updateFx(dt); renderer.render(scene, camera); return;
   }
@@ -1262,7 +1296,7 @@ function frame(now) {
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) { net.on = false; toast('Lost connection to the party — continuing solo', '#ffb0a0'); show('roomTag', false); for (const o of others.values()) if (o.model) scene.remove(o.model); others.clear(); for (const m of mobs.slice()) if (!m.mine) removeMob(m); }
   world.update(P.pos.x, P.pos.z, 1);
-  updateSky(dt); music(dt);
+  music(dt);
 
   // hero model
   const M = P.model; M.visible = !P.fp;
@@ -1276,7 +1310,7 @@ function frame(now) {
   const js = quest[P.step]; const showJ = !!js && js.type === 'jewel';
   if (showJ && !jewel) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); const a = world.altars[8]; jewel.position.set(a.x, a.y + 4, a.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = world.altars[8].y + 4 + Math.sin(time * 2) * 0.3; }
-  updateCamera();
+  updateCamera(); updateSky(dt);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
@@ -1290,5 +1324,5 @@ function frame(now) {
 // network runs on a timer so the party stays alive even while the tab is in the background
 setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 200);
 buildNpcs();
-window.AOD = { P, world, mobs, net, quest, others, advance, teleport, summonBoss, get mode() { return mode; }, get modal() { return modal; } };
+window.AOD = { setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, get mode() { return mode; }, get modal() { return modal; } };
 requestAnimationFrame(frame);
