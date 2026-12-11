@@ -846,11 +846,11 @@ const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone) || way
 const wayWakeZone = (w) => (!w.id.startsWith('post') && prevStoryZone(w.zone) >= 0 ? prevStoryZone(w.zone) : w.zone);
 // link the next dimension's waystone as soon as its previous chapter is won (no need to walk there and touch it first)
 function linkNextWays(quiet) {
-  for (const w of world.waystones) {
-    if (P.ways.includes(w.id) || !wayEarly(w)) continue;
-    P.ways.push(w.id);
-    if (!quiet) toast(`The ${w.name} waystone has woken: travel straight to the ${ZONE_INFO[w.zone].name} from any waystone.`, '#9fe0ff');
-  }
+  const woke = [];
+  for (const w of world.waystones) { if (P.ways.includes(w.id) || !wayEarly(w)) continue; P.ways.push(w.id); woke.push(w); }
+  if (quiet || !woke.length) return;
+  toast(woke.length === 1 ? `The ${woke[0].name} waystone has woken: travel straight to the ${ZONE_INFO[woke[0].zone].name} from any waystone.`
+    : `New waystones woke: ${woke.map((w) => w.name).join(', ')}. Travel there from any waystone.`, '#9fe0ff');
 }
 const isMate = (o) => isMatePid(o.pid);
 
