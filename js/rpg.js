@@ -171,6 +171,31 @@ export function equip(P, bagIdx) {
   P.bag[bagIdx] = old ? { id: old.id, n: 1, ...(old.enh ? { enh: old.enh } : {}) } : null;
   return ok(`Equipped ${entryName(e)}.`);
 }
+// one number for how strong a set of stats is (for "Equip best" and the ▲▼ marks on spare gear)
+export function powerOf(S) {
+  if (!S) return 0;
+  return (S.atk || 0) * (1 + (S.crit || 0) / 200) * (1 + (S.cdr || 0) * 0.6) * (1 + (S.lifesteal || 0)) * (1 + Math.max(0, (S.speed || 1) - 1) * 0.3)
+    + (S.def || 0) * 1.5 + (S.maxHp || 0) * 0.08 + (S.regen || 0) * 2;
+}
+// the hero's power with `entry` worn in its slot instead of what is there now (null: cannot wear it)
+export function powerWith(P, entry) {
+  const it = entry && ITEMS[entry.id], slot = slotOf(it);
+  if (!slot || !canEquip(P, entry.id)) return null;
+  const Q = Object.assign({}, P, { equip: Object.assign({}, P.equip, { [slot]: { id: entry.id, enh: entry.enh || 0 } }) });
+  try { return powerOf(calcStats(Q)); } catch (e) { return null; }
+}
+export const BEST_SLOTS = ['weapon', 'armor', 'accessory', 'wings'];
+// put on the strongest weapon, armour, charm and wings from the bag (gear with special powers, like helmets, masks
+// and boots, is left as the player chose it)
+export function equipBest(P, slots = BEST_SLOTS) {
+  const done = [];
+  for (const slot of slots) {
+    let now = powerOf(calcStats(P)), best = -1, bestP = now * 1.002 + 0.01;
+    P.bag.forEach((e, i) => { if (!e || slotOf(ITEMS[e.id]) !== slot) return; const pw = powerWith(P, e); if (pw != null && pw > bestP) { bestP = pw; best = i; } });
+    if (best >= 0) { const name = entryName(P.bag[best]); if (equip(P, best).ok) done.push(name); }
+  }
+  return { ...ok(done.length ? `Now wearing: ${done.join(', ')}.` : 'You already wear your best gear.'), done };
+}
 export function unequip(P, slot) {
   const e = P.equip[slot]; if (!e) return no('Nothing equipped.');
   if (slot === 'weapon') return no('A hero always carries a weapon. Equip another to swap.');

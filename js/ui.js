@@ -191,7 +191,7 @@ export function initUI(G) {
   const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Charm', wings: 'Wings', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount' };
   const MOUNT_NAME = { strider: 'Strider', wolf: 'Frostwolf', drake: 'Drake' };
   let cur = null, opts = {}, sel = null, fresh = false;
-  const st = { bz: null, bm: null, rename: false, guide: 0, shop: 'buy', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
+  const st = { bagCat: 'all', swap: null, bz: null, bm: null, rename: false, guide: 0, shop: 'buy', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
   let bagSeen = null, newIds = new Set(), farmTimer = 0;
   if (G.isTouch) document.body.classList.add('touch');
 
@@ -426,39 +426,89 @@ export function initUI(G) {
       : slot === 'helmet' || slot === 'mask' || slot === 'boots' ? `No ${SLOT_NAME[slot]} yet. Camp merchants sell them: each one gives a power.` : `No ${SLOT_NAME[slot]} yet. Tap one in your bag, then Equip.`;
     for (const [col, list] of [[L, ['helmet', 'mask', 'armor', 'boots']], [R, ['weapon', 'wings', 'accessory']]]) for (const slot of list) {
       const e = P.equip[slot], label = cap(SLOT_NAME[slot]);
-      if (e && D.ITEMS[e.id]) { const c = cell({ id: e.id, n: 1, enh: e.enh || 0 }, { sel: isSel('equip', slot) }); col.append(slotEl(slot, label, c, rpg.entryName(e), () => pick('equip', slot), { sel: isSel('equip', slot) })); }
-      else { const c = el('div', 'cell ghost'); c.append(icon(slot === 'weapon' ? `w_${P.hero}_0` : SLOT_GHOST[slot])); col.append(slotEl(slot, label, c, '', () => { G.sfx('ui'); G.toast(emptyMsg(slot)); }, { empty: true })); }
+      const open = st.swap === slot, swapTo = () => { G.sfx('ui'); if (open) { st.swap = null; sel = null; } else { st.swap = slot; sel = e ? { src: 'equip', key: slot } : null; } render(); };
+      if (e && D.ITEMS[e.id]) { const c = cell({ id: e.id, n: 1, enh: e.enh || 0 }, { sel: open }); col.append(slotEl(slot, label, c, rpg.entryName(e), swapTo, { sel: open })); }
+      else { const c = el('div', 'cell ghost'); c.append(icon(slot === 'weapon' ? `w_${P.hero}_0` : SLOT_GHOST[slot])); col.append(slotEl(slot, label, c, '', swapTo, { empty: true, sel: open })); }
     }
-    // mount
-    { const has = P.mounts && P.mounts.length, c = el('div', 'cell' + (has && P.mount ? ' has' : ' ghost')); c.append(icon(has && P.mount ? 'mount_' + P.mount : 'mount_strider'));
-      R.append(slotEl('mount', 'Mount', c, has && P.mount ? (MOUNT_NAME[P.mount] || cap(P.mount)) : '', () => { if (!has) { G.sfx('ui'); G.toast('No mount yet. Stables sell whistles and horns.'); return; } pick('mount', 'mount'); }, { sel: isSel('mount', 'mount'), empty: !has })); }
-    // companion
-    { let pet = null; try { pet = G.pet ? G.pet() : null; } catch (e) { pet = null; }
-      const c = el('div', 'cell' + (pet ? ' has' : ' ghost') + (pet && !pet.out ? ' dim' : '')); c.append(svgEl(IC.petIcon(pet ? pet.kind : null), 'pico'));
-      if (pet) c.style.setProperty('--rc', (D.ELEMENTS[pet.elem] || {}).css || '#9fe0ff');
-      R.append(slotEl('pet', 'Companion', c, pet ? pet.name + (pet.out ? '' : ' (resting)') : '', () => { if (!pet) { G.sfx('ui'); G.toast('No companion yet. Visit the Companion Grove.'); return; } pick('pet', 'pet'); }, { sel: isSel('pet', 'pet'), empty: !pet })); }
+    stage.emptyMsg = emptyMsg;
     const hint = el('div', 'gear-hint', G.isTouch ? 'Drag to turn' : 'Drag to turn · point at gear to try it on');
-    add(stage, topRow, L, R, tryTag, add(el('div', 'gear-bot'), stats, hint));
+    const best = btn('★ Equip best', 'gold best-btn', () => { const r = rpg.equipBest(P); sel = null; st.swap = null; finish(r, 'equip', r.done && r.done.length ? 'equip' : 'ui'); });
+    best.title = 'Put on your strongest weapon, armour, charm and wings from the bag';
+    add(stage, topRow, L, R, tryTag, add(el('div', 'gear-bot'), best, stats, hint));
     setTry(tryOn);
     return { stage, setTry, tryOn };
   }
 
+  // kinds of things in the bag (worn gear lives on the hero; spare gear is its own kind)
+  const BAG_CATS = [['all', 'All'], ['potion', 'Potions'], ['use', 'Food & more'], ['mat', 'Materials'], ['gear', 'Spare gear'], ['ride', 'Mount & pet']];
+  function bagCat(e) {
+    const it = D.ITEMS[e.id]; if (!it) return 'use';
+    if (rpg.slotOf(it)) return 'gear';
+    if (it.type === 'material' || it.type === 'seed') return 'mat';
+    if (it.type === 'consumable' && (it.potion || /^(potion|elixir|brew)/.test(e.id))) return 'potion';
+    return 'use';
+  }
   function pBag(body) {
     const P = G.P, S = G.stats();
     // hero column: the gear stage
     const c1 = el('div', 'col gear-col'), gs = gearStage(P, S);
     c1.append(gs.stage);
-    // bag grid
-    const c2 = el('div', 'col'), cells = el('div', 'cells scroll'); cells.dataset.sc = 'bag';
-    add(c2, add(el('div', 'col-h'), el('span', null, `Bag ${bagCount(P)} / ${P.bag.length}`), btn('Sort', 'plain', () => { rpg.sortBag(P); sel = null; G.sfx('ui'); G.changed('bag'); render(); })), cells);
-    P.bag.forEach((e, i) => {
-      const c = cell(e, { sel: isSel('bag', i), isNew: !!e && newIds.has(e.id), on: e ? () => pick('bag', i) : null });
-      if (e && rpg.slotOf(D.ITEMS[e.id])) { // desktop: pointing at gear tries it on
-        c.addEventListener('pointerenter', (ev) => { if (ev.pointerType === 'mouse') gs.setTry(withItem(e)); });
-        c.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') gs.setTry(gs.tryOn); });
+    // the bag, by kind of item; spare gear only shows when you open a slot on the hero to swap it (or under Spare gear)
+    const c2 = el('div', 'col bagcol'), cells = el('div', 'cells scroll'); cells.dataset.sc = 'bag' + (st.swap || st.bagCat);
+    const tryHover = (c, e) => { if (e && rpg.slotOf(D.ITEMS[e.id])) { // desktop: pointing at gear tries it on
+      c.addEventListener('pointerenter', (ev) => { if (ev.pointerType === 'mouse') gs.setTry(withItem(e)); });
+      c.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') gs.setTry(gs.tryOn); }); } };
+    const head = add(el('div', 'col-h'), el('span', null, `Bag ${bagCount(P)} / ${P.bag.length}`));
+    if (st.swap) {
+      const slot = st.swap, base = rpg.powerOf(rpg.calcStats(P)), worn = P.equip[slot];
+      head.firstChild.textContent = `Swap ${SLOT_NAME[slot]}`;
+      head.append(btn('Back to bag', 'plain', () => { st.swap = null; sel = null; G.sfx('ui'); render(); }));
+      const list = [];
+      P.bag.forEach((e, i) => { if (e && rpg.slotOf(D.ITEMS[e.id]) === slot) list.push({ e, i, pw: rpg.powerWith(P, e) }); });
+      list.sort((a, b) => (b.pw ?? -1e9) - (a.pw ?? -1e9));
+      const wornBox = el('div', 'swap-worn');
+      add(wornBox, el('span', 'sl', 'Wearing'), worn && D.ITEMS[worn.id] ? add(el('span', 'nm'), el('b', null, rpg.entryName(worn))) : el('span', 'nm mute', 'Nothing'));
+      if (worn && slot !== 'weapon') wornBox.append(btn('Take off', 'alt', () => { const r = rpg.unequip(P, slot); if (r.ok) sel = null; finish(r, 'equip', 'equip'); }));
+      for (const { e, i, pw } of list) {
+        const c = cell(e, { sel: isSel('bag', i), isNew: newIds.has(e.id), dim: pw == null, on: () => pick('bag', i) });
+        if (pw != null && Math.abs(pw - base) > 0.05 * Math.max(1, base) / 10) c.append(el('i', 'pw ' + (pw > base ? 'up' : 'dn'), pw > base ? '▲' : '▼'));
+        tryHover(c, e); cells.append(c);
       }
-      cells.append(c);
-    });
+      add(c2, head, wornBox, cells);
+      if (!list.length) c2.append(el('div', 'note', slot === 'wings' || slot === 'helmet' || slot === 'mask' || slot === 'boots' ? gs.stage.emptyMsg(slot).replace(' Tap your wings in the bag, then Equip.', '') : `No other ${SLOT_NAME[slot]} in your bag. Shops and chests have more.`));
+      else c2.append(el('div', 'note', '▲ stronger than what you wear · ▼ weaker. Tap one to compare, then Equip.'));
+    } else {
+      head.append(btn('Sort', 'plain', () => { rpg.sortBag(P); sel = null; G.sfx('ui'); G.changed('bag'); render(); }));
+      const counts = {}; let spare = 0;
+      P.bag.forEach((e) => { if (!e) return; const k = bagCat(e); counts[k] = (counts[k] || 0) + 1; if (k === 'gear') spare++; });
+      counts.all = bagCount(P) - spare;
+      const chips = el('div', 'bagcats');
+      for (const [k, label] of BAG_CATS) {
+        const n = k === 'ride' ? null : counts[k] || 0;
+        chips.append(btn(label + (n ? ` ${n}` : ''), 'chip' + (st.bagCat === k ? ' on' : ''), () => { st.bagCat = k; sel = null; G.sfx('ui'); render(); }));
+      }
+      add(c2, head, chips, cells);
+      if (st.bagCat === 'ride') {
+        const has = P.mounts && P.mounts.length, mc = el('div', 'cell' + (has && P.mount ? ' has' : ' ghost')); mc.append(icon(has && P.mount ? 'mount_' + P.mount : 'mount_strider'));
+        mc.addEventListener('click', () => { if (!has) { G.sfx('ui'); G.toast('No mount yet. Stables sell whistles and horns.'); return; } pick('mount', 'mount'); }); if (isSel('mount', 'mount')) mc.classList.add('sel');
+        let pet = null; try { pet = G.pet ? G.pet() : null; } catch (e) { pet = null; }
+        const pc = el('div', 'cell' + (pet ? ' has' : ' ghost') + (pet && !pet.out ? ' dim' : '')); pc.append(svgEl(IC.petIcon(pet ? pet.kind : null), 'pico'));
+        if (pet) pc.style.setProperty('--rc', (D.ELEMENTS[pet.elem] || {}).css || '#9fe0ff');
+        pc.addEventListener('click', () => { if (!pet) { G.sfx('ui'); G.toast('No companion yet. Visit the Companion Grove.'); return; } pick('pet', 'pet'); }); if (isSel('pet', 'pet')) pc.classList.add('sel');
+        add(cells, add(el('div', 'ride'), mc, el('span', null, has && P.mount ? (MOUNT_NAME[P.mount] || cap(P.mount)) : 'Mount')), add(el('div', 'ride'), pc, el('span', null, pet ? pet.name : 'Companion')));
+      } else {
+        let shown = 0;
+        P.bag.forEach((e, i) => {
+          if (!e) return; const k = bagCat(e);
+          if (st.bagCat === 'all' ? k === 'gear' : k !== st.bagCat) return;
+          const c = cell(e, { sel: isSel('bag', i), isNew: newIds.has(e.id), on: () => pick('bag', i) }); tryHover(c, e); cells.append(c); shown++;
+        });
+        const free = P.bag.length - bagCount(P);
+        for (let j = 0; j < Math.min(free, st.bagCat === 'all' ? free : 0); j++) cells.append(cell(null));
+        if (!shown) c2.append(el('div', 'note', st.bagCat === 'gear' ? 'No spare gear. Gear you are not wearing shows up here.' : 'Nothing here yet.'));
+        if (st.bagCat !== 'gear' && spare) c2.append(el('div', 'note', `${spare} spare gear in your bag: tap a slot on your hero to swap, or see Spare gear.`));
+      }
+    }
     // right column: item details or the hero's stat sheet
     const entry = sel && (sel.src === 'mount' || sel.src === 'pet') ? null : selEntry(); let c3;
     if (sel && sel.src === 'mount') c3 = mountCol(P);
@@ -469,7 +519,7 @@ export function initUI(G) {
         if (i === 'weapon') acts.push(el('div', 'note', 'A hero always carries a weapon. Equip another one to swap.'));
         else acts.push(btn('Take off', 'alt', () => { const r = rpg.unequip(P, i); if (r.ok) sel = null; finish(r, 'equip', 'equip'); }));
       } else {
-        if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) sel = { src: 'equip', key: slot }; finish(r, 'equip', 'equip'); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
+        if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) { sel = { src: 'equip', key: slot }; if (st.swap) st.swap = slot; } finish(r, 'equip', 'equip'); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
         else if (it.type === 'consumable' || it.type === 'mount') acts.push(btn(it.type === 'mount' ? 'Learn' : it.potion ? 'Drink' : 'Use', 'gold', () => { const r = G.useItem(i) || { ok: false }; say(r.msg, r.ok); G.sfx(r.ok ? 'ui' : 'error'); G.changed(it.type === 'mount' ? 'mount' : 'bag'); if (cur) render(); badges(); }));
         if (it.type === 'consumable' && isFn(G.pinQuick)) { // pin to one of the two quick-use slots (next to the skills; keys 5 and 6)
           const q = (P.quick || ['', '']).indexOf(entry.id);
@@ -1233,7 +1283,7 @@ export function initUI(G) {
   function open(name, o) {
     if (!PANELS[name] || !G.P) return;
     cur = name; opts = o || {}; hideTip(true); sel = null; st.popIn = true; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
-    if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); }
+    if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); st.swap = null; }
     if (name === 'shop') st.shop = 'buy';
     if (name === 'guide' && opts.page) { const gi = (D.GUIDE || []).findIndex((pg) => pg.title === opts.page); if (gi >= 0) st.guide = gi; }
     if (name === 'account') st.reset = false;
