@@ -81,14 +81,14 @@ world.viewDist = isTouch ? 4 : 6;
 const FOG_OPEN = { near: 60, far: 620 }, FOG_CAVE = { near: (world.viewDist * 16 - 6) * 0.55, far: world.viewDist * 16 - 6 };
 scene.fog.near = FOG_OPEN.near; scene.fog.far = FOG_OPEN.far;
 const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: isTouch ? 8 : 4 });
-let horizonT = 0, underground = false; const _hz = {};
+let horizonT = 0, camBelow = false; const _hz = {};
 function horizonView(dt) {
   horizon.build(isTouch ? 6 : 10);
-  if ((horizonT -= dt) <= 0) { horizonT = 0.3; for (const k in _hz) delete _hz[k]; calcColumn(Math.floor(camera.position.x), Math.floor(camera.position.z), _hz); underground = camera.position.y < (_hz.h || 0) - 2; }
+  if ((horizonT -= dt) <= 0) { horizonT = 0.3; for (const k in _hz) delete _hz[k]; calcColumn(Math.floor(camera.position.x), Math.floor(camera.position.z), _hz); camBelow = camera.position.y < (_hz.h || 0) - 2; }
   const lc = world.lastC, vd = world.viewDist;
-  horizon.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, !underground);
+  horizon.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, !camBelow);
   if (fogBase) return; // underwater / in lava: underView owns the fog
-  const want = underground ? FOG_CAVE : FOG_OPEN, f = scene.fog, k = Math.min(1, dt * 3);
+  const want = camBelow ? FOG_CAVE : FOG_OPEN, f = scene.fog, k = Math.min(1, dt * 3);
   f.near += (want.near - f.near) * k; f.far += (want.far - f.far) * k;
 }
 { const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
