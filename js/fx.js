@@ -18,6 +18,8 @@
 //                  lob {a,b,dur,r}  pool {pos,r,dur}  web {pos}  freeze {pos}  poison {pos}  pull {a,b}  summon {pos}
 //                  split {pos}  explodeFuse {obj|pos,dur} -> { stop() }  explode {pos,r}  burrowIn {pos}  burrowOut {pos}
 //                  blink {a,b}  howl {pos,r}  heal {pos}  shieldBreak {pos}
+//                  boss abilities: windup {pos,r,dur,h}  shockwave {pos,r,sp,elem}  ringWarn {pos,r,dur}  spikes {a,b,elem,h}
+//                  strike {pos,r}  whirl {pos,dir,sp,dur,r,elem}  nova {pos,r,elem}  phase {pos,r,h,elem}  meteorHit {pos,r,elem}
 //                aura kinds for statuses: slow | poison | root | shield | stealth | enrage (plus the ones above)
 //   world      : ritual(kind, o)   light {pos}  break {pos,to}  bell {pos,r}  bossArrive {pos,r}  geyser {pos,dur,warn}
 //                  warp {a,b}  vent {pos}  bounce {pos}   (all take an optional color)
@@ -918,6 +920,69 @@ const MOB = {
     const { x, y, z } = at(fx, o.pos), c = o.color ?? 0x9fd8ff, hi = tint(c, 0.6), r = o.r || 1.3;
     const s = fx._sh('orb', false, hi, x, y + 0.9, z, 0.3); s.mode = 2; s.a0 = r; s.a1 = r * 1.6; s.o = 0.6; fx._ring(x, y, z, r * 1.8, c, 0.4); fx._glow(x, y + 0.9, z, r * 3, hi, 0.2);
     for (let i = fx._n(14); i-- > 0;) { const a = rnd(TAU), u = rnd(-0.3, 1), q = Math.sqrt(1 - Math.min(1, u * u)), sp = rnd(3, 6), p = fx._p(x + Math.cos(a) * q * r, y + 0.9 + u * r, z + Math.sin(a) * q * r, Math.cos(a) * q * sp, u * sp + 1.5, Math.sin(a) * q * sp, rnd(0.5, 0.9), rnd(0.1, 0.2), 0xffffff, c, i % 3 === 0); p.g = 16; p.stretch = 0.1; p.floor = y; }
+  },
+  // ---- boss signature abilities (see docs/BOSSES.md). All take an optional color and elem ('earth'|'fire'|'water'|'wind'|'none').
+  windup(fx, o) { // charging rune circle under a boss: spinning bands, motes sucked inward, a swelling glow; lasts o.dur
+    const { x, y, z } = at(fx, o.pos), r = o.r || 3, dur = Math.max(0.2, o.dur || 1), c = o.color ?? DNG.v, hi = tint(c, 0.55);
+    fx.pri = true; let s = fx._sh('band', false, c, x, y + 0.13, z, dur); fx.pri = false; s.a0 = r * 0.4; s.a1 = r; s.ease = 1; s.o = 0.95; s.hold = 0.92; s.spin = 2.5; s.pulse = 0.3;
+    s = fx._sh('ring', false, hi, x, y + 0.14, z, dur); s.a0 = r * 0.3; s.a1 = r * 0.82; s.ease = 1; s.o = 0.55; s.hold = 0.92; s.spin = -4;
+    s = fx._sh('disc', false, dark(c, 0.5), x, y + 0.1, z, dur); s.a0 = r * 0.2; s.a1 = r; s.ease = 1; s.o = 0.35; s.hold = 0.92;
+    const g = fx._glow(x, y + (o.h || 1.5), z, r * 1.6, c, dur); g.a0 = r * 0.3; g.ease = 2; g.hold = 0.9; g.pulse = 0.35;
+    fx._em(dur, 26, (m) => { const a = rnd(TAU), p = fx._orb(x, y + rnd(0.1, 1.6), z, r * rnd(0.9, 1.3), a, 3 + m.t * 5, -r * 1.1, rnd(0.2, 1.4), 0.8, rnd(0.08, 0.15), m.i & 1 ? 0xffffff : hi, c, true); p.stretch = 0.15; });
+  },
+  shockwave(fx, o) { // a wall of force rolling out from pos to radius r at speed sp (jump over it!)
+    const { x, y, z } = at(fx, o.pos), r = o.r || 12, sp = o.sp || 9, T = Math.max(0.3, r / sp), c = o.color ?? DNG.hi, hi = tint(c, 0.55), e = o.elem || 'earth';
+    const W = (key, add, col, h, op) => { const s = fx._sh(key, add, col, x, y + (key === 'cyl' ? 0.02 : 0.1), z, T); s.a0 = 0.5; s.a1 = r; s.b0 = s.b1 = h; s.ease = 1; s.o = op; s.hold = 0.75; s.fin = 0.05; return s; };
+    W('cyl', false, c, 1.1, 0.6); W('rim', true, 0xffffff, 1, 0.9); W('band', false, hi, 1, 0.85); if (!fx.low) W('cyl', true, hi, 0.5, 0.4);
+    fx._em(T, fx.low ? 22 : 40, (m) => { const k = m.t / T, rr = 0.5 + (r - 0.5) * k, a = rnd(TAU); if (m.i & 1) fx._dust(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr, 1, 0.2); else fx._puff(e, x + Math.cos(a) * rr, y + 0.2, z + Math.sin(a) * rr, 1, 2.2, 0.8, true); });
+  },
+  ringWarn(fx, o) { // telegraph for a shockwave: pulsing outer band at r and bright rings sweeping outward over dur
+    const { x, y, z } = at(fx, o.pos), r = o.r || 12, dur = Math.max(0.2, o.dur || 1), c = o.color ?? DNG.c;
+    fx.pri = true; let s = fx._sh('band', false, c, x, y + 0.12, z, dur); fx.pri = false; s.a0 = s.a1 = r; s.o = 0.9; s.hold = 0.95; s.pulse = 0.4;
+    for (let i = 0; i < 3; i++) { s = fx._sh('rim', false, tint(c, 0.4), x, y + 0.13, z, Math.min(0.7, dur)); s.a0 = 0.6; s.a1 = r; s.ease = 1; s.o = 0.8; s.delay = i * dur / 3; }
+  },
+  spikes(fx, o) { // a line of spikes (roots, rock, ice, crystal, flame) erupting from a to b, nearest first
+    const a = at(fx, o.a), b = at(fx, o.b), len = a.distanceTo(b); if (len < 0.5) return; const c = o.color ?? DNG.hi, hi = tint(c, 0.5), e = o.elem || 'earth', n = Math.min(fx.low ? 7 : 11, Math.ceil(len / 1.7));
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n, px = a.x + (b.x - a.x) * f + rs(0.3), pz = a.z + (b.z - a.z) * f + rs(0.3), h = rnd(1.3, 2.3) * (o.h || 1), s = fx._sh('cone', false, i & 1 ? hi : c, px, a.y + h * 0.5, pz, 0.85);
+      s.m.quaternion.setFromUnitVectors(DOWN, _d.set(rs(0.25), 1, rs(0.25)).normalize()); s.a0 = 0.15; s.a1 = 0.42; s.b0 = 0.2; s.b1 = h; s.o = 0.95; s.hold = 0.6; s.delay = f * 0.22; s.ease = 0;
+      if (i % 2 === 0) fx._later(f * 0.22, () => fx._puff(e, px, a.y + 0.3, pz, 2, 2.6, 0.8));
+    }
+    fx._tube(a.x, a.y + 0.15, a.z, _d.set(b.x - a.x, 0, b.z - a.z).normalize(), len, 0.5, c, 0.5, false).o = 0.5;
+  },
+  strike(fx, o) { // a bolt from the sky onto pos
+    const { x, y, z } = at(fx, o.pos), c = o.color ?? 0xffe066, sd = rnd(99);
+    _a.set(x + rs(2), y + 18, z + rs(2)); _b.set(x, y + 0.1, z); fx._bolt(_a, _b, c, 0.3, 0.3, false, sd).o = 1; fx._bolt(_a, _b, 0xffffff, 0.1, 0.26, false, sd);
+    fx._glow(x, y + 0.6, z, 4, c, 0.3); fx._ring(x, y, z, o.r || 2.4, c, 0.4); fx._edge(x, y, z, o.r || 2.4, 0xffffff, 0.4); fx._spray(x, y + 0.3, z, 10, 0xffffff, c, 4, 1, 10, 0.12, true, 0.12);
+    const s = fx._sh('disc', false, 0x1a1420, x, y + 0.08, z, 1.1); s.a0 = s.a1 = (o.r || 2.4) * 0.5; s.o = 0.5; s.hold = 0.4;
+  },
+  whirl(fx, o) { // a whirlwind / waterspout / firestorm travelling from pos along dir at sp for dur seconds
+    const p = at(fx, o.pos), d = (fx._dir(o.dir) || FWD).clone(), sp = o.sp || 5, dur = Math.max(0.3, o.dur || 3), r = o.r || 1.8, c = o.color ?? 0xd8f4ff, hi = tint(c, 0.5), e = o.elem || 'wind', vx = d.x * sp, vz = d.z * sp;
+    const L = (key, add, col, oy, a, b, op, spin) => { const s = fx._sh(key, add, col, p.x, p.y + oy, p.z, dur); s.vx = vx; s.vz = vz; s.a0 = a * 0.4; s.a1 = a; s.b0 = s.b1 = b; s.o = op; s.spin = spin; s.hold = 0.85; s.fin = 0.3; s.ease = 0; return s; };
+    L('cyl', false, c, 0, r * 0.75, 4.2, 0.4, 7).pulse = 0.3; L('cyl', true, hi, 0, r * 0.35, 5, 0.45, -9);
+    for (let i = 0; i < 3; i++) L('arc', false, i === 1 ? 0xffffff : c, 0.6 + i * 1.3, r * (0.7 + i * 0.25), 1, 0.85, 14 + i * 3);
+    fx._em(dur, fx.low ? 14 : 26, (m) => { const cx = p.x + vx * m.t, cz = p.z + vz * m.t, q = fx._orb(cx, p.y + rnd(0, 0.6), cz, r * rnd(0.4, 1), rnd(TAU), 9, 0.3, rnd(2, 5), 0.6, rnd(0.08, 0.16), m.i & 1 ? 0xffffff : hi, c, m.i & 1); q.stretch = 0.2; if (m.i % 3 === 0) fx._dust(cx, p.y, cz, 1, r * 0.6, e === 'fire' ? 0x5a3020 : e === 'water' ? 0xbfeaff : DNG.dust); });
+  },
+  nova(fx, o) { // a charged blast of radius r around pos: dome, double shock ring, sky pillar, element debris
+    const { x, y, z } = at(fx, o.pos), r = o.r || 7, c = o.color ?? DNG.c, hi = tint(c, 0.55), e = o.elem || 'none';
+    fx._dome(x, y, z, r, c, 0.55, 0.5); fx._ring(x, y, z, r * 1.15, c, 0.55); fx._edge(x, y, z, r * 1.15, 0xffffff, 0.55); fx._wall(x, y, z, r, 1.8, hi, 0.5);
+    fx._ring(x, y + 0.04, z, r * 1.5, hi, 0.75, true).delay = 0.1; fx._pil(x, y, z, Math.min(2.5, r * 0.25), 22, c, 0.7); fx._glow(x, y + 1.5, z, r * 1.8, hi, 0.4);
+    fx._crown(e, x, y, z, r * 0.7, 12, 1.2); fx._spray(x, y + 0.6, z, 18, 0xffffff, c, 6 + r * 0.5, 1.1, 10, 0.2, true, 0.1); fx._linger(e, x, y, z, r * 0.8, 0.8, 18);
+    const s = fx._sh('disc', false, 0x1c1210, x, y + 0.08, z, 1.6); s.a0 = s.a1 = r * 0.7; s.o = 0.45; s.hold = 0.4;
+  },
+  phase(fx, o) { // a boss transforms: implosion, then a sky pillar, shock dome and spinning element crown
+    const { x, y, z } = at(fx, o.pos), r = o.r || 5, c = o.color ?? DNG.v, hi = tint(c, 0.55), e = o.elem || 'none', h = o.h || 3;
+    let s = fx._ring(x, y, z, r * 1.6, c, 0.6); s.a0 = r * 1.6; s.a1 = 0.4; s.ease = 2; const g = fx._glow(x, y + h * 0.5, z, r * 1.2, hi, 0.6); g.a0 = r * 2; g.a1 = r * 0.4;
+    for (let i = fx._n(20); i-- > 0;) fx._orb(x, y + rnd(0.2, h), z, r * rnd(1.2, 1.8), rnd(TAU), 6, -r * 2.6, rnd(-0.5, 0.5), 0.55, rnd(0.1, 0.18), 0xffffff, c, true);
+    fx._later(0.55, () => {
+      fx._pil(x, y, z, r * 0.35, 40, c, 1.2); fx._dome(x, y, z, r * 1.1, c, 0.8, 0.5); fx._ring(x, y, z, r * 2.2, c, 0.8); fx._edge(x, y, z, r * 2.2, 0xffffff, 0.8); fx._wall(x, y, z, r * 2.2, 2.6, hi, 0.8);
+      for (let i = 0; i < 3; i++) { const k = fx._arc(x, y + 0.8 + i * h * 0.35, z, r * (0.6 + i * 0.2), i === 1 ? 0xffffff : c, 0.9, i & 1 ? -15 : 15, false, i * 2); k.a1 = r * (1 + i * 0.3); k.vy = 1.2; }
+      fx._crown(e, x, y, z, r * 0.9, 14, 1.4); fx._spray(x, y + h * 0.5, z, 22, 0xffffff, c, 8, 1.2, 9, 0.22, true, 0.1); fx._linger(e, x, y, z, r, 1.2, 24); fx.flash(c, 0.22, 0.6);
+    });
+  },
+  meteorHit(fx, o) { // heavy impact for meteor / rock / ice rain (element debris, scorch)
+    const { x, y, z } = at(fx, o.pos), r = o.r || 2.4, e = o.elem || 'fire', c = o.color ?? (PAL[e] || PAL.fire).c;
+    fx._impact(PAL[e] ? e : 'fire', x, y, z, r, 3, fx.low); fx._ring(x, y, z, r * 1.2, c, 0.4);
   },
 };
 

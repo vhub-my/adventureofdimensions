@@ -1089,7 +1089,7 @@ function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
   const lvl = o.lvl || (kind === 'avatar' ? def.lvl : R.mobLevel(zone, kind, nightF > 0.6));
   const st = R.mobStats(lvl, def, kind);
   let elem = o.elem || def.elem; if (elem === 'random' || (def.cycle && !o.elem)) elem = ELEM_ORDER[Math.random() * 4 | 0];
-  const model = mobModel({ ...def, elem, mini: kind === 'mini', boss: kind === 'boss' || kind === 'rift' || kind === 'titan' }); scene.add(model);
+  const model = mobModel({ ...def, elem, mini: kind === 'mini', boss: kind === 'boss' || kind === 'rift' || kind === 'titan', champ: kind !== 'mob' && kind !== 'totem' }); scene.add(model);
   skyFx.prepare(model);
   const swim = !!(model.userData.swim || def.swim);
   const fly = swim ? '' : model.userData.fly || def.fly || (def.model === 'flyer' || def.model === 'wisp' ? 'fly' : '');
@@ -1308,12 +1308,13 @@ const POOL_COL = { gel: 0x7fe08a, poison: 0x9be04a, spore: 0xb8a0ff, burn: 0xff7
 function hazard(h, send = true) {
   h.w = clamp(num(h.w, 0.8), 0, 4); h.r = clamp(num(h.r, 2), 0.3, 30); h.d = clamp(num(h.d), 0, 1e5); if (typeof h.e === 'string') h.e = ELEM_ORDER.indexOf(h.e);
   hazardFx(h, true); hazards.push(h);
-  if (send) net.send({ t: 'hz', h: { s: h.s, x: r2(h.x), y: r2(h.y), z: r2(h.z), r: r2(h.r), bx: h.bx !== undefined ? r2(h.bx) : undefined, bz: h.bz !== undefined ? r2(h.bz) : undefined, dx: h.dx !== undefined ? r2(h.dx) : undefined, dz: h.dz !== undefined ? r2(h.dz) : undefined, a: h.a, lw: h.lw, w: r2(h.w), d: Math.round(h.d), e: h.e, st: h.st, pl: h.pl, pk: h.pk, c: h.c, fs: h.fs, ff: h.ff, q: h.q, ox: h.ox !== undefined ? r2(h.ox) : undefined, oy: h.oy !== undefined ? r2(h.oy) : undefined, oz: h.oz !== undefined ? r2(h.oz) : undefined } });
+  if (send) net.send({ t: 'hz', h: { sp: h.sp !== undefined ? r2(h.sp) : undefined, lf: h.lf !== undefined ? r2(h.lf) : undefined, s: h.s, x: r2(h.x), y: r2(h.y), z: r2(h.z), r: r2(h.r), bx: h.bx !== undefined ? r2(h.bx) : undefined, bz: h.bz !== undefined ? r2(h.bz) : undefined, dx: h.dx !== undefined ? r2(h.dx) : undefined, dz: h.dz !== undefined ? r2(h.dz) : undefined, a: h.a, lw: h.lw, w: r2(h.w), d: Math.round(h.d), e: h.e, st: h.st, pl: h.pl, pk: h.pk, c: h.c, fs: h.fs, ff: h.ff, q: h.q, ox: h.ox !== undefined ? r2(h.ox) : undefined, oy: h.oy !== undefined ? r2(h.oy) : undefined, oz: h.oz !== undefined ? r2(h.oz) : undefined } });
 }
-const HZ_FX = new Set(['slam', 'explode', 'fuse', 'lob', 'beam', 'breath', 'leap', 'pull', 'burrowOut', 'meteor', 'charge', 'swoop']);
+const HZ_FX = new Set(['slam', 'explode', 'fuse', 'lob', 'beam', 'breath', 'leap', 'pull', 'burrowOut', 'meteor', 'charge', 'swoop', 'wave', 'whirl', 'spikes', 'strike', 'meteorHit', 'nova']);
 function hazardFromNet(o) {
-  if (!o || typeof o !== 'object' || !['c', 'l', 'k'].includes(o.s)) return;
-  const h = { s: o.s, x: num(o.x), y: num(o.y), z: num(o.z), r: num(o.r, 2), bx: num(o.bx, o.x), bz: num(o.bz, o.z), dx: num(o.dx), dz: num(o.dz, 1), a: clamp(num(o.a, 0.5), 0.1, 1.6), lw: clamp(num(o.lw, 1.5), 0.3, 6), w: num(o.w, 0.8), d: num(o.d), e: num(o.e, -1), st: typeof o.st === 'string' ? o.st : '', pl: clamp(num(o.pl), 0, 12), pk: typeof o.pk === 'string' ? o.pk : '', c: o.c === undefined ? undefined : num(o.c), fs: HZ_FX.has(o.fs) ? o.fs : '', ff: HZ_FX.has(o.ff) ? o.ff : '', q: !!o.q, ox: o.ox === undefined ? undefined : num(o.ox), oy: o.oy === undefined ? undefined : num(o.oy), oz: o.oz === undefined ? undefined : num(o.oz) };
+  if (!o || typeof o !== 'object' || !['c', 'l', 'k', 'r', 'w'].includes(o.s)) return;
+  const h = { s: o.s, x: num(o.x), y: num(o.y), z: num(o.z), r: num(o.r, 2), bx: num(o.bx, o.x), bz: num(o.bz, o.z), dx: num(o.dx), dz: num(o.dz, 1), a: clamp(num(o.a, 0.5), 0.1, 1.6), lw: clamp(num(o.lw, 1.5), 0.3, 6), w: num(o.w, 0.8), d: num(o.d), e: num(o.e, -1), st: typeof o.st === 'string' ? o.st : '', pl: clamp(num(o.pl), 0, 12), pk: typeof o.pk === 'string' ? o.pk : '', c: o.c === undefined ? undefined : num(o.c), fs: HZ_FX.has(o.fs) ? o.fs : '', ff: HZ_FX.has(o.ff) ? o.ff : '', q: !!o.q, ox: o.ox === undefined ? undefined : num(o.ox), oy: o.oy === undefined ? undefined : num(o.oy), oz: o.oz === undefined ? undefined : num(o.oz), sp: clamp(num(o.sp, 8), 0.5, 30), lf: clamp(num(o.lf, 3), 0.2, 10) };
+  if (h.s === 'w') { const l = Math.hypot(h.dx, h.dz) || 1; h.dx /= l; h.dz /= l; }
   if (Math.hypot(h.x - P.pos.x, h.z - P.pos.z) > 90) return;
   hazard(h, false);
 }
@@ -1323,6 +1324,8 @@ function hazardFx(h, start) {
     if (!h.q) {
       if (h.s === 'l') fx.telegraph('line', { a: pos, b: [h.bx, h.y, h.bz], w: h.lw || 1.5, dur: h.w, color: c });
       else if (h.s === 'k') fx.telegraph('cone', { pos, dir: [h.dx, 0, h.dz], len: h.r, angle: h.a * 2, dur: h.w, color: c });
+      else if (h.s === 'r') fx.mobFx('ringWarn', { pos, r: h.r, dur: h.w, color: c });
+      else if (h.s === 'w') fx.telegraph('line', { a: pos, b: [h.x + h.dx * h.sp * h.lf, h.y, h.z + h.dz * h.sp * h.lf], w: h.r * 2, dur: h.w, color: c });
       else if (h.w > 0.05) fx.telegraph('circle', { x: h.x, y: h.y, z: h.z, r: h.r, dur: h.w, color: c });
     }
     if (h.fs === 'lob' || h.fs === 'meteor') fx.mobFx('lob', { a: org, b: pos, dur: h.w, r: h.r, color: c });
@@ -1335,7 +1338,33 @@ function hazardFx(h, start) {
   else if (h.ff === 'explode') { fx.mobFx('explode', { pos, r: h.r, color: c }); sfx.boom(); }
   else if (h.ff === 'beam') fx.mobFx('beam', { a: pos, b: [h.bx, h.y + 0.8, h.bz], dur: 0.35, w: h.lw || 1.5, color: c });
   else if (h.ff === 'pull') fx.mobFx('pull', { a: pos, b: [h.bx, h.y + 1, h.bz], color: c });
+  else if (SIG_FF.has(h.ff)) sigHazardFx(h, pos, c);
   if (h.pl > 0) fx.mobFx('pool', { pos, r: h.r, dur: h.pl, color: POOL_COL[h.pk] || c });
+}
+// signature-ability payoffs (drawn on every client when the hazard lands)
+const SIG_FF = new Set(['wave', 'whirl', 'spikes', 'strike', 'meteorHit', 'nova']);
+let sigBoomT = 0;
+function sigHazardFx(h, pos, c) {
+  const elem = ELEM_ORDER[h.e] || 'none', near = Math.hypot(P.pos.x - h.x, P.pos.z - h.z), loud = near < 40 && time - sigBoomT > 0.12;
+  if (h.ff === 'wave') { fx.mobFx('shockwave', { pos, r: h.r, sp: h.sp, color: c, elem }); if (loud) { sigBoomT = time; sigSound('boom'); } bossShake(0.3, h.x, h.z); }
+  else if (h.ff === 'whirl') { fx.mobFx('whirl', { pos, dir: [h.dx, 0, h.dz], sp: h.sp, dur: h.lf, r: h.r, color: c, elem }); if (loud) { sigBoomT = time; tone(180, h.lf * 0.6, 'sawtooth', 0.025, 120); } }
+  else if (h.ff === 'spikes') { fx.mobFx('spikes', { a: pos, b: [h.bx, h.y, h.bz], color: c, elem }); if (loud) { sigBoomT = time; sfx.boom(); } bossShake(0.2, h.x, h.z); }
+  else if (h.ff === 'strike') { fx.mobFx('strike', { pos, r: h.r, color: c }); if (loud) { sigBoomT = time; tone(1400, 0.2, 'sawtooth', 0.04, -1300); tone(60, 0.4, 'square', 0.06, -20); } bossShake(0.25, h.x, h.z); }
+  else if (h.ff === 'meteorHit') { fx.mobFx('meteorHit', { pos, r: h.r, color: c, elem }); if (loud) { sigBoomT = time; sfx.boom(); } bossShake(0.3, h.x, h.z); }
+  else if (h.ff === 'nova') { fx.mobFx('nova', { pos, r: h.r, color: c, elem }); sigSound('boom', 1, h.x, h.z); bossShake(0.8, h.x, h.z); bossFlash(c, 0.16, h.x, h.z); }
+}
+// travelling hazards: a shockwave ring ('r', hits a hero standing on the ground where the front passes: jump it) and a
+// whirlwind ('w', moves along dx,dz at sp for lf seconds and hurts every half second while you stand in it)
+function moveHazard(h, dt) {
+  h.life -= dt;
+  if (h.s === 'r') {
+    h.cur += h.sp * dt;
+    if (!h.hitMe && h.d > 0 && !P.down && P.onGround && Math.abs(P.pos.y - h.y) < 1.8) { const d = Math.hypot(P.pos.x - h.x, P.pos.z - h.z); if (Math.abs(d - h.cur) < (h.lw || 1.3) / 2 + 0.35) { h.hitMe = true; hurtPlayer(h.d, { x: h.x, z: h.z }, ELEM_ORDER[h.e] || 'none', h.st); } }
+  } else {
+    h.x += h.dx * h.sp * dt; h.z += h.dz * h.sp * dt; h.tick -= dt;
+    if (h.tick <= 0 && h.d > 0 && !P.down && Math.abs(P.pos.y - h.y) < 3 && Math.hypot(P.pos.x - h.x, P.pos.z - h.z) < h.r) { h.tick = 0.5; hurtPlayer(h.d, { x: h.x, z: h.z }, ELEM_ORDER[h.e] || 'none', h.st); }
+  }
+  return h.life <= 0;
 }
 function inHazard(h, p) {
   if (Math.abs(p.y - h.y) > (h.s === 'l' ? 3 : 2.6)) return false;
@@ -1354,10 +1383,12 @@ function updateHazards(dt) {
     if (!h.fired) {
       h.w -= dt; if (h.w > 0) continue;
       h.fired = true; if (h.fuse) h.fuse.stop(); hazardFx(h, false);
+      if (h.s === 'r' || h.s === 'w') { h.life = h.s === 'r' ? h.r / Math.max(0.5, h.sp) : h.lf; h.cur = 0; h.tick = 0; continue; }
       if (h.d > 0 && !P.down && inHazard(h, P.pos)) hurtPlayer(h.d, h.st === 'pull' ? { x: h.ox ?? h.x, z: h.oz ?? h.z } : { x: h.x, z: h.z }, ELEM_ORDER[h.e] || 'none', h.st);
       if (!(h.pl > 0)) { hazards.splice(i, 1); continue; }
       h.life = h.pl; h.tick = 0.3;
     }
+    if (h.s === 'r' || h.s === 'w') { if (moveHazard(h, dt)) hazards.splice(i, 1); continue; }
     h.life -= dt; h.tick -= dt;
     if (h.tick <= 0) { h.tick = 0.6; if (!P.down && inHazard(h, P.pos)) { applyStatus(POOL_ST[h.pk] || 'web', h.d * 0.4); if (h.pk !== 'gel') dotPlayer(Math.max(1, h.d * 0.08), POOL_COL[h.pk] ? '#' + POOL_COL[h.pk].toString(16).padStart(6, '0') : '#9be04a'); } }
     if (h.life <= 0) hazards.splice(i, 1);
@@ -1568,6 +1599,7 @@ function updateAct(m, dt) {
       }
       if (A.t >= A.dur - 0.05) m.burrow = 0;
       break;
+    case 'sig': moving = updateSig(m, A, dt); break;
     default: m.vel.x *= 0.8; m.vel.z *= 0.8;
   }
   if (A.t >= A.dur) { m.act = null; m.state.charge = false; m.state.cast = 0; m.burrow = 0; m.wind = 0; m.atkCd = Math.max(m.atkCd, m.big ? 0.8 : 0.6); }
@@ -1584,6 +1616,283 @@ function pickMove(m, td) {
   }
   return null;
 }
+// ---- boss signature abilities (docs/BOSSES.md)
+// Every guardian, mini boss, temple avatar, titan and the Rift Horror carries a kit of named abilities on top of its
+// data.js `moves`. Each one: a wind-up (cast pose, rune circle, rising sound, name callout) while its ground telegraphs
+// fill, then the payoff (shockwaves, spikes, meteors, whirlwinds, beams, novas) through networked hazards, so every
+// client draws the warning and checks its own hero. Phases at 66% / 33% HP transform the model and unlock more.
+// primitives: quake (slam + rings to jump over), leapquake, star (radial spike lines), rain (meteors / rocks / ice /
+// bolts / lobbed goo), whirl (travelling whirlwinds), sweep (rotating beam), nova, vortex (pull in + blast), walk (a line
+// of cannon shots walking toward the hero), barrage (rings of shots), field (lingering pools), summon, rush (chained charges / burrows)
+const KITS = {
+  kingslime: { ph: ['Wobbling Wrath', 'Royal Tantrum'], ab: [
+    { n: 'Royal Belly Flop', k: 'leapquake', rings: 2 }, { n: 'Gloop Rain', k: 'rain', n2: 9, look: 'lob', pk: 'gel', st: 'web' },
+    { n: 'Jelly Quake', k: 'quake', rings: 3 }, { n: 'Sticky Floor', k: 'field', pk: 'gel', ph: 1 }] },
+  treant: { ph: ['Thornbark Awakens', 'Wildwood Fury'], ab: [
+    { n: 'Root Eruption', k: 'star', lines: 6, volleys: 2, col: 0x8a6a3a, el: 'earth' }, { n: 'Thornquake', k: 'quake', rings: 2 },
+    { n: 'Call of the Grove', k: 'summon' }, { n: 'Spore Bloom', k: 'field', pk: 'spore', ph: 1 }, { n: 'Falling Timber', k: 'rain', look: 'rock', ph: 2 }] },
+  scorpionking: { ph: ['Molten Carapace', 'Sunscorch Frenzy'], ab: [
+    { n: 'Sand Twisters', k: 'whirl', n2: 3, col: 0xe8c890 }, { n: 'Venom Volley', k: 'rain', n2: 8, look: 'lob', pk: 'poison', st: 'poison', col: 0x9be04a },
+    { n: 'Tail Sweep', k: 'sweep', arc: 2.4 }, { n: 'Dune Ambush', k: 'rush', q: ['burrow', 'burrow'], ph: 1 }] },
+  captain: { ph: ['Storm on the Deck', 'Drowned Fury'], ab: [
+    { n: 'Broadside', k: 'walk' }, { n: 'Maelstrom', k: 'vortex' }, { n: 'Waterspouts', k: 'whirl', n2: 2, el: 'water' },
+    { n: 'Anchor Drop', k: 'leapquake', rings: 2, ph: 1 }] },
+  colossus: { ph: ['Cracked Core', 'Molten Heart'], ab: [
+    { n: 'Earthshatter', k: 'quake', rings: 3 }, { n: 'Avalanche', k: 'rain', n2: 12, look: 'rock' },
+    { n: 'Titan Leap', k: 'leapquake', rings: 2 }, { n: 'Fault Lines', k: 'star', lines: 4, volleys: 3, ph: 1 }] },
+  wyrm: { ph: ['Deep Hunger', 'The Cavern Wakes'], ab: [
+    { n: 'Stalactite Fall', k: 'rain', n2: 10, look: 'rock' }, { n: 'Tunnel Ambush', k: 'rush', q: ['burrow', 'burrow', 'burrow'] },
+    { n: 'Choking Spores', k: 'field', pk: 'poison' }, { n: 'Tremor', k: 'quake', rings: 2, ph: 1 }] },
+  yetiking: { ph: ['Frostbitten Rage', 'Eternal Winter'], ab: [
+    { n: 'Glacier Spikes', k: 'star', lines: 8, volleys: 1, col: 0xbfeaff, el: 'water' }, { n: 'Blizzard', k: 'whirl', n2: 3, st: 'web', col: 0xe8f8ff, el: 'water' },
+    { n: 'Avalanche Slam', k: 'leapquake', rings: 2 }, { n: 'Hailstorm', k: 'rain', n2: 10, look: 'ice', st: 'freeze', ph: 1 }] },
+  seraph: { ph: ['Refraction', 'Shattered Halo'], ab: [
+    { n: 'Prism Sweep', k: 'sweep', arc: 3 }, { n: 'Shard Nova', k: 'barrage', waves: 3 }, { n: 'Lightfall', k: 'rain', n2: 9, look: 'bolt', col: 0x9ff4ff },
+    { n: 'Crystal Burst', k: 'nova', ph: 1 }] },
+  drake: { ph: ['Molten Wings', 'Heart of the Volcano'], ab: [
+    { n: 'Meteor Storm', k: 'rain', n2: 12, look: 'meteor', st: 'burn' }, { n: 'Inferno Dive', k: 'leapquake', rings: 2 },
+    { n: 'Flame Lines', k: 'star', lines: 5, volleys: 2, col: 0xff7a2c, el: 'fire' }, { n: 'Firestorm', k: 'whirl', n2: 3, col: 0xff7a2c, el: 'fire', st: 'burn', ph: 1 }] },
+  voidking: { ph: ['The Crown Cracks', 'Void Ascendant'], ab: [
+    { n: 'Void Collapse', k: 'vortex' }, { n: 'Elemental Cataclysm', k: 'rain', n2: 12, look: 'elem' }, { n: 'Dark Star', k: 'barrage', waves: 3 },
+    { n: 'Shatter Realm', k: 'star', lines: 7, volleys: 2, ph: 1 }, { n: 'Oblivion Nova', k: 'nova', r: 9, ph: 2 }] },
+  rifthorror: { ph: ['The Tear Widens', 'Storm Unbound'], ab: [
+    { n: 'Rift Tear', k: 'vortex' }, { n: 'Storm Lances', k: 'rain', n2: 9, look: 'bolt' }, { n: 'Rift Barrage', k: 'barrage', waves: 2 }] },
+  // titans of the survival-potion areas
+  leviathan: { ph: ['Crushing Depths', 'Trench Fury'], ab: [
+    { n: 'Abyssal Maw', k: 'vortex' }, { n: 'Bubble Barrage', k: 'barrage', waves: 3 }, { n: 'Trench Beam', k: 'sweep', arc: 2.6 }, { n: 'Pressure Burst', k: 'nova', ph: 1 }] },
+  thunderroc: { ph: ['Gathering Storm', 'Crown of Thunder'], ab: [
+    { n: 'Thunderstorm', k: 'rain', n2: 12, look: 'bolt', col: 0xffe066 }, { n: 'Cyclone Wings', k: 'whirl', n2: 3 }, { n: 'Static Nova', k: 'nova', col: 0xffe066 },
+    { n: 'Gale Feathers', k: 'barrage', waves: 2, ph: 1 }] },
+  moltencolossus: { ph: ['Magma Rising', 'Core Meltdown'], ab: [
+    { n: 'Eruption', k: 'rain', n2: 12, look: 'meteor', st: 'burn' }, { n: 'Magma Rings', k: 'quake', rings: 3, el: 'fire' }, { n: 'Molten Beam', k: 'sweep', arc: 2.4 },
+    { n: 'Lava Lake', k: 'field', pk: 'lava', ph: 1 }] },
+};
+// mini bosses (their species are shared with ordinary monsters, so the kits only apply to the giant version)
+const MINI_KITS = {
+  boar: [{ n: 'Stampede', k: 'rush', q: ['charge', 'charge', 'charge'] }, { n: 'Hog Wallop', k: 'quake', rings: 2 }, { n: 'Mud Wallow', k: 'field', pk: 'gel' }],
+  wasp: [{ n: 'Stinger Storm', k: 'barrage', waves: 2 }, { n: 'Swarm Call', k: 'summon' }, { n: 'Honey Bombs', k: 'rain', n2: 6, look: 'lob', pk: 'gel' }],
+  wolf: [{ n: 'Feral Pounce', k: 'leapquake', rings: 1 }, { n: 'Pack Hunt', k: 'summon' }, { n: 'Thorn Howl', k: 'quake', rings: 2 }],
+  spider: [{ n: 'Silk Lines', k: 'star', lines: 6, volleys: 1, col: 0xf0f0f0, st: 'web' }, { n: 'Brood Call', k: 'summon' }, { n: 'Web Rain', k: 'rain', n2: 7, look: 'lob', pk: 'gel', st: 'web' }],
+  scorpion: [{ n: 'Sting Rush', k: 'rush', q: ['charge', 'charge'] }, { n: 'Venom Rain', k: 'rain', n2: 7, look: 'lob', pk: 'poison', st: 'poison' }, { n: 'Tail Sweep', k: 'sweep', arc: 2.2 }],
+  mummy: [{ n: 'Sand Curse', k: 'whirl', n2: 2, col: 0xe8c890 }, { n: 'Tomb Guard', k: 'summon' }, { n: 'Sun Ray', k: 'sweep', arc: 2.2, col: 0xffd75e }],
+  tentacle: [{ n: 'Tentacle Lash', k: 'star', lines: 5, volleys: 2 }, { n: 'Whirlpool', k: 'vortex' }, { n: 'Ink Rain', k: 'rain', n2: 7, look: 'lob', pk: 'poison', col: 0x3a2a5a }],
+  sailor: [{ n: 'Cannon Walk', k: 'walk' }, { n: 'Keelhaul', k: 'vortex' }, { n: 'Deck Swab', k: 'whirl', n2: 2, el: 'water' }],
+  harpy: [{ n: 'Gale Feathers', k: 'barrage', waves: 2 }, { n: 'Tempest', k: 'whirl', n2: 2 }, { n: 'Thunder Call', k: 'rain', n2: 7, look: 'bolt', col: 0xfff6a0 }],
+  golem: [{ n: 'Boulder Roll', k: 'rush', q: ['charge', 'charge'] }, { n: 'Rockslide', k: 'rain', n2: 8, look: 'rock' }, { n: 'Quake Stomp', k: 'quake', rings: 2 }],
+  shroom: [{ n: 'Spore Field', k: 'field', pk: 'spore' }, { n: 'Puffball Rain', k: 'rain', n2: 7, look: 'lob', pk: 'spore', st: 'poison' }, { n: 'Mycelium Lines', k: 'star', lines: 6, volleys: 1, col: 0xb8a0ff }],
+  mole: [{ n: 'Tunnel Rush', k: 'rush', q: ['burrow', 'burrow'] }, { n: 'Rock Toss', k: 'rain', n2: 6, look: 'rock' }, { n: 'Cave-in', k: 'quake', rings: 2 }],
+  sabrecat: [{ n: 'Frost Pounce', k: 'leapquake', rings: 1 }, { n: 'Whiteout Squall', k: 'whirl', n2: 2, st: 'web', el: 'water' }, { n: 'Ice Claws', k: 'star', lines: 4, volleys: 2, col: 0xbfeaff, el: 'water' }],
+  snowmage: [{ n: 'Icicle Rain', k: 'rain', n2: 9, look: 'ice', st: 'freeze' }, { n: 'Frost Lines', k: 'star', lines: 6, volleys: 1, col: 0xbfeaff, el: 'water' }, { n: 'Blizzard', k: 'whirl', n2: 3, st: 'web', el: 'water' }],
+  glassspider: [{ n: 'Glass Web', k: 'star', lines: 6, volleys: 1, col: 0xffb0f0, st: 'web' }, { n: 'Shard Rain', k: 'rain', n2: 8, look: 'bolt', col: 0xff70e0 }, { n: 'Prism Ray', k: 'sweep', arc: 2.2 }],
+  mirrorknight: [{ n: 'Mirror Dash', k: 'rush', q: ['blink', 'charge', 'blink', 'charge'] }, { n: 'Blade Nova', k: 'nova', r: 5.5 }, { n: 'Refracted Lines', k: 'star', lines: 4, volleys: 2 }],
+  hound: [{ n: 'Inferno Rush', k: 'rush', q: ['charge', 'charge', 'charge'] }, { n: 'Firestorm', k: 'whirl', n2: 2, el: 'fire', st: 'burn' }, { n: 'Lava Trail', k: 'field', pk: 'lava' }],
+  forgetitan: [{ n: 'Forge Slam', k: 'quake', rings: 3 }, { n: 'Slag Rain', k: 'rain', n2: 8, look: 'meteor', pk: 'lava', st: 'burn' }, { n: 'Molten Floor', k: 'field', pk: 'lava' }],
+  shadowhero: [{ n: 'Shadow Dash', k: 'rush', q: ['blink', 'charge', 'charge'] }, { n: 'Dark Volley', k: 'barrage', waves: 2 }, { n: 'Void Lines', k: 'star', lines: 6, volleys: 2 }],
+  gazer: [{ n: 'Dread Sweep', k: 'sweep', arc: 2.8 }, { n: 'Gaze of the Void', k: 'vortex' }, { n: 'Eye Rain', k: 'rain', n2: 8, look: 'bolt', col: 0xff4060 }],
+};
+const AVATAR_KITS = {
+  earth: [{ n: 'Tremor Rings', k: 'quake', rings: 3 }, { n: 'Stone Spikes', k: 'star', lines: 6, volleys: 2 }, { n: 'Boulder Rain', k: 'rain', n2: 9, look: 'rock' }],
+  fire: [{ n: 'Flame Ring', k: 'nova' }, { n: 'Fire Lines', k: 'star', lines: 5, volleys: 2 }, { n: 'Meteor Rain', k: 'rain', n2: 9, look: 'meteor', st: 'burn' }],
+  water: [{ n: 'Tidal Rings', k: 'quake', rings: 3 }, { n: 'Waterspouts', k: 'whirl', n2: 3 }, { n: 'Frost Rain', k: 'rain', n2: 9, look: 'ice', st: 'freeze' }],
+  wind: [{ n: 'Cyclones', k: 'whirl', n2: 3 }, { n: 'Gale Blades', k: 'barrage', waves: 2 }, { n: 'Thunderclap', k: 'rain', n2: 8, look: 'bolt', col: 0xfff6a0 }],
+};
+const GENERIC_KIT = { ph: ['Second Wind', 'Last Stand'], ab: [{ n: 'Shockwave', k: 'quake', rings: 2 }, { n: 'Barrage', k: 'barrage', waves: 2 }, { n: 'Rain of Ruin', k: 'rain', n2: 8 }] };
+const champ = (m) => m.big && m.kind !== 'totem';
+function kitOf(m) {
+  if (m.kit !== undefined) return m.kit;
+  const key = m.def.model; let k = null;
+  if (m.kind === 'mini') k = MINI_KITS[key] ? { ph: ['Riled Up', 'Cornered Fury'], ab: MINI_KITS[key] } : null;
+  else if (m.kind === 'avatar') k = { ph: ['Elemental Surge', 'Elemental Fury'], ab: AVATAR_KITS[m.def.elem] || AVATAR_KITS.earth };
+  else if (champ(m)) k = KITS[key] || null;
+  return (m.kit = k || (champ(m) ? GENERIC_KIT : null));
+}
+const bossPhase = (m) => (!champ(m) || m.maxHp <= 0 ? 0 : m.hp < m.maxHp * 0.33 ? 2 : m.hp < m.maxHp * 0.66 ? 1 : 0);
+const reduceMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+// screen shake scaled by distance; gentler on Low graphics and with the system "reduce motion" setting
+function bossShake(v, x, z) {
+  const d = x === undefined ? 0 : Math.hypot(P.pos.x - x, P.pos.z - z); if (d > 48) return;
+  let k = v * (1 - d / 64); if (reduceMotion) k *= 0.3; else if (skyFx && skyFx.quality === 0) k *= 0.65;
+  shake = Math.max(shake, Math.min(0.85, k));
+}
+function bossFlash(c, s, x, z) { if (Math.hypot(P.pos.x - x, P.pos.z - z) < 40) fx.flash(c, (reduceMotion ? 0.4 : 1) * s, 0.45); }
+// sounds: a rising whine while it charges, a rumble when it lands, a roar for a phase change
+function sigSound(kind, dur = 1, x, z) {
+  if (x !== undefined && Math.hypot(P.pos.x - x, P.pos.z - z) > 45) return;
+  if (kind === 'wind') { tone(110, dur, 'sawtooth', 0.05, 330); tone(220, dur, 'triangle', 0.035, 660); }
+  else if (kind === 'boom') { tone(70, 0.5, 'sawtooth', 0.09, -40); tone(140, 0.25, 'square', 0.04, -90); }
+  else if (kind === 'roar') { [98, 92, 82, 73].forEach((f, i) => tone(f, 0.4, 'sawtooth', 0.08, -20, i * 0.12)); tone(55, 1.2, 'sine', 0.1, -15); }
+}
+// boss name + ability name banner under the boss bar (built here so index.html stays untouched)
+let callEl = null, callTm = 0;
+function callout(name, ab, col, big) {
+  if (!callEl) {
+    const st = document.createElement('style');
+    st.textContent = '#bossCall{position:absolute;left:50%;top:calc(68px + var(--st,0px));transform:translateX(-50%) scale(.9);z-index:6;pointer-events:none;text-align:center;white-space:nowrap;opacity:0;transition:opacity .25s,transform .25s;font-weight:900;text-shadow:0 2px 0 #000,0 0 10px rgba(0,0,0,.9)}'
+      + '#bossCall.on{opacity:1;transform:translateX(-50%) scale(1)}#bossCall b{display:block;font-size:clamp(14px,4vh,24px);line-height:1.1;letter-spacing:.04em}#bossCall i{display:block;font-style:normal;font-size:clamp(9px,2.4vh,13px);line-height:1.1;color:#fff;opacity:.9}'
+      + '#bossCall.big b{font-size:clamp(17px,5vh,30px)}body.touch #bossCall{top:calc(80px + var(--st,0px))}';
+    document.head.append(st); callEl = document.createElement('div'); callEl.id = 'bossCall'; ($('hud') || document.body).append(callEl);
+  }
+  callEl.innerHTML = ''; const b = document.createElement('b'), i = document.createElement('i');
+  b.textContent = ab; i.textContent = name; b.style.color = '#' + (col >>> 0).toString(16).padStart(6, '0').slice(-6);
+  callEl.append(b, i); callEl.classList.toggle('big', !!big); callEl.classList.add('on');
+  clearTimeout(callTm); callTm = setTimeout(() => callEl.classList.remove('on'), big ? 3200 : 2200);
+}
+function bossCall(m, ab, col, big) {
+  if (Math.hypot(P.pos.x - m.pos.x, P.pos.z - m.pos.z) < 70) callout(m.name.split(',')[0], ab, col, big);
+  net.send({ t: 'bca', n: m.name.split(',')[0], a: ab, c: col, b: big ? 1 : 0, x: r2(m.pos.x), z: r2(m.pos.z) });
+}
+// visual-only boss effects shared with the party: windup {pos,r,dur,h,color}, phase {pos,r,h,color,elem}
+function bossFx(k, o, send = true) {
+  if (k === 'windup' || k === 'phase' || k === 'vortex') fx.mobFx(k, o);
+  if (send) net.send({ t: 'bfx', k, p: arr3(_b.set(o.pos[0], o.pos[1], o.pos[2])), r: r2(o.r || 3), d: r2(o.dur || 1), h: r2(o.h || 2), c: o.color, e: ELEM_ORDER.indexOf(o.elem) });
+}
+function bossFxNet(d) {
+  if (!['windup', 'phase', 'vortex'].includes(d.k) || !Array.isArray(d.p)) return;
+  const pos = [num(d.p[0]), num(d.p[1]), num(d.p[2])]; if (Math.hypot(pos[0] - P.pos.x, pos[2] - P.pos.z) > 90) return;
+  bossFx(d.k, { pos, r: clamp(num(d.r, 3), 0.5, 20), dur: clamp(num(d.d, 1), 0.1, 4), h: clamp(num(d.h, 2), 0.5, 16), color: d.c === undefined ? undefined : num(d.c), elem: ELEM_ORDER[d.e] || 'none' }, false);
+  if (d.k === 'phase') { sigSound('roar', 1, pos[0], pos[2]); bossShake(0.7, pos[0], pos[2]); }
+}
+function sigColor(m, ab) { return ab.col ?? (ab.look === 'elem' || ab.el ? elemColor(ab.el || m.elem) : ELEMENTS[m.elem] && m.elem !== 'none' ? elemColor(m.elem) : m.def.accent || 0xff5030); }
+const sigElem = (m, ab) => ab.el || (ELEMENTS[m.elem] ? m.elem : 'none');
+function pickSig(m, td) {
+  const K = kitOf(m); if (!K) return null;
+  const L = K.ab, ph = m.phase || 0;
+  for (let i = 0; i < L.length; i++) {
+    const ab = L[(m.sigI = ((m.sigI ?? (Math.random() * L.length | 0)) + 1) % L.length)];
+    if ((ab.ph || 0) > ph) continue;
+    if ((ab.k === 'leapquake' || ab.k === 'rush') && (m.still || m.flyer || m.swim)) continue;
+    if (ab.k === 'leapquake' && (td < 3 || td > 18)) continue;
+    if (ab.k === 'rush' && td > 18) continue;
+    if (ab.k === 'summon' && !summonRoom(m)) continue;
+    if (td > 26) continue;
+    return ab;
+  }
+  return null;
+}
+function summonRoom(m) { let n = 0; for (const o of mobs) if (!o.big && o.mine && o.pos.distanceTo(m.pos) < 30) n++; return n < 4 + 2 * (partyNear(m.pos.x, m.pos.z, 50) - 1); }
+function startSig(m, ab, t) {
+  const c = sigColor(m, ab), e = sigElem(m, ab), ei = ELEM_ORDER.indexOf(e), sc = m.sc, dmg = m.dmg * (m.buffT > 0 ? 1.3 : 1), ph = m.phase || 0;
+  let dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z; const dist = Math.hypot(dx, dz) || 1; dx /= dist; dz /= dist;
+  const gy = m.flyer || m.swim ? groundAt(m.pos.x, m.pos.y, m.pos.z) : groundAt(m.pos.x, m.pos.y + 1, m.pos.z), ty = groundAt(t.pos.x, t.pos.y + 1, t.pos.z);
+  const wu = ab.k === 'rush' ? 0.7 : ab.k === 'nova' ? 1.6 : ab.k === 'vortex' ? 1.1 : 1.15;
+  m.tyaw = Math.atan2(dx, dz); m.lastMove = 'sig'; m.vel.x = m.vel.z = 0;
+  const A = m.act = { k: 'sig', ab, t: 0, wu, dur: wu + 0.6, tg: t, dx, dz, hit: false, shots: 0 };
+  m.state.cast = 1;
+  bossCall(m, ab.n, c);
+  bossFx('windup', { pos: [m.pos.x, gy, m.pos.z], r: m.r + 1.6 + sc * 0.4, dur: wu, h: m.h * 0.6, color: c });
+  sigSound('wind', wu, m.pos.x, m.pos.z);
+  const H = (o) => hazard({ e: ei, c, ...o });
+  switch (ab.k) {
+    case 'quake': case 'leapquake': {
+      let cx = m.pos.x, cz = m.pos.z, cy = gy, land = wu;
+      if (ab.k === 'leapquake') {
+        const [lx, lz] = lead(t, 0.3); A.air = true; A.lt = m.big ? 1.0 : 0.85; A.sx = m.pos.x; A.sz = m.pos.z; A.sy = m.pos.y; A.tx = lx; A.tz = lz; A.ty = groundAt(lx, t.pos.y + 1, lz);
+        cx = lx; cz = lz; cy = A.ty; land = wu + A.lt; A.dur = land + 0.5;
+        H({ s: 'c', x: cx, y: cy, z: cz, r: 2.6 * Math.sqrt(sc) + 0.6, w: land, d: dmg * 1.4, ff: 'slam', fs: 'leap', q: true, ox: m.pos.x, oy: m.pos.y + 1, oz: m.pos.z });
+      } else H({ s: 'c', x: cx, y: cy, z: cz, r: m.r + 2.4 * sc * 0.8, w: wu, d: dmg * 1.3, ff: 'slam' });
+      const n = (ab.rings || 2) + (ph >= 2 ? 1 : 0), R = 11 + sc * 1.2 + ph;
+      for (let i = 0; i < n; i++) H({ s: 'r', x: cx, y: cy, z: cz, r: R, sp: 8.5 + ph, lw: 1.3, w: land + 0.1 + i * 0.5, d: dmg * 0.7, ff: 'wave', q: i > 0 });
+      A.dur = Math.max(A.dur, land + 0.4); break;
+    }
+    case 'star': {
+      const lines = Math.min(8, (ab.lines || 6) + (ph >= 2 ? 2 : 0)), vol = Math.min(lines > 5 ? 2 : 3, ab.volleys || 1), len = 15 + sc, a0 = Math.atan2(dx, dz);
+      for (let v = 0; v < vol; v++) for (let i = 0; i < lines; i++) {
+        const a = a0 + (i + (v % 2) * 0.5) / lines * Math.PI * 2;
+        H({ s: 'l', x: m.pos.x, y: gy, z: m.pos.z, bx: m.pos.x + Math.sin(a) * len, bz: m.pos.z + Math.cos(a) * len, lw: 1.8, w: wu + v * 0.75, d: dmg * 1.1, st: ab.st || '', ff: 'spikes' });
+      }
+      A.dur = wu + vol * 0.75; break;
+    }
+    case 'rain': {
+      const n = Math.min(12, (ab.n2 || 8) + ph * 2), look = ab.look || (e === 'fire' ? 'meteor' : e === 'water' ? 'ice' : e === 'wind' ? 'bolt' : 'rock');
+      const ps = players().filter((p) => p.pos.distanceTo(m.pos) < 30);
+      for (let i = 0; i < n; i++) {
+        const tgt = ps[i % ps.length] || t, near = i % 3 === 0, [lx, lz] = near ? lead(tgt, 0.5) : [tgt.pos.x, tgt.pos.z];
+        const x = lx + (near ? rand(-1, 1) : rand(-7, 7)), z = lz + (near ? rand(-1, 1) : rand(-7, 7)), y = groundAt(x, tgt.pos.y + 2, z), w = wu + 0.25 + i * (1.5 / n);
+        if (look === 'lob') H({ s: 'c', x, y, z, r: 2.1, w, d: dmg * 0.9, st: ab.st || '', fs: 'lob', ff: 'lob', ox: m.pos.x, oy: m.pos.y + m.h, oz: m.pos.z, pl: ab.pk ? 4 : 0, pk: ab.pk || '' });
+        else if (look === 'bolt') H({ s: 'c', x, y, z, r: 2.2, w, d: dmg * 0.9, st: ab.st || '', ff: 'strike' });
+        else H({ s: 'c', x, y, z, r: 2.4, w, d: dmg * 0.9, st: ab.st || '', fs: 'meteor', ff: 'meteorHit', ox: x + rand(-3, 3), oy: y + 16, oz: z + rand(-3, 3), pl: ab.pk ? 4 : 0, pk: ab.pk || '', e: look === 'ice' ? 2 : look === 'rock' ? 0 : look === 'meteor' ? 1 : ei, c: look === 'ice' ? 0xbfeaff : look === 'rock' ? 0xa08060 : look === 'meteor' ? 0xff6a2c : c });
+      }
+      A.dur = wu + 0.8; break;
+    }
+    case 'whirl': {
+      const n = (ab.n2 || 2) + (ph >= 2 ? 1 : 0), life = 4.5, sp = 4.2 + ph * 0.6;
+      for (let i = 0; i < n; i++) {
+        const a = Math.atan2(dx, dz) + (i - (n - 1) / 2) * 0.5, ddx = Math.sin(a), ddz = Math.cos(a);
+        H({ s: 'w', x: m.pos.x + ddx * (m.r + 1), y: gy, z: m.pos.z + ddz * (m.r + 1), dx: ddx, dz: ddz, sp, lf: life, r: 1.7, w: wu + i * 0.2, d: dmg * 0.35, st: ab.st || '', ff: 'whirl' });
+      }
+      A.dur = wu + 0.5; break;
+    }
+    case 'sweep': {
+      const arc = ab.arc || 2.4, steps = 7 + ph * 2, len = 17 + sc, a0 = Math.atan2(dx, dz) - arc / 2, dir = Math.random() < 0.5 ? 1 : -1, ox = m.pos.x, oz = m.pos.z, oy = m.flyer || m.swim ? m.pos.y + 0.3 : gy;
+      H({ s: 'k', x: ox, y: oy, z: oz, r: len, dx, dz, a: arc / 2 + 0.1, w: wu, d: 0 });
+      for (let i = 0; i <= steps; i++) { const a = a0 + (dir > 0 ? i : steps - i) / steps * arc; H({ s: 'l', x: ox, y: oy, z: oz, bx: ox + Math.sin(a) * len, bz: oz + Math.cos(a) * len, lw: 1.6, w: wu + i * 0.09, d: dmg * 0.6, st: ab.st || '', ff: 'beam', q: true }); }
+      A.dur = wu + steps * 0.09 + 0.3; break;
+    }
+    case 'nova': {
+      const r = (ab.r || 7) + sc * 0.4 + ph * 0.5; A.wu = 1.6;
+      H({ s: 'c', x: m.pos.x, y: gy, z: m.pos.z, r, w: 1.6, d: dmg * 1.7, st: ab.st || '', ff: 'nova' });
+      A.dur = 2.0; break;
+    }
+    case 'vortex': {
+      const R = 13 + ph;
+      bossFx('vortex', { pos: [m.pos.x, gy, m.pos.z], r: R, dur: wu, color: c });
+      H({ s: 'c', x: m.pos.x, y: gy, z: m.pos.z, r: R, w: wu, d: dmg * 0.3, st: 'pull', ox: m.pos.x, oy: gy, oz: m.pos.z, q: true });
+      H({ s: 'c', x: m.pos.x, y: gy, z: m.pos.z, r: m.r + 3.6, w: wu + 0.85, d: dmg * 1.4, ff: 'nova' });
+      A.dur = wu + 1.1; break;
+    }
+    case 'walk': {
+      const n = 7 + ph * 2, step = 2.4, ox = m.pos.x + dx * 2, oz = m.pos.z + dz * 2;
+      for (let i = 0; i < n; i++) { const s = rand(-0.6, 0.6), x = ox + dx * i * step - dz * s, z = oz + dz * i * step + dx * s, y = groundAt(x, t.pos.y + 2, z); H({ s: 'c', x, y, z, r: 2.0, w: wu + 0.3 + i * 0.16, d: dmg, fs: 'lob', ff: 'meteorHit', ox: m.pos.x, oy: m.pos.y + m.h * 0.7, oz: m.pos.z }); }
+      A.dur = wu + 0.6; break;
+    }
+    case 'barrage': A.waves = (ab.waves || 2) + (ph >= 2 ? 1 : 0); A.dur = wu + A.waves * 0.45 + 0.2; break;
+    case 'field': {
+      const n = 4 + ph, a = arenaOf(m.zone), cx = m.kind === 'boss' && a ? a.x : t.pos.x, cz = m.kind === 'boss' && a ? a.z : t.pos.z, pk = ab.pk || 'poison';
+      for (let i = 0; i < n; i++) {
+        const near = i === 0, an = rand(Math.PI * 2), d = near ? 0 : rand(3, 10), x = (near ? t.pos.x : cx) + Math.sin(an) * d, z = (near ? t.pos.z : cz) + Math.cos(an) * d, y = groundAt(x, t.pos.y + 2, z);
+        H({ s: 'c', x, y, z, r: 2.6 + rand(0.8), w: wu + 0.3 + i * 0.12, d: dmg * 0.4, st: POOL_ST[pk] || '', pl: 8, pk, ff: 'lob', fs: 'lob', ox: m.pos.x, oy: m.pos.y + m.h, oz: m.pos.z, c: POOL_COL[pk] || c });
+      }
+      A.dur = wu + 0.6; break;
+    }
+    case 'summon': A.dur = wu + 0.4; break;
+    case 'rush': A.dur = wu; break;
+  }
+}
+function updateSig(m, A, dt) {
+  const ab = A.ab, t = A.tg, alive = t && (t.me ? !P.down : others.has(t.id) && !others.get(t.id).down);
+  m.state.cast = A.t < A.wu ? 1 : 0;
+  if (A.air) {
+    const f = clamp((A.t - A.wu) / A.lt, 0, 1);
+    if (A.t >= A.wu) { m.pos.x = A.sx + (A.tx - A.sx) * f; m.pos.z = A.sz + (A.tz - A.sz) * f; m.pos.y = A.sy + (A.ty - A.sy) * f + Math.sin(f * Math.PI) * (4 + m.sc * 1.5); m.vel.set(0, 0, 0); m.air = true; }
+    if (f >= 1 && m.air) { m.air = false; m.pos.y = A.ty; A.air = false; bossShake(0.7, m.pos.x, m.pos.z); }
+    return A.t >= A.wu;
+  }
+  m.vel.x *= 0.7; m.vel.z *= 0.7;
+  if (A.t < A.wu) return false;
+  if (!A.hit) {
+    A.hit = true;
+    if (ab.k === 'summon') summonMinions(m, m.kind === 'mini' ? 2 : 3);
+    else if (ab.k === 'rush') m.sigQ = ab.q.slice();
+    else if (ab.k !== 'barrage') { sigSound('boom', 1, m.pos.x, m.pos.z); bossShake(0.35, m.pos.x, m.pos.z); }
+  }
+  if (ab.k === 'barrage' && alive && A.shots < A.waves && A.t >= A.wu + A.shots * 0.45) {
+    const n = 10 + (m.phase || 0) * 2, off = A.shots * 0.5 / n * Math.PI * 2;
+    for (let i = 0; i < n; i++) { const a = off + i / n * Math.PI * 2; mobShoot(m, t, 0, 9.5, 0.45, m.pos.x + Math.sin(a) * 6, m.pos.z + Math.cos(a) * 6); }
+    A.shots++; tone(520 - A.shots * 60, 0.14, 'square', 0.03, -200);
+  }
+  return false;
+}
+// phase change: name banner, roar, transformation burst, a knock-back wave; the model reads the phase from hp
+function phaseShift(m, ph) {
+  const K = kitOf(m), title = (K && K.ph && K.ph[ph - 1]) || (ph === 2 ? 'Enraged' : 'Phase two'), c = m.def.accent || 0xff5030, gy = groundAt(m.pos.x, m.pos.y + 1, m.pos.z);
+  bannerAll(m.name.split(',')[0] + (ph === 2 ? ' is enraged!' : ' transforms!'), 'Phase ' + (ph + 1) + ': ' + title);
+  bossFx('phase', { pos: [m.pos.x, gy, m.pos.z], r: m.r + 2.5, h: m.h, color: c, elem: sigElem(m, {}) });
+  sigSound('roar', 1, m.pos.x, m.pos.z); bossShake(0.75, m.pos.x, m.pos.z); bossFlash(c, 0.18, m.pos.x, m.pos.z);
+  hazard({ s: 'r', x: m.pos.x, y: gy, z: m.pos.z, r: 10, sp: 11, lw: 1.3, w: 0.55, d: m.dmg * 0.4, e: ELEM_ORDER.indexOf(m.elem), c, ff: 'wave', q: true });
+  if (ph === 2 && !m.auraS) m.auraS = fx.aura(m.model, 'enrage', c, 600);
+  m.sigCd = Math.min(m.sigCd ?? 3, 2.2); m.moveCd = Math.max(m.moveCd, 1.2);
+}
+window.AODB = { kitOf, startSig, phaseShift, KITS, MINI_KITS, AVATAR_KITS, removeMob: (m) => removeMob(m) };
 function updateMob(m, dt) {
   m.t += dt; m.flash = Math.max(0, m.flash - dt); m.atkCd -= dt;
   if (!m.mine) { // remote: interpolate
@@ -1616,7 +1925,7 @@ function updateMob(m, dt) {
     if (m.stunT > 0) { m.stunT -= dt; m.vel.x *= 0.8; m.vel.z *= 0.8; if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z); else if (!m.flyer) groundMove(m, dt, false); }
     else if (m.act) {
       moving = updateAct(m, dt);
-      if (m.act && m.act.k === 'leap') { /* leap moves the body itself */ }
+      if (m.act && (m.act.k === 'leap' || (m.act.k === 'sig' && m.act.air && m.act.t >= m.act.wu))) { /* leap moves the body itself */ }
       else if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z);
       else if (m.flyer) { if (!m.act || m.act.k !== 'swoop') hover(m, dt, m.vel.x, m.vel.z); else m.pos.addScaledVector(m.vel, dt); }
       else if (!m.still) { groundMove(m, dt, moving); if (!mobById.has(m.id)) return; }
@@ -1631,15 +1940,23 @@ function updateMob(m, dt) {
         moving = sx !== 0 || sz !== 0;
         // big monsters: a signature move every few seconds; everyone: alt ability, then the basic attack
         let k = null;
-        if (m.def.moves && m.big) {
+        // phases at 66% / 33% HP; signature abilities from the kit; queued follow-ups (chained charges / burrows)
+        if (champ(m)) {
+          const ph = bossPhase(m); if (ph > (m.phase || 0)) phaseShift(m, ph); m.phase = Math.max(m.phase || 0, ph);
+          if (m.sigQ && m.sigQ.length) { k = m.sigQ.shift(); if ((k === 'burrow' && (m.flyer || m.swim)) || (k === 'charge' && td > 18)) k = null; else m.moveCd = Math.max(m.moveCd, 1); }
+          else if (t) {
+            m.sigCd = (m.sigCd ?? rand(3, 4.5)) - dt;
+            if (m.sigCd <= 0) { const ab = pickSig(m, td); m.sigCd = ab ? (bossy(m) ? [8.5, 7, 5.6] : [10, 8.5, 7])[m.phase || 0] + rand(1.5) : 1; if (ab) { startSig(m, ab, t); m.moveCd = Math.max(m.moveCd, 1.6); m.atkCd = Math.max(m.atkCd, 1); } }
+          }
+        }
+        if (m.act) { /* a signature ability just started */ }
+        else if (!k && m.def.moves && m.big) {
           m.moveCd -= dt;
-          const phase = bossy(m) ? (m.hp < m.maxHp * 0.35 ? 2 : m.hp < m.maxHp * 0.7 ? 1 : 0) : 0;
-          if (phase === 2 && m.phase !== 2) { bannerAll(m.name.split(',')[0] + ' is enraged!', ' '); m.auraS = fx.aura(m.model, 'enrage', m.def.accent || 0xff4040, 600); }
-          m.phase = phase;
+          const phase = bossy(m) ? m.phase || 0 : 0;
           if (m.moveCd <= 0) { k = pickMove(m, td); if (k) m.moveCd = (m.kind === 'mini' ? 4.2 : [4.4, 3.5, 2.6][phase]) + rand(1); else m.moveCd = 0.5; }
         }
-        if (!k && m.def.alt) { m.altCd -= dt; if (m.altCd <= 0) { const [a, b] = moveRange(m.def.alt, m); if (td >= a && td <= b) { k = m.def.alt; m.altCd = (m.def.altCd || 7) + rand(1.5); } } }
-        if (!k && m.atkCd <= 0) { const [a, b] = moveRange(m.atk, m); if (td >= a && td <= b) { k = m.atk; m.atkCd = (ATK_CD[m.atk] || 2) * (m.big ? 0.7 : 1) * rand(0.85, 1.2); } }
+        if (!k && !m.act && m.def.alt) { m.altCd -= dt; if (m.altCd <= 0) { const [a, b] = moveRange(m.def.alt, m); if (td >= a && td <= b) { k = m.def.alt; m.altCd = (m.def.altCd || 7) + rand(1.5); } } }
+        if (!k && !m.act && m.atkCd <= 0) { const [a, b] = moveRange(m.atk, m); if (td >= a && td <= b) { k = m.atk; m.atkCd = (ATK_CD[m.atk] || 2) * (m.big ? 0.7 : 1) * rand(0.85, 1.2); } }
         if (k && t) { startAct(m, k, t); }
       } else if (!m.still) {
         m.wanderT -= dt;
@@ -1666,10 +1983,10 @@ function updateMob(m, dt) {
   }
   // looks
   if (m.def.model === 'voidking') {
-    const ph = m.hp < m.maxHp * 0.35 ? 2 : m.hp < m.maxHp * 0.7 ? 1 : 0;
+    const ph = bossPhase(m);
     if ((m.vph ?? 0) !== ph) {
       m.vph = ph; const old = m.model; if (m.auraB) { m.auraB.stop(); m.auraB = null; } if (m.auraC) { m.auraC.stop(); m.auraC = null; } if (m.auraS) { m.auraS.stop(); m.auraS = null; }
-      m.model = mobModel({ ...m.def, elem: m.elem, boss: true, phase: ph }); skyFx.removeBlob(old); skyFx.prepare(m.model); skyFx.addBlob(m.model, Math.max(0.5, m.r * 0.8));
+      m.model = mobModel({ ...m.def, elem: m.elem, boss: true, champ: true, phase: ph }); skyFx.removeBlob(old); skyFx.prepare(m.model); skyFx.addBlob(m.model, Math.max(0.5, m.r * 0.8));
       if (m.bar) { old.remove(m.bar); m.model.add(m.bar); } scene.remove(old); scene.add(m.model); m.h = m.model.userData.h; m.r = m.model.userData.r;
       fx.ritual('bossArrive', { pos: m.pos, r: 7, color: m.def.accent });
     }
@@ -1679,6 +1996,7 @@ function updateMob(m, dt) {
   const S = m.state;
   S.burrow += ((m.anim & 32 ? 1 : 0) - S.burrow) * Math.min(1, dt * 8); S.stealth += ((m.anim & 64 ? 0.85 : 0) - S.stealth) * Math.min(1, dt * 5);
   S.shield = !!(m.anim & 128); S.charge = !!(m.anim & 256); S.cast = m.anim & 512 ? 1 : 0;
+  if (m.big) { S.phase = bossPhase(m); S.sig = S.cast ? Math.min(1, (S.sig || 0) + dt * 0.9) : 0; } // the model reads both: phase regalia, wind-up crouch
   m.model.position.copy(m.pos); m.model.rotation.y = m.yaw;
   if (m.swim && m.model.userData.pitch) m.model.rotation.x += (clamp(-Math.atan2(m.vel.y, Math.hypot(m.vel.x, m.vel.z) + 0.5), -0.7, 0.7) - m.model.rotation.x) * Math.min(1, dt * 4);
   const base = (m.model.userData.s || 1) * (m.child ? 0.7 : 1), s = base * (1 + m.flash * 1.2 + (S.charge ? Math.sin(m.t * 30) * 0.05 : 0)); m.model.scale.setScalar(s);
@@ -2158,6 +2476,8 @@ function netEvent(d, from) {
     case 'hit': if (d.p === net.id) hurtPlayer(num(d.d), { x: num(d.x), z: num(d.z) }, ELEM_ORDER[d.e], typeof d.st === 'string' ? d.st : ''); break;
     case 'hz': hazardFromNet(d.h); break;
     case 'combo': comboEvent(d); break;
+    case 'bca': if (Math.hypot(P.pos.x - num(d.x), P.pos.z - num(d.z)) < 70) callout(String(d.n || '').slice(0, 40), String(d.a || '').slice(0, 40), num(d.c, 0xffd75e), !!d.b); break;
+    case 'bfx': bossFxNet(d); break;
     case 'rit': ritEvent(d); break;
     case 'rift': riftEvent(d); break;
     case 'revived': if (Array.isArray(d.by) && d.by.includes(net.id)) { partyTick('revives'); toast('You revived a teammate!', '#7dff8a'); } break;
