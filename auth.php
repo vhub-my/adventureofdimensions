@@ -8,9 +8,12 @@
 //   {a:'reset', token, pass}         -> {ok}                         | {err:'wrong'|'limit'|'expired'}
 //   {a:'logout', token}              -> {ok}
 //   {a:'password', token, old, new}  -> {ok}                         | {err:'wrong'|'badpass'|'limit'|'expired'}
+//   Game master only (else {err:'denied'}): pending, approve, reject, and the account control panel
+//   gm_overview, gm_player, gm_act (see server/gm.php).
 
 declare(strict_types=1);
 require __DIR__ . '/server/lib.php';
+require __DIR__ . '/server/gm.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') aod_out(['err' => 'method']);
 $in = aod_input(AOD_SAVE_MAX * 2 + 4096);
@@ -81,6 +84,7 @@ try {
             $q->execute([$lname]);
             $r = $q->fetch() ?: null;
             if (!check_pass($r['pass'] ?? null, $p)) { failed($lname); aod_out(['err' => 'wrong']); }
+            if ($r['status'] === 'suspended') aod_out(['err' => 'suspended']);
             if ($r['status'] !== 'ok') aod_out(['err' => 'pending']);
             rehash_if_needed((int)$r['id'], $r['pass'], $p);
             aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => aod_is_admin($lname)]);
@@ -98,9 +102,11 @@ try {
             $save = $in['save'] ?? null;
             if (!is_string($save) || $save === '') aod_out(['err' => 'badsave']);
             if (strlen($save) > AOD_SAVE_MAX) aod_out(['err' => 'big']);
-            if (!is_array(json_decode($save, true))) aod_out(['err' => 'badsave']);
-            // keep the previous save as a backup
-            $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ? WHERE id = ?')->execute([$save, time(), $s['id']]);
+            $sv = json_decode($save, true);
+            if (!is_array($sv)) aod_out(['err' => 'badsave']);
+            // keep the previous save as a backup; summ is the small summary the game master's player list reads
+            $summ = json_encode(aod_summary($sv), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ?, summ = ? WHERE id = ?')->execute([$save, time(), $summ, $s['id']]);
             aod_out(['ok' => 1]);
         }
         case 'reset': {
@@ -112,7 +118,7 @@ try {
             $q->execute([$s['id']]);
             if (!is_string($p) || !check_pass($q->fetchColumn() ?: null, $p)) { failed($s['lname']); aod_out(['err' => 'wrong']); }
             // the old save stays in save_prev as a backup (support can restore it)
-            $db->prepare('UPDATE users SET save_prev = COALESCE(save, save_prev), save_prev_t = COALESCE(save_t, save_prev_t), save = NULL, save_t = ? WHERE id = ?')->execute([time(), $s['id']]);
+            $db->prepare('UPDATE users SET save_prev = COALESCE(save, save_prev), save_prev_t = COALESCE(save_t, save_prev_t), save = NULL, summ = NULL, save_t = ? WHERE id = ?')->execute([time(), $s['id']]);
             aod_out(['ok' => 1]);
         }
         case 'logout': {
@@ -152,8 +158,14 @@ try {
             if ($a === 'approve') $q = $db->prepare("UPDATE users SET status = 'ok' WHERE lname = ? AND status = 'pending'");
             else $q = $db->prepare("DELETE FROM users WHERE lname = ? AND status = 'pending'"); // the name becomes free again
             $q->execute([strtolower($u)]);
+            if ($q->rowCount()) aod_gm_log($db, $s['name'], $a, $u);
             aod_out(['ok' => 1, 'n' => $q->rowCount()]);
         }
+        // ---- game master: account control panel (server/gm.php checks the admin session itself)
+        case 'gm_overview':
+        case 'gm_player':
+        case 'gm_act':
+            aod_gm($a, $in, $db);
         default:
             aod_out(['err' => 'bad']);
     }

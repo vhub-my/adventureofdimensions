@@ -26,6 +26,27 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
   potions, waystones, no damage, jumps to the potion areas) and the "Skip training" button.
 - New accounts wait for the game master's approval (AOD_APPROVAL) before they can log in; existing
   accounts stay approved. The game master is told in game when someone new is waiting.
+- Game master player panel (Menu → Game master tools → Players; `js/gm.js`, `server/gm.php`):
+  - Overview: accounts, playing now (active in the last 3 minutes), active in the last 24 hours and
+    this week, waiting for approval, suspended, new this week, average session length.
+  - Players: a sortable, searchable list (name, status, hero, level, story chapter and step, coins,
+    net worth = coins + bag + storage + equipment at shop prices plus smith costs for +N gear, monsters
+    beaten, defeats, play time, last active, joined, realm when online). Filters: online, 24 h, week,
+    pending, suspended.
+  - Each player: progress, time online and sessions (last 60 days), minutes and sessions per day for
+    the last 14 days, and controls: approve / reject, suspend / unsuspend (a suspended account cannot
+    log in and is signed out at once; the realm drops it within a minute), reset password (type one or
+    leave it empty for an easy word-and-number password, shown only once), sign out everywhere, and
+    delete (type the name to confirm). Game master accounts cannot be suspended, deleted or reset.
+  - Analytics: players per level band, the most common current story steps (where players get stuck),
+    players and minutes played per day.
+  - Every change is written to an audit log (`gm_log`, last 3000 entries) shown in the panel.
+  - Activity tracking is cheap: `users.seen` and the daily `activity` table (seconds played and
+    sessions per player per UTC day, kept 60 days) are written at most once a minute per player when
+    the game saves, the realm re-checks the session, or the player logs in. A session ends after 5
+    minutes without activity. `users.summ` keeps a small summary of each save for the list.
+  - The database upgrades itself on first use (`PRAGMA user_version` 1 adds `users.seen`,
+    `users.summ`, `activity` and `gm_log`).
 - Survival potions open three places you cannot otherwise reach: Bubble Brew (breathe underwater,
   2 minutes) for the Sunken Abyss deep under the Water dimension, Cloudwalk Draught (fly, 1 minute:
   jump to rise, Shift / DOWN to sink, a gentle float down when it ends) for the Sky Isles above
@@ -42,7 +63,9 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
   hero, blinking and fading in its last ten seconds; monsters drop them and merchants buy and sell
   them at the grade for their land.
 - Wardrobe: choose skin, hair colour, hair style, outfit, trim and eye colours for your hero (at
-  hero select or any time from the menu or Bag); other players see your style.
+  hero select, or at home: the mirror in your cottage, or the menu or Bag while there; elsewhere it
+  shows the way home and the nearest waystone; the game master can use it anywhere); other players
+  see your style.
 - Christmas season (December): Valley City is decorated with a great tree, lights, wreaths and
   snow, and five classic carols play in the city (preview any time with ?xmas=1).
 - Eight heroes (four boys, four girls), each with a weapon line, three skills and an ultimate.
@@ -116,6 +139,7 @@ state in `rooms/`.
 - `js/ui.js` – bag, skills, shop, smith, storage, quest, Monster Book, Companion and guide panels
 - `js/icons.js` – icons for skills, weapons, controls, elements, companions and monsters
 - `js/net.js`, `api.php` – co-op networking
+- `auth.php`, `server/lib.php` – accounts, saves, sessions; `server/gm.php` + `js/gm.js` – the game master's player panel
 - `js/vendor/` – three.js (MIT)
 - `js/hints.js` – quest hints, stuck hints and travel tips
 - `tools/questcheck.mjs`, `tools/questplay.mjs` – story chain checks (static + headless play-test)

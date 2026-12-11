@@ -16,6 +16,7 @@ import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities } from './activities.js';
 import { applyHints, TravelTips, compass } from './hints.js';
+import { initGM } from './gm.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -2598,6 +2599,7 @@ function interactables() {
   royalInteract(add);
   ACT.interact(add);
   const hm = world.homes && world.homes[P.hero]; if (hm && hm.bed) add(hm.bed[0], hm.bed[1], hm.bed[2], 2.6, 'Sleep in your own bed (free)', 'SLEEP', restHome);
+  if (hm && hm.mirror) add(hm.mirror[0], hm.mirror[1], hm.mirror[2], 1.9, 'Wardrobe mirror: change your style', 'STYLE', () => openUI('style'));
   for (const s of world.restSpots || []) {
     const tz = s.inn !== undefined ? s.inn : townAt(s.x, s.z);
     if (s.post !== undefined) add(s.x, s.y, s.z, 2.4, 'Rest on the bedroll (free, a short nap)', 'REST', () => { heal(P.maxHp * 0.5); toast('A short nap on the bedroll. Half your health is back.', '#ffe9a0'); });
@@ -2708,6 +2710,35 @@ function openTownInn(z, keeper) {
   ], `You have ${P.coins} coins. Your own bed in Valley City is always free.`);
 }
 function restHome() { P.home = 'home'; rest(); setMusic('home'); toast('Home sweet home. You will wake here if you fall.', '#ffe9a0'); }
+// ---- the Wardrobe works at home only (the game master may use it anywhere)
+function atHome() {
+  const h = world.homes && world.homes[P.hero];
+  if (!h || !h.bed) return true;
+  return Math.hypot(P.pos.x - h.x, P.pos.z - h.z) < 4.6 && Math.abs(P.pos.y - h.bed[1]) < 3;
+}
+// null when the Wardrobe can be used here, else { short, lines } telling the way home
+function wardrobeAway() {
+  if (account.test || atHome()) return null;
+  const h = world.homes && world.homes[P.hero], name = (h && h.name) || 'your cottage';
+  const lines = [`Your Wardrobe and mirror are in ${name} on Heroes' Row, south of the castle square in Valley City.`];
+  let short = 'in Valley City';
+  const d = h ? Math.hypot(h.x - P.pos.x, h.z - P.pos.z) : 0;
+  if (h && (curZone === 0 || inCity(P.pos.x, P.pos.z)) && d < 260) {
+    short = `${Math.round(d)} m ${compass(h.x - P.pos.x, h.z - P.pos.z)}`;
+    lines.push(`It is ${short} of you. Walk inside and look in the mirror by the bed.`);
+  } else {
+    const city = world.waystones.find((w) => w.id === 'village');
+    const near = world.waystones.filter((w) => w.id !== 'village' && P.ways.includes(w.id) && wayOpen(w)).map((w) => ({ w, d: Math.hypot(w.x - P.pos.x, w.z - P.pos.z) })).sort((a, b) => a.d - b.d)[0];
+    if (near && city) {
+      short = `waystone to ${city.name}`;
+      lines.push(`The quickest way: the waystone ${near.w.name} is ${Math.round(near.d)} m ${compass(near.w.x - P.pos.x, near.w.z - P.pos.z)} of you. Touch it and travel to ${city.name}, then walk to Heroes' Row.`);
+    } else if (h) {
+      short = `${Math.round(d)} m ${compass(h.x - P.pos.x, h.z - P.pos.z)}`;
+      lines.push(`Valley City is ${short} of you. Walk back, then find Heroes' Row.`);
+    }
+  }
+  return { short, lines };
+}
 function openInn() {
   openMenu('Mira the Innkeeper', [
     { label: 'Rest by the hearth', desc: `Restores all health — ${innCost(0)} coins. (Your own bed at home is free!)`, btn: 'Rest', fn: () => payRest(0, 'Mira\'s inn') },
@@ -2972,7 +3003,7 @@ function openPause() {
   openMenu('Adventure of Dimensions', [
     { label: 'Resume', btn: 'Play', fn: closeModal },
     { label: 'Bag and equipment', desc: 'Weapon, armour, accessory, items and mounts', btn: 'Bag', fn: () => openUI('bag') },
-    { label: 'Wardrobe', desc: 'Change your hero\'s skin, hair, outfit and eye colours', btn: 'Style', fn: () => openUI('style') },
+    { label: 'Wardrobe', desc: (() => { const w = wardrobeAway(); return w ? `Visit your home to change your style (${w.short})` : 'Change your hero\'s skin, hair, outfit and eye colours'; })(), btn: 'Style', fn: () => openUI('style') },
     { label: 'Skills and elements', desc: P.sp ? `You have ${P.sp} skill points to spend!` : 'Rank up skills and talents with SP', btn: 'Skills', fn: () => openUI('skills') },
     { label: 'Quests', desc: 'Story, side quests and bounties', btn: 'Quests', fn: () => openUI('quests') },
     { label: 'Companion', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one at the Companion Grove after King Gloop falls', btn: 'Open', fn: () => openUI('pet') },
@@ -3244,7 +3275,7 @@ function startEnding() {
 
 // ------------------------------------------------------------ UI panels (bag, skills, shops…)
 const chapters = [];
-quest.forEach((q, i) => { const c = q.ch ?? 0; let ch = chapters.find((x) => x.ch === c); if (!ch) chapters.push(ch = { ch, zone: D.STORY ? D.STORY[c] : c, name: (D.CHAPTER_NAMES && D.CHAPTER_NAMES[c]) || 'Chapter ' + (c + 1), from: i, to: i }); ch.to = i; });
+quest.forEach((q, i) => { const c = q.ch ?? 0; let ch = chapters.find((x) => x.ch === c); if (!ch) chapters.push(ch = { ch: c, zone: D.STORY ? D.STORY[c] : c, name: (D.CHAPTER_NAMES && D.CHAPTER_NAMES[c]) || 'Chapter ' + (c + 1), from: i, to: i }); ch.to = i; });
 const G = {
   P, stats: () => ST, isTouch, toast,
   changed(what) { if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
@@ -3275,9 +3306,12 @@ const G = {
   mobInfo, pet: petPublic, petTrain() { startTraining(); }, petFeed() { const i = P.bag.findIndex((e) => e && (e.id === 'pet_treat' || e.id === 'pet_feast')); if (i < 0) return { ok: false, msg: 'No treats. Keeper Fen sells them in the Companion Grove.' }; const r = useItem(i); UI.badges(); saveGame(); return r; },
   petRename(name) { if (!P.pet) return; const n = String(name || '').replace(/[<>]/g, '').trim().slice(0, 14); if (n) { P.pet.name = n; buildPet(); saveGame(); } },
   petToggle() { if (!P.pet) return; P.pet.out = !P.pet.out; buildPet(); recalc(); saveGame(); toast(P.pet.out ? `${P.pet.name} is by your side` : `${P.pet.name} is resting at the Grove`, '#9fe0ff'); },
+  wardrobeAway,
   onOpen() { modal = 'ui'; exitLock(); }, onClose() { if (modal === 'ui') modal = null; P.safeT = Math.max(P.safeT, 0.5); },
 };
 const UI = initUI(G);
+// game master: the account control panel (js/gm.js; the server checks the game master session itself)
+const GMP = initGM({ UI, account, ITEMS, HEROES, openUI, quest: () => ({ steps: quest, chapters }), sfx: G.sfx, toast });
 // fishing, cooking, the Journal and the Star Hunt (js/activities.js)
 const ACT = new Activities({
   P, world, scene, fx, UI, isTouch, toast, say, openMenu, closeModal, openUI, nameSprite, addNpc, npcs, floatText, gainXp, dismount,
@@ -3483,6 +3517,7 @@ function openGM() {
   if (!account.test) return;
   const done = (msg) => { recalc(); P.hp = P.maxHp; hotbarKey = ''; UI.badges(); saveGame(); toast(msg, '#c8a8ff'); openGM(); };
   openMenu('Game master tools', [
+    { label: 'Players', desc: 'Every account: who is playing, progress, play time; approve, suspend, reset passwords', btn: 'Open', fn: () => GMP.open() },
     { label: `New players waiting${gmPendingN ? ' (' + gmPendingN + ')' : ''}`, desc: 'Approve or reject new accounts', btn: 'Open', fn: () => openApprovals() },
     { label: `Play as another hero`, desc: `Now: ${HEROES[P.hero].name}`, btn: 'Switch', fn: () => openHeroSwitch() },
     { label: `Level: ${P.level}`, desc: 'Jump up in level (skill points come with it)', btn: '+1', fn: () => { gmLevel(P.level + 1); done('Level ' + P.level); } },

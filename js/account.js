@@ -18,6 +18,12 @@ const MSG = {
   pending: 'Thanks! Your account is waiting for the game master to approve it. Ask them, then log in.',
   full: 'Lots of new players are waiting for approval. Please try again later.',
   denied: 'Only the game master can do that.',
+  suspended: 'This account is paused by the game master. Ask them to switch it back on.',
+  nouser: 'That account does not exist any more.',
+  self: 'You cannot do that to your own account.',
+  admin: 'Game master accounts cannot be changed here.',
+  confirm: 'Type the account name exactly to confirm.',
+  state: 'That account has changed. Refresh the list.',
 };
 const msg = (e) => MSG[e] || MSG.server;
 
@@ -76,6 +82,13 @@ export class Account {
     if (!this.token) return { ok: false, err: 'noacct', msg: MSG.noacct };
     const j = await this._post({ a: approve ? 'approve' : 'reject', token: this.token, user });
     return j.ok ? { ok: true, n: j.n, msg: approve ? `${user} can play now.` : `${user} was turned away.` } : { ok: false, err: j.err, msg: msg(j.err) };
+  }
+
+  // ---- game master only: the account control panel (auth.php gm_overview / gm_player / gm_act, see server/gm.php)
+  async gm(a, extra = {}) {
+    if (!this.token) return { ok: false, err: 'noacct', msg: MSG.noacct };
+    const j = await this._post({ ...extra, a, token: this.token });
+    return j.ok ? { ...j, ok: true } : { ok: false, err: j.err, msg: msg(j.err) };
   }
 
   async login(user, pass) {

@@ -459,6 +459,7 @@ body.touch #tipCard { top: calc(50px + var(--st)); max-width: min(250px, 38vw); 
 .gear-top .wd-open::after { content: ''; position: absolute; inset: -6px -4px; }
 .sel-info > button.wd-open { animation: none; min-height: 38px; font-size: 1em; }
 .pn-style { grid-template-columns: minmax(190px, 0.8fr) minmax(250px, 1.3fr); }
+.pn-style .wd-away { grid-column: 1 / -1; align-self: center; max-width: 520px; justify-self: center; } .wd-away b { font-size: 17px; color: var(--gold); } .wd-away button { min-height: 42px; padding: 0 22px; }
 .wd-stage { display: block; }
 .wd-name { position: absolute !important; top: 6px; left: 8px; display: flex; align-items: center; gap: 6px; font-size: 15px; text-shadow: 0 2px 0 #000; }
 .wd-hint { position: absolute !important; bottom: 6px; left: 0; right: 0; text-align: center; }
@@ -788,7 +789,7 @@ body.touch #potBelt button { width: 38px; height: 38px; } body.touch #potBelt bu
 body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp: 2; }
 </style>
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
-<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/activities.js": "./js/activities.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev" } }</script>
+<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/activities.js": "./js/activities.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev", "./js/gm.js": "./js/gm.js?v=dev" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
