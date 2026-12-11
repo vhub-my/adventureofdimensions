@@ -303,9 +303,20 @@ function hold(arm, ...kids) { const w = pivot(0, -0.6, 0.06, ...kids); arm.add(w
 //   mounted: seated pose; the model origin becomes the seat point (put the root at mount y + seatY)
 //   dodge:   0..1 roll progress (or true for a looping roll)
 //   cast:    0..1 strength (or true) of the raised-arms pose
+//   strike:  melee swing with anticipation; the swing phase (0..1) at which the blade crosses the target (main.js FEEL.contact)
 // Ambient motion (auras, floating shards, idle sway) runs on wall-clock time unless opts.time is given.
 // ---------------------------------------------------------------------------------------
 const FLY_ST = { air: 1, fly: 1, glide: 0, beat: 0 };
+// melee swing timeline: s = -1 wound up .. 0 at the contact phase c .. 1 follow-through; w = weight of the swing pose (0 = rest)
+const SW = { s: 0, w: 0 };
+function swingAt(pr, c) {
+  const a = c * 0.6, b = a + (c - a) / 0.7071; // the strike (a..b) eases in and passes the contact pose exactly at c
+  if (pr < a) { const u = pr / a; SW.s = -1; SW.w = 1 - (1 - u) * (1 - u); }
+  else if (pr < b) { const u = (pr - a) / (b - a); SW.s = -1 + 2 * u * u; SW.w = 1; }
+  else { const u = clamp(((pr - b) / (1 - b) - 0.2) / 0.8, 0, 1); SW.s = 1; SW.w = 1 - u * u * (3 - 2 * u); }
+  return SW;
+}
+const pose = (s, w, base, up, mid, down) => lerp(base, s < 0 ? lerp(mid, up, -s) : lerp(mid, down, s), w);
 export function animateHumanoid(g, t, moving, atk, flying, opts) {
   const p = g.userData.parts; if (!p) return;
   const now = opts && opts.time != null ? opts.time : performance.now() * 0.001;
@@ -332,7 +343,18 @@ export function animateHumanoid(g, t, moving, atk, flying, opts) {
     hx = lerp(hx, -0.3, k); tx = lerp(tx, -0.08, k); if (!mounted) ry += 0.05 * k; wing = k;
     if (p.wUp != null) wx = lerp(wx, p.wUp - aRx, k);
   }
-  if (atk > 0) {
+  const strike = opts && opts.strike;
+  if (atk > 0 && strike && p.style !== 2 && p.style !== 4) { // melee: wind-up, a fast strike through the contact phase (opts.strike, 0..1 of the swing), follow-through, recover
+    const pr = 1 - atk, sw = swingAt(pr, strike), s = sw.s, k = sw.w;
+    if (p.style === 1) { // thrust: draw back, drive the point through the target
+      aRx = pose(s, k, rest, -0.65, -1.4, -1.6); wx = lerp(wr, p.wUp + PI / 2 - aRx, k);
+      tx += pose(s, k, 0, -0.14, 0.2, 0.3); ty += pose(s, k, 0, 0.4, 0, -0.22);
+    } else { // chop (and the first of the twin blades): raise high, snap down through the target
+      aRx = pose(s, k, rest, -2.8, -0.45, 0.45); tx += pose(s, k, 0, -0.12, 0.2, 0.32); ty += pose(s, k, 0, 0.3, 0, -0.3);
+      if (p.style === 3) { const s2 = swingAt(clamp(pr - 0.09, 0, 1), strike); aLx = pose(s2.s, s2.w, aLx, -2.5, -0.4, 0.4); }
+    }
+    if (!mounted) ry -= 0.05 * Math.max(0, s) * k; // sink into the blow
+  } else if (atk > 0) {
     const pr = 1 - atk, k = S(PI * Math.pow(pr, 0.7)), env = Math.min(1, k * 2.5);
     switch (p.style) {
       case 1: // thrust / point (staff, trident)

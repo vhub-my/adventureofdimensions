@@ -227,6 +227,27 @@ gives (1.1 + 2·cd) / (1.1 + cd) of the tapping basic damage: +18% (Yuki, fastes
 typical 30% use +5% to +13% basic damage (see `node tools/balance.mjs perks`). Flags went from 8 to 7 (the ch3 guardian
 time spread closed a little); everything else stays inside the targets.
 
+## Melee feel (contact timing, hit-stop, stagger, knockback)
+
+`main.js` FEEL. A melee swing now lands at its contact frame instead of on the press: the wind-up is the hero's attack
+cooldown × 0.22, kept between 50 and 100 ms (Leo 92 ms, Kael / Nerissa 100 ms, Yuki 53 ms; the power attack 70 ms, its
+charge being the wind-up). The cooldown still starts at the press, so damage per hit and hits per second are unchanged;
+the only change is that the hit set is taken ~0.1 s later (the hero steps up to 0.45 blocks toward the target meanwhile,
+never into blocks or off a ledge, so nothing that was in reach drops out). `tools/balance.mjs` output is identical.
+
+Looks only (no gameplay effect): hit-stop freezes the swinging hero's pose and the struck monster's pose for 55 ms
+(crit 85 ms, power attack 110 / 140 ms, close skill hits 40 ms; big monsters 60% of that). Cooldowns, the clock and big
+monsters' AI keep running, so a boss is never held by it.
+
+Gameplay effects (owner side, `damageMob`):
+- **Stagger**: a melee blow pauses a *small* monster's AI for 0.2 s (power attack 0.3 s), at most once per 1.2 s per
+  monster (power attack always). A bite being wound up waits during that time, so small monsters attack at most ~15%
+  slower while a melee hero is hitting them (~25% under constant power attacks, which cost recovery). Bosses, mini bosses,
+  avatars, titans, totems and rooted monsters never stagger.
+- **Knockback by weight** (all hits that already knocked back): light monsters (radius ≤ 0.55) ×1.2 with a hop, normal ×1,
+  heavy (radius ≥ 0.95) ×0.65 with a small hop; big and rooted ones still 0 (they only flinch). A basic hit moves a slime
+  about half a block, well inside every melee reach (2.9+), so the next swing still connects.
+
 ## Visible gear and wings
 
 `node tools/balance.mjs gear` prints the table below (prices against the leo model's income in the chapter whose shop

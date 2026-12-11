@@ -296,9 +296,9 @@ function toast(msg, color) {
 let bannerT = 0;
 function banner(big, small) { $('banner').innerHTML = ''; $('banner').append(big); if (small) { const s = document.createElement('small'); s.textContent = small; $('banner').append(s); } $('banner').style.opacity = 1; bannerT = 2.6; }
 const floats = [];
-function floatText(pos, text, color = '#fff', big = false, crit = false) {
+function floatText(pos, text, color = '#fff', big = false, cls = '') {
   if (floats.length > 34) { floats[0].el.remove(); floats.shift(); }
-  const el = document.createElement('div'); el.className = 'ftext' + (big ? ' big' : '') + (crit ? ' crit' : ''); el.textContent = text; el.style.color = color;
+  const crit = / crit|^crit/.test(cls || ''), el = document.createElement('div'); el.className = 'ftext' + (big ? ' big' : '') + (cls ? ' ' + cls : ''); el.textContent = text; el.style.color = color;
   $('floats').appendChild(el); floats.push({ el, pos: pos.clone().add(_j.set(rand(-0.45, 0.45), rand(0, 0.3), rand(-0.45, 0.45))), life: crit ? 1.35 : big ? 1.2 : 1 });
 }
 const _pv = new V3(), _j = new V3();
@@ -692,6 +692,7 @@ function updateCamera() {
     camClose = dist < 1.25;
   }
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.25; camera.position.y += rand(-1, 1) * shake * 0.25; }
+  if (punch.t > 0) { const k = punch.a * (punch.t / punch.d) ** 2; camera.position.x += punch.x * k; camera.position.y -= k * 0.35; camera.position.z += punch.z * k; } // hit punch along the blow
   camera.lookAt(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
 }
 let shake = 0;
@@ -1051,7 +1052,9 @@ const mountSpeed = () => { const it = ITEMS['mount_' + P.mount]; return it ? it.
 const wish = new V3();
 function updatePlayer(dt) {
   const h = hero();
-  P.atkCd -= dt; P.atkT = Math.max(0, P.atkT - dt * 3.4); P.hurtT -= dt; P.safeT -= dt; P.rollCd -= dt; P.castT -= dt; potCd -= dt;
+  P.atkCd -= dt; P.hurtT -= dt;
+  if (P.stopT > 0 && !P.stopNew) P.stopT -= dt; else { P.stopNew = false; P.atkT = Math.max(0, P.atkT - dt * (P.atkRate || 3.4)); if (P.atkT <= 0) P.atkRate = 0; } // hit-stop holds the swing pose (cooldowns keep running)
+  if (punch.t > 0) punch.t = Math.max(0, punch.t - dt); if (P.lunge && !P.down) lungeTick(dt); P.safeT -= dt; P.rollCd -= dt; P.castT -= dt; potCd -= dt;
   for (let i = 0; i < 4; i++) if (P.cds[i] > 0) P.cds[i] -= dt;
   if (P.buffs.length && R.tickBuffs(P, dt)) recalc();
   if (P.down) {
@@ -1220,6 +1223,12 @@ function explode(pos, rad, dmg, mineOwned, color, elem, skill, p) {
   if (mineOwned) for (const m of foes()) { const d = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z); if (d < rad + m.r && Math.abs(m.pos.y - pos.y) < 4) { hitMob(m, dmg, (m.pos.x - pos.x) / (d || 1), (m.pos.z - pos.z) / (d || 1), { elem, skill }); if (!first) first = m; } }
   if (p && p.mine) { if (p.proc) perkProc(first, pos, elem); if (p.bl) bomblets(pos, p.bl, color, elem); }
 }
+// another player's shot reaching a monster: a small spark and the monster's flinch drawn here (their client applies the damage)
+function peerShotLook(m, q, p) {
+  if (m.rival || m.hp <= 0) return;
+  const l = Math.hypot(p.v.x, p.v.z) || 1; m.hitDx = p.v.x / l; m.hitDz = p.v.z / l; m.flinch = 1; m.flinchK = 0.5; m.flash = Math.max(m.flash, 0.1); m.flashC = 0xffffff;
+  fx.impact({ pos: q, dx: m.hitDx, dz: m.hitDz, elem: 'none', k: 0.5, lite: true });
+}
 function updateProjs(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
     const p = projs[i]; p.life -= dt; let dead = p.life <= 0;
@@ -1234,13 +1243,12 @@ function updateProjs(dt) {
           if (Math.hypot(m.pos.x - q.x, m.pos.z - q.z) < m.r + 0.45 + p.wide && q.y > m.pos.y - 0.4 - p.wide && q.y < m.pos.y + m.h + 0.4 + p.wide) {
             if (p.rad) { explode(q, p.rad, p.dmg, p.mine, p.c, p.e, p.sk, p); dead = true; }
             else if (p.mine) {
-              hitMob(m, p.dmg, p.v.x / 30, p.v.z / 30, { elem: p.e, skill: p.sk });
+              hitMob(m, p.dmg, p.v.x / 30, p.v.z / 30, { elem: p.e, skill: p.sk, imp: 'shot', at: q });
               if (p.proc) { p.proc = false; perkProc(m, q, p.e); }
               if (p.ch) { chainFrom(m, p.ch, p.e); p.ch = 0; }
               if (p.pierce || p.pc > 0) { if (!p.pierce) p.pc--; (p.hitSet || (p.hitSet = new Set())).add(m); } else dead = true;
             }
-            else if (!p.pierce && !(p.pc > 0)) dead = true;
-            else (p.hitSet || (p.hitSet = new Set())).add(m);
+            else { peerShotLook(m, q, p); if (!p.pierce && !(p.pc > 0)) dead = true; else (p.hitSet || (p.hitSet = new Set())).add(m); }
             break;
           }
         }
@@ -1268,13 +1276,123 @@ function weaponPerkCheck() { // after recalc: new perks, and a toast when the sm
   wpKey = k + '#' + enh;
 }
 const wpRank = () => (WP.tier >= 7 ? 4 : WP.tier >= 4 ? 3 : 2);
-function meleeHit(range, dmg, minDot) {
-  const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), hit = [];
+// ------------------------------------------------------------ combat feel: melee contact, hit-stop, hit flash / flinch, camera punch, haptics
+// A melee swing lands at its contact frame, a short wind-up after the press (the hero's attack cooldown x FEEL.wind, 50..100 ms);
+// the cooldown still starts at the press, so damage per attack and attacks per second are unchanged. Hit-stop freezes the swinging
+// hero's pose and the struck monster's pose for a few frames: looks only (cooldowns, the clock and big monsters' AI keep running),
+// so it is safe in multiplayer. Small monsters also stagger and get knocked back by weight (owner side, damageMob; docs/BALANCE.md).
+const FEEL = {
+  wind: 0.22, windMin: 0.05, windMax: 0.1, contact: 0.3, // wind-up = cd x wind (clamped); contact = swing phase of the blow (models.js opts.strike)
+  powWind: 0.07,                                          // the power attack: the charge was the wind-up
+  stop: 0.055, stopCrit: 0.085, stopPow: [0.11, 0.11, 0.14], stopSkill: 0.04, // hit-stop seconds
+  stag: 0.2, stagPow: 0.3, stagCd: 1.2,                  // small monsters: AI pause on a melee hit, at most once per stagCd s (a power attack always)
+  lunge: 0.45,                                            // forward step toward the target at most (blocks and ledges stop it)
+};
+const meleeWind = (h) => clamp(h.cd * FEEL.wind, FEEL.windMin, FEEL.windMax);
+const motionK = () => (reduceMotion ? 0.3 : isTouch ? 0.7 : 1); // camera punch / shake scale: smaller on phones and with "reduce motion"
+// Sound hooks (the sfx object belongs to the sound code): called the moment a melee blow lands, or when a swing hits nothing.
+// The swing whoosh (sfx.swing) plays at the press, sfx.hit / weak / resist from hitMob at the contact frame.
+function onMeleeImpact(m, info) { /* info = { crit, kind: 'melee' | 'power' | 'skill' | 'peer', lvl, elem, tag: '' | 'weak' | 'resist' | 'shield' } */ }
+function onWhiff(info) { /* info = { kind: 'melee' | 'power', elem } */ }
+// camera punch: the view nudges along the blow and eases back (FEEL: tiny; crit / power a bit more)
+const punch = { x: 0, z: 0, a: 0, t: 0, d: 0.14 };
+function camPunch(dx, dz, a) {
+  a *= motionK(); if (punch.t > 0 && a < punch.a * (punch.t / punch.d) ** 2) return;
+  punch.x = dx; punch.z = dz; punch.a = a; punch.t = punch.d;
+}
+// haptics: a very short pulse where the browser supports it (Android; iOS Safari ignores it). localStorage aod_haptics = '0' turns it off.
+let buzzT = -1;
+function buzz(ms) {
+  if (!ms || !navigator.vibrate || time - buzzT < 0.07) return; buzzT = time;
+  try { if (localStorage.getItem('aod_haptics') !== '0') navigator.vibrate(ms); } catch (e) { /* not allowed yet */ }
+}
+// hit flash: the struck monster's solid parts swap to one bright unlit material for a few frames (pale element tint, white on a crit)
+const flashMats = new Map();
+function setFlash(model, c) {
+  const u = model.userData;
+  if (u.flashL) { if (u.flashC === c) return; for (const [o, mt] of u.flashL) o.material = mt; u.flashL = null; }
+  if (!c) return;
+  let fm = flashMats.get(c); if (!fm) flashMats.set(c, fm = new THREE.MeshBasicMaterial({ color: c, fog: false }));
+  const L = u.flashL = []; u.flashC = c;
+  model.traverse((o) => { if (!o.isMesh || Array.isArray(o.material) || o.material.transparent || o.material.isMeshBasicMaterial) return; L.push([o, o.material]); o.material = fm; });
+}
+const paleOf = (c, k = 0.55) => { const f = (v) => Math.round(v + (255 - v) * k); return (f(c >> 16 & 255) << 16) | (f(c >> 8 & 255) << 8) | f(c & 255); };
+const stony = (m) => m.stony ?? (m.stony = !m.rival && (!!m.still || /golem|rock|stone|crystal|totem|statue|titan|colossus|crab|tortoise|beetle|prism|shard|mirror|icicle|knight|mole|sandworm/i.test((m.def && m.def.model) || ''))); // chips fly off
+// the struck monster's looks: flinch (squash + recoil tilt), a shiver during hit-stop, the flash (called from updateMob after it places the model)
+function hitLook(m, s, dt) {
+  const M = m.model, f = m.flinch > 0 ? m.flinch : 0;
+  if (!f) { M.scale.setScalar(s); if (m.tilted) { M.rotation.x = M.rotation.z = 0; m.tilted = false; } }
+  else {
+    if (!(m.stopT > 0)) m.flinch = Math.max(0, f - dt * 4.5);
+    const amp = (m.big ? (bossy(m) ? 0.22 : 0.4) : 1) * (m.flinchK || 1), w = Math.cos((1 - f) * 9) * f * amp;
+    M.scale.set(s * (1 + 0.1 * w), s * (1 - 0.16 * w), s * (1 + 0.1 * w));
+    if (!m.swim && !m.rival) {
+      if (M.rotation.order !== 'YXZ') M.rotation.order = 'YXZ';
+      const c = Math.cos(m.yaw), sn = Math.sin(m.yaw), t = 0.3 * amp * f * Math.sqrt(f);
+      M.rotation.x = t * (m.hitDx * sn + m.hitDz * c); M.rotation.z = -t * (m.hitDx * c - m.hitDz * sn); m.tilted = true;
+    }
+    if (m.stopT > 0) { const j = (Math.sin(time * 95) > 0 ? 0.05 : -0.05) * (m.big ? 0.5 : 1); M.position.x += m.hitDx * j; M.position.z += m.hitDz * j; }
+  }
+  const fc = m.flash > 0.075 && !(m.def && m.def.stealth) ? m.flashC || 0xffffff : 0;
+  if (fc || M.userData.flashL) setFlash(M, fc);
+}
+// the reaction to one of my hits, at the contact frame. kind: o.imp ('melee' | 'power' | 'shot'), else 'skill' / 'hit'
+function hitFeel(m, o, crit, tag, kx, kz) {
+  const kind = o.imp || (o.skill ? 'skill' : 'hit'), e = o.elem || P.elem, melee = kind === 'melee' || kind === 'power';
+  let dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z; const d = Math.hypot(dx, dz);
+  if (!melee && (kx || kz)) { dx = kx; dz = kz; } const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  m.hitDx = dx; m.hitDz = dz; m.flinch = 1; m.flinchK = kind === 'power' ? 1.3 : crit ? 1.15 : melee ? 1 : kind === 'shot' ? 0.6 : 0.8;
+  m.flashC = crit || !D.ELEMENTS[e] ? 0xffffff : paleOf(elemColor(e));
+  if (kind === 'shot') { if (o.at) fx.impact({ pos: o.at, dx, dz, elem: e, k: 0.6, crit, lite: true }); return; }
+  if (!melee && (kind !== 'skill' || d > m.r + 7)) return; // far skill hits, splash, blasts: flash + flinch only
+  const lvl = o.lvl || 0, pow = kind === 'power', r = m.r * 0.55;
+  fx.impact({ pos: _c.set(m.pos.x - dx * r, clamp(P.pos.y + 1.1, m.pos.y + 0.3, m.pos.y + Math.max(0.4, m.h * 0.8)), m.pos.z - dz * r), dx, dz, elem: e,
+    k: pow ? 1.5 + 0.3 * lvl : melee ? (crit ? 1.4 : 1) : 0.8, crit, lite: !melee, debris: stony(m), dc: m.def && m.def.color, floor: m.pos.y, tilt: P.atkCount & 1 ? 0.6 : -0.6 });
+  const st = pow ? FEEL.stopPow[lvl] : !melee ? FEEL.stopSkill : crit ? FEEL.stopCrit : FEEL.stop;
+  m.stopT = Math.max(m.stopT || 0, m.big ? st * 0.6 : st); if (!(P.stopT > 0)) P.stopNew = true; P.stopT = Math.max(P.stopT || 0, st); // the swing still reaches its contact pose this frame
+  camPunch(dx, dz, pow ? 0.16 + 0.04 * lvl : !melee ? 0.04 : crit ? 0.11 : 0.07);
+  if (crit || pow) shake = Math.max(shake, (pow ? 0.12 : 0.06) * motionK());
+  buzz(pow ? 30 : !melee ? 0 : crit ? 18 : 10);
+  onMeleeImpact(m, { crit, kind, lvl, elem: e, tag });
+}
+// is monster m inside a melee swing from pos facing yaw?
+function inSwing(m, pos, yaw, range, minDot) {
+  const dx = m.pos.x - pos.x, dz = m.pos.z - pos.z, d = Math.hypot(dx, dz);
+  if (d - m.r > range || Math.abs(m.pos.y + m.h / 2 - pos.y - 0.9) > 2.6 + m.h / 2) return false;
+  return d <= 1.3 + m.r || (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d >= minDot;
+}
+// the monster a melee swing is aimed at: the auto-aim lock when close, else the nearest one in front
+function meleeAim(reach) {
+  if (aim.m && aimAlive(aim.m) && flatDist(aim.m) - aim.m.r <= reach + 2) return aim.m;
+  let best = null, bd = reach + 1.5;
+  for (const m of foes()) { const d = flatDist(m) - m.r; if (d < bd && inSwing(m, P.pos, P.yaw, reach + 1.5, 0.25)) { bd = d; best = m; } }
+  return best;
+}
+// a melee swing starts: the animation is timed to reach its contact pose at the blow; Easy / Tap controls turn the hero a little
+// toward the monster (Mouse camera keeps the player's own aim), and the hero steps in (never into blocks or off a ledge)
+function startSwing(wind, m) {
+  P.atkRate = FEEL.contact / wind;
+  let dx = -Math.sin(P.yaw), dz = -Math.cos(P.yaw), dist = 0.15;
+  if (m) {
+    if (autoCam()) { P.yaw += clamp(wrapA(Math.atan2(-(m.pos.x - P.pos.x), -(m.pos.z - P.pos.z)) - P.yaw), -0.7, 0.7); yawSeen = P.yaw; }
+    const hd = flatDist(m) || 1; dx = (m.pos.x - P.pos.x) / hd; dz = (m.pos.z - P.pos.z) / hd; dist = clamp(hd - m.r - 1.2, 0, FEEL.lunge);
+  }
+  P.lunge = dist > 0.02 && !P.riding ? { x: dx, z: dz, left: dist, v: dist / (wind + 0.03), t: wind + 0.08 } : null;
+}
+function lungeTick(dt) {
+  const L = P.lunge, step = Math.min(L.left, L.v * dt); L.left -= step; L.t -= dt;
+  if (step > 0 && P.onGround && !P.inFluid && !P.riding) {
+    const nx = P.pos.x + L.x * step, nz = P.pos.z + L.z * step;
+    if (!boxHits(nx, P.pos.y + 0.05, nz, P.hw, P.h) && world.solid(Math.floor(nx), Math.floor(P.pos.y - 0.5), Math.floor(nz))) { P.pos.x = nx; P.pos.z = nz; } else L.left = 0;
+  }
+  if (L.left <= 0 || L.t <= 0) P.lunge = null;
+}
+function meleeHit(range, dmg, minDot, o = {}) {
+  const hit = [];
   for (const m of foes()) {
+    if (!inSwing(m, P.pos, P.yaw, range, minDot)) continue;
     const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz);
-    if (d - m.r > range || Math.abs(m.pos.y + m.h / 2 - P.pos.y - 0.9) > 2.6 + m.h / 2) continue;
-    if (d > 1.3 + m.r && (dx * fx_ + dz * fz) / d < minDot) continue;
-    hitMob(m, dmg, dx / (d || 1), dz / (d || 1)); hit.push(m);
+    hitMob(m, dmg, dx / (d || 1), dz / (d || 1), o); hit.push(m);
   }
   return hit;
 }
@@ -1346,7 +1464,7 @@ function finisherBlast(f, e) {
 function doAttack() {
   const h = hero(), c = elemColor(P.elem), e = P.elem, W = D.WPERK;
   if (P.riding) dismount();
-  P.atkCd = h.cd; P.atkT = 1; P.atkCount++;
+  P.atkCd = h.cd; P.atkT = 1; P.atkRate = 0; P.atkCount++; let delay = 0;
   // perk counters: every 4th attack is an element strike (+7), every 3rd attack in a row a finisher (+10)
   wpShots++; if (time - wpLast > 1.6) wpChain = 0; wpChain++; wpLast = time;
   const proc = WP.proc && wpShots % W.procEvery === 0, fin = WP.fin && wpChain % W.finEvery === 0 ? WP.fin : null;
@@ -1356,12 +1474,17 @@ function doAttack() {
     if (fin && fin.k === 'fan') for (const s of [-1, 1]) { const a = s * 0.16, ca = Math.cos(a), sa = Math.sin(a); fire(new V3(dir.x * ca - dir.z * sa, dir.y, dir.x * sa + dir.z * ca), { c, elem: e, wq, life: WP.life * 2.2, ...o, speed: o.speed * WP.speed, dmg: o.dmg * W.side, proc: false }); }
   };
   switch (h.style) {
-    case 'melee': {
-      const reach = h.range * WP.reach, hit = meleeHit(reach, ST.atk, WP.arc);
-      if (hit.length) sfx.swing(); else sfx.whiff();
-      meleeSplash(hit, e);
-      if (proc && hit.length) perkProc(hit[0], null, e);
-      if (WP.trail) fx.swing({ pos: P.pos, yaw: P.yaw, r: reach * 0.85, elem: e, k: WP.glow, wide: WP.arc < 0.2, tilt: (wpShots & 1 ? 0.45 : -0.45) });
+    case 'melee': { // the blow lands at the swing's contact frame (FEEL); the trail sweeps just before it
+      const reach = h.range * WP.reach, atk = ST.atk, arc = WP.arc, wind = meleeWind(h), tilt = wpShots & 1 ? 0.45 : -0.45;
+      startSwing(wind, meleeAim(reach)); delay = wind;
+      later(Math.max(0, wind - 0.07), () => { if (mode === 'play' && !P.down) fx.swing({ pos: P.pos, yaw: P.yaw, r: reach * 0.85, elem: e, k: WP.trail ? WP.glow : 0.3, wide: arc < 0.2, tilt, lite: !WP.trail }); });
+      later(wind, () => {
+        if (mode !== 'play' || P.down) return;
+        const hit = meleeHit(reach, atk, arc, { imp: 'melee', ml: 1, elem: e });
+        meleeSplash(hit, e);
+        if (proc && hit.length) perkProc(hit[0], null, e);
+        if (hit.length) sfx.swing(); else { sfx.whiff(); onWhiff({ kind: 'melee', elem: e }); }
+      });
       break;
     }
     case 'bolt': sfx.shoot(); shot(aimDir(_d), { speed: 30, dmg: ST.atk, st: 'bolt', pc: WP.pierce1 ? 1 : 0, ch: fin && fin.k === 'chain' ? fin.n : 0 }); break;
@@ -1369,7 +1492,7 @@ function doAttack() {
     case 'pierce': sfx.shoot(); fan(aimDir(_d), { speed: 26, dmg: ST.atk, pierce: true, st: 'shard', wide: WP.wide }); break;
     case 'bomb': sfx.shoot(); shot(aimDir(_d), { speed: 17, up: 4.5, g: 18, dmg: ST.atk * 1.2, rad: WP.blast || 3.2, st: 'bomb', bl: fin && fin.k === 'bomblets' ? fin.n : 0 }); break;
   }
-  if (fin && (fin.k === 'nova' || fin.k === 'wave')) finisherBlast(fin, e);
+  if (fin && (fin.k === 'nova' || fin.k === 'wave')) { if (delay) later(delay, () => { if (mode === 'play' && !P.down) finisherBlast(fin, e); }); else finisherBlast(fin, e); }
   else if (fin) { floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), fin.name + '!', elemCss(e), true); sfx.finisher(e); }
 }
 // ------------------------------------------------------------ charged attack (hold POWER, or the right mouse button)
@@ -1420,7 +1543,7 @@ function chargeTick(dt, held) {
 function chargedStrike(lvl) {
   const h = hero(), e = P.elem, c = elemColor(e), M = D.CHARGE.mult[lvl], full = lvl === 2, fin = WP.fin, move = D.CHARGE_MOVE[P.hero];
   if (P.riding) dismount();
-  P.atkCd = h.cd * D.CHARGE.recover + 0.08; P.atkT = 1; P.atkCount++; wpChain = 0;
+  P.atkCd = h.cd * D.CHARGE.recover + 0.08; P.atkT = 1; P.atkRate = 0; P.atkCount++; wpChain = 0;
   shake = Math.max(shake, full ? 0.3 : 0.16);
   sfx.power(full);
   floatText(_a.set(P.pos.x, P.pos.y + 2.6, P.pos.z), (move ? move[0] : 'Power attack') + (full ? '!!' : '!'), full ? '#ffffff' : elemCss(e), true);
@@ -1430,10 +1553,16 @@ function chargedStrike(lvl) {
   switch (h.style) {
     case 'melee': {
       if (P.hero === 'yuki') { runEffect({ kind: 'dash', dist: full ? 7 : 4.5, dmg: M }, { rank, ult: false, elem: e, mul: 1 }); break; }
-      const reach = h.range * WP.reach * (full ? 1.4 : 1.2), hit = meleeHit(reach, ST.atk * M, full ? -1.01 : -0.35);
-      meleeSplash(hit, e); if (WP.proc && hit.length) perkProc(hit[0], null, e);
-      fx.swing({ pos: P.pos, yaw: P.yaw, r: reach * 0.9, elem: e, k: 1, wide: true, tilt: 0.3 });
-      if (full) castFx('nova', { elem: e, rank, pos: here, r: reach });
+      const reach = h.range * WP.reach * (full ? 1.4 : 1.2), atk = ST.atk * M, wind = FEEL.powWind;
+      startSwing(wind, meleeAim(reach));
+      later(Math.max(0, wind - 0.05), () => { if (mode === 'play' && !P.down) fx.swing({ pos: P.pos, yaw: P.yaw, r: reach * 0.9, elem: e, k: 1, wide: true, tilt: 0.3 }); });
+      later(wind, () => { // the blow at the contact frame
+        if (mode !== 'play' || P.down) return;
+        const hit = meleeHit(reach, atk, full ? -1.01 : -0.35, { imp: 'power', lvl, ml: 2, elem: e });
+        meleeSplash(hit, e); if (WP.proc && hit.length) perkProc(hit[0], null, e);
+        if (full) castFx('nova', { elem: e, rank, pos: [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)], r: reach });
+        if (!hit.length) onWhiff({ kind: 'power', elem: e });
+      });
       break;
     }
     case 'arrow': { const d = aimDir(_d).clone(), o = { speed: 52, g: 1, c, elem: e, dmg: ST.atk * M, st: 'arrow', pierce: true, wide: 0.25, wq: 1, life: 2.6, proc: WP.proc }; fire(d, o); sides(d, o); muzzle(d); break; }
@@ -1459,8 +1588,19 @@ function peerSwing(o, s) {
   const h = HEROES[o.hero]; if (!h) return;
   Sfx.play(h.style === 'melee' ? 'swing' : 'shoot', sfxAt(o.pos.x, o.pos.z, { peer: true, hero: o.hero }));
   if (h.style !== 'melee' || !o.model || o.pos.distanceTo(P.pos) > 45) return;
-  const lk = o.model.userData.look || {}, wp = R.weaponPerks(o.hero, lk.wEnh || 0, lk.wTier || 0);
-  if (wp.trail) fx.swing({ pos: o.pos, yaw: o.yaw, r: h.range * wp.reach * 0.85, elem: ELEM_ORDER[s.el] || lk.elem, k: wp.glow, wide: wp.arc < 0.2, tilt: s.ac & 1 ? 0.45 : -0.45 });
+  const lk = o.model.userData.look || {}, wp = R.weaponPerks(o.hero, lk.wEnh || 0, lk.wTier || 0), wind = meleeWind(h), reach = h.range * wp.reach, el = ELEM_ORDER[s.el] || lk.elem, tilt = s.ac & 1 ? 0.45 : -0.45;
+  o.atkRate = FEEL.contact / wind; // their swing animation, timed like mine
+  later(Math.max(0, wind - 0.07), () => { if (o.model) fx.swing({ pos: o.pos, yaw: o.yaw, r: reach * 0.85, elem: el, k: wp.trail ? wp.glow : 0.3, wide: wp.arc < 0.2, tilt, lite: !wp.trail }); });
+  later(wind, () => { // their blow lands: the impact and the monster's flinch drawn here (their client applies the damage)
+    if (!o.model || !others.has(o.pid)) return; let n = 0;
+    for (const m of foes()) {
+      if (n >= 3 || m.rival || m.hp <= 0 || !inSwing(m, o.pos, o.yaw, reach, wp.arc)) continue; n++;
+      let dx = m.pos.x - o.pos.x, dz = m.pos.z - o.pos.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+      m.hitDx = dx; m.hitDz = dz; m.flinch = 1; m.flinchK = 0.8; m.flash = Math.max(m.flash, 0.12); m.flashC = D.ELEMENTS[el] ? paleOf(elemColor(el)) : 0xffffff; m.stopT = Math.max(m.stopT || 0, 0.04); o.stopT = 0.04;
+      fx.impact({ pos: _c.set(m.pos.x - dx * m.r * 0.55, clamp(o.pos.y + 1.1, m.pos.y + 0.3, m.pos.y + Math.max(0.4, m.h * 0.8)), m.pos.z - dz * m.r * 0.55), dx, dz, elem: el, k: 0.8, lite: true, debris: stony(m), dc: m.def && m.def.color, floor: m.pos.y });
+      onMeleeImpact(m, { crit: false, kind: 'peer', lvl: 0, elem: el, tag: '' });
+    }
+  });
 }
 // One of my attacks lands on a monster: element, crit and status are worked out here, then the owner applies the damage.
 function hitMob(m, dmg, kx, kz, o = {}) {
@@ -1473,15 +1613,16 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1))), brk = 0;
   if (m.shieldT > 0 || (m.anim & 128)) {
     if (em.tag === 'weak') { brk = 1; floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), 'Shield broken!', '#ffd75e', true); }
-    else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.block(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; send(); return; }
+    else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.block(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; hitFeel(m, o, false, 'shield', kx, kz); send(); return; }
   }
   if (m.def.armor && !o.skill && em.tag !== 'weak') { d = Math.max(1, Math.round(d * 0.55)); if (time - (m.arT || 0) > 1.5) { m.arT = time; UI.tip('armor'); } }
   helped.add(m.id); if (helped.size > 400) helped.delete(helped.values().next().value);
-  function send() { if (m.mine) damageMob(m, d, kx, kz, e, o.skill ? 1 : 0, net.id, brk); else net.send({ t: 'dmg', m: m.id, d, kx: r2(kx), kz: r2(kz), e: ELEM_ORDER.indexOf(e), s: o.skill ? 1 : 0, b: brk }); }
-  if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true, crit); sfx.weak(m, crit); UI.tip('weak'); }
-  else if (em.tag === 'resist') { floatText(top, d + ' Resist', '#9aa2b0'); sfx.resist(); UI.tip('resist'); }
-  else { floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit, crit); sfx.hit(m, crit); }
-  fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15;
+  function send() { if (m.mine) damageMob(m, d, kx, kz, e, o.skill ? 1 : 0, net.id, brk, o.ml); else net.send({ t: 'dmg', m: m.id, d, kx: r2(kx), kz: r2(kz), e: ELEM_ORDER.indexOf(e), s: o.skill ? 1 : 0, b: brk, ...(o.ml ? { ml: o.ml } : {}) }); }
+  const pop = crit ? 'hit crit' : 'hit'; // damage numbers pop on impact (index.html .ftext.hit / .crit)
+  if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true, pop); sfx.weak(m, crit); UI.tip('weak'); }
+  else if (em.tag === 'resist') { floatText(top, d + ' Resist', '#9aa2b0', false, 'hit'); sfx.resist(); UI.tip('resist'); }
+  else { floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit, pop); sfx.hit(m, crit); }
+  fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15; hitFeel(m, o, crit, em.tag || '', kx, kz);
   if (ST.lifesteal > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + Math.max(1, d * ST.lifesteal));
   send();
 }
@@ -1500,7 +1641,7 @@ function useSkill(i) {
   if (P.cds[i] > 0) return;
   if (P.riding) dismount();
   const info = R.skillInfo(P.hero, i, rank), e = P.elem;
-  P.cds[i] = R.skillCd(P, i, ST); P.atkT = 1; P.castT = 0.5; P.atkCount++;
+  P.cds[i] = R.skillCd(P, i, ST); P.atkT = 1; P.atkRate = 0; P.castT = 0.5; P.atkCount++;
   const ctx = { rank, ult: info.ult, elem: e, mul: info.ult && ST.awakened ? 1.25 : 1 };
   if (info.ult) { sfx.ult(e); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && info.e[0].kind, info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
   castFx('cast', { pos: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], elem: e, rank: D.skillTier ? D.skillTier(rank) : rank, ult: info.ult });
@@ -1724,11 +1865,16 @@ function leaderAt(x, z, r) {
 }
 const isWeak = (e, m) => !!(ELEMENTS[e] && ELEMENTS[e].beats === m.elem);
 // applied by the client that owns the monster
-function damageMob(m, d, kx, kz, e, skill, pid, brk) {
+// ml: a melee blow (1 basic, 2 power attack): small monsters stagger (FEEL.stag; once per FEEL.stagCd s, a power attack always)
+function damageMob(m, d, kx, kz, e, skill, pid, brk, ml) {
   if (m.hp <= 0) return;
   if (brk && m.shieldT > 0) { m.shieldT = 0; fx.mobFx('shieldBreak', { pos: [m.pos.x, m.pos.y + m.h * 0.6, m.pos.z] }); }
   m.hp -= d; m.aggro = true; m.flash = 0.15; if (m.stealth) m.stealth = 0; if (skill) m.skillHit = true;
-  let kb = m.big || m.still ? 0 : 6;
+  { const kl = Math.hypot(kx, kz); if (kl > 0.01) { m.hitDx = kx / kl; m.hitDz = kz / kl; m.flinch = 1; } } // the owner sees the flinch of every player's hit
+  if (ml && !m.big && !m.still && (ml > 1 || time - (m.stagAt ?? -99) > FEEL.stagCd)) { m.stagAt = time; m.stagT = Math.max(m.stagT || 0, ml > 1 ? FEEL.stagPow : FEEL.stag); }
+  // knockback by weight: light monsters pop back further, heavy ones barely; big and rooted ones only flinch
+  const mass = m.big || m.still ? 0 : m.r >= 0.95 ? 0.65 : m.r <= 0.55 ? 1.2 : 1;
+  let kb = 6 * mass;
   if (e && e !== m.elem) {
     if (e === 'fire') { m.burnT = 3.2; m.burnD = Math.max(m.burnD, d * 0.1); }
     else if (e === 'water') m.chillT = 3;
@@ -1748,7 +1894,7 @@ function damageMob(m, d, kx, kz, e, skill, pid, brk) {
     }
     m.lastHit = { pid: who, e, t: time };
   }
-  m.vel.x += kx * kb; m.vel.z += kz * kb; if (kb && !m.flyer) m.vel.y = Math.max(m.vel.y, 3);
+  m.vel.x += kx * kb; m.vel.z += kz * kb; if (kb && !m.flyer && !m.swim) m.vel.y = Math.max(m.vel.y, mass > 1 ? 4 : mass < 1 ? 1.5 : 3);
   if (m.hp <= 0) killMob(m); else checkSplit(m);
 }
 function comboEvent(d) {
@@ -2482,7 +2628,8 @@ function phaseShift(m, ph) {
 }
 window.AODB = { kitOf, startSig, phaseShift, KITS, MINI_KITS, AVATAR_KITS, removeMob: (m) => removeMob(m) };
 function updateMob(m, dt) {
-  m.t += dt; m.flash = Math.max(0, m.flash - dt); m.atkCd -= dt;
+  const frozen = m.stopT > 0; if (frozen) m.stopT -= dt; // hit-stop: the pose holds for a few frames
+  m.t += frozen ? 0 : dt; m.flash = Math.max(0, m.flash - dt); m.atkCd -= dt;
   if (!m.mine) { // remote: interpolate
     if (m.pos.distanceTo(m.tgt) > 8) m.pos.copy(m.tgt); else m.pos.lerp(m.tgt, Math.min(1, dt * 9));
     m.yaw += Math.atan2(Math.sin(m.tyaw - m.yaw), Math.cos(m.tyaw - m.yaw)) * Math.min(1, dt * 10);
@@ -2524,6 +2671,10 @@ function updateMob(m, dt) {
     let sx = 0, sz = 0, moving = false;
     m.tgtY = t && m.aggro ? t.pos.y : null;
     if (m.stunT > 0) { m.stunT -= dt; m.vel.x *= 0.8; m.vel.z *= 0.8; if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z); else if (!m.flyer) groundMove(m, dt, false); }
+    else if (m.stagT > 0) { // staggered by a melee blow: no thinking for a moment (an attack being wound up waits); the knockback plays after the hit-stop
+      m.stagT -= dt;
+      if (!frozen) { const f = Math.max(0, 1 - dt * 9); m.vel.x *= f; m.vel.z *= f; if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z); else if (m.flyer) hover(m, dt, m.vel.x, m.vel.z); else groundMove(m, dt, false); if (!mobById.has(m.id)) return; }
+    }
     else if (m.act) {
       moving = updateAct(m, dt);
       if (m.act && (m.act.k === 'leap' || (m.act.k === 'sig' && m.act.air && m.act.t >= m.act.wu))) { /* leap moves the body itself */ }
@@ -2615,7 +2766,7 @@ function updateMob(m, dt) {
   if (m.big) { S.phase = bossPhase(m); S.sig = S.cast ? Math.min(1, (S.sig || 0) + dt * 0.9) : 0; } // the model reads both: phase regalia, wind-up crouch
   m.model.position.copy(m.pos); m.model.rotation.y = m.yaw;
   if (m.swim && m.model.userData.pitch) m.model.rotation.x += (clamp(-Math.atan2(m.vel.y, Math.hypot(m.vel.x, m.vel.z) + 0.5), -0.7, 0.7) - m.model.rotation.x) * Math.min(1, dt * 4);
-  const base = (m.model.userData.s || 1) * (m.child ? 0.7 : 1), s = base * (1 + m.flash * 1.2 + (S.charge ? Math.sin(m.t * 30) * 0.05 : 0)); m.model.scale.setScalar(s);
+  const base = (m.model.userData.s || 1) * (m.child ? 0.7 : 1), s = base * (1 + (S.charge ? Math.sin(m.t * 30) * 0.05 : 0)); hitLook(m, s, dt); // flinch, hit-stop shiver, flash
   m.model.userData.anim(m.t, (m.anim & 1) === 1 && !(m.anim & 16), (m.anim & 2) ? 0.5 + 0.5 * Math.sin(m.t * 12) : 0, S);
   if (m.bar) m.bar.visible = S.stealth < 0.5 && S.burrow < 0.5;
   const key = Math.round(m.hp) + m.elem + (m.chillT > 0 ? 'c' : '') + (m.anim & 128 ? 's' : '');
@@ -3211,7 +3362,7 @@ function updateLevelAuras(dt) {
 function updateOthers(dt) {
   for (const o of others.values()) {
     if (!o.model) continue;
-    o.t += dt * (o.moving ? 1 : 0.3); o.atkT = Math.max(0, o.atkT - dt * 3.4);
+    o.t += dt * (o.moving ? 1 : 0.3); if (o.stopT > 0) o.stopT -= dt; else { o.atkT = Math.max(0, o.atkT - dt * (o.atkRate || 3.4)); if (o.atkT <= 0) o.atkRate = 0; }
     o.pos.lerp(o.tgt, Math.min(1, dt * 10)); o.yaw += Math.atan2(Math.sin(o.tyaw - o.yaw), Math.cos(o.tyaw - o.yaw)) * Math.min(1, dt * 10);
     const up = o.mount ? (o.mount.userData.seatY || 1) : 0;
     o.model.position.copy(o.pos); o.model.position.y += up; o.model.rotation.y = o.yaw + Math.PI; o.model.rotation.x = o.down ? -1.4 : 0;
@@ -3219,7 +3370,7 @@ function updateOthers(dt) {
     if (o.down) o.model.position.y += 0.3;
     if (o.mount) { o.mount.position.copy(o.pos); o.mount.rotation.y = o.yaw + Math.PI; if (o.mount.userData.anim) o.mount.userData.anim(o.t, o.moving); }
     if (o.wst) o.wst.beat = Math.max(0, o.wst.beat - dt * 2.2);
-    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, !!(o.wst && o.wst.fly), { mounted: !!o.mount }); weaponMotes(o.model, dt, o.el);
+    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, !!(o.wst && o.wst.fly), { mounted: !!o.mount, strike: o.atkRate ? FEEL.contact : 0 }); weaponMotes(o.model, dt, o.el);
   }
 }
 function netState() {
@@ -3272,7 +3423,7 @@ const MFX_KINDS = new Set(['blink', 'howl', 'heal', 'summon']);
 const FX_KINDS = new Set(['nova', 'volley', 'beam', 'dash', 'meteor', 'buff', 'heal', 'spin', 'chain', 'cast']);
 function netEvent(d, from) {
   switch (d.t) {
-    case 'dmg': { const m = mobById.get(d.m); if (m && m.mine) damageMob(m, clamp(num(d.d), 0, 1e5), num(d.kx), num(d.kz), ELEM_ORDER[d.e], d.s, String(from), !!d.b); break; }
+    case 'dmg': { const m = mobById.get(d.m); if (m && m.mine) damageMob(m, clamp(num(d.d), 0, 1e5), num(d.kx), num(d.kz), ELEM_ORDER[d.e], d.s, String(from), !!d.b, clamp(num(d.ml) | 0, 0, 2)); break; }
     case 'hit': if (d.p === net.id) hurtPlayer(num(d.d), { x: num(d.x), z: num(d.z) }, ELEM_ORDER[d.e], typeof d.st === 'string' ? d.st : ''); break;
     case 'hz': hazardFromNet(d.h); break;
     case 'combo': comboEvent(d); break;
@@ -4634,7 +4785,7 @@ function frame(now) {
   const M = P.model, up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0; M.visible = !P.fp && !camClose;
   M.position.copy(P.pos); M.position.y += up; M.rotation.y = P.yaw + Math.PI; M.rotation.x = P.down ? -1.4 : 0; if (P.down) M.position.y += 0.3;
   WST.air = !P.onGround && !P.inFluid && !P.riding ? 1 : 0; WST.fly = flyingNow() && !P.onGround ? 1 : 0; WST.glide = WING.glide ? 1 : 0; WST.beat = WING.beat; M.userData.wst = WST;
-  animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0 }); weaponMotes(M, dt, P.elem);
+  animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0, strike: P.atkRate ? FEEL.contact : 0 }); weaponMotes(M, dt, P.elem);
   if (mountMesh) { mountMesh.visible = !P.fp && !camClose; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
   if (P.hurtT > 0) M.visible = M.visible && Math.sin(time * 50) > 0;
   // jewel
@@ -5143,3 +5294,4 @@ Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
 Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView } });
+Object.assign(window.AOD, { feel: FEEL, punch }); Object.defineProperty(window.AOD, 'time', { get: () => time }); // test hooks: combat feel (melee contact timing, hit-stop)
