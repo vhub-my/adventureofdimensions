@@ -75,10 +75,50 @@ function aod_db(): PDO
         $db->exec('CREATE TABLE IF NOT EXISTS hits (k TEXT NOT NULL, t INTEGER NOT NULL)');
         $db->exec('CREATE INDEX IF NOT EXISTS hits_k ON hits(k, t)');
     }
-    // accounts made before approvals existed stay approved ('ok'); new ones start 'pending'
-    $cols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(), 'name');
-    if (!in_array('status', $cols, true)) $db->exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'ok'");
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < AOD_SCHEMA) aod_migrate($db);
     return $db;
+}
+
+// Schema upgrades, run once per database (PRAGMA user_version). Safe to run twice: every step checks first.
+//   1: users.status ('ok' | 'pending' | 'suspended'), users.seen (last activity, unix s), users.summ (small JSON
+//      summary of the save for the game master's player list), activity (seconds played and sessions per user per
+//      UTC day, kept 60 days) and gm_log (what the game master did).
+const AOD_SCHEMA = 1;
+function aod_migrate(PDO $db): void
+{
+    $db->exec('BEGIN IMMEDIATE');
+    try {
+        $cols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+        // accounts made before approvals existed stay approved ('ok'); new ones start 'pending'
+        if (!in_array('status', $cols, true)) $db->exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'ok'");
+        if (!in_array('seen', $cols, true)) $db->exec('ALTER TABLE users ADD COLUMN seen INTEGER');
+        if (!in_array('summ', $cols, true)) $db->exec('ALTER TABLE users ADD COLUMN summ TEXT');
+        $db->exec('CREATE TABLE IF NOT EXISTS activity (uid INTEGER NOT NULL, day INTEGER NOT NULL, secs INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (uid, day))');
+        $db->exec('CREATE INDEX IF NOT EXISTS activity_day ON activity(day)');
+        $db->exec('CREATE TABLE IF NOT EXISTS gm_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, gm TEXT NOT NULL, act TEXT NOT NULL, target TEXT, info TEXT)');
+        $db->exec('PRAGMA user_version = ' . AOD_SCHEMA);
+        $db->exec('COMMIT');
+    } catch (Throwable $e) {
+        $db->exec('ROLLBACK');
+        throw $e;
+    }
+}
+
+// ---- activity: users.seen + the daily activity log, written at most once a minute per player ----
+const AOD_SEEN_EVERY = 60;    // seconds between writes
+const AOD_SESSION_GAP = 300;  // a longer silence ends a play session (the next activity starts a new one)
+function aod_touch(int $uid, ?int $seen, bool $force = false): void
+{
+    $now = time();
+    if (!$force && $seen !== null && $now - $seen < AOD_SEEN_EVERY) return;
+    $db = aod_db();
+    $db->prepare('UPDATE users SET seen = ? WHERE id = ?')->execute([$now, $uid]);
+    $gap = $seen === null ? PHP_INT_MAX : $now - $seen;
+    $day = intdiv($now, 86400);
+    $new = $gap > AOD_SESSION_GAP;
+    $secs = $new ? 0 : max(0, $gap);
+    $db->prepare('INSERT INTO activity (uid, day, secs, n) VALUES (?, ?, ?, ?) ON CONFLICT(uid, day) DO UPDATE SET secs = secs + excluded.secs, n = n + excluded.n')
+        ->execute([$uid, $day, $secs, $new ? 1 : 0]);
 }
 
 function aod_ip(): string
@@ -114,6 +154,8 @@ function aod_gc(): void
     $db = aod_db();
     $db->prepare('DELETE FROM hits WHERE t < ?')->execute([time() - 7200]);
     $db->prepare('DELETE FROM sessions WHERE expires < ?')->execute([time()]);
+    $db->prepare('DELETE FROM activity WHERE day < ?')->execute([intdiv(time(), 86400) - 60]);
+    $db->exec('DELETE FROM gm_log WHERE id <= (SELECT MAX(id) FROM gm_log) - 3000');
 }
 
 // Looks up a session token. Returns the user row (without password/save) or null.
@@ -122,13 +164,14 @@ function aod_session(?string $token, bool $touch = true): ?array
     if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/', $token)) return null;
     $db = aod_db();
     $th = aod_th($token);
-    $q = $db->prepare("SELECT s.expires, u.id, u.name, u.lname, u.conn, u.realm, u.realm_t FROM sessions s JOIN users u ON u.id = s.uid WHERE s.th = ? AND u.status = 'ok'");
+    $q = $db->prepare("SELECT s.expires, u.id, u.name, u.lname, u.conn, u.realm, u.realm_t, u.seen FROM sessions s JOIN users u ON u.id = s.uid WHERE s.th = ? AND u.status = 'ok'");
     $q->execute([$th]);
     $r = $q->fetch();
     if (!$r || $r['expires'] < time()) return null;
     if ($touch && $r['expires'] < time() + AOD_TOKEN_DAYS * 86400 - 3600) {
         $db->prepare('UPDATE sessions SET expires = ? WHERE th = ?')->execute([time() + AOD_TOKEN_DAYS * 86400, $th]);
     }
+    if ($touch) aod_touch((int)$r['id'], $r['seen'] === null ? null : (int)$r['seen']);
     $r['th'] = $th;
     return $r;
 }
@@ -138,6 +181,10 @@ function aod_new_session(int $uid): string
     $token = bin2hex(random_bytes(32));
     aod_db()->prepare('INSERT INTO sessions (th, uid, created, expires) VALUES (?, ?, ?, ?)')
         ->execute([aod_th($token), $uid, time(), time() + AOD_TOKEN_DAYS * 86400]);
+    $q = aod_db()->prepare('SELECT seen FROM users WHERE id = ?');
+    $q->execute([$uid]);
+    $seen = $q->fetchColumn();
+    aod_touch($uid, $seen === null || $seen === false ? null : (int)$seen, true);
     return $token;
 }
 

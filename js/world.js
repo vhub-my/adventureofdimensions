@@ -1894,6 +1894,8 @@ export class World {
     add(cx - 29, cz + 53, cx + 29, cz + 55, y, (set, x0, z0, x1, z1) => fill(set, x0, y - 1, z0, x1, y - 1, z1, B.PATH));
     for (const [lx, lz] of [[-29, 53], [29, 53], [-19, 53], [19, 53], [-29, 55], [29, 55]]) this.lamp(add, cx + lx, cz + lz, y);
     const BED = (S, cloth) => { S(1, 4, 0, B.BED); S(1, 3, 0, cloth); };
+    // the Wardrobe mirror: a tall pane of glass set into the left wall, next to the foot of the bed
+    const MIRROR = (S) => { S(0, 2, 1, B.SEAGLASS); S(0, 2, 2, B.SEAGLASS); S(0, 2, 0, B.DARKPLANK); };
     const banners = (S, cloth) => { S(2, 0, 2, cloth); S(4, 0, 2, cloth); S(3, 0, 2, B.LANTERN); };
     const T = {
       leo: { wall: B.COBBLE, post: B.LOG, roof: B.DARKPLANK, eave: B.LOG, floor: B.PLANKS, cloth: B.WOOL_GREEN, inside: (S) => {
@@ -1946,10 +1948,10 @@ export class World {
     const lots = [[-28, 47, 's'], [-17, 47, 's'], [10, 47, 's'], [21, 47, 's'], [-26, 56, 'n'], [-15, 56, 'n'], [8, 56, 'n'], [19, 56, 'n']];
     HERO_ORDER.forEach((k, i) => {
       const [lx, lz, door] = lots[i], t = T[k], inside = t.inside;
-      t.inside = (S, F) => { BED(S, t.cloth); banners(S, t.cloth); inside(S, F); };
+      t.inside = (S, F) => { BED(S, t.cloth); banners(S, t.cloth); inside(S, F); MIRROR(S); };
       const h = this.cottage(add, cx + lx, cz + lz, 8, 6, y, door, t);
       const nm = HEROES[k].name;
-      this.homes[k] = { bed: h.bed, door: h.door, name: nm + (nm.endsWith('s') ? "' " : "'s ") + 'Cottage', x: h.at(3.5, 2.5)[0], z: h.at(3.5, 2.5)[2] };
+      this.homes[k] = { bed: h.bed, door: h.door, mirror: h.at(1, 2), name: nm + (nm.endsWith('s') ? "' " : "'s ") + 'Cottage', x: h.at(3.5, 2.5)[0], z: h.at(3.5, 2.5)[2] };
     });
   }
   // the princess's cell: a crack behind the second Deep Caves lair leads to a barred cell (lairs[9][1])

@@ -1059,6 +1059,15 @@ export function initUI(G) {
   }
   function pStyle(body) {
     const k = styleHeroKey(), h = D.HEROES[k], own = heroColors(k), pending = opts.pending || null;
+    // in game the Wardrobe works at home only: elsewhere, tell the way (G.wardrobeAway -> null | { lines })
+    const away = !pending && G.wardrobeAway ? G.wardrobeAway() : null;
+    if (away) {
+      const box = el('div', 'pempty wd-away');
+      add(box, el('b', null, 'Visit your home to change your style'), ...away.lines.map((l) => el('span', null, l)),
+        btn(opts.back ? 'Back to bag' : 'OK', 'gold', () => { G.sfx('ui'); if (opts.back) open(opts.back); else close(); }));
+      body.append(box);
+      return;
+    }
     const s = pending || styleOf(G.P);
     const lookOf = () => (pending ? { elem: h.elem, style: cleanStyle(s) } : rpg.calcStats(G.P).look);
     const c1 = el('div', 'col'), stage = el('div', 'gear wd-stage'); stage.dataset.elem = h.elem;
