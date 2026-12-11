@@ -452,6 +452,11 @@ export function initUI(G) {
       } else {
         if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) sel = { src: 'equip', key: slot }; finish(r, 'equip', 'equip'); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
         else if (it.type === 'consumable' || it.type === 'mount') acts.push(btn(it.type === 'mount' ? 'Learn' : it.potion ? 'Drink' : 'Use', 'gold', () => { const r = G.useItem(i) || { ok: false }; say(r.msg, r.ok); G.sfx(r.ok ? 'ui' : 'error'); G.changed(it.type === 'mount' ? 'mount' : 'bag'); if (cur) render(); badges(); }));
+        if (it.type === 'consumable' && isFn(G.pinQuick)) { // pin to one of the two quick-use slots (next to the skills; keys 5 and 6)
+          const q = (P.quick || ['', '']).indexOf(entry.id);
+          if (q >= 0) acts.push(btn(`Unpin from quick slot ${q + 1}`, 'alt', () => { G.pinQuick(q, ''); G.sfx('ui'); say('Removed from the quick slot.', true); render(); }));
+          else for (const k of [0, 1]) acts.push(btn(`Quick slot ${k + 1}`, 'alt', () => { G.pinQuick(k, entry.id); G.sfx('ui'); say(`${it.name} is now on quick slot ${k + 1}${G.isTouch ? '' : ` (key ${k + 5})`}.`, true); render(); }));
+        }
         acts.push(confirmBtn('Discard', 'warn', 'Tap again to throw away', () => { const r = rpg.discard(P, i); sel = null; finish(r, 'bag'); }));
       }
       c3 = sideCol(sel.src === 'equip' ? 'Equipped' : 'Item', entry, { compare: sel.src === 'bag' }, acts, btn('Hero stats', 'plain', () => { sel = null; G.sfx('ui'); render(); }));
@@ -1619,11 +1624,21 @@ export function initUI(G) {
     if (++SV.t % 4 === 0 && SV.belt) beltDraw(effs);
   }
   function beltDraw(effs) {
-    const q = G.P && isFn(G.quickItems) ? (gcall('quickItems') || []).filter((x) => x && x.id && x.n > 0) : [];
+    const pins = G.P && isFn(G.quickSlots) ? gcall('quickSlots') || [] : [];
+    const q = G.P && isFn(G.quickItems) ? (gcall('quickItems') || []).filter((x) => x && x.id && x.n > 0 && !pins.some((p) => p.id === x.id)) : [];
     const active = new Set((effs || []).map((f) => f.id));
-    const key = q.map((x) => x.id + ':' + x.n + (active.has(x.id) ? '*' : '')).join(',');
+    const key = pins.map((x) => x.id + ':' + x.n).join(',') + '|' + q.map((x) => x.id + ':' + x.n + (active.has(x.id) ? '*' : '')).join(',');
     if (key === SV.beltKey) return; SV.beltKey = key;
-    SV.belt.textContent = ''; SV.belt.classList.toggle('hidden', !q.length);
+    SV.belt.textContent = ''; SV.belt.classList.toggle('hidden', !q.length && !pins.length);
+    pins.forEach((x, k) => { // the two quick-use slots the player pinned from the bag
+      const it = x.id && D.ITEMS[x.id], name = it ? it.name : '';
+      const b = btn('', 'qs' + (!x.id ? ' none' : x.n <= 0 ? ' out' : ''), (e) => { e.stopPropagation(); G.sfx('ui'); gcall('useQuick', k); SV.beltKey = ''; setTimeout(() => beltDraw(), 60); });
+      if (it) add(b, icon(x.id), el('b', null, x.n > 99 ? '99+' : x.n)); else add(b, el('i', 'plus', '+'));
+      if (!G.isTouch) add(b, el('kbd', null, String(k + 5)));
+      b.title = it ? `${name} (${x.n}) — quick slot ${k + 1}` : `Quick slot ${k + 1}: pin an item from the Bag`; b.setAttribute('aria-label', it ? `Use ${name}, ${x.n} left` : `Empty quick slot ${k + 1}`);
+      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+      SV.belt.append(b);
+    });
     for (const x of q) {
       const it = D.ITEMS[x.id], name = (it && it.name) || x.id;
       const b = btn('', active.has(x.id) ? 'on' : '', (e) => { e.stopPropagation(); G.sfx('ui'); gcall('useItemId', x.id); SV.beltKey = ''; setTimeout(() => beltDraw(), 60); });

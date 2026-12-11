@@ -292,7 +292,7 @@ const fluidAt = (x, y, z) => { const b = world.get(Math.floor(x), Math.floor(y),
 
 // ------------------------------------------------------------ input
 const keys = new Set();
-const input = { act: false, actEdge: false, jump: false, jumpEdge: false };
+const input = { act: false, actEdge: false, pow: false, jump: false, jumpEdge: false };
 let locked = false, mouseDown = false;
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
 window.addEventListener('keydown', (e) => {
@@ -314,6 +314,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyQ': usePotion(); break;
     case 'Digit1': skillKey(0); break; case 'Digit2': skillKey(1); break; case 'Digit3': skillKey(2); break;
     case 'Digit4': case 'KeyR': skillKey(3); break;
+    case 'Digit5': useQuick(0); break; case 'Digit6': useQuick(1); break;
     case 'Tab': case 'KeyZ': switchElem(); break;
     case 'KeyC': case 'ControlLeft': case 'ControlRight': doRoll(); break;
     case 'KeyH': toggleMount(); break;
@@ -326,16 +327,16 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => { keys.clear(); input.act = false; });
+window.addEventListener('blur', () => { keys.clear(); input.act = false; input.pow = false; });
 canvas.addEventListener('mousedown', (e) => {
   if (isTouch || mode !== 'play' || modal) return;
   audioInit();
   if (!locked) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) { /* not allowed here */ } }
   mouseDown = true;
   if (e.button === 0) { input.act = true; input.actEdge = true; }
-  if (e.button === 2) placeBlockQuick();
+  if (e.button === 2) { const cur = slots()[P.slot]; if (cur && cur.kind === 'block') placeBlockQuick(); else input.pow = true; } // right button: power attack (places a block on a block slot)
 });
-window.addEventListener('mouseup', (e) => { mouseDown = false; if (e.button === 0) input.act = false; });
+window.addEventListener('mouseup', (e) => { mouseDown = false; if (e.button === 0) input.act = false; if (e.button === 2) input.pow = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousemove', (e) => {
   if (isTouch || mode !== 'play' || modal) return;
@@ -399,6 +400,7 @@ function holdBtn(id, down, up) {
 }
 const onTap = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', (e) => { audioInit(); fn(e); }); };
 holdBtn('tAct', () => { input.act = true; input.actEdge = true; }, () => { input.act = false; });
+holdBtn('tPow', () => { input.pow = true; }, () => { input.pow = false; });
 holdBtn('tJump', () => { input.jump = true; input.jumpEdge = true; }, () => { input.jump = false; });
 holdBtn('tDodge', () => doRoll());
 holdBtn('tPot', () => usePotion());
@@ -539,7 +541,7 @@ function autoMoveDir(dt) {
 // called from updatePlayer each frame (before the hero acts): keeps or finds the lock and turns toward it
 function updateAim(dt) {
   const s = slots()[P.slot], weapon = !s || s.kind === 'weapon';
-  const holding = weapon && !modal && ((CTL.aim && (input.act || input.actEdge)) || !!tapFightM);
+  const holding = weapon && !modal && ((CTL.aim && (input.act || input.actEdge || input.pow)) || !!tapFightM);
   aim.on = holding;
   if (aim.m && (!aimAlive(aim.m) || flatDist(aim.m) - aim.m.r > aimRange() * 1.4)) { aim.m = null; aim.pickT = 0; }
   if (holding) {
@@ -833,6 +835,17 @@ function survivalMeters() {
   };
 }
 function quickItems() { const n = {}; for (const e of P.bag) if (e && QUICK_ITEMS.includes(e.id)) n[e.id] = (n[e.id] || 0) + e.n; return QUICK_ITEMS.filter((id) => n[id]).map((id) => ({ id, n: n[id] })); }
+// the two quick-use slots (pinned from the bag; next to the skills; keys 5 and 6)
+const itemCount = (id) => P.bag.reduce((n, e) => n + (e && e.id === id ? e.n || 1 : 0), 0);
+function quickSlots() { return (P.quick || ['', '']).map((id) => ({ id: id || '', n: id ? itemCount(id) : 0 })); }
+function pinQuick(k, id) { if (!Array.isArray(P.quick)) P.quick = ['', '']; const o = P.quick.indexOf(id); if (id && o >= 0) P.quick[o] = ''; P.quick[k] = id || ''; UI.badges(); }
+function useQuick(k) {
+  if (mode !== 'play' || P.down) return;
+  const id = (P.quick || [])[k];
+  if (!id) { toast(`Quick slot ${k + 1} is empty: open the Bag, tap an item and choose "Quick slot ${k + 1}"`); openUI('bag'); return; }
+  if (!itemCount(id)) { toast(`No ${ITEMS[id] ? ITEMS[id].name : 'items'} left`); sfx.error(); return; }
+  useItemId(id);
+}
 function useItemId(id) {
   const i = P.bag.findIndex((e) => e && e.id === id);
   if (i < 0) { toast('You have none left.'); return { ok: false }; }
@@ -997,9 +1010,11 @@ function updatePlayer(dt) {
   updateAim(dt);
   if (!modal) {
     const s = slots()[P.slot] || { kind: 'weapon' }, act = input.act || input.actEdge || (!!tapFightM && tapReach(tapFightM));
-    if (s.kind === 'weapon') { if (act && P.atkCd <= 0) doAttack(); chargeTick(dt, input.act); mineReset(); }
-    else if (s.kind === 'dig') { chargeCancel(); if (act) mine(dt); else mineReset(); }
-    else { chargeCancel(); mineReset(); if (input.actEdge || (input.act && P.atkCd <= 0)) { placeBlock(s.id); P.atkCd = 0.22; } }
+    // the power attack has its own button (POWER / right mouse): holding ATTACK only repeats quick attacks
+    chargeTick(dt, !!input.pow);
+    if (s.kind === 'weapon') { if (act && P.atkCd <= 0 && !charge.on) doAttack(); mineReset(); }
+    else if (s.kind === 'dig') { if (act && !charge.on) mine(dt); else mineReset(); }
+    else { mineReset(); if (!charge.on && (input.actEdge || (input.act && P.atkCd <= 0))) { placeBlock(s.id); P.atkCd = 0.22; } }
   } else { mineReset(); chargeCancel(); }
 }
 
@@ -1226,9 +1241,9 @@ function doAttack() {
   if (fin && (fin.k === 'nova' || fin.k === 'wave')) finisherBlast(fin, e);
   else if (fin) floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), fin.name + '!', elemCss(e), true);
 }
-// ------------------------------------------------------------ charged attack (hold ATTACK)
-// The charge fills while the attack input is held on the weapon slot, next to the normal attacks, which keep repeating
-// (and auto-aiming, when that is on). Let go at half (D.CHARGE.half s) or full (D.CHARGE.full s) for the power attack.
+// ------------------------------------------------------------ charged attack (hold POWER, or the right mouse button)
+// The charge fills while the power input (input.pow) is held, whatever slot is selected; quick attacks pause meanwhile.
+// ATTACK keeps repeating quick attacks on its own (and auto-aims, when that is on; so does POWER). Let go at half (D.CHARGE.half s) or full (D.CHARGE.full s) for the power attack.
 // Hooks for the controls code: chargeStart() when the attack input goes down, chargeRelease() when it goes up,
 // chargeCancel() to drop it (slot change, menus, mining); chargeTick(dt, held) does all three from input.act.
 const charge = { on: false, t: 0, lvl: 0, ring: null, bg: null };
@@ -1241,7 +1256,7 @@ function chargeStart() { if (charge.on) return; charge.on = true; charge.t = 0; 
 function chargeCancel() {
   if (!charge.on) return; charge.on = false; charge.t = 0; charge.lvl = 0;
   if (charge.ring) charge.ring.visible = charge.bg.visible = false;
-  const b = $('tAct'); if (b) b.style.boxShadow = '';
+  const b = $('tPow'); if (b) b.style.boxShadow = '';
 }
 function chargeRelease() { const lvl = charge.lvl; chargeCancel(); if (lvl && mode === 'play' && !modal && !P.down) chargedStrike(lvl); return lvl; }
 function chargeTick(dt, held) {
@@ -1266,7 +1281,7 @@ function chargeTick(dt, held) {
   charge.ring.material.opacity = lvl === 2 ? 0.7 + 0.3 * Math.sin(time * 18) : 0.45 + 0.4 * k;
   charge.bg.material.color.setHex(c);
   if (lvl && Math.random() < dt * (lvl === 2 ? 14 : 6) * (fx.low ? 0.5 : 1)) fx.mote(_a.set(P.pos.x + rand(-0.6, 0.6), P.pos.y + rand(0.2, 1.6), P.pos.z + rand(-0.6, 0.6)), c, lvl / 2);
-  const b = $('tAct'); if (b) b.style.boxShadow = `0 0 0 ${Math.round(2 + 5 * k)}px ${lvl === 2 ? '#ffffff' : elemCss(P.elem)}${lvl ? '' : '88'}`;
+  const b = $('tPow'); if (b) b.style.boxShadow = `0 0 0 ${Math.round(2 + 5 * k)}px ${lvl === 2 ? '#ffffff' : elemCss(P.elem)}${lvl ? '' : '88'}`;
 }
 // the power attack itself: lvl 1 (half) or 2 (full); weapon perks ride along (element strike, finisher)
 function chargedStrike(lvl) {
@@ -3169,7 +3184,7 @@ function dialogNext() {
   if (dlg.i < dlg.lines.length) { $('dText').textContent = dlg.lines[dlg.i]; return; }
   const d = dlg.done; dlg = null; modal = null; show('dialog', false); P.safeT = 1; if (d) d();
 }
-function exitLock() { if (locked) document.exitPointerLock(); keys.clear(); input.act = false; }
+function exitLock() { if (locked) document.exitPointerLock(); keys.clear(); input.act = false; input.pow = false; }
 function closeModal() {
   if (modal === 'ui') { UI.close(); return; }
   if (modal === 'dialog') { dlg = null; show('dialog', false); }
@@ -3634,7 +3649,7 @@ function updateHud() {
   const eb = $('elemBtn'); if (eb) { setCls(eb, 'hidden', P.elems.length < 2); if (hudCache.eb !== P.elem) { hudCache.eb = P.elem; eb.dataset.elem = P.elem; eb.textContent = ELEMENTS[P.elem].icon; eb.title = `${ELEMENTS[P.elem].name} — switch element (Tab)`; } }
   const tm = $('tMount'); if (tm) setCls(tm, 'hidden', !P.mount || !isTouch);
   setText('tPot', 'HEAL\n' + pc);
-  if (!isTouch) setText('deskInfo', `${hasFx('fly') ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
+  if (!isTouch) setText('deskInfo', `${hasFx('fly') ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss);
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
@@ -3843,7 +3858,7 @@ const G = {
   P, stats: () => ST, isTouch, toast,
   changed(what) { if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
   useItem(i) { const r = useItem(i); recalc(); UI.badges(); return r; },
-  meters: survivalMeters, quickItems, useItemId,
+  meters: survivalMeters, quickItems, useItemId, quickSlots, pinQuick, useQuick,
   input(k, v) { if (k === 'down') SURV.down = !!v; },
   claimBounty() { const g = R.claimBounty(P, ST); if (g.ok) { stinger('quest'); sfx.coin(); announce(g, 'Bounty complete!'); } return g; },
   sfx(n) { (sfx[n] || sfx.ui)(); },

@@ -43,6 +43,7 @@ export function newState(hero) {
     cook: { made: {}, total: 0 },         // recipe id -> times cooked
     journal: { got: {}, seen: {} },       // sticker id -> 1 claimed / 1 announced
     stars: { day: -1, got: [], hunts: 0 }, // Little Pip's daily Star Hunt in Valley City
+    quick: ['', ''],                      // the two quick-use slots: item ids pinned from the bag
   };
   addItem(P, 'potion_s', 2);
   return P;
@@ -61,11 +62,12 @@ export function fixState(P) {
   while (P.farm.length < 8) P.farm.push(null);
   if (!P.elems.includes(P.elem)) P.elem = P.elems[0];
   if (typeof P.styles !== 'object' || Array.isArray(P.styles)) P.styles = {};
+  P.quick = [0, 1].map((i) => { const id = Array.isArray(P.quick) ? P.quick[i] : ''; return typeof id === 'string' && ITEMS[id] && ITEMS[id].type === 'consumable' ? id : ''; });
   return P;
 }
 export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
   'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'pet', 'book', 'styles',
-  'fish', 'cook', 'journal', 'stars'];
+  'fish', 'cook', 'journal', 'stars', 'quick'];
 
 // ------------------------------------------------------------------ items
 export const itemOf = (e) => (e ? ITEMS[e.id] : null);
@@ -248,9 +250,9 @@ export function weaponPerkLines(e) {
   const lv = e.enh || 0;
   return weaponPerkList(it.hero).map((p) => ({ text: `+${p.at}: ${p.name}: ${p.desc}`, on: lv >= p.at, at: p.at, name: p.name, desc: p.desc }));
 }
-// the hero's charged (hold ATTACK) power attack, for tooltips
+// the hero's charged (hold POWER) power attack, for tooltips
 export function chargeLine(hero) {
-  const m = CHARGE_MOVE[hero]; return m ? `Hold ATTACK to charge ${m[0]}: ${m[1]} (x${CHARGE.mult[1]} damage at half charge, x${CHARGE.mult[2]} when full).` : '';
+  const m = CHARGE_MOVE[hero]; return m ? `Hold POWER (right mouse button on a computer) to charge ${m[0]}: ${m[1]} (x${CHARGE.mult[1]} damage at half charge, x${CHARGE.mult[2]} when full).` : '';
 }
 // expected extra single-target basic damage from the perks (share of a basic hit), for the balance model
 export function weaponPerkDmg(hero, enh) {
