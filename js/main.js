@@ -224,10 +224,19 @@ function shardCount() { return SHARD_ZONES.filter(shardWon).length; }
 // daily things (bounty offers, the full Storm Rift reward) change with the real calendar day, not the 12-minute game day
 const dayKey = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); };
 
+// dug and placed blocks last for the day they were made: the next day the land is back as it was (blocks you
+// collected stay in your pocket); editDay is the day the current edits belong to
+let editDay = dayKey(), landHealed = false;
+function healLandIfNewDay() {
+  const d = dayKey(); if (d === editDay) return;
+  editDay = d;
+  if (Object.keys(world.exportEdits()).length) { world.importEdits(null); toast('A new day: the dug and built blocks are back to how they were.', '#9fe0ff'); saveGame(); }
+}
+setInterval(() => { if (mode === 'play') healLandIfNewDay(); }, 60000);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting || account.stale) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now(), base: account.rev };
+    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -278,6 +287,8 @@ function applySave(s) {
   for (const k in effects) delete effects[k];
   if (s.fx && typeof s.fx === 'object') for (const k in EFFECT_NAME) { const v = +s.fx[k]; if (v > 0 && v < 3600) { effects[k] = v; effTotal[k] = v; } }
   migrateSave(s); fogReset(s.fog);
+  editDay = dayKey(); landHealed = false;
+  if (s.edits && s.ed !== editDay) { landHealed = Object.keys(s.edits).length > 0; s.edits = null; } // made on another day: the land has healed
   world.importEdits(s.edits);
 }
 setInterval(() => saveGame(), 5000);
@@ -4314,6 +4325,7 @@ async function beginPlay(fresh) {
   show('loading'); $('loading').textContent = 'Entering the dimensions…';
   if (net.on) { show('roomTag'); $('roomTag').textContent = net.room; }
   teleport(P.pos.x, P.pos.y, P.pos.z);
+  if (landHealed) { landHealed = false; setTimeout(() => toast('A new day: the dug and built blocks are back to how they were.', '#9fe0ff'), 2500); }
   mode = 'play'; modal = null; show('hud'); show('touch', isTouch); show('loading', false); show('downed', false);
   drawShards(); hotbarKey = ''; drawHotbar(); curZone = -1; P.safeT = 3; P.down = false; P.riding = false; buildMount();
   refreshCrops(); UI.badges(); musicWant = ''; musicHold = 0; musicT = 0;

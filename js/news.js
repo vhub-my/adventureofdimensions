@@ -10,6 +10,7 @@ export const CHANGELOG = [
       'The party leader can choose whose story the party follows in the Party panel. Tap "My own quest" in your quest box to go your own way.',
       'Luna\'s wings now wake at level 30, the same as every other hero.',
       'A tidier Bag: your gear stays on your hero, and the bag is sorted into Potions, Food, Materials, Spare gear and Mount & pet. Tap a gear slot on your hero to see only the gear that fits it (▲ stronger, ▼ weaker), or tap ★ Equip best to put on your strongest weapon, armour, charm and wings in one go.',
+      'The land heals every night: holes you dig and blocks you place go back to how they were the next day. The blocks you collected stay in your pocket.',
       'A bigger bag as you grow: 10 more bag slots at every 10 levels (40 at level 10, up to 130 at level 100). Heroes who are already past level 10 get theirs right away.',
     ],
   },
