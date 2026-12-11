@@ -17,7 +17,7 @@ const q = (sel) => () => [...document.querySelectorAll(sel)].find(vis) || null;
 const tileOf = (re) => () => [...document.querySelectorAll('#gameMenu button.gt')].find((b) => vis(b) && re.test(b.textContent)) || null;
 // like q(), but scrolls a match that sits outside its scrolling list into view first
 const qScroll = (sel) => () => { const e = document.querySelector(sel); if (!e) return null; if (!vis(e) || e.getBoundingClientRect().bottom > innerHeight - 20) e.scrollIntoView({ block: 'center' }); return vis(e) ? e : null; };
-const btnText = (root, re) => () => [...document.querySelectorAll(root + ' button')].find((b) => vis(b) && re.test(b.textContent)) || null;
+const btnText = (root, re) => () => [...document.querySelectorAll(root + ' button')].find((b) => vis(b) && !b.disabled && re.test(b.textContent)) || null;
 
 // Steps are checked in order every tick: the first one not done (and whose `when` holds) is pointed at. done() mostly
 // reads the live state, so a hero who closes a page too early is simply shown the way back. Steps marked keep (taps,
@@ -51,6 +51,25 @@ export const CHAINS = [
     { id: 'sticker', sel: qScroll('#panel .stk.ready button'), text: 'Your first sticker! Tap Collect!', keep: true, done: (c) => c.stickers > 0 },
     { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => !c.ui && !c.menu },
   ] },
+  // first shopping trip, once the hero has coins for a potion and a charm: walk to the merchant (gold arrow), buy both,
+  // then wear the charm
+  { id: 'shop', when: (c) => c.shopReady, steps: [
+    { id: 'go', sel: null, goal: 'merchant', text: 'You have coins! Visit the merchant to buy a potion and your first charm. Follow the gold arrow!', done: (c) => c.ui === 'shop' || (c.did('buypot') && c.did('buyacc')) },
+    { id: 'pot', sel: (c) => c.cellOf('potion'), text: 'Tap a potion', tap: true, keep: true, done: (c) => c.did('buypot') },
+    { id: 'buypot', sel: btnText('#panel', /^Buy/), text: 'Tap Buy: potions heal you in a fight', done: (c) => c.did('buypot') },
+    { id: 'charm', sel: (c) => c.cellOf('charm'), text: 'Now tap a charm: it gives you extra power', tap: true, keep: true, done: (c) => c.did('buyacc') },
+    { id: 'buyacc', sel: btnText('#panel', /^Buy/), text: 'Tap Buy', done: (c) => c.did('buyacc') },
+    { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.ui !== 'shop' },
+    { id: 'bag', sel: q('#bBag'), text: 'Tap Bag to wear your charm', done: (c) => c.ui === 'bag' || c.charm },
+    { id: 'equip', sel: q('#panel .best-btn'), text: 'Tap ★ Equip best to wear your charm', done: (c) => c.charm },
+    { id: 'close2', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.charm && !c.ui },
+  ] },
+  // the first upgrade at the smith, once the hero has the coins and ore for it
+  { id: 'smith', when: (c) => c.smithReady, steps: [
+    { id: 'go', sel: null, goal: 'smith', text: 'You can make your gear stronger! Visit Brenna the Smith. Follow the gold arrow!', done: (c) => c.ui === 'smith' || c.enhanced },
+    { id: 'up', sel: btnText('#panel', /^Enhance to/), text: 'Tap Enhance: stronger gear! Your armour can be enhanced too', done: (c) => c.enhanced },
+    { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.enhanced && c.ui !== 'smith' },
+  ] },
   // the first hunt outside the walls (weaker monsters while it runs)
   { id: 'hunt', when: (c) => c.hunt, steps: [
     { id: 'pow', sel: q('#tPow'), text: 'Hold POWER, then let go: a mighty hit!', desk: 'Hold the right mouse button, then let go: a mighty hit!', done: (c) => c.did('hpow') },
@@ -65,7 +84,7 @@ export const CHAINS = [
 const EXPIRE = 600000; // a chain left half done for 10 minutes is dropped (marked done)
 export class Tour {
   constructor() {
-    this.chain = null; this.t0 = 0; this.since = 0; this.sid = ''; this.cur = null;
+    this.chain = null; this.goal = null; this.t0 = 0; this.since = 0; this.sid = ''; this.cur = null;
     const w = this.el = document.createElement('div'); w.id = 'tour'; w.className = 'hidden';
     w.innerHTML = '<div class="tr-arrow"></div><div class="tr-bub"></div>';
     document.body.append(w);
@@ -92,8 +111,10 @@ export class Tour {
     if (!ch.when(c) && !this.sid) { this.chain = null; this.hide(); return; } // never started and no longer wanted
     let s = null;
     for (const st of ch.steps) { if (isDone(st)) continue; if (st.when && !st.when(c)) { if (st.optional) continue; break; } s = st; break; }
-    if (!s || c.busy) { this.hide(); return; }
-    const tgt = typeof s.sel === 'function' ? s.sel() : null;
+    this.goal = null;
+    if (!s || c.busy || (!s.sel && (c.fighting || c.ui || c.map || c.menu))) { this.hide(); return; }
+    const tgt = typeof s.sel === 'function' ? s.sel(c) : null;
+    this.goal = s.goal || null;
     if (s.sel && !tgt) { if (!c.touch && s.desk) { this.cur = null; this.tapKey = ''; this.show(null, s.desk); } else this.hide(); return; } // its button is not on screen (yet); on a computer: the keys instead
     if (this.sid !== key(s)) { this.sid = key(s); this.t0 = now; }
     if (s.look && now - this.t0 > s.look * 1000) { this.mark(key(s)); return; }

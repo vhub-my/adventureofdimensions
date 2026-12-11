@@ -3695,7 +3695,7 @@ function doInteract() { if (mode !== 'play' || modal || P.down) return; if (curI
 
 // dialog
 let dlg = null;
-function say(name, lines, done) { dlg = { name, lines, i: 0, done }; modal = 'dialog'; show('dialog'); $('dName').textContent = name; $('dText').textContent = lines[0]; exitLock(); }
+function say(name, lines, done) { if (modal !== 'dialog' && UI.guardTap) UI.guardTap(); dlg = { name, lines, i: 0, done }; modal = 'dialog'; show('dialog'); $('dName').textContent = name; $('dText').textContent = lines[0]; exitLock(); }
 function dialogNext() {
   if (!dlg) return; sfx.ui(); dlg.i++;
   if (dlg.i < dlg.lines.length) { $('dText').textContent = dlg.lines[dlg.i]; return; }
@@ -4373,6 +4373,7 @@ function coachPlace(k) { // [x, y, z, name] of the place a lesson sends you to
   return sp[k] && names[k] ? [...sp[k], names[k]] : null;
 }
 function coachGoal() {
+  if (!coach.goal && tour.goal) { const p = coachPlace(tour.goal); if (p) return { x: p[0], y: p[1], z: p[2], label: p[3] }; }
   const g = coach.goal; if (!g) return null;
   if (Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < 5) { coach.goal = null; return null; }
   return g;
@@ -4422,7 +4423,22 @@ function tourTick() {
     trained: P.skills.some((r) => r >= 2), armour: !!P.equip.armor, inCity: world.inCity(P.pos.x, P.pos.z),
     stickers: P.journal && P.journal.got ? Object.keys(P.journal.got).length : 0,
     busy: (!!modal && modal !== 'map' && modal !== 'ui' && !gm) || !!$('catchPop') || P.down,
+    fighting: time - arFightT < 2.5, charm: !!P.equip.accessory, enhanced: ['weapon', 'armor'].some((sl) => P.equip[sl] && P.equip[sl].enh > 0),
+    shopReady: shopReady(), smithReady: trainingDone() && coachCtx().canEnhance,
+    cellOf: (k) => [...document.querySelectorAll('#panel .pcell .cell[title]')].find((e) => { const it = ITEM_BY_NAME[e.title]; return it && (k === 'potion' ? it.potion : it.type === 'accessory') && !e.closest('.pcell').classList.contains('poor'); }) || null,
   }, Date.now());
+  tourCounts = invCounts();
+}
+// first shopping trip: past the first hunt, no charm yet, and coins for a potion and the cheapest charm the merchant sells
+let ITEM_BY_NAME = null, tourCounts = { pot: 0, acc: 0 };
+const invCounts = () => { let pot = 0, acc = 0; for (const e of P.bag) { const it = e && ITEMS[e.id]; if (!it) continue; if (it.potion) pot += e.n || 1; if (it.type === 'accessory') acc++; } return { pot, acc }; };
+function shopReady() {
+  if (!ITEM_BY_NAME) { ITEM_BY_NAME = {}; for (const id in ITEMS) ITEM_BY_NAME[ITEMS[id].name] = ITEMS[id]; }
+  const hunt = questIdx((q) => q.id === 'firstHunt');
+  if (P.equip.accessory || (hunt >= 0 && P.step <= hunt) || !trainingDone()) return false;
+  let acc = 1e9, pot = 1e9;
+  for (const id of R.shopStock(P, curZone > 0 ? curZone : 0, shardCount())) { const it = ITEMS[id]; if (!it) continue; if (it.type === 'accessory') acc = Math.min(acc, it.price); if (it.potion) pot = Math.min(pot, it.price); }
+  return acc < 1e9 && P.coins >= acc + (pot < 1e9 ? pot : 0);
 }
 setInterval(tourTick, 250);
 onTap('coachX', (e) => { e.stopPropagation(); coach.snooze(Date.now()); show('coach', false); $('coach').dataset.id = ''; });
@@ -4652,7 +4668,7 @@ const chapters = [];
 quest.forEach((q, i) => { const c = q.ch ?? 0; let ch = chapters.find((x) => x.ch === c); if (!ch) chapters.push(ch = { ch: c, zone: D.STORY ? D.STORY[c] : c, name: (D.CHAPTER_NAMES && D.CHAPTER_NAMES[c]) || 'Chapter ' + (c + 1), from: i, to: i }); ch.to = i; });
 const G = {
   P, stats: () => ST, isTouch, toast, isGM: () => !!account.test,
-  changed(what) { if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
+  changed(what) { if (what === 'shop') { const n = invCounts(); if (n.pot > tourCounts.pot) did('buypot'); if (n.acc > tourCounts.acc) did('buyacc'); tourCounts = n; } if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
   useItem(i) { const r = useItem(i); recalc(); UI.badges(); return r; },
   meters: survivalMeters, quickItems, useItemId, quickSlots, pinQuick, useQuick,
   input(k, v) { if (k === 'down') SURV.down = !!v; },
