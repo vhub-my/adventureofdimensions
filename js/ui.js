@@ -1884,7 +1884,7 @@ export function initUI(G) {
   function accountUser() { if (A.user) return A.user; const u = G.auth && G.auth.user; try { return (isFn(u) ? u() : u) || ''; } catch (e) { return ''; } }
   function pAccount(body) {
     const P = G.P, user = accountUser();
-    add(body, add(el('div', 'acc-card'), svgEl(UIC.account), add(el('div'), el('b', null, user || 'Your account'), el('span', null, `Playing ${P.name && P.name !== heroName(P.hero) ? P.name + ', the ' + heroName(P.hero) : heroName(P.hero)} · level ${P.level || 1}`))));
+    add(body, add(el('div', 'acc-card'), svgEl(UIC.account), add(el('div'), el('b', null, user || 'Your account'), el('span', null, `Playing as ${heroName(P.hero)} · level ${P.level || 1}`))));
     const wOn = prefs().world;
     add(body, add(el('div', 'acc-row'), add(el('div', 'tx', 'World chat'), el('small', null, wOn ? 'You see messages from everyone in the world.' : 'Hidden: you only see Nearby and Party chat.')),
       btn(wOn ? 'Shown' : 'Hidden', 'tgl ' + (wOn ? '' : 'plain'), () => { G.sfx('ui'); setPrefs({ world: !wOn }); render(); })));

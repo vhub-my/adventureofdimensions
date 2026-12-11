@@ -2644,13 +2644,18 @@ function callout(name, ab, col, big) {
     const st = document.createElement('style');
     st.textContent = '#bossCall{position:absolute;left:50%;top:calc(68px + var(--st,0px));transform:translateX(-50%) scale(.9);z-index:6;pointer-events:none;text-align:center;white-space:nowrap;opacity:0;transition:opacity .25s,transform .25s;font-weight:900;text-shadow:0 2px 0 #000,0 0 10px rgba(0,0,0,.9)}'
       + '#bossCall.on{opacity:1;transform:translateX(-50%) scale(1)}#bossCall b{display:block;font-size:clamp(14px,4vh,24px);line-height:1.1;letter-spacing:.04em}#bossCall i{display:block;font-style:normal;font-size:clamp(9px,2.4vh,13px);line-height:1.1;color:#fff;opacity:.9}'
-      + '#bossCall.big b{font-size:clamp(17px,5vh,30px)}body.touch #bossCall{top:calc(80px + var(--st,0px))}';
+      + '#bossCall.big b{font-size:clamp(17px,5vh,30px)}body.touch #bossCall{top:calc(80px + var(--st,0px))}body.bcall #tipCard{visibility:hidden}';
     document.head.append(st); callEl = document.createElement('div'); callEl.id = 'bossCall'; ($('hud') || document.body).append(callEl);
   }
   callEl.innerHTML = ''; const b = document.createElement('b'), i = document.createElement('i');
   b.textContent = ab; i.textContent = name; b.style.color = '#' + (col >>> 0).toString(16).padStart(6, '0').slice(-6);
   callEl.append(b, i); callEl.classList.toggle('big', !!big); callEl.classList.add('on');
-  clearTimeout(callTm); callTm = setTimeout(() => callEl.classList.remove('on'), big ? 3200 : 2200);
+  // sit just under the boss bar (its hint line grows it), and under the stage banner while that shows; a tip card steps aside meanwhile
+  let top = 0; const bb = $('bossbar'), bn = $('banner');
+  if (bb && !bb.classList.contains('hidden')) top = bb.getBoundingClientRect().bottom + 4;
+  if (bn && +getComputedStyle(bn).opacity > 0.1) { const r = bn.getBoundingClientRect(); if (r.height) top = Math.max(top, r.bottom + 2); }
+  callEl.style.top = top ? Math.round(top) + 'px' : ''; document.body.classList.add('bcall');
+  clearTimeout(callTm); callTm = setTimeout(() => { callEl.classList.remove('on'); document.body.classList.remove('bcall'); }, big ? 3200 : 2200);
 }
 function bossCall(m, ab, col, big) {
   if (Math.hypot(P.pos.x - m.pos.x, P.pos.z - m.pos.z) < 70) callout(m.name.split(',')[0], ab, col, big);

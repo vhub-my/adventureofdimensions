@@ -107,6 +107,7 @@ function sv(t, f, dur, v, out, waves, det, a, s, r, c0, c1, ctc, q, vib) {
 // chord pads: strings ('pad'), dark strings ('warm'), choir (formant band-passes), tremolo strings ('trem')
 const PADV = { pad: 0.065, warm: 0.075, choir: 0.12, trem: 0.13 };
 function pad(kind, t, fs, dur, v, out) {
+  if (sampOn && SB[kind]) return spad(kind, t, fs, dur, v, out); // recorded strings / choir once their bank is loaded
   const tr = kind === 'trem', ch = kind === 'choir';
   const a = Math.min(tr ? 0.06 : kind === 'warm' ? 0.45 : ch ? 0.22 : 0.3, dur * 0.4), r = tr ? 0.1 : 0.32;
   const two = !LOW && fs.length <= 4, g = G(0), nodes = [g], undo = [];
@@ -164,6 +165,109 @@ const BUS = { mand: 'm', whistle: 'w', accord: 'm', piano: 'w', bass: 'd', sbass
 const LOWREG = { bass: 1, sbass: 1, tuba: 1 };
 function note(i, t, n, dur, v, out) { if (PADV[i]) pad(i, t, [mtof(n)], dur, v * 2, out); else (INS[i] || INS.pluck)(t, mtof(n), dur, v, out); }
 
+// ------------------------------------------------------------------ recorded instruments (sampler layer)
+// Every INS voice, the pads and the timpani can play recorded notes (FluidR3_GM soundfont, CC BY 3.0, see docs/CREDITS.md)
+// from banks built by tools/buildsamples.mjs into assets/music/. Music.loadSamples() downloads them; each voice switches
+// from its synth to its bank the moment that bank is decoded, and keeps the synth if loading fails. Same note signature,
+// same buses (reverb, night low-pass, ducking, fades), 2 nodes per note (source + gain), a chord pad is n sources + 1 gain.
+// SB[voice] = { n: [midi], f: [Hz], b: [AudioBuffer], ls / le: [loop start / end s] (sustained voices) or null }
+const SB = {};
+let sampOn = true;
+// per voice: g = level (matched to the synth voice: K-weighted energy of the same notes, measured offline);
+// struck / plucked: ring = how long a note may ring past its written length (s), rel = damping time constant (s);
+// sustained (looped): a = attack ramp (s), rel = release time constant (s); maxd = longer notes keep the synth (drones)
+const SV = {
+  harp: { g: 0.74, ring: 0.45, rel: 0.22 }, pluck: { g: 0.84, ring: 0.25, rel: 0.12 }, oud: { g: 0.73, ring: 0.18, rel: 0.1 },
+  pizz: { g: 0.76, ring: 0.12, rel: 0.08 }, marimba: { g: 0.83, ring: 0.3, rel: 0.12 }, bell: { g: 0.83, ring: 0.5, rel: 0.35 },
+  mbox: { g: 1.05, ring: 0.45, rel: 0.25 }, glass: { g: 0.98, ring: 0.6, rel: 0.3 }, mand: { g: 0.88, ring: 0.2, rel: 0.1 },
+  piano: { g: 1.1, ring: 0.4, rel: 0.2 }, glock: { g: 0.77, ring: 0.5, rel: 0.25 }, cel: { g: 1.39, ring: 0.45, rel: 0.25 },
+  bass: { g: 1.21, ring: 0.1, rel: 0.08, maxd: 3 }, sbass: { g: 0.64, ring: 0.06, rel: 0.05 }, timp: { g: 1.09, ring: 0.6, rel: 0.3 },
+  flute: { g: 1.13, a: 0.012, rel: 0.07 }, clar: { g: 0.83, a: 0.01, rel: 0.07 }, reed: { g: 0.9, a: 0.01, rel: 0.06 },
+  fiddle: { g: 0.77, a: 0.012, rel: 0.08 }, cello: { g: 0.75, a: 0.02, rel: 0.12 }, brass: { g: 0.77, a: 0.008, rel: 0.08 },
+  horn: { g: 0.9, a: 0.015, rel: 0.1 }, lead: { g: 0.66, a: 0.006, rel: 0.07 }, tuba: { g: 1.69, a: 0.006, rel: 0.06 },
+  whistle: { g: 1.15, a: 0.01, rel: 0.05 }, accord: { g: 0.48, a: 0.01, rel: 0.06 },
+  pad: { g: 0.41 }, warm: { g: 0.45 }, choir: { g: 0.41 }, trem: { g: 0.52 },
+};
+const nearest = (bk, f) => { const m = 69 + 12 * Math.log2(f / 440), ns = bk.n; let k = 0; for (let i = 1; i < ns.length; i++) if (Math.abs(ns[i] - m) < Math.abs(ns[k] - m)) k = i; return k; };
+function src(bk, k, f) {
+  const s = ctx.createBufferSource(); s.buffer = bk.b[k]; s.playbackRate.value = f / bk.f[k];
+  if (bk.ls) { s.loop = true; s.loopStart = bk.ls[k]; s.loopEnd = bk.le[k]; }
+  return s;
+}
+// one recorded note: struck voices ring on (their own decay) and are damped after dur + ring; sustained voices loop until dur
+function smp(bk, sv, t, f, dur, v, out) {
+  const k = nearest(bk, f), s = src(bk, k, f), g = G(0), p = g.gain, lvl = v * sv.g; let end;
+  if (bk.ls) { const a = Math.min(sv.a, dur * 0.5), off = t + Math.max(dur, a + 0.01); p.setValueAtTime(0, t); p.linearRampToValueAtTime(lvl, t + a); p.setTargetAtTime(0, off, sv.rel); end = off + sv.rel * 5; }
+  else { const off = t + dur + sv.ring; p.setValueAtTime(lvl, t); p.setTargetAtTime(0, off, sv.rel); end = Math.min(off + sv.rel * 5, t + bk.b[k].duration / s.playbackRate.value); }
+  s.connect(g); g.connect(out); s.start(t); s.stop(end); fin(s, [s, g]);
+}
+// recorded chord pad: one looped source per chord tone into one envelope (attack / release as the synth pads)
+function spad(kind, t, fs, dur, v, out) {
+  const bk = SB[kind], a = Math.min(kind === 'trem' ? 0.06 : kind === 'warm' ? 0.45 : kind === 'choir' ? 0.22 : 0.3, dur * 0.4), r = kind === 'trem' ? 0.1 : 0.32;
+  const g = G(0), end = env(g.gain, t, a, v * SV[kind].g * (fs.length > 2 ? 1 : 1.5), 1, 1, dur, r), nodes = [g]; let first = null;
+  for (const f of fs) { const s = src(bk, nearest(bk, f), f); s.connect(g); s.start(t); s.stop(end); nodes.push(s); first = first || s; }
+  g.connect(out); fin(first, nodes);
+}
+// the synth voices stay in SYN; INS[voice] plays the bank when it is there
+const SYN = Object.assign({}, INS);
+for (const k in SYN) INS[k] = (t, f, d, v, o) => { const bk = sampOn && SB[k], sv = SV[k]; if (bk && !(sv.maxd && d > sv.maxd)) smp(bk, sv, t, f, d, v, o); else SYN[k](t, f, d, v, o); };
+
+// ---- loader: manifest + one mp3 per voice, a few downloads at a time, decoded at the bank's own rate (less memory)
+const SL = { ready: false, done: false, loaded: 0, failed: 0, total: 0, bytes: 0, totalBytes: 0, seconds: 0, error: null };
+let sLoad = null;
+const DEC = {};
+function decodeAt(ab, sr) {
+  const g = typeof window !== 'undefined' ? window : globalThis, OAC = g.OfflineAudioContext || g.webkitOfflineAudioContext;
+  let dc = DEC[sr];
+  if (!dc) { try { dc = DEC[sr] = new OAC(1, 1, sr); } catch (e) { dc = ctx; } }
+  if (!dc) return Promise.reject(new Error('no audio context to decode with'));
+  return new Promise((res, rej) => { try { const p = dc.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); } catch (e) { rej(e); } }).then((b) => [b, dc]);
+}
+async function loadBank(base, id, e, thr) {
+  const r = await fetch(base + e.file + '?v=' + e.v); if (!r.ok) throw new Error(e.file + ' ' + r.status);
+  const ab = await r.arrayBuffer(); SL.bytes += ab.byteLength;
+  const [buf, dc] = await decodeAt(ab, e.sr), x = buf.getChannelData(0), sr = buf.sampleRate, slot = Math.round(e.slot * sr), lead = Math.round(e.lead * sr), head = Math.round((e.head || 0) * sr);
+  // the codec delays everything by a constant: found from the sync click (its peak), else the median note onset shift
+  let off = null;
+  if (e.sync != null) { const s0 = Math.round(e.sync * sr); let pk = 0, at = -1; for (let i = 0; i < Math.min(head + 4096, x.length); i++) { const a = x[i] < 0 ? -x[i] : x[i]; if (a > pk) { pk = a; at = i; } } if (pk > 0.25) off = at - s0; }
+  if (off == null) {
+    const ds = [];
+    e.n.forEach((n, k) => { const a = head + k * slot, exp = a + lead + Math.round(e.on[k] * sr), b = Math.min(x.length, a + slot); for (let i = a; i < b; i++) if (x[i] > thr || x[i] < -thr) { ds.push(i - exp); break; } });
+    ds.sort((p, q) => p - q); off = ds.length ? ds[ds.length >> 1] : 0;
+  }
+  const bk = { n: e.n, f: e.n.map((n, k) => mtof(n + (e.tune ? e.tune[k] / 100 : 0))), // measured tuning of each recording (cents)
+    b: [], ls: e.loop ? [] : null, le: e.loop ? [] : null };
+  e.n.forEach((n, k) => {
+    const s0 = clamp(head + k * slot + lead + off, 0, x.length - 1), len = Math.min(Math.round(e.len[k] * sr), x.length - s0), nb = dc.createBuffer(1, len, sr);
+    nb.getChannelData(0).set(x.subarray(s0, s0 + len)); bk.b.push(nb); SL.seconds += len / sr;
+    if (e.loop) { bk.ls.push(e.loop[k][0] / e.sr); bk.le.push(Math.min(e.loop[k][1] / e.sr, (len - 1) / sr)); } // loop points: samples at the bank rate
+  });
+  SB[id] = bk;
+}
+function loadSamples(base, onProgress) {
+  if (sLoad) return sLoad;
+  base = base == null ? 'assets/music/' : String(base); if (base && !/\/$/.test(base)) base += '/';
+  const tell = () => { if (onProgress) { try { onProgress(SL); } catch (e) { /* caller */ } } };
+  return (sLoad = (async () => {
+    try {
+      const r = await fetch(base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('manifest ' + r.status);
+      const mf = await r.json(), ids = Object.keys(mf.banks).filter((k) => mf.banks[k] && (SV[k]));
+      SL.total = ids.length; SL.totalBytes = ids.reduce((s, k) => s + (mf.banks[k].bytes || 0), 0); tell();
+      let next = 0;
+      const worker = async () => {
+        while (next < ids.length) {
+          const id = ids[next++];
+          try { await loadBank(base, id, mf.banks[id], mf.thr || 0.02); SL.loaded++; } catch (e) { SL.failed++; SL.error = String((e && e.message) || e); }
+          tell();
+        }
+      };
+      await Promise.all([0, 1, 2, 3].map(worker));
+    } catch (e) { SL.error = String((e && e.message) || e); }
+    SL.done = true; SL.ready = SL.total > 0 && SL.loaded === SL.total; tell();
+    return SL;
+  })());
+}
+
 // ------------------------------------------------------------------ percussion & effects
 function tone(t, f0, f1, ft, v, tc, out, type) {
   const g = G(0), end = perc(g.gain, t, v, tc, 0.002), o = O(type || 'sine', f0, t, end);
@@ -186,7 +290,7 @@ const DR = {
   t: (t, v, o) => tone(t, 230, 140, 0.06, v * 0.32, 0.15, o, 'triangle'),
   T: (t, v, o) => tone(t, 150, 88, 0.06, v * 0.36, 0.18, o, 'triangle'),
   tk: (t, v, o) => { tone(t, 118, 52, 0.07, v * 0.36, 0.24, o); nz(t, v * 0.3, 0.05, o, 'lowpass', 900); },
-  ti: (t, v, o, f) => { f = f || 73; tone(t, f * 1.25, f, 0.04, v * 0.3, 0.32, o, 'triangle'); nz(t, v * 0.12, 0.04, o, 'lowpass', 1200); },
+  ti: (t, v, o, f) => { f = f || 73; if (sampOn && SB.timp) return smp(SB.timp, SV.timp, t, f, 0.3, v, o); tone(t, f * 1.25, f, 0.04, v * 0.3, 0.32, o, 'triangle'); nz(t, v * 0.12, 0.04, o, 'lowpass', 1200); },
   c: (t, v, o) => nz(t, v * 0.24, 0.5, o, 'highpass', 4500),
   r: (t, v, o) => tone(t, 1100, 900, 0.02, v * 0.2, 0.022, o, 'triangle'),
   cl: (t, v, o) => { nz(t, v * 0.4, 0.05, o, 'bandpass', 1500, 1.2); nz(t + 0.012, v * 0.32, 0.05, o, 'bandpass', 1700, 1.2); },
@@ -1128,9 +1232,16 @@ export const Music = {
     } catch (e) { /* ignore */ }
   },
   get section() { try { const d = cur; if (!d || !d.cs) return want && want.cs ? want.sec : -1; return ctx.currentTime < d.t0 ? d.prev : Math.min(d.pos, d.n - 1); } catch (e) { return -1; } },
+  // --- recorded instruments. loadSamples(baseUrl = 'assets/music/', onProgress(samples)) -> Promise<samples>, never rejects; may be
+  // called before init (decoding needs no AudioContext); a second call returns the same promise. Voices switch from synth to
+  // recording one bank at a time as they arrive; a bank that fails keeps its synth voice. setSampled(false) = synth only.
+  loadSamples(baseUrl, onProgress) { return loadSamples(baseUrl, onProgress); },
+  get samples() { return SL; }, // { ready, done, loaded, failed, total (banks), bytes / totalBytes (downloaded / expected), seconds, error }
+  setSampled(b) { sampOn = !!b; },
+  get sampled() { return sampOn; },
   // --- test hooks (not part of the game contract)
   _manual: false, _tap: null,
   _tick: tick,
   _stats: () => ({ live, made, decks: decks.length, timer: !!timer }),
-  _data: { T, CS, SC, ST, TRIM, compile, note, pad, DR, FX, INS, nodes: () => M },
+  _data: { T, CS, SC, ST, TRIM, compile, note, pad, DR, FX, INS, SYN, SB, SV, smp, spad, nodes: () => M },
 };

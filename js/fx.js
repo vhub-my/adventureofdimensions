@@ -497,8 +497,10 @@ export class Fx {
   }
   safeSpot(x, y, z, r, dur) { // a green pillar of light over a safe circle (the arena's safe-zone attacks), for dur seconds
     this.pri = true; // part of a danger telegraph: never dropped for budget
-    const c = 0x7dff8a, s = this._sh('cyl', true, c, x, y, z, dur); s.a0 = s.a1 = r * 0.92; s.b0 = s.b1 = 7; s.o = 0.4; s.hold = 0.9; s.pulse = 0.2;
-    const k = this._sh('cyl', true, 0xffffff, x, y, z, dur); k.a0 = k.a1 = 0.5; k.b0 = 3; k.b1 = 10; k.o = 0.9; k.hold = 0.9;
+    // normal (not additive) green so it stays green over the pale stage and a bright sky, where additive light washes out to white
+    const c = 0x7dff8a, s = this._sh('cyl', false, 0x3cff6a, x, y, z, dur); s.a0 = s.a1 = r * 0.92; s.b0 = s.b1 = 8; s.o = 0.42; s.hold = 0.9; s.pulse = 0.2;
+    const k = this._sh('cyl', true, 0xc8ffd4, x, y, z, dur); k.a0 = k.a1 = 0.5; k.b0 = 3; k.b1 = 12; k.o = 0.7; k.hold = 0.9;
+    const g = this._sh('ring', false, 0x3cff6a, x, y + 0.3, z, dur); g.a0 = g.a1 = r; g.o = 0.85; g.hold = 0.9; g.pulse = 0.25; // a solid green edge on the floor the whole time
     this._ring(x, y + 0.2, z, r, c, Math.min(dur, 1.2)); this._glow(x, y + 0.5, z, r * 1.4, c, dur); this.pri = false;
   }
   loot(pos, rarity = 0) { // rarity 0..4: grey, green, blue, purple, gold beam
