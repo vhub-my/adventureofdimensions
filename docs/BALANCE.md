@@ -240,6 +240,26 @@ time spread closed a little); everything else stays inside the targets.
 - A story-only player (no extras, 60% of the monsters) still falls 5-10 levels behind from chapter 5, with 9-12
   potions on some guardians, even with catch-up XP. Skipping only side quests is fine.
 - Coins are still plentiful later (about 50k left at the end); prices for late shop items could rise if gold
-  should matter more. Farming carrots, pumpkins and starfruit loses coins (a crop sells for less than its seed);
-  wheat makes a small profit. Neither is an exploit, but the crop prices may want a look.
+  should matter more. Every crop now sells for a little more than its seed (wheat about 770 coins an hour with all
+  8 plots tended non-stop, the others about 400); see `node tools/balance.mjs exploit`. Harvest XP and the SP every
+  8th harvest are the bigger draw (see docs/LAUNCH_BALANCE.md).
 - Guardians are tuned for solo play; parties rely on the existing HP scaling in `main.js`.
+
+## Launch review (December 2026)
+
+A pre-launch pass (full report: `docs/LAUNCH_BALANCE.md`) changed these numbers. The balance model is unchanged and
+still ends with 7 flags (the same ones as before).
+
+| what | before | after | where |
+|---|---|---|---|
+| reward potions (King Gloop, camp keepers, Warden Sol, the Elder in chapter 10, supply quests, Treasure Legend, Royal Feast, two party quests) | fixed grades: Potions (level 20) for level-6 to 17 heroes, Grand Potions (level 40) for level 60-95 heroes at 47-70% strength | token `HEAL`: the heal potion graded for the hero's level when the reward is handed out | `data.js` rewards, `rpg.resolveReward` |
+| bounty SP | 1 / 1 / 2 SP for every hunt, any hero level | no SP when the hero is more than 15 levels above the dimension (`rpg.BOUNTY_SP_GAP`); coins and XP unchanged | `rpg.bounties(zone, day, heroLevel)`, bounty board |
+| guardian rematch | could be called again at once | rests 150 s after a defeat (`BOSS_REMATCH_CD`); the first fight is never blocked | `main.js` `ritualBlock`, `creditKill` |
+| titan quest offered at | Abyss 30, Sky Isles 40, Magma Heart 75 (titans 42 / 52 / 92) | 36 / 46 / 84 | `SIDE` `abyss1`, `sky1`, `magma1` |
+| Old Diggory hunt reward | Miner's Lantern (also Ossie's quest reward) | Vampire Tooth | `MINI_ACC[9]` |
+
+Why the rematch rest: a guardian gives 15 monsters' XP and 35 monsters' coins, plus ore, potions, brews, a 25%
+guardian weapon and a 15% Phoenix Feather. At chapter 9 that is about 3,500 XP and 2,500 coins every 90 s or so of
+ringing the gong, three to four times the XP of hunting and by far the best coins. Mini bosses (240 s) and titans
+(180 s) already rested.
+

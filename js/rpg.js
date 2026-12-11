@@ -510,7 +510,10 @@ export function harvest(P, plot, now = Date.now(), rnd = Math.random) {
   if (addItem(P, it.gives, n)) return no('Your bag is full.');
   P.farm[plot] = null; P.counts.harvests++;
   const sp = P.counts.harvests % 8 === 0 ? 1 : 0; if (sp) P.sp += sp;
-  return { ok: true, msg: `Harvested ${n} × ${ITEMS[it.gives].name}`, id: it.gives, n, xp: 6 + Math.round(it.grow / 12) + P.level * 2, sp };
+  // the level part of the XP grows with the crop's growing time: quick wheat tended non-stop (8 plots every 150 s) gave
+  // 1.5-2x the XP an hour of hunting; now every crop gives about the same per hour (about hunting's rate at level 10,
+  // under half of it from level 50), and a slow crop harvested on a visit still pays well
+  return { ok: true, msg: `Harvested ${n} × ${ITEMS[it.gives].name}`, id: it.gives, n, xp: 6 + Math.round(it.grow / 12) + Math.round(P.level * 2 * Math.min(1, it.grow / 600)), sp };
 }
 export const seedsInBag = (P) => [...new Set(P.bag.filter((e) => e && ITEMS[e.id].type === 'seed').map((e) => e.id))];
 
