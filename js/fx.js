@@ -6,6 +6,7 @@
 //   primitives : burst(pos,color,n=8,speed=4)  ring(x,y,z,r,color)  beam(a,b,color,w=.35)  lightning(a,b,color)
 //                pillar(x,y,z,r,color,h=14)  marker(x,y,z,r,color,dur)  trail(pos,color)  elemHit(pos,elem,power=1)
 //                levelUp(pos)  loot(pos,rarity 0..4)
+//   weapon     : swing({pos,yaw,r,elem,k,wide,tilt})  sparkTrail(pos,color,k)  mote(pos,color,k)  perkBurst(pos,elem,k)
 //   follow     : aura(obj,kind,color,dur) -> { stop() }   kinds guard|buff|heal|spin|burn|chill|awaken; ends by itself when
 //                dur runs out or obj leaves the scene; dur defaults to 3 s (Infinity for 'awaken')
 //   skills     : skill(kind, o)   kind nova|volley|beam|dash|meteor|buff|heal|spin|chain|cast
@@ -113,7 +114,7 @@ function geos() {
     tube: alpha(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), () => 1),      // beam along +Z, z 0..1
     box: alpha(new THREE.BoxGeometry(1, 1, 1), () => 1, (i) => FACE[i >> 2]),                                             // face-shaded cube
     cone: alpha(new THREE.ConeGeometry(1, 1, 4).rotateX(Math.PI), (x, y) => 0.35 + 0.65 * (0.5 - y)),                     // spear, tip down
-    arc: arcGeo(2.5, 14, 0.36), plus: plusGeo(),
+    arc: arcGeo(2.5, 14, 0.36), swish: arcGeo(1.5, 12, 0.6), plus: plusGeo(),
     strip: alpha(R(new THREE.PlaneGeometry(1, 1, 10, 8)).translate(0, 0, 0.5), (x, y, z) => (Math.abs(x) > 0.42 || z < 0.01 || z > 0.99 ? 1 : 0.45)),                  // line telegraph along +Z, z 0..1
   };
   return G;
@@ -416,6 +417,42 @@ export class Fx {
     else if (e === 'fire') this._glow(x, y + 0.2, z, 0.7 + 0.6 * k, pal.w, 0.14).flick = 0.4;
     else if (e === 'none') this._ring(x, y - 0.1, z, 0.5 + 0.4 * k, pal.hi, 0.25, true);
   }
+  // ---------------------------------------------------------------- weapon perks (basic attacks of an enhanced weapon)
+  swing(o) { // melee swing trail: o = { pos (feet), yaw, r reach, elem, k 0..1 intensity (tier + enhancement), wide, tilt }
+    const { x, y, z } = this._v(o.pos, _a), e = PAL[o.elem] ? o.elem : 'none', pal = PAL[e], k = clamp(o.k === undefined ? 0.5 : o.k, 0, 1);
+    const r = Math.max(1, o.r || 3), span = o.wide ? 1.3 : 0.95, dur = 0.26, yaw = o.yaw || 0, fx_ = -Math.sin(yaw), fz = -Math.cos(yaw), fwd = Math.atan2(fz, fx_);
+    _q.setFromAxisAngle(_b.set(fx_, 0, fz), o.tilt || 0);                    // slash plane tilted about the forward axis
+    const n = k > 0.6 && !this.low ? 2 : 1;
+    for (let i = 0; i < n; i++) { // a short crescent sweeping right to left across the front; a white-hot inner edge at higher tiers
+      const s = this._sh('swish', !!i, i ? pal.w : (e === 'wind' ? pal.lo : pal.c), x, y + 1 + i * 0.06, z, dur);
+      s.m.quaternion.setFromAxisAngle(UP, -(fwd + span)).premultiply(_q); s.spin = 2 * span / (dur * 0.8);
+      s.hold = 0.35; s.pow = 1.6; s.o = (0.55 + 0.45 * k) * (i ? 0.85 : 1); s.a0 = r * 0.7; s.a1 = r * (1 - i * 0.08); s.b0 = s.b1 = 1; s.fin = 0.02;
+    }
+    if (k > 0.45) { // sparks flung off the tip
+      for (let i = this._n(2 + 5 * k); i-- > 0;) {
+        const a = fwd + rs(span), c = Math.cos(a), sn = Math.sin(a), p = this._p(x + c * r * 0.9, y + 1 + rs(0.25), z + sn * r * 0.9, c * rnd(2, 5) - sn * 3, rnd(0.5, 2), sn * rnd(2, 5) + c * 3, rnd(0.2, 0.4), rnd(0.06, 0.11), pal.hi, e === 'wind' ? pal.lo : pal.c, true);
+        p.stretch = 0.1; p.drag = 3;
+      }
+    }
+    if (k > 0.75) this._glow(x + fx_ * r * 0.6, y + 1, z + fz * r * 0.6, 1 + 1.2 * k, pal.g, 0.2);
+    if (o.wide) { const s = this._ring(x, y, z, r * 0.9, pal.c, 0.3, true); s.o = 0.2 + 0.25 * k; }
+  }
+  sparkTrail(pos, color, k = 0.5) { // brighter projectile trail for enhanced shots (call each frame, on top of trail())
+    if (this.pn > this.cap * 0.75 || (this.low && (this._st = !this._st))) return;
+    const o = this._v(pos, _a), p = this._p(o.x + rs(0.08), o.y + rs(0.08), o.z + rs(0.08), rs(0.3), rnd(0.2, 0.6), rs(0.3), 0.22 + 0.2 * k, 0.1 + 0.14 * k, tint(color, 0.6), color, true);
+    p.grow = 0.4; p.vrot = rs(5);
+  }
+  mote(pos, color, k = 0.5) { // one glowing mote rising off an enhanced weapon
+    if (this.pn > this.cap * 0.6) return;
+    const o = this._v(pos, _a), p = this._p(o.x + rs(0.12), o.y + rs(0.12), o.z + rs(0.12), rs(0.25), rnd(0.4, 1), rs(0.25), rnd(0.4, 0.7), 0.05 + 0.06 * k, tint(color, 0.5), color, true);
+    p.flick = 0.3; p.vrot = rs(4);
+  }
+  perkBurst(pos, elem, k = 1) { // the +7 element strike landing (bigger than an ordinary hit)
+    const { x, y, z } = this._v(pos, _a), e = PAL[elem] ? elem : 'none', pal = PAL[e];
+    this.elemHit(_a, e, 1.6 + k * 0.6);
+    const s = this._ring(x, y - 0.5, z, 1.6 + 0.6 * k, pal.c, 0.35); s.o = 0.8;
+    if (!this.low) this._crown(e, x, y - 0.6, z, 1.1, 4, 0.7);
+  }
   levelUp(pos) {
     const { x, y, z } = this._v(pos, _a);
     this._pil(x, y, z, 1, 14, GOLD, 1.1); this._ring(x, y, z, 2.4, GOLD, 0.6); this._ring(x, y, z, 3.6, 0xffffff, 0.8, true).delay = 0.15; this._glow(x, y + 1, z, 5, GOLD, 0.6);
@@ -608,7 +645,7 @@ export class Fx {
   }
   stats() { let pooled = 0; for (const k in this.pools) pooled += this.pools[k].length; return { particles: this.pn, shapes: this.sn, emitters: this.E.length, timers: this.T.length, pooled, made: this.made, children: this.root.children.length }; }
   warm(renderer) { // optional: compile every FX shader up front so the first skill does not hitch
-    const keys = ['ring', 'band', 'rim', 'disc', 'dome', 'orb', 'cyl', 'tube', 'box', 'cone', 'arc', 'plus', 'halo', 'bolt', 'glow'], n = this.sn, vis = [this.solid, this.glowM, this.fl, this.amb.pts].map((m) => { const v = m.visible; m.visible = true; return [m, v]; });
+    const keys = ['ring', 'band', 'rim', 'disc', 'dome', 'orb', 'cyl', 'tube', 'box', 'cone', 'arc', 'swish', 'plus', 'halo', 'bolt', 'glow'], n = this.sn, vis = [this.solid, this.glowM, this.fl, this.amb.pts].map((m) => { const v = m.visible; m.visible = true; return [m, v]; });
     for (const k of keys) { this._sh(k, false, 0xffffff, 0, 0, 0, 1); if (k !== 'glow') this._sh(k, true, 0xffffff, 0, 0, 0, 1); }
     try { renderer.compile(this.root, this.camera, this.scene); } catch (err) { /* compile is only an optimisation */ }
     while (this.sn > n) this._rel(this.sn - 1); for (const [m, v] of vis) m.visible = v;

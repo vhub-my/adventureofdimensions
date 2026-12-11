@@ -10,6 +10,7 @@
 //   economy coin income vs shop prices: potions, brews, armour, accessories, mounts, inns
 //   potions potion potency per grade and level
 //   exploit buy/sell loops, enhancement flips, farming
+//   perks   weapon perks of the basic attack (+3/+5/+7/+10): their extra damage and what +10 changes
 //   flags   everything outside the balance targets (see TARGET)
 // Usage:  node tools/balance.mjs [section ...] [--hero leo] [--json]
 // With no section every section is printed. The model's assumptions (how often a kid lands hits, dodges, uses skills...)
@@ -29,6 +30,7 @@ const A = {
   sides: true,              // does the two side quests of each camp (supplies + second mini boss)
   basicUp: { mob: 0.85, big: 0.7 },  // share of the fight spent attacking (the rest: moving, dodging)
   skillUse: 0.6,            // skills are used at this share of their full cooldown rate
+  chargeUse: 0.3,           // share of the attacking time spent on charged (hold ATTACK) power attacks, at full charge
   enhTarget: 3,             // the player enhances the weapon and armour up to this level when ore and coins allow
   potHealShare: 0.45,       // share of damage taken from ordinary monsters that is healed with potions (the rest: resting, skills, levelling)
   innPerCh: 2,              // paid inn rests per chapter (outside the valley)
@@ -132,14 +134,20 @@ function effectDamage(ef, atk, tr, big) {
     default: return 0;
   }
 }
+// charged attack (hold ATTACK): normal attacks keep repeating while the ring fills, then the power attack (mult x a basic
+// hit) replaces one attack. Cycling full charges gives (full + mult * cd) / (full + cd) of the tapping damage; a kid charges
+// about A.chargeUse of the time.
+const chargeCycle = (h) => (D.CHARGE.full + D.CHARGE.mult[2] * h.cd) / (D.CHARGE.full + h.cd * D.CHARGE.recover);
+const chargeGain = (h) => 1 + A.chargeUse * (chargeCycle(h) - 1);
 // player damage per second on one target + utility (guard, heal per second)
 function playerOffense(P, st, mob, big) {
   const h = HEROES[P.hero], em = R.elemMult(P, st, P.elem, mob);
   const critM = 1 + Math.min(100, st.crit) / 100 * 0.7, expose = 1;
-  let basicHit = st.atk * (h.style === 'bomb' ? 1.2 : 1) * em.m;
+  // weapon perks (+7 element strike, +10 finisher) add a little expected damage per basic attack
+  let basicHit = st.atk * (h.style === 'bomb' ? 1.2 : 1) * em.m * (1 + R.weaponPerkDmg(P.hero, P.equip.weapon ? P.equip.weapon.enh || 0 : 0));
   if (mob.armor && em.tag !== 'weak') basicHit *= 0.55;
   const up = big ? A.basicUp.big : A.basicUp.mob;
-  let basicDps = basicHit * critM / h.cd * up;
+  let basicDps = basicHit * critM / h.cd * up * chargeGain(h);
   let skillDps = 0, atkBuff = 0, guard = 0, healPs = 0, regenPs = 0;
   for (let i = 0; i < 4; i++) {
     const rank = P.skills[i]; if (!rank) continue;
@@ -426,6 +434,25 @@ function secHeroes(all) {
   say(table(['chapter', ...HERO_ORDER.map((h) => h + ' dps/surv')], rows));
 }
 
+function secPerks(all) {
+  H('Weapon perks: the basic attack at +3 / +5 / +7 / +10 (the typical player above enhances to +' + A.enhTarget + ')');
+  say('Single-target extra per basic attack from the perks (reach, area and looks add nothing here), and the change in the');
+  say('hero\'s whole damage per second and in guardian time when the weapon is at +10 instead of +' + A.enhTarget + ' (same hero otherwise).');
+  const rows = [];
+  for (const h of HERO_ORDER) {
+    const extra = [3, 5, 7, 10].map((e) => `+${r0(R.weaponPerkDmg(h, e) * 100)}%`);
+    const c = 5, z = STORY[c], BL = R.mobLevel(z, 'boss'), def = { ...ZONE_INFO[z].boss, elem: 'none', armor: false, immune: null }, P0 = all[h][c].snapBoss;
+    const P10 = JSON.parse(JSON.stringify(P0)); P10.equip.weapon.enh = 10;
+    const f0 = fight(P0, def, BL, 'boss'), f10 = fight(P10, def, BL, 'boss');
+    // the same +10 weapon without its perks: perks' own share
+    const save = R.weaponPerkDmg(h, 10), fNo = { dps: f10.off.dps - f10.off.basicDps * save / (1 + save) };
+    rows.push([h, ...extra, `${r0((f10.off.dps / f0.off.dps - 1) * 100)}%`, `${r0((f10.off.dps / fNo.dps - 1) * 100)}%`, `${r0(f0.ttk)} -> ${r0(f10.ttk)} s`, `+${r0((chargeCycle(HEROES[h]) - 1) * 100)}% / +${r0((chargeGain(HEROES[h]) - 1) * 100)}%`]);
+    if (f10.off.dps / fNo.dps > 1.12) flag('perks', `${h}: weapon perks add ${r0((f10.off.dps / fNo.dps - 1) * 100)}% to total damage at +10 (aim: modest, under 12%)`);
+  }
+  say(table(['hero', 'perk dmg +3', '+5', '+7', '+10', 'dps +' + A.enhTarget + ' -> +10 (ch6)', 'of which perks', 'ch6 guardian', 'charge: always / typical'], rows));
+  say('charge = basic damage when every attack cycle is a full charge (always) and at the model\'s ' + r0(A.chargeUse * 100) + '% use (typical, included everywhere above).');
+}
+
 function secSensitivity() {
   H('Other kinds of players (leo): level at the guardian, guardian time and potions');
   const variants = [
@@ -600,6 +627,7 @@ if (on('xp')) secXp();
 if (on('prog')) secProg({ hero: heroArg, log: all[heroArg] });
 if (on('combat')) secCombat(all);
 if (on('heroes')) secHeroes(all);
+if (on('perks')) secPerks(all);
 if (on('titans')) secTitans(all);
 if (on('players')) secSensitivity();
 if (on('economy')) secEconomy(all);

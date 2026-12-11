@@ -17,7 +17,7 @@ The players are kids (about 8 to 12), so the goals are fair, rewarding and never
 
 ```
 node tools/balance.mjs                  # full report
-node tools/balance.mjs combat           # one section: xp prog combat heroes titans players economy potions gear exploit flags
+node tools/balance.mjs combat           # one section: xp prog combat heroes perks titans players economy potions gear exploit flags
 node tools/balance.mjs --hero rokh      # follow another hero through the progression sim
 node tools/balance.mjs --json           # machine-readable output
 node tools/balance.mjs --why zia 7      # damage/defence breakdown for one hero at one chapter's guardian
@@ -193,6 +193,39 @@ the next level just needs a bit more XP).
 - Removed the dead first definition of `acc_locket` (the shop "Mending Locket" that the Queen's Locket replaced)
   and took `acc_locket` out of the Port Coral shop list, so a quest reward is no longer for sale. The id and the
   quest reward are unchanged.
+
+## Weapon perks
+
+The basic attack grows with the weapon's enhancement (`PERK_STEPS`, `WPERK`, `WEAPON_PERKS_BY_STYLE`,
+`WEAPON_FINISHER` in `data.js`; `rpg.weaponPerks`; used by `doAttack` in `main.js`). The perks are mostly reach,
+area and looks, so the extra damage is small:
+
+| | melee (Leo, Kael, Nerissa, Yuki) | arrow (Rokh) / bolt (Luna) | shard (Zia) | bomb (Ignis) |
+|---|---|---|---|---|
+| +3 | reach ×1.15, swing trail | shots 15% faster and 15% longer (≈30% range), glowing trail | same | same |
+| +5 | wider swing (min dot 0.2 → −0.3) and 30% splash within 2 m of a struck monster (max 4) | pierce one monster | shards hit +0.35 m off their line | blast radius 3.2 → 4 |
+| +7 | every 4th attack: element strike, 25% atk (fire/water burst r 2.2, wind zaps 2 more, earth heavy knockback) | same | same | same |
+| +10 | every 3rd attack in a row (gaps ≤ 1.6 s): Leo/Kael/Yuki shockwave r 3.2-3.6, Nerissa wave 8 m, 35% atk | Rokh 2 side arrows at 50%; Luna chains to 3 more at 40% | 2 side shards at 50% | 3 bomblets at 20% (r 1.8) |
+
+Weapon tier only changes how bright the trails are. `node tools/balance.mjs perks` shows the expected single-target
+gain per basic attack (+6% at +7, +6% to +18% at +10) and the share of the hero's whole damage: 2-6% at +10, against
+about 25-32% for the +3 → +10 enhancement itself. The typical player of the model enhances to +3, where the perks add
+no damage, so the tables above are unchanged; the playerOffense model includes the perk damage when a weapon is above +3.
+The `perks` flag fires if the perks ever add more than 12% to a hero's damage.
+
+## Charged attack
+
+Holding ATTACK (weapon slot only) fills a ring around the hero: half at 0.55 s, full at 1.1 s (`D.CHARGE`). Letting go at
+half or full unleashes the hero's power attack (`D.CHARGE_MOVE`: Power Smash/Cleave, Tide Sweep, Blade Rush dash,
+Power Shot piercing arrow, Star Burst big bursting bolt, Prism Lance giant piercing shard, Big Bomb) for ×1.4 / ×2 a
+basic hit; melee at full charge hits all the way round with a shockwave. Normal attacks keep repeating while the button is
+held (as with auto-aim), so the power attack is extra damage; it costs one attack cooldown of recovery. Weapon perks ride
+along (element strike at +7, finisher at +10 on a full charge, fan / chain / bomblets).
+
+The model gives the kid full charges for 30% of the attacking time (`A.chargeUse`). Cycling full charges all the time
+gives (1.1 + 2·cd) / (1.1 + cd) of the tapping basic damage: +18% (Yuki, fastest) to +42% (Ignis, slowest); at the
+typical 30% use +5% to +13% basic damage (see `node tools/balance.mjs perks`). Flags went from 8 to 7 (the ch3 guardian
+time spread closed a little); everything else stays inside the targets.
 
 ## Known limits and open points
 

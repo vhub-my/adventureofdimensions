@@ -982,10 +982,11 @@ const WEAPON = {
     return { w, f: [0, 0, 0.13 + bl / 2, bw + 0.14, 0.18, bl + 0.14, 'z'], up: -PI / 2, style: 3 };
   },
 };
-// enhancement extras: glow shell at +6, orbiting shards at +9 / +10
+// enhancement extras: glow shell at +6, orbiting shards at +9 / +10, a wide outer aura at +10 (main.js adds rising motes from +7)
 function enchant(K, p, w, f, wEnh) {
   const [x, y, z, sw, sh, sd, ax] = f;
   if (K.E >= 2) { const g = glow(sw, sh, sd, K.glow, x, y, z, K.E >= 3 ? 0.2 : 0.13); w.add(g); fxPulse(p, g, x + z); }
+  if (wEnh >= 10) { const g = glow(sw + 0.24, sh + 0.24, sd + 0.24, K.T >= 5 ? 0xffffff : K.glow, x, y, z, 0.1); w.add(g); fxPulse(p, g, x + z + 1.6); }
   if (K.E >= 3) {
     const n = wEnh >= 10 ? 6 : 4, o = pivot(x, y, z), len = ax === 'x' ? sw : ax === 'y' ? sh : sd;
     const rad = (ax === 'x' ? Math.max(sh, sd) : ax === 'y' ? Math.max(sw, sd) : Math.max(sw, sh)) / 2 + 0.1;
@@ -1021,6 +1022,7 @@ export function heroModel(key, look) {
   if (r.w.userData.rx == null) r.w.userData.rx = r.w.rotation.x;
   enchant(K, p, r.w, r.f, wEnh);
   if (k === 'yuki') enchant(K, p, p.offhand, r.f, wEnh);
+  { const [x, y, z] = r.f; p.wTip = new THREE.Object3D(); p.wTip.position.set(x, y, z); r.w.add(p.wTip); } // where weapon motes come from (main.js)
   if (wT >= 9) { // rift weapon: four-colour satellites circling the business end
     const [x, y, z, sw, sh, sd, ax] = r.f, o = pivot(x, y, z), rad = (ax === 'x' ? Math.max(sh, sd) : ax === 'y' ? Math.max(sw, sd) : Math.max(sw, sh)) / 2 + 0.2;
     for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2, c = C(a) * rad, s = S(a) * rad; o.add(rot(B(0.07, 0.07, 0.07, HARMONY[i], ax === 'x' ? 0 : c, ax === 'y' ? 0 : ax === 'x' ? c : s, ax === 'z' ? 0 : s, 1), 0.7, 0.7, a)); }

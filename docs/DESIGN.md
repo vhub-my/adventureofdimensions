@@ -75,6 +75,9 @@ Keep all current exports and `World` methods (see current file). Changes / addit
   and larger details, +9 radiant with extra floating bits). Armour tier changes trim/pauldrons/
   helmet colour. `elem` tints the weapon glow. `harmony` = glowing four-colour aura form.
   `userData.parts` keeps `legL, legR, armL, armR, head, torso, weapon, wingL, wingR, halo`.
+  Weapon extras by enhancement: glow shell at +6, orbiting shards at +9, wider pulsing aura at +10, and
+  `userData.parts.wTip` (the business end) from which main.js sheds element-coloured motes from +7 (local hero and
+  peers alike, from the synced look). Basic-attack weapon perks (+3/+5/+7/+10) are listed in docs/BALANCE.md.
 - `animateHumanoid(g, t, moving, atk, flying, opts)`; `opts = { mounted, dodge, cast }`.
 - `mountModel(kind)` kinds `'strider'` (two-legged bird), `'wolf'`, `'drake'`; `userData.anim(t, moving)`,
   `userData.seatY`.
