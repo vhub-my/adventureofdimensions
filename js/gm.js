@@ -355,6 +355,7 @@ export function initGM(H) {
         add(b, add(el('div', 'row'), el('span', 'gm-note', `${when} (${K[k.kind] || k.kind}) — ${what}`), btn('Restore', 'warn', () => act('restore', { bak: k.id }))));
       }
       c2.append(b);
+      requestAnimationFrame(() => { if (b.isConnected) b.scrollIntoView({ block: 'nearest' }); });
     } else if (S.box === 'delete') {
       const b = el('div', 'gm-box warn'), inp = el('input');
       inp.type = 'text'; inp.placeholder = 'Type ' + p.user; inp.maxLength = 20; inp.autocomplete = 'off';
