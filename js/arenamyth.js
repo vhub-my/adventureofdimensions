@@ -338,7 +338,7 @@ defineMob('jackbox', 0x3a5ad8, 0xffc93c, 0x3a3a8a, (X) => {
   bx.add(lid);
   // spring: stacked coils that stretch
   const spring = pivot(0, y0 + H - 0.1, 0), coils = [];
-  for (let i = 0; i < 6; i++) { const c = rot(B(0.3, 0.05, 0.3, i % 2 ? spr : sprD, 0, 0, 0), 0, i % 2 ? 0.4 : -0.4, 0); coils.push(c); spring.add(c); }
+  for (let i = 0; i < 6; i++) { const c = pivot(0, 0, 0, rot(B(0.3, 0.05, 0.3, i % 2 ? spr : sprD, 0, 0, 0), 0, i % 2 ? 0.4 : -0.4, 0)); coils.push(c); spring.add(c); } // each coil its own pivot so it can move
   bx.add(spring);
   // the clown: ruff collar, round head, red nose, party hat, accordion arms with boxing gloves
   const clown = pivot(0, 0, 0); spring.add(clown);
@@ -354,8 +354,8 @@ defineMob('jackbox', 0x3a5ad8, 0xffc93c, 0x3a3a8a, (X) => {
   const hat = pivot(0.04, 0.42, -0.02, rb(0.26, 0.1, 0.26, blue, 0, 0.05, 0, 0.02, 0.8, 0.8), rb(0.2, 0.1, 0.2, gold, 0, 0.14, 0, 0.02, 0.7, 0.7), rb(0.14, 0.1, 0.14, blue, 0, 0.23, 0, 0.02, 0.6, 0.6), rr(0.12, 0.12, 0.12, red, 0, 0.33, 0, 0.05));
   hat.rotation.z = -0.2; head.add(hat);
   const arm = (s) => {
-    const sh = pivot(s * 0.2, 0.14, 0.02), ext = pivot(0, 0, 0.2);
-    sh.add(rot(B(0.08, 0.08, 0.14, red, 0, 0, 0.06), 0, s * 0.4, 0), rot(B(0.08, 0.08, 0.14, 0xffffff, s * 0.04, 0, 0.14), 0, -s * 0.4, 0), ext);
+    const sh = pivot(s * 0.2, 0.14, 0.02), ext = pivot(0, 0, 0.2), lnk = pivot(0, 0, 0, B(0.07, 0.07, 1, spr, 0, 0, 0.5), B(0.1, 0.1, 0.1, red, 0, 0, 0.25), B(0.1, 0.1, 0.1, 0xffffff, 0, 0, 0.5), B(0.1, 0.1, 0.1, red, 0, 0, 0.75)); // stretchy spring arm
+    sh.add(lnk, ext); sh.userData.lnk = lnk;
     ext.add(rr(0.26, 0.24, 0.28, red, 0, 0, 0.1, 0.1), rr(0.1, 0.12, 0.12, redD, -s * 0.13, 0.06, 0.04, 0.04), B(0.24, 0.08, 0.08, 0xffffff, 0, 0, -0.06), B(0.06, 0.04, 0.03, 0xffffff, s * 0.06, 0.06, 0.245));
     clown.add(sh); return [sh, ext];
   };
@@ -376,7 +376,7 @@ defineMob('jackbox', 0x3a5ad8, 0xffc93c, 0x3a3a8a, (X) => {
     al.rotation.x = 0.25 + S(t * 3) * 0.1 - u * 0.3; al.rotation.y = 0.2;
     ar.rotation.x = 0.25 + S(t * 3 + 1) * 0.1 + u * 0.2 - v * 0.4; ar.rotation.y = -0.2 - u * 0.6 + v * 0.2;
     el.position.z = 0.2 - u * 0.12 + v * 0.75 + cast * 0.1; er.position.z = 0.2 - u * 0.25 + v * 1.1;
-    el.position.y = 0.04; er.position.y = u * 0.08;
+    el.position.y = 0.04; er.position.y = u * 0.08; al.userData.lnk.scale.z = el.position.z; al.userData.lnk.rotation.x = -Math.atan2(el.position.y, el.position.z); ar.userData.lnk.scale.z = Math.hypot(er.position.y, er.position.z); ar.userData.lnk.rotation.x = -Math.atan2(er.position.y, er.position.z);
     crank.rotation.x = t * (2 + u * 6 + ch * 8);
   } };
 }, { s: 1, boss: true });
@@ -399,10 +399,12 @@ defineMob('kaleidrax', 0xd8e4f0, 0xff5a5a, 0xffffff, (X) => {
   const W = 0xffffff;
   const P = KIT.bipC(X, { lh: 0.66, lw: 0.28, tw: 0.8, th: 0.84, td: 0.46, aw: 0.24, al: 0.8, hw: 0.42, hh: 0.42, hd: 0.42, lx: 0.22, leg: glassD, foot: rimD, arm: glass, hz: 0.02, sh: 0.12 });
   const { t: T, head, armL, armR, legL, legR } = P;
-  // mirror-glass torso: faceted plates over a darker frame
-  T.add(rb(0.84, 0.3, 0.5, rim, 0, 0.1, 0, 0.04), rb(0.92, 0.36, 0.52, glassL, 0, 0.66, 0, 0.06, 1, 1), rb(0.5, 0.24, 0.3, rimD, 0, 0.42, 0.12, 0.03));
-  T.add(dyn(rot(B(0.22, 0.34, 0.05, W, -0.27, 0.5, 0.245), 0, 0.25, 0.2), rot(B(0.22, 0.34, 0.05, W, 0.27, 0.5, 0.245), 0, -0.25, -0.2), rot(B(0.14, 0.2, 0.05, W, -0.2, 0.16, 0.245), 0, 0, -0.3), rot(B(0.14, 0.2, 0.05, W, 0.2, 0.16, 0.245), 0, 0, 0.3),
-    B(0.94, 0.04, 0.54, W, 0, 0.84, 0), B(0.86, 0.04, 0.52, W, 0, -0.02, 0)));
+  // mirror-glass torso: a broad faceted chest tapering to the waist, softly lit from inside, with white glints
+  const lum = 0xcfefff;
+  T.add(rb(0.6, 0.3, 0.42, rimD, 0, 0.12, 0, 0.04), rb(0.76, 0.6, 0.52, glass, 0, 0.56, 0, 0.06, 1.38, 1.05, 0.3, lum), rb(1.1, 0.14, 0.58, glassL, 0, 0.9, 0, 0.04, 0.85, 0.9, 0.3, lum),
+    rb(0.44, 0.3, 0.12, rimD, 0, 0.44, 0.24, 0.03), rot(E(0.03, 0.3, 0.02, W, -0.36, 0.64, 0.27), 0, 0, 0.5), rot(E(0.03, 0.18, 0.02, W, -0.3, 0.6, 0.27), 0, 0, 0.5), rot(E(0.03, 0.24, 0.02, W, 0.34, 0.5, 0.27), 0, 0, 0.5));
+  T.add(dyn(poly([[0, 0], [0.26, 0.04], [0.2, -0.26]], 0.05, W, -0.48, 0.78, 0.25), poly([[0, 0], [-0.2, -0.26], [-0.26, 0.04]], 0.05, W, 0.48, 0.78, 0.25),
+    B(0.62, 0.04, 0.46, W, 0, 0.26, 0.02), rot(B(0.1, 0.1, 0.05, W, 0, 0.16, 0.22), 0, 0, PI / 4)));
   // kaleidoscope core: a white heart inside three turning rings (four colours / current element / white)
   const core = pivot(0, 0.44, 0.3), r1 = pivot(0, 0, 0), r2 = pivot(0, 0, 0), r3 = pivot(0, 0, 0);
   core.add(E(0.14, 0.14, 0.14, W, 0, 0, 0), rot(E(0.12, 0.12, 0.12, W, 0, 0, 0), PI / 4, PI / 4, 0), glow(0.36, 0.36, 0.2, W, 0, 0, 0, 0.35), r1, r2, r3);
@@ -410,7 +412,7 @@ defineMob('kaleidrax', 0xd8e4f0, 0xff5a5a, 0xffffff, (X) => {
   for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; rq.push(rot(E(0.05, 0.09, 0.04, QC[i % 4], S(a) * 0.17, C(a) * 0.17, 0.02), 0, 0, -a)); r2b.push(rot(B(0.05, 0.07, 0.04, W, S(a) * 0.24, C(a) * 0.24, 0.0), 0, 0, -a)); r3.add(rot(E(0.03, 0.06, 0.03, W, S(a) * 0.3, C(a) * 0.3, -0.02), 0, 0, -a)); }
   r1.add(...rq); r2.add(dyn(...r2b)); T.add(core);
   // head: crystal helm, glowing element eyes, crown of arena banners
-  head.add(rb(0.46, 0.46, 0.46, glass, 0, 0.21, 0, 0.08, 0.9, 0.9), rb(0.4, 0.14, 0.06, rimD, 0, 0.24, 0.215, 0.02), rb(0.5, 0.08, 0.5, rim, 0, 0.44, 0, 0.02), rb(0.18, 0.12, 0.08, glassL, 0, 0.08, 0.22, 0.03, 0.7, 1));
+  head.add(rb(0.46, 0.46, 0.46, glass, 0, 0.21, 0, 0.08, 0.9, 0.9, 0.3, lum), rb(0.4, 0.14, 0.06, rimD, 0, 0.24, 0.215, 0.02), rb(0.5, 0.08, 0.5, rim, 0, 0.44, 0, 0.02), rb(0.18, 0.12, 0.08, glassL, 0, 0.08, 0.22, 0.03, 0.7, 1));
   head.add(dyn(B(0.12, 0.07, 0.04, W, -0.1, 0.24, 0.245), B(0.12, 0.07, 0.04, W, 0.1, 0.24, 0.245), rot(B(0.1, 0.18, 0.06, W, 0, 0.56, 0.18), 0, PI / 4, 0), B(0.05, 0.05, 0.05, W, 0, 0.36, 0.24)));
   head.add(E(0.04, 0.04, 0.03, W, -0.08, 0.255, 0.27), E(0.04, 0.04, 0.03, W, 0.12, 0.255, 0.27));
   const crown = pivot(0, 0.46, 0);
@@ -422,8 +424,8 @@ defineMob('kaleidrax', 0xd8e4f0, 0xff5a5a, 0xffffff, (X) => {
   // arms: four of them. main arms with shard pauldrons and crystal fists; a smaller lower pair with blade hands
   const arms = [];
   for (const [ar, s] of [[armL, -1], [armR, 1]]) {
-    ar.add(rb(0.34, 0.2, 0.4, glassL, s * 0.04, 0.12, 0, 0.04), rb(0.28, 0.32, 0.3, glass, 0, -0.5, 0, 0.04), rb(0.32, 0.26, 0.32, rim, 0, -0.76, 0.02, 0.05));
-    ar.add(dyn(rot(B(0.1, 0.3, 0.1, W, s * 0.2, 0.3, 0), 0, 0, -s * 0.5), rot(B(0.08, 0.22, 0.08, W, s * 0.08, 0.32, -0.1), 0, 0, -s * 0.2), B(0.3, 0.05, 0.32, W, 0, -0.36, 0)));
+    ar.add(rb(0.38, 0.22, 0.42, glassL, s * 0.04, 0.12, 0, 0.05, 1, 1, 0.3, lum), rb(0.28, 0.32, 0.3, glass, 0, -0.5, 0, 0.04), rb(0.32, 0.26, 0.32, rimD, 0, -0.76, 0.02, 0.05), rot(E(0.02, 0.2, 0.02, W, s * 0.1, -0.5, 0.155), 0, 0, 0.4));
+    ar.add(dyn(rot(B(0.14, 0.24, 0.14, W, s * 0.16, 0.3, 0), 0, PI / 4, -s * 0.45), B(0.3, 0.05, 0.32, W, 0, -0.36, 0)));
   }
   const lower = (s) => {
     const a = pivot(s * 0.44, 0.3, 0.02, rb(0.18, 0.5, 0.18, glass, 0, -0.2, 0, 0.04), rb(0.2, 0.12, 0.2, rim, 0, 0.02, 0, 0.03));
@@ -432,29 +434,28 @@ defineMob('kaleidrax', 0xd8e4f0, 0xff5a5a, 0xffffff, (X) => {
   };
   const lal = lower(-1), lar = lower(1);
   for (const l of [legL, legR]) l.add(rb(0.32, 0.22, 0.34, glassL, 0, -0.22, 0.02, 0.04), dyn(B(0.2, 0.2, 0.05, W, 0, -0.22, 0.2), B(0.34, 0.05, 0.36, W, 0, -0.56, 0.02)));
-  // glass-pane wings: crystal spars (element coloured) holding translucent panes
+  // glass-pane wings: a fan of translucent panes between element-coloured crystal spars, a crystal at each spar tip
   const wing = (s) => {
-    const w = pivot(s * 0.22, 0.66, -0.26), panes = [], spars = [];
-    for (let i = 0; i < 4; i++) {
-      const a = 0.75 - i * 0.42, l = 1.0 - i * 0.1, x = s * C(a) * l * 0.5, y = S(a) * l * 0.5;
-      spars.push(rot(B(l, 0.06, 0.06, W, x, y, -i * 0.03), 0, 0, s * a));
-      panes.push(rot(B(l * 0.9, 0.3, 0.02, i % 2 ? 0xd8f0ff : 0xffffff, x * 0.95, y * 0.95 - 0.14, -i * 0.03 - 0.02), 0, 0, s * (a - 0.18)));
+    const w = pivot(s * 0.26, 0.74, -0.3), A = [1.3, 0.85, 0.4, -0.05, -0.5], L = [1.15, 1.35, 1.25, 1.0, 0.7], panes = [], spars = [];
+    for (let i = 0; i < 5; i++) {
+      const a = A[i], l = L[i];
+      spars.push(rot(B(l, 0.05, 0.05, W, s * C(a) * l * 0.5, S(a) * l * 0.5, 0), 0, 0, s * a), rot(B(0.1, 0.1, 0.1, W, s * C(a) * l, S(a) * l, 0), PI / 4, PI / 4, 0));
+      if (i < 4) { const p1 = [s * C(a) * l, S(a) * l], p2 = [s * C(A[i + 1]) * L[i + 1], S(A[i + 1]) * L[i + 1]], tri = [[0, 0], p1, p2]; panes.push(poly(s > 0 ? tri : tri.reverse(), 0.02, i % 2 ? 0xcfe8ff : 0xf0f8ff, 0, 0, -0.03)); }
     }
-    w.add(dyn(...spars), gel(0.42, ...panes), rb(0.18, 0.18, 0.12, rim, 0, 0, 0, 0.03));
+    w.add(dyn(...spars), gel(0.5, ...panes), rb(0.2, 0.2, 0.14, rimD, 0, 0, 0, 0.03));
     T.add(w); return w;
   };
   const wl = wing(-1), wr = wing(1);
   // ---- form parts
-  const beast = pivot(0, 0, 0), machine = pivot(0, 0, 0), cosmic = pivot(0, 0, 0);
   // Beast: great crystal horns, a segmented crystal tail, claws on the main fists
   const horns = pivot(0, 0, 0);
-  for (const s of [-1, 1]) horns.add(rot(rb(0.1, 0.34, 0.1, glassL, s * 0.24, 0.48, 0, 0.02, 0.6, 0.6), 0, 0, -s * 0.7), rot(rb(0.08, 0.26, 0.08, glass, s * 0.42, 0.68, -0.02, 0.02, 0.4, 0.4), 0, 0, -s * 0.25));
-  horns.add(dyn(...[-1, 1].map((s) => rot(B(0.05, 0.12, 0.05, W, s * 0.47, 0.82, -0.02), 0, 0, -s * 0.2)), B(0.05, 0.05, 0.05, W, 0, 0.0, 0)));
+  for (const s of [-1, 1]) horns.add(rot(rb(0.13, 0.44, 0.13, glassL, s * 0.38, 0.4, -0.02, 0.03, 0.75, 0.75, 0.3, lum), 0, 0, -s * 1.05), rot(rb(0.1, 0.36, 0.1, glass, s * 0.6, 0.66, -0.04, 0.02, 0.45, 0.45, 0.3, lum), 0, 0, -s * 0.3));
+  horns.add(dyn(rot(B(0.07, 0.16, 0.07, W, -0.66, 0.88, -0.04), 0, 0, 0.15), rot(B(0.07, 0.16, 0.07, W, 0.66, 0.88, -0.04), 0, 0, -0.15), rot(B(0.12, 0.08, 0.05, W, 0, 0.0, 0.24), 0, 0, 0)));
   head.add(horns);
   const tail = pivot(0, 0.1, -0.24), tsegs = [];
   let tp = tail;
   for (let i = 0; i < 4; i++) { const sz = 0.2 - i * 0.035, sgp = pivot(0, 0, i ? -0.24 : 0, rb(sz, sz, 0.28, i % 2 ? glass : glassL, 0, 0, -0.12, 0.03)); if (i === 3) sgp.add(dyn(rot(B(0.04, 0.2, 0.12, W, 0, 0.06, -0.3), -0.6, 0, 0), rot(B(0.04, 0.16, 0.1, W, 0, -0.04, -0.3), 0.7, 0, 0))); tp.add(sgp); tsegs.push(sgp); tp = sgp; }
-  T.add(tail); beast.add(horns);
+  T.add(tail);
   const claws = []; for (const ar of [armL, armR]) { const c = pivot(0, -0.9, 0.08, rot(rb(0.05, 0.16, 0.05, glassL, -0.09, 0, 0, 0.01, 0.3, 0.3), 0.3, 0, 0), rot(rb(0.05, 0.16, 0.05, glassL, 0, 0, 0.02, 0.01, 0.3, 0.3), 0.3, 0, 0), rot(rb(0.05, 0.16, 0.05, glassL, 0.09, 0, 0, 0.01, 0.3, 0.3), 0.3, 0, 0)); ar.add(c); claws.push(c); }
   // Machine: shoulder cannons, a visor band and a turning gear halo
   const cannons = [];
@@ -463,23 +464,25 @@ defineMob('kaleidrax', 0xd8e4f0, 0xff5a5a, 0xffffff, (X) => {
   const gear = pivot(0, 0.72, -0.4);
   for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2; gear.add(rot(B(0.16, 0.1, 0.06, rim, S(a) * 0.52, C(a) * 0.52, 0), 0, 0, -a), rot(B(0.1, 0.2, 0.06, i % 2 ? rimD : GOLD, S(a) * 0.64, C(a) * 0.64, 0), 0, 0, -a)); }
   gear.add(dyn(...[0, 1, 2, 3].map((i) => rot(B(0.04, 0.9, 0.04, W, 0, 0, 0.02), 0, 0, i * PI / 4))));
-  T.add(gear); machine.add(visor);
+  T.add(gear);
+  const star = pivot(0, 0.72, 0); // cosmic crest: a tall star crystal rising from the crown
+  star.add(dyn(rot(B(0.18, 0.64, 0.18, W, 0, 0.32, 0), 0, PI / 4, 0), rot(B(0.1, 0.3, 0.1, W, -0.16, 0.18, 0), 0, PI / 4, 0.5), rot(B(0.1, 0.3, 0.1, W, 0.16, 0.18, 0), 0, PI / 4, -0.5)), glow(0.4, 0.7, 0.4, W, 0, 0.3, 0, 0.2));
+  head.add(star);
   // Cosmic: a halo of orbiting star shards, comet trail under the feet, extra wing tips
   const halo = pivot(0, 1.3, 0); for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; halo.add(rot(E(0.08, 0.22, 0.08, i % 2 ? W : QC[i / 2 | 0], S(a) * 0.95, (i % 2) * 0.1, C(a) * 0.95), 0.5, a, 0.6)); }
   const halo2 = pivot(0, 0.6, 0), hb = [];
   for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; hb.push(rot(B(0.12, 0.12, 0.12, W, S(a) * 1.15, 0, C(a) * 1.15), 0.6, a, 0.6)); }
   halo2.add(dyn(...hb));
   const trail = pivot(0, 0.0, 0, glow(0.7, 0.5, 0.7, W, 0, 0.1, 0, 0.18), gel(0.5, rot(B(0.3, 0.3, 0.3, 0xd8f0ff, 0, 0.08, 0), PI / 4, PI / 4, 0), rot(B(0.18, 0.18, 0.18, 0xffffff, 0, -0.18, 0), PI / 4, 0, PI / 4)));
-  const tips = []; for (const [w, s] of [[wl, -1], [wr, 1]]) { const tp2 = pivot(0, 0, 0); tp2.add(dyn(rot(B(0.5, 0.05, 0.05, W, s * 1.08, 0.86, -0.05), 0, 0, s * 0.95), rot(B(0.4, 0.05, 0.05, W, s * 1.18, 0.4, -0.08), 0, 0, s * 0.4))); w.add(tp2); tips.push(tp2); }
   P.g.add(halo, halo2, trail);
   let lastT = 0, form = -1, flash = 0;
   const setForm = (f) => {
     form = f;
     horns.visible = tail.visible = f === 0; for (const c of claws) c.visible = f === 0;
-    for (const c of cannons) c.visible = f >= 1; visor.visible = f >= 1; gear.visible = f >= 1;
-    halo.visible = halo2.visible = trail.visible = f >= 2; for (const tp2 of tips) tp2.visible = f >= 2;
+    for (const c of cannons) c.visible = f === 1; visor.visible = f === 1; gear.visible = f >= 1; star.visible = f >= 2;
+    halo.visible = halo2.visible = trail.visible = f >= 2;
     crown.scale.setScalar(1 + f * 0.25);
-    const ws = 1 + f * 0.22; wl.scale.setScalar(ws); wr.scale.setScalar(ws);
+    const ws = 0.85 + f * 0.2; wl.scale.setScalar(ws); wr.scale.setScalar(ws);
   };
   setForm(Math.min(2, X.phase | 0));
   return { g: P.g, h: 2.75, r: 0.6, top: [head, 0.62, 0.5], anim(t, mv, atk, st) {
@@ -497,7 +500,7 @@ defineMob('kaleidrax', 0xd8e4f0, 0xff5a5a, 0xffffff, (X) => {
     if (cast) { armL.rotation.x = armR.rotation.x = -2.6; }
     armL.rotation.z = -0.2 - k * 0.3 - cast * 0.3; armR.rotation.z = 0.2 + k * 0.3 + cast * 0.3;
     lal.rotation.x = -0.3 - u * 1.2 + v * 0.6 + S(t * 1.7) * 0.08; lar.rotation.x = -0.3 - u * 1.2 + v * 0.6 - S(t * 1.7) * 0.08; lal.rotation.z = -0.35 - k * 0.3; lar.rotation.z = 0.35 + k * 0.3;
-    T.rotation.x = 0.04 - u * 0.2 + v * 0.35 + ch * 0.35 + (form === 0 && mv ? 0.12 : 0); T.rotation.y = -u * 0.3 + v * 0.4;
+    T.rotation.x = 0.04 - u * 0.2 + v * 0.35 + ch * 0.18 + (form === 0 && mv ? 0.12 : 0); T.rotation.y = -u * 0.3 + v * 0.4;
     head.rotation.x = -0.04 + u * 0.15 - cast * 0.25; head.rotation.y = mv || atk > 0 ? 0 : S(t * 0.6) * 0.25;
     if (float) { const lift = 0.36 + S(t * 1.6) * 0.07; P.t.position.y = P.lh + lift; legL.position.y = legR.position.y = P.lh + lift; legL.rotation.x = 0.35 + br * 0.06; legR.rotation.x = 0.1 - br * 0.06; trail.position.y = lift * 0.6; trail.rotation.y = t * 2; }
     else { legL.position.y = legR.position.y = P.lh; }

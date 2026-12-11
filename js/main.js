@@ -14,7 +14,7 @@ import { initUI } from './ui.js';
 import { Sky } from './sky.js';
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
-import { Activities } from './activities.js';
+import { Activities, STICKERS } from './activities.js';
 import { VERSION, renderNews, maybeShowNews } from './news.js';
 import { Horizon } from './horizon.js';
 import { applyHints, TravelTips, compass } from './hints.js';
@@ -268,7 +268,7 @@ function saveGame(now, unload) {
 // the server refused the save for good (too big, or not a save): it only lives on this device now, so say so once
 let saveWarned = false;
 function saveTrouble(r) {
-  if (!r || r.ok || saveWarned || (r.err !== 'big' && r.err !== 'badsave')) return;
+  if (!r || r.ok || saveWarned || (r.err !== 'big' && r.err !== 'badsave' && r.err !== 'dupchar')) return;
   saveWarned = true; toast('Your adventure could not be saved online. It is still saved on this device: tell the game master.', '#ffb0a0');
 }
 const cacheKey = () => SAVE_KEY + ':' + (account.user || '').toLowerCase();
@@ -280,6 +280,8 @@ function loadSave() { return parseSave(store.get(cacheKey())); }
 function pickSave(cloud, rev) {
   let c = parseSave(cloud), l = loadSave();
   if (l && Number.isFinite(l.base) && Number.isFinite(rev) && l.base !== rev) l = null;
+  if (l && c && l.hero !== c.hero) l = null; // this device's copy is another of the account's characters
+  if (l && !c && (account.chars || []).some((ch) => ch.hero === l.hero)) l = null; // a parked character: not the one being started
   if (c && l) return (l.t || 0) > (c.t || 0) ? l : c;
   if (c || l) return c || l;
   // an adventure from before accounts existed, saved on this device: the first account to log in here takes it
@@ -4670,11 +4672,18 @@ addEventListener('keydown', () => { if (mode === 'title' && $('title').classList
 onTap('bMusic', () => { setMusicOn(!musicOn); if (musicOn && mode === 'title') { musicWant = ''; setMusic(titleTune()); } });
 // after logging in: join a realm, then load the hero or begin the story
 let entering = false;
-async function enterWorld() {
+// o.hero: play that character of the account; o.fresh: start a new character (a hero the account does not have yet)
+async function enterWorld(o = {}) {
   if (entering || mode !== 'title') return { ok: false, msg: 'Please wait…' };
   if (!account.signedIn) return { ok: false, msg: 'Please log in first.' };
   entering = true; audioInit(); if (isTouch) goFullscreen(false);
   try {
+    const act = (account.chars || []).find((c) => c.active);
+    if (o.fresh || (o.hero && (!act || act.hero !== o.hero))) { // park the character being played on the server, bring the chosen one
+      const r = await account.switchChar(o.fresh ? '' : o.hero);
+      if (!r.ok) return { ok: false, msg: r.msg || 'Could not change character. Please try again.' };
+      if (authInfo) authInfo.save = r.save; store.del(cacheKey());
+    }
     const err = await net.start(account.token, 0, null);
     if (err === 'auth') { await account.logout().catch(() => {}); return { ok: false, msg: 'Please log in again.' }; }
     if (err === 'full') return { ok: false, msg: 'Every realm is full right now. Please try again in a minute.' };
@@ -4685,6 +4694,7 @@ async function enterWorld() {
     try {
       if (s && s.gmReset) gmFreshHero(s);
       else if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
+      else if ((account.chars || []).length) showSelect(); // another character: the story intro was seen with the first one
       else startCut(D.partyIntroSlides(), () => showSelect(), 'intro_party');
     } catch (e) {
       // a save this version cannot read: back to the title with a message, not a frozen screen (and nothing is saved over it)
@@ -4709,7 +4719,19 @@ const AUTH = {
   login: (u, p) => account.login(u, p).then(authDone),
   resume: () => account.resume().then(authDone),
   enter: enterWorld,
+  // the account's characters for the title screen: hero, level, journal stickers and net worth (as the game master's list counts it)
+  chars: () => (account.chars || []).map((c) => {
+    const s = c.s || {}; let worth = +s.co || 0;
+    for (const [id, n, enh] of Array.isArray(s.it) ? s.it : []) {
+      const it = ITEMS[id]; if (!it || !(it.price > 0)) continue;
+      worth += it.price * (+n || 1);
+      if (enh > 0 && (it.type === 'weapon' || it.type === 'armor')) for (let l = 0; l < enh; l++) worth += Math.round(25 * (l + 1) * (1 + (it.tier || 0) * 0.6));
+    }
+    return { hero: c.hero, active: !!c.active, t: c.t || 0, lv: +s.lv || 1, journal: [Math.min(+s.jo || 0, STICKERS.length), STICKERS.length], worth, ended: !!s.end };
+  }),
   user: () => account.user || '',
+  // back to the title screen's character list (the hero is saved first)
+  async characters() { if (mode === 'play') saveGame(true); await account.flush(); resetting = true; net.stop(); voice.stop(); location.reload(); },
   async logout() { if (mode === 'play') saveGame(true); await account.logout().catch(() => {}); net.stop(); voice.stop(); authInfo = null; if (mode !== 'title') location.reload(); return { ok: true }; },
   // "Start over": needs the password; the hero is erased on the server and on this device, then the story begins again
   async reset(pass) {
@@ -4722,7 +4744,7 @@ const AUTH = {
 
 function showSelect() {
   mode = 'select'; show('select'); musicWant = ''; setMusic(titleTune());
-  UI.showSelect((k) => { show('select', false); newGame(k); });
+  UI.showSelect((k) => { show('select', false); newGame(k); }, { taken: (account.chars || []).map((c) => c.hero) }); // one character per hero
 }
 // the game master reset this hero to level 1 (server/gm.php reset1 stores {gmReset, hero, name, styles}): a brand-new
 // hero of the same kind, name and Wardrobe style, from the very start of the story

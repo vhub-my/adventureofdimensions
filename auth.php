@@ -9,6 +9,12 @@
 //   own: login and session hand this game window the right to write the save (the newest window wins). A save
 //   with an older own gets 'stale' and changes nothing, so a phone left in the background cannot overwrite the
 //   progress made on another device. rev counts writes; the game keeps it with its local copy (see main.js pickSave).
+//   Characters: an account keeps one character per hero. login and session also return chars:
+//   [{hero, active: 1|0, t, s: summary (server/gm.php aod_summary: lv, co, it, jo, st, ...)}], newest first.
+//   {a:'chars', token}               -> {ok, chars}
+//   {a:'switch', token, own, hero}   -> {ok, save, own, rev, chars} | {err:'expired'|'stale'|'nochar'|'bad'}
+//        parks the character being played and brings back the one of that hero; hero '' = start a new one
+//        (save null). A save whose hero already waits among the parked characters is refused ('dupchar').
 //   {a:'logout', token}              -> {ok}
 //   {a:'password', token, old, new}  -> {ok}                         | {err:'wrong'|'badpass'|'limit'|'expired'}
 //   Game master only (else {err:'denied'}): pending, approve, reject, and the account control panel
@@ -21,6 +27,21 @@ require __DIR__ . '/server/gm.php';
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') aod_out(['err' => 'method']);
 $in = aod_input(AOD_SAVE_MAX * 2 + 4096);
 $a = $in['a'] ?? '';
+
+// every character of an account, the one being played first, then the newest
+function aod_chars(PDO $db, int $uid): array
+{
+    $out = [];
+    $q = $db->prepare('SELECT save, save_t FROM users WHERE id = ?');
+    $q->execute([$uid]);
+    $r = $q->fetch();
+    if ($r && $r['save']) { $sv = json_decode($r['save'], true); if (is_array($sv) && is_string($sv['hero'] ?? null)) $out[] = ['hero' => $sv['hero'], 'active' => 1, 't' => (int)$r['save_t'], 's' => aod_summary($sv)]; }
+    $q = $db->prepare('SELECT hero, save, save_t FROM chars WHERE uid = ? ORDER BY save_t DESC');
+    $q->execute([$uid]);
+    foreach ($q->fetchAll() as $c) { $sv = json_decode($c['save'], true); if (is_array($sv)) $out[] = ['hero' => $c['hero'], 'active' => 0, 't' => (int)$c['save_t'], 's' => aod_summary($sv)]; }
+    foreach ($out as &$c) unset($c['s']['nm']);
+    return $out;
+}
 
 function valid_user($u): bool { return is_string($u) && preg_match('/^[A-Za-z0-9_]{3,16}$/', $u) === 1; }
 function valid_pass($p): bool { return is_string($p) && strlen($p) >= 6 && strlen($p) <= 64 && mb_check_encoding($p, 'UTF-8'); }
@@ -90,14 +111,14 @@ try {
             if ($r['status'] === 'suspended') aod_out(['err' => 'suspended']);
             if ($r['status'] !== 'ok') aod_out(['err' => 'pending']);
             rehash_if_needed((int)$r['id'], $r['pass'], $p);
-            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => aod_is_admin($lname)] + aod_claim_save((int)$r['id']));
+            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => aod_is_admin($lname), 'chars' => aod_chars($db, (int)$r['id'])] + aod_claim_save((int)$r['id']));
         }
         case 'session': {
             $s = aod_session($in['token'] ?? null);
             if (!$s) aod_out(['err' => 'expired']);
             $q = $db->prepare('SELECT save FROM users WHERE id = ?');
             $q->execute([$s['id']]);
-            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null, 'test' => aod_is_admin($s['lname'])] + aod_claim_save((int)$s['id']));
+            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null, 'test' => aod_is_admin($s['lname']), 'chars' => aod_chars($db, (int)$s['id'])] + aod_claim_save((int)$s['id']));
         }
         case 'save': {
             $s = aod_session($in['token'] ?? null);
@@ -109,6 +130,9 @@ try {
             if (!is_array($sv)) aod_out(['err' => 'badsave']);
             // keep the previous save as a backup; summ is the small summary the game master's player list reads
             $summ = json_encode(aod_summary($sv), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $q = $db->prepare('SELECT 1 FROM chars WHERE uid = ? AND hero = ?');
+            $q->execute([(int)$s['id'], is_string($sv['hero'] ?? null) ? $sv['hero'] : '']);
+            if ($q->fetchColumn()) aod_out(['err' => 'dupchar']); // that hero is one of the account's other characters
             $own = $in['own'] ?? null; // (a game page from before 'own' existed sends none and is let through)
             $uid = (int)$s['id'];
             $db->exec('BEGIN IMMEDIATE');
@@ -132,6 +156,48 @@ try {
                 throw $e;
             }
             aod_out(['ok' => 1, 'rev' => $rev]);
+        }
+        case 'chars': {
+            $s = aod_session($in['token'] ?? null);
+            if (!$s) aod_out(['err' => 'expired']);
+            aod_out(['ok' => 1, 'chars' => aod_chars($db, (int)$s['id'])]);
+        }
+        case 'switch': {
+            $s = aod_session($in['token'] ?? null);
+            if (!$s) aod_out(['err' => 'expired']);
+            $hero = $in['hero'] ?? '';
+            if (!is_string($hero) || !preg_match('/^[a-z]{0,16}$/', $hero)) aod_out(['err' => 'bad']);
+            $uid = (int)$s['id']; $own = $in['own'] ?? null;
+            $db->exec('BEGIN IMMEDIATE');
+            try {
+                $q = $db->prepare('SELECT save, save_t, save_own FROM users WHERE id = ?');
+                $q->execute([$uid]);
+                $u = $q->fetch();
+                if (is_string($own) && is_string($u['save_own']) && !hash_equals($u['save_own'], $own)) { $db->exec('ROLLBACK'); aod_out(['err' => 'stale']); }
+                $cur = $u['save'] ? json_decode($u['save'], true) : null;
+                $curHero = is_array($cur) && is_string($cur['hero'] ?? null) ? $cur['hero'] : '';
+                if ($hero !== '' && $hero === $curHero) { $db->exec('ROLLBACK'); aod_out(['ok' => 1, 'save' => $u['save'], 'chars' => aod_chars($db, $uid)] + aod_claim_save($uid)); }
+                $next = null; $nextT = null;
+                if ($hero !== '') {
+                    $q = $db->prepare('SELECT save, save_t FROM chars WHERE uid = ? AND hero = ?');
+                    $q->execute([$uid, $hero]);
+                    $c = $q->fetch();
+                    if (!$c) { $db->exec('ROLLBACK'); aod_out(['err' => 'nochar']); }
+                    $next = $c['save']; $nextT = (int)$c['save_t'];
+                    $db->prepare('DELETE FROM chars WHERE uid = ? AND hero = ?')->execute([$uid, $hero]);
+                }
+                if ($curHero !== '') { // park the character being played (a copy also goes to the backups)
+                    aod_save_backup($db, $uid, 'switch');
+                    $db->prepare('INSERT OR REPLACE INTO chars (uid, hero, save, save_t) VALUES (?, ?, ?, ?)')->execute([$uid, $curHero, $u['save'], $u['save_t'] ?? time()]);
+                }
+                $summ = $next ? json_encode(aod_summary(json_decode($next, true) ?: []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+                $db->prepare('UPDATE users SET save = ?, save_t = ?, summ = ?, save_rev = save_rev + 1 WHERE id = ?')->execute([$next, $nextT ?? time(), $summ, $uid]);
+                $db->exec('COMMIT');
+            } catch (Throwable $e) {
+                try { $db->exec('ROLLBACK'); } catch (Throwable $e2) { /* not in a transaction */ }
+                throw $e;
+            }
+            aod_out(['ok' => 1, 'save' => $next, 'chars' => aod_chars($db, $uid)] + aod_claim_save($uid));
         }
         case 'reset': {
             $s = aod_session($in['token'] ?? null);

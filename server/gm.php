@@ -47,6 +47,7 @@ function aod_summary(array $s): array
         'co' => $n($s['coins'] ?? 0), 'pt' => $n($s['playTime'] ?? 0),
         'k' => $n($c['kills'] ?? 0), 'd' => $n($c['deaths'] ?? 0), 'ch' => $n($c['chests'] ?? 0), 'bo' => $n($c['bounties'] ?? 0),
         'el' => is_array($s['trials'] ?? null) ? count($s['trials']) : 0,
+        'jo' => is_array($s['journal']['got'] ?? null) ? count($s['journal']['got']) : 0,
         'pet' => $pet ? [is_string($pet['kind'] ?? null) ? substr($pet['kind'], 0, 16) : '', $n($pet['lvl'] ?? 1)] : null,
         'it' => $items,
     ];
@@ -247,6 +248,7 @@ function aod_gm(string $a, array $in, PDO $db): void
                     $db->prepare('DELETE FROM sessions WHERE uid = ?')->execute([$id]);
                     $db->prepare('DELETE FROM activity WHERE uid = ?')->execute([$id]);
                     $db->prepare('DELETE FROM save_bak WHERE uid = ?')->execute([$id]);
+                    $db->prepare('DELETE FROM chars WHERE uid = ?')->execute([$id]);
                     $db->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
                     break;
                 case 'restore': {

@@ -1377,7 +1377,7 @@ export function initUI(G) {
   function showSelect(cb, o = {}) {
     const box = $('select'); if (!box) return; box.textContent = ''; box.classList.remove('hidden');
     const order = D.HERO_ORDER, taken = o.taken || [];
-    let chosen = o.current && D.HEROES[o.current] ? o.current : order[0];
+    let chosen = o.current && D.HEROES[o.current] ? o.current : order.find((k) => !taken.includes(k)) || order[0];
     const pend = {}; // hero -> Wardrobe style picked here, put on the new hero when play starts
     const mx = (k) => Math.max(...order.map((h) => D.HEROES[h][k] || 0));
     const grid = el('div', 'sel-grid'), info = el('div', 'sel-info frame'), cards = {};
@@ -1401,11 +1401,11 @@ export function initUI(G) {
       const h = D.HEROES[k], c = el('div', 'hcard' + (k === chosen ? ' sel' : '') + (taken.includes(k) ? ' taken' : '')); c.dataset.k = k; c.dataset.elem = h.elem;
       const src = portrait(k); if (src) { const img = el('img'); img.alt = ''; img.src = src; c.append(img); }
       add(c, elemBadge(h.elem, true), el('span', null, h.name));
-      c.addEventListener('click', () => { if (chosen === k) return; cards[chosen].classList.remove('sel'); chosen = k; c.classList.add('sel'); G.sfx('ui'); drawInfo(); });
+      c.addEventListener('click', () => { if (taken.includes(k)) { G.sfx('error'); return; } if (chosen === k) return; cards[chosen].classList.remove('sel'); chosen = k; c.classList.add('sel'); G.sfx('ui'); drawInfo(); });
       cards[k] = c; grid.append(c);
     }
     drawInfo();
-    add(box, el('h2', null, 'Choose your hero'), add(el('div', 'sel-wrap'), grid, info));
+    add(box, el('h2', null, taken.length ? 'Choose a new hero' : 'Choose your hero'), add(el('div', 'sel-wrap'), grid, info));
   }
 
   // ================================================================ MMO: login / account, chat, party + players, voice
@@ -1439,7 +1439,7 @@ export function initUI(G) {
     if (!G.auth || !isFn(G.auth.resume)) { A.state = 'none'; renderAuth(); return; }
     A.state = 'wait'; renderAuth();
     later().then(() => G.auth.resume()).then((r) => {
-      if (r && r.ok) { A.user = r.user || A.user; A.save = r.save || null; A.state = 'welcome'; }
+      if (r && r.ok) { A.user = r.user || A.user; A.save = r.save || null; A.pick = null; A.state = 'welcome'; }
       else { A.state = 'form'; if (r && (r.err === 'offline' || r.err === 'server')) { A.msg = NET_MSG; A.bad = true; } } // say why, instead of a bare login form
       renderAuth();
     }, () => { A.state = 'form'; A.msg = NET_MSG; A.bad = true; renderAuth(); });
@@ -1454,20 +1454,52 @@ export function initUI(G) {
     if (A.state === 'welcome') { tbox.append(welcomeCard()); return; }
     tbox.append(authForm());
   }
+  // welcome back: the account's characters (one per hero) to continue, or a new character with a hero not used yet
+  const fmtN = (n) => Math.round(n).toLocaleString('en-US');
   function welcomeCard() {
-    const c = el('div', 'frame welcome'), who = el('div', 'who'), s = A.save;
-    if (s && s.hero) c.append(portraitEl(s.hero)); else c.append(add(el('span', 'por'), svgEl(UIC.account)));
-    const sv = el('div', 'sv');
-    if (s && s.hero) add(sv, 'Your hero: ', el('b', null, heroName(s.hero)), `, level ${s.level || 1}`); else sv.textContent = 'No hero yet: you will choose one next!';
+    const chars = gAuth('chars') || [], c = el('div', 'frame welcome' + (chars.length ? ' multi' : '')), who = el('div', 'who'), s = A.save;
     const out = btn('Not you? Log out', 'out', () => { G.sfx('ui'); doLogout(); });
-    add(who, el('div', 'hi', 'Welcome back,'), el('h2', null, `${A.user || 'Hero'}!`), sv, out);
-    const go = btn('Enter the world', 'gold enter', () => {
-      if (A.busy) return; A.busy = true; go.disabled = true; go.textContent = ''; add(go, el('span', 'spin'), 'Entering…');
-      later().then(() => gAuth('enter')).then((r) => { if (r && r.ok === false) { A.busy = false; renderAuth(); const m = el('div', 'auth-msg bad', r.msg || 'Could not enter the world.'); tbox.firstChild.querySelector('.who').append(m); } },
-        () => { A.busy = false; renderAuth(); });
-      setTimeout(() => { if (A.busy) { A.busy = false; if (titleEl && !titleEl.classList.contains('hidden')) renderAuth(); } }, 8000);
-    });
-    add(c, who, go); return c;
+    const enter = (o, label) => {
+      const go = btn(label, 'gold enter', () => {
+        if (A.busy) return; A.busy = true; go.disabled = true; go.textContent = ''; add(go, el('span', 'spin'), o.fresh ? 'Getting ready…' : 'Entering…');
+        later().then(() => gAuth('enter', o)).then((r) => { if (r && r.ok === false) { A.busy = false; A.msg = r.msg || 'Could not enter the world.'; renderAuth(); } },
+          () => { A.busy = false; renderAuth(); });
+        setTimeout(() => { if (A.busy) { A.busy = false; if (titleEl && !titleEl.classList.contains('hidden')) renderAuth(); } }, 8000);
+      });
+      return go;
+    };
+    if (!chars.length) { // no character yet (or an older server): the single-hero card
+      if (s && s.hero) c.append(portraitEl(s.hero)); else c.append(add(el('span', 'por'), svgEl(UIC.account)));
+      const sv = el('div', 'sv');
+      if (s && s.hero) add(sv, 'Your hero: ', el('b', null, heroName(s.hero)), `, level ${s.level || 1}`); else sv.textContent = 'No hero yet: you will choose one next!';
+      add(who, el('div', 'hi', 'Welcome back,'), el('h2', null, `${A.user || 'Hero'}!`), sv, out);
+      if (A.msg) who.append(el('div', 'auth-msg bad', A.msg));
+      add(c, who, enter({}, 'Enter the world')); return c;
+    }
+    const all = D.HERO_ORDER.length, left = all - chars.length;
+    if (!A.pick || (A.pick !== 'new' && !chars.some((x) => x.hero === A.pick))) A.pick = (chars.find((x) => x.active) || chars[0]).hero;
+    add(who, add(el('div', 'whead'), el('h2', null, `Welcome back, ${A.user || 'Hero'}!`), out));
+    const strip = el('div', 'chars');
+    for (const ch of chars) {
+      const k = el('button', 'char' + (A.pick === ch.hero ? ' sel' : '')); k.type = 'button'; k.dataset.elem = (D.HEROES[ch.hero] || {}).elem || 'none';
+      add(k, portraitEl(ch.hero), el('b', 'nm', heroName(ch.hero)), el('span', 'lv', `Level ${ch.lv}`),
+        add(el('span', 'st'), el('i', null, '📖'), `${ch.journal[0]}/${ch.journal[1]}`), add(el('span', 'st'), el('i', null, '💰'), fmtN(ch.worth)));
+      k.title = `${heroName(ch.hero)}: level ${ch.lv}, ${ch.journal[0]} of ${ch.journal[1]} journal stickers, net worth ${fmtN(ch.worth)} coins`;
+      k.addEventListener('click', () => { if (A.busy || A.pick === ch.hero) return; G.sfx('ui'); A.pick = ch.hero; A.msg = ''; renderAuth(); });
+      strip.append(k);
+    }
+    if (left > 0) {
+      const k = el('button', 'char new' + (A.pick === 'new' ? ' sel' : '')); k.type = 'button';
+      add(k, add(el('span', 'por plus'), '+'), el('b', 'nm', 'New character'), el('span', 'lv', `${left} hero${left === 1 ? '' : 'es'} left`));
+      k.addEventListener('click', () => { if (A.busy || A.pick === 'new') return; G.sfx('ui'); A.pick = 'new'; A.msg = ''; renderAuth(); });
+      strip.append(k);
+    }
+    who.append(strip);
+    if (A.msg) who.append(el('div', 'auth-msg bad', A.msg));
+    const go = A.pick === 'new' ? enter({ fresh: true }, '+ New character') : enter({ hero: A.pick }, `▶ Play as ${heroName(A.pick)}`);
+    add(c, who, go);
+    requestAnimationFrame(() => { const sel = strip.querySelector('.sel'); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+    return c;
   }
   const gAuth = (fnName, ...a) => (G.auth && isFn(G.auth[fnName]) ? G.auth[fnName](...a) : undefined);
   function doLogout() {
@@ -1506,7 +1538,8 @@ export function initUI(G) {
       A.busy = true; form.querySelectorAll('input, button').forEach((x) => { x.disabled = true; }); go.textContent = ''; add(go, el('span', 'spin'), create ? 'Creating…' : 'Logging in…'); say2('', false);
       later().then(() => G.auth[create ? 'register' : 'login'](u, p)).then((r) => {
         A.busy = false;
-        if (r && r.ok) { lsSet('aod_last_user', u); A.user = u; A.vals.p = A.vals.c = ''; A.msg = r.msg || (create ? 'Account created!' : 'Welcome back!'); A.bad = false; G.sfx('level'); renderAuth(); later().then(() => gAuth('enter')).catch((err) => console.error(err)); }
+        if (r && r.ok && (gAuth('chars') || []).length) { lsSet('aod_last_user', u); A.user = r.user || u; A.save = r.save || null; A.vals.p = A.vals.c = ''; A.msg = ''; A.pick = null; A.state = 'welcome'; G.sfx('level'); renderAuth(); }
+        else if (r && r.ok) { lsSet('aod_last_user', u); A.user = u; A.vals.p = A.vals.c = ''; A.msg = r.msg || (create ? 'Account created!' : 'Welcome back!'); A.bad = false; G.sfx('level'); renderAuth(); later().then(() => gAuth('enter')).catch((err) => console.error(err)); }
         else { A.msg = (r && r.msg) || 'That did not work. Please try again.'; A.bad = true; G.sfx('error'); renderAuth(); }
       }, () => { A.busy = false; A.msg = NET_MSG; A.bad = true; G.sfx('error'); renderAuth(); });
     });
@@ -1853,6 +1886,8 @@ export function initUI(G) {
     const wOn = prefs().world;
     add(body, add(el('div', 'acc-row'), add(el('div', 'tx', 'World chat'), el('small', null, wOn ? 'You see messages from everyone in the world.' : 'Hidden: you only see Nearby and Party chat.')),
       btn(wOn ? 'Shown' : 'Hidden', 'tgl ' + (wOn ? '' : 'plain'), () => { G.sfx('ui'); setPrefs({ world: !wOn }); render(); })));
+    add(body, add(el('div', 'acc-row'), add(el('div', 'tx', 'Change character'), el('small', null, 'Your hero is saved. Pick another of your characters, or start a new one with a different hero.')),
+      iconBtn(UIC.account, 'Characters', 'plain', () => { G.sfx('ui'); close(); gAuth('characters'); })));
     add(body, add(el('div', 'acc-row'), add(el('div', 'tx', 'Log out'), el('small', null, 'Your hero is saved on the server. Log in again any time.')),
       iconBtn(UIC.logout, 'Log out', 'plain', () => { G.sfx('ui'); close(); A.user = null; A.state = 'idle'; gAuth('logout'); })));
     if (!st.reset) {

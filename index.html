@@ -118,7 +118,18 @@ input::placeholder { color: #7d86a8; }
 .welcome .out { display: inline-block; margin-top: 4px; font-size: 13px; color: var(--mute); text-decoration: underline; cursor: pointer; padding: 6px 0; background: none; border: 0; box-shadow: none; font-weight: 700; text-shadow: none; }
 .welcome .enter { flex: none; min-height: 58px; font-size: 19px; padding: 0 22px; animation: pulseBtn 1.6s ease-in-out infinite; }
 .auth-safe { font-size: 11.5px; color: var(--mute); margin-top: 6px; font-weight: 600; }
-@media (max-height: 400px) { #title .sub { display: none; } .auth input { min-height: 38px; padding: 6px 10px; } .auth-go .big { min-height: 42px; } .auth-tabs button { min-height: 34px; } .welcome { padding: 8px 12px; } .welcome .por { width: 60px; height: 60px; } .welcome .enter { min-height: 50px; } }
+.welcome.multi { flex-direction: column; align-items: stretch; gap: 8px; }
+.welcome .whead { display: flex; align-items: baseline; gap: 10px; } .welcome .whead h2 { flex: 1; min-width: 0; font-size: clamp(16px, 4.2vh, 24px); } .welcome .whead .out { margin: 0; flex: none; }
+.welcome .chars { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.welcome .char { flex: none; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px 6px; border-radius: 10px; border: 3px solid var(--line); background: rgba(10,14,34,.75); color: #fff; box-shadow: none; text-shadow: 0 1px 0 #000; scroll-snap-align: start; cursor: pointer; font: inherit; min-height: 0; }
+.welcome .char .por { width: 54px; height: 54px; border-width: 2px; margin-bottom: 2px; }
+.welcome .char .nm { font-size: 14px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.welcome .char .lv { font-size: 12px; font-weight: 800; color: var(--gold); }
+.welcome .char .st { font-size: 12px; font-weight: 700; color: #dfe6ff; white-space: nowrap; } .welcome .char .st i { font-style: normal; margin-right: 3px; }
+.welcome .char.sel { border-color: var(--gold); background: rgba(70,52,10,.85); box-shadow: 0 0 0 2px #3a1a08, 0 0 14px rgba(255,215,94,.55); }
+.welcome .char.new .plus { display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 900; color: var(--gold); background: rgba(255,215,94,.12); border-style: dashed; }
+.welcome.multi .enter { align-self: center; min-width: 60%; }
+@media (max-height: 400px) { #title .sub { display: none; } .welcome .char { width: 92px; padding: 4px 3px; } .welcome .char .por { width: 42px; height: 42px; } .welcome.multi { gap: 4px; } .welcome.multi .enter { min-height: 44px; } .auth input { min-height: 38px; padding: 6px 10px; } .auth-go .big { min-height: 42px; } .auth-tabs button { min-height: 34px; } .welcome { padding: 8px 12px; } .welcome .por { width: 60px; height: 60px; } .welcome .enter { min-height: 50px; } }
 @media (max-height: 400px) { .auth-safe { display: none; } }
 #bMusic { position: absolute; right: calc(10px + var(--sr)); top: calc(8px + var(--st)); padding: 6px 12px; font-size: 13px; min-height: 40px; }
 @keyframes logoIn { from { opacity: 0; transform: translateY(-14px) scale(.94); } to { opacity: 1; transform: none; } }
@@ -188,7 +199,8 @@ body.xmas #titleBox .frame, body.xmas #titleBox > div:first-child { border-top-c
 .hcard .eb { position: absolute; left: 3px; top: 3px; padding: 0 5px; font-size: 12px; }
 .hcard.sel { border-color: var(--gold); transform: translateY(-2px); box-shadow: inset 0 0 0 2px #fff5, 0 0 0 2px var(--gold2), 0 5px 0 rgba(0,0,0,.4); }
 .hcard.sel::before { opacity: .5; }
-.hcard.taken::after { content: 'in party'; position: absolute; top: 3px; right: 3px; font-size: 11px; font-weight: 800; background: #33508f; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); }
+.hcard.taken { opacity: .45; filter: grayscale(.6); cursor: not-allowed; }
+.hcard.taken::after { content: 'yours'; position: absolute; top: 3px; right: 3px; font-size: 11px; font-weight: 800; background: #33508f; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); }
 .sel-info { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; min-width: 0; min-height: 0; font-size: clamp(12px, 3vh, 14px); }
 .sel-info .scroll { flex: 1; display: flex; flex-direction: column; gap: 5px; padding-right: 4px; }
 .sel-info h3 { margin: 0; font-size: 1.55em; color: var(--gold); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-shadow: 0 2px 0 rgba(0,0,0,.5); }

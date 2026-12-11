@@ -27,6 +27,8 @@ const MSG = {
   stale: 'Your hero was opened on another device, so this one stopped saving.',
   nobak: 'That backup is gone. Refresh the player.',
   nosave: 'That player has no hero saved yet.',
+  dupchar: 'You already have a character with that hero. Pick it from the list instead.',
+  nochar: 'That character could not be found.',
   offline: 'That player is not in the game right now.',
 };
 const msg = (e) => MSG[e] || MSG.server;
@@ -53,6 +55,7 @@ export class Account {
     this.stale = false;         // true once the server said another window owns the save: saving stops
     this.staleBy = '';          // '' | 'gm' | 'gmreset': the game master changed the hero (server/gm.php)
     this.onStale = null;        // main.js: tell the player and reload
+    this.chars = [];            // the account's characters, one per hero (auth.php aod_chars): [{hero, active, t, s}]
   }
   get signedIn() { return !!this.token; }
 
@@ -69,7 +72,7 @@ export class Account {
   }
   _signedIn(j) {
     this.token = j.token || this.token; this.user = j.user || this.user; this.pid = j.pid || this.pid; this.test = !!j.test;
-    this._owner(j);
+    this._owner(j); this.chars = Array.isArray(j.chars) ? j.chars : [];
     store(KEY, this.token);
   }
   _owner(j) { this.own = typeof j.own === 'string' ? j.own : ''; this.rev = Number.isFinite(j.rev) ? j.rev : null; this.stale = false; }
@@ -115,7 +118,7 @@ export class Account {
     if (!j.ok) return { ok: false, err: j.err, msg: msg(j.err) };
     this._signedIn(j);
     this._lastSent = j.save || null;
-    return { ok: true, msg: `Welcome back, ${j.user}!`, user: j.user, token: j.token, pid: j.pid, save: j.save || null };
+    return { ok: true, msg: `Welcome back, ${j.user}!`, user: j.user, token: j.token, pid: j.pid, save: j.save || null, chars: this.chars };
   }
 
   // Signs in with the token kept in localStorage. {ok:false, err:'none'} when there is none.
@@ -128,9 +131,9 @@ export class Account {
       return { ok: false, err: j.err, msg: msg(j.err) };
     }
     this.token = t; this.user = j.user; this.pid = j.pid; this.test = !!j.test;
-    this._owner(j);
+    this._owner(j); this.chars = Array.isArray(j.chars) ? j.chars : [];
     this._lastSent = j.save || null;
-    return { ok: true, msg: `Welcome back, ${j.user}!`, user: j.user, token: t, pid: j.pid, save: j.save || null };
+    return { ok: true, msg: `Welcome back, ${j.user}!`, user: j.user, token: t, pid: j.pid, save: j.save || null, chars: this.chars };
   }
 
   // Stores the game's save string online. Calls are merged (debounced by saveDelay) and sent one
@@ -175,6 +178,17 @@ export class Account {
       for (const w of waiters) w(res);
     });
     return this._chain;
+  }
+
+  // Plays another character of this account: the one being played is parked on the server and the chosen hero's
+  // comes back (hero '' = a brand-new character, save null). Waits for a save in flight first.
+  async switchChar(hero) {
+    if (!this.token) return { ok: false, err: 'noacct', msg: MSG.noacct };
+    await this.flush(); await this._chain;
+    const j = await this._post({ a: 'switch', token: this.token, own: this.own || undefined, hero: hero || '' });
+    if (!j.ok) return { ok: false, err: j.err, msg: msg(j.err) };
+    this._owner(j); this.chars = Array.isArray(j.chars) ? j.chars : this.chars; this._lastSent = j.save || null;
+    return { ok: true, save: j.save || null, chars: this.chars };
   }
 
   // Wipes the online save so the player starts over (asks for the password again).

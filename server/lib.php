@@ -86,7 +86,9 @@ function aod_db(): PDO
 //   2: users.save_rev (counts writes of the save) and users.save_own (which game window may write it: the one that
 //      logged in or resumed last, so an older tab or phone can never overwrite newer progress), and save_bak (daily
 //      copies of every hero, kept 14 days, plus a copy before "Start over" and before a game master restore).
-const AOD_SCHEMA = 2;
+//   3: chars: an account's other characters (one per hero). users.save stays the character being played; auth.php
+//      'switch' parks it here and brings another back, so saving, backups and the game master tools are unchanged.
+const AOD_SCHEMA = 3;
 function aod_migrate(PDO $db): void
 {
     $db->exec('BEGIN IMMEDIATE');
@@ -103,6 +105,7 @@ function aod_migrate(PDO $db): void
         if (!in_array('save_own', $cols, true)) $db->exec('ALTER TABLE users ADD COLUMN save_own TEXT');
         $db->exec('CREATE TABLE IF NOT EXISTS save_bak (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, t INTEGER NOT NULL, save TEXT NOT NULL)');
         $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS save_bak_day ON save_bak(uid, day, kind)');
+        $db->exec('CREATE TABLE IF NOT EXISTS chars (uid INTEGER NOT NULL, hero TEXT NOT NULL, save TEXT NOT NULL, save_t INTEGER, PRIMARY KEY (uid, hero))');
         $db->exec('PRAGMA user_version = ' . AOD_SCHEMA);
         $db->exec('COMMIT');
     } catch (Throwable $e) {
