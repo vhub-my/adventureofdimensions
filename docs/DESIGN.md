@@ -484,7 +484,9 @@ Three kinds, all shown in the quest manager (`UI.open('quests')`):
   button on side/party quests calls `G.track(id)`; `G.tracked()` returns the id. Party quests show
   progress and a `Claim` button → `G.claimParty(id)`. With no party, the Party tab explains how to host
   or join one.
-- `G.quest()` now returns `{ steps, step, kc, shards, chapters: [{ zone, name, from, to }] }`;
+- `G.quest()` now returns `{ steps, step, kc, shards, chapters: [{ zone, name, from, to }], stuck /* 0..2 */ }`; every step
+  also has `hint`, `where` and `stuck: [first, more explicit]` from `applyHints` in `js/hints.js` (see `docs/STORY.md`).
+  The quest box has `#questDir` (arrow, distance, target name) and `#questHint`.
   `G.party()` → `{ on, size, quests: [{ id, name, text, have, need, state /* 0 active, 2 ready, 3 done */, reward }] }`.
 - Shards row has 8 slots. Level display fits `Lv 100`. Skill ranks go to 10.
 - Pause menu gets Graphics: Auto / High / Medium / Low → `G.setQuality(q)`, `G.quality()`.

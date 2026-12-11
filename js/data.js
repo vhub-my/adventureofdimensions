@@ -543,7 +543,7 @@ export function buildQuest() {
   let ch = 0; const add = (o) => S.push({ ch, ...o });
   const short = (n) => n.split(',')[0];
   // chapter 1: Valley
-  add({ type: 'talk', npc: 'elder', text: 'Find Elder Rowan in his hall in the north-west quarter of the walled city', xp: 15,
+  add({ type: 'talk', npc: 'elder', text: 'Find Elder Rowan in his hall in the north of the walled city', xp: 15,
     lines: ['By the old stars... heroes, answering the call! And children of the Waking World among you.',
       'Long ago our world was one. Then Malgrath, the Void King, shattered it into ten dimensions and hid the Jewel of Dimension upon his throne.',
       'While he holds the Jewel the dimensions drift apart, the guardians rage, and no door leads home.',

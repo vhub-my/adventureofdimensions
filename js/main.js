@@ -15,6 +15,7 @@ import { Sky } from './sky.js';
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities } from './activities.js';
+import { applyHints, TravelTips, compass } from './hints.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -133,7 +134,8 @@ function setMusic(id, opts) { if (!AC || musicWant === id) return; musicWant = i
 let mode = 'boot'; // boot | title | cut | select | play
 let modal = null;  // null | 'dialog' | 'menu' | 'map' | 'ui' | 'fish' (activities.js)
 let time = 0, curZone = 0;
-const quest = D.buildQuest();
+const quest = applyHints(D.buildQuest(), world); // every step gets .hint, .where and two .stuck hints (js/hints.js)
+let stuckLvl = 0; // 0, or 1..2 once the hero has spent a long time on the current step (see updateGuide)
 const net = new Net(), account = new Account(), voice = new Voice(net);
 let resetting = false, cloudT = 0, authInfo = null;
 // pids are compared as strings everywhere
@@ -142,7 +144,7 @@ const isMatePid = (pid) => pid != null && String(pid) !== String(net.id) && mate
 const P = {
   pos: new V3(VILLAGE[0] + 0.5, 30, VILLAGE[1] + 0.5), vel: new V3(), yaw: Math.PI, pitch: -0.2, onGround: false, hw: 0.3, h: 1.8,
   name: 'Hero', model: null, hp: 70, maxHp: 70,
-  blocks: {}, slot: 0, home: 'village', ways: ['village'], chests: {}, step: 0, kc: 0, ended: false, playTime: 0,
+  blocks: {}, slot: 0, home: 'village', ways: ['village'], chests: {}, step: 0, kc: 0, stepT: 0, ended: false, playTime: 0,
   atkT: 0, atkCd: 0, atkCount: 0, cds: [0, 0, 0, 0], hurtT: 0, down: false, downT: 0, revive: 0, jumps: 0, safeT: 0, castT: 0,
   inFluid: false, moving: false, walkT: 0, lavaT: 0, fp: false, rollT: 0, rollCd: 0, rollX: 0, rollZ: 0, riding: false, spin: null, regenAcc: 0,
   deb: { slow: 0, root: 0, burn: 0, poison: 0, burnD: 0, poisonD: 0, acc: 0 },
@@ -169,7 +171,7 @@ const dayKey = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFul
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
+    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -192,7 +194,7 @@ function pickSave(cloud) {
 // saves from before v4: two story steps were added after King Gloop (the King, the Companion), and skills unlock earlier
 function migrateSave(s) {
   // step numbers below are in the layout each old save was written with
-  if (!s.qv) { const gi = quest.findIndex((q) => q.type === 'boss' && q.zone === 0) - 4; if (P.step > gi + 1) P.step += 2; }
+  if (!s.qv) { const gi = 8; if (P.step > gi + 1) P.step += 2; } // King Gloop was step 8 in that layout
   // v5: Trainer Hale's practice fight was added right after his lesson (step 4)
   if ((s.qv || 0) < 5 && P.step > 4) P.step += 1;
   // v6: the beginner training moved inside the city walls, before the first hunt
@@ -204,7 +206,7 @@ function migrateSave(s) {
 function applySave(s) {
   for (const k of R.PERSIST) if (s[k] !== undefined) P[k] = s[k];
   R.fixState(P);
-  Object.assign(P, { hp: s.hp, blocks: s.blocks || {}, slot: s.slot || 0, home: s.home || 'village', ways: s.ways || ['village'], chests: s.chests || {}, step: s.step || 0, kc: s.kc || 0,
+  Object.assign(P, { hp: s.hp, blocks: s.blocks || {}, slot: s.slot || 0, home: s.home || 'village', ways: s.ways || ['village'], chests: s.chests || {}, step: s.step || 0, kc: s.kc || 0, stepT: +s.stepT || 0,
     ended: !!s.ended, playTime: s.playTime || 0, yaw: s.yaw || 0 });
   P.pos.set(s.x, s.y, s.z);
   P.arena = s.arena && typeof s.arena === 'object' ? { w: s.arena.w | 0, l: s.arena.l | 0 } : { w: 0, l: 0 };
@@ -2203,7 +2205,18 @@ function waveCheck(z) {
 function updateArenas() {
   for (let z = 0; z < ZONE_INFO.length; z++) {
     const a = arenaOf(z); if (!a) continue;
-    const d = Math.hypot(P.pos.x - a.x, P.pos.z - a.z); if (d > a.r + 16) continue;
+    const d = Math.hypot(P.pos.x - a.x, P.pos.z - a.z);
+    // a waves ritual whose monsters are gone without being beaten (the hero fell or ran, a monster was lost) would hide the
+    // gong / bell for good: start the next wave if the hero is still there, otherwise put the ritual back after a moment
+    const rw = rit[z];
+    if (a.kind === 'waves' && rw && rw.wave && !mobs.some((m) => m.boss && m.zone === z)) {
+      const alive = mobs.some((m) => (m.ritual === z && m.kind === 'mob') || (!m.mine && Math.hypot(m.pos.x - a.x, m.pos.z - a.z) < a.r + 20));
+      if (alive) rw.stallT = 0;
+      else if (!rw.stallT) rw.stallT = time; // (the next wave or the guardian may already be on its way)
+      else if (rw.owner && rw.wave < 3 && d < a.r + 16 && !P.down) { if (time - rw.stallT > 3) { rw.stallT = time; waveCheck(z); } }
+      else if (time - rw.stallT > 10) { rw.stallT = 0; resetRitual(z); }
+    }
+    if (d > a.r + 16) continue;
     const r = ritOf(z);
     if (!r.hinted && d < a.r + 6 && !ritualBlock(z)) { r.hinted = true; const ar = ZONE_INFO[z].boss.arena; if (ar) toast(`${ar.name}: ${ar.text}`, '#ffd75e'); }
     if (a.kind !== 'break' || r.brkCd > time || ritualBlock(z)) continue;
@@ -2758,20 +2771,47 @@ function usePortal() {
 function claimJewel() { const s = quest[P.step]; if (s && s.type === 'jewel') advance(); }
 
 // ------------------------------------------------------------ quest
-function questTarget() {
+// where the current story step wants the hero to go: { x, y, z, label } (y may be undefined), or null.
+// Steps that can be done anywhere (the tutorial "do" steps) have none.
+function questGoal() {
   const s = quest[P.step]; if (!s) return null;
-  if (s.type === 'talk') { const n = npcs.find((x) => x.key === s.npc); return n ? [n.pos.x, n.pos.z] : null; }
-  if (s.type === 'kill') return s.zone === 0 ? null : ZONES[s.zone].camp;
-  if (s.type === 'practice') { const c = yardCenter(); return c ? [c[0], c[2]] : null; }
-  if (s.type === 'trial') { const t = world.temples && world.temples[s.elem]; return t ? [t.x, t.z] : null; }
-  if (s.type === 'boss' || s.type === 'jewel') { const a = arenaOf(s.zone ?? 8); return a ? [a.x, a.z] : null; }
-  if (s.type === 'mini') { const l = lairList(s.zone)[s.i || 0]; return l ? [l.x, l.z] : null; }
-  if (s.type === 'portal') return [world.portal.x, world.portal.z];
+  const at = (p, label) => (p ? (Array.isArray(p) ? { x: p[0], y: p.length > 2 ? p[1] : undefined, z: p.length > 2 ? p[2] : p[1], label } : { x: p.x, y: p.y, z: p.z, label }) : null);
+  if (s.type === 'talk') { const n = npcs.find((x) => x.key === s.npc); return n ? { x: n.pos.x, y: n.pos.y, z: n.pos.z, label: n.name } : null; }
+  if (s.type === 'kill') {
+    if (s.zone === 0) { // the meadows: lead out of the nearest city gate while inside the walls
+      if (!inCity(P.pos.x, P.pos.z)) return null;
+      const c = world.city; let best = null, bd = 1e9;
+      for (const g of (c && c.gates) || []) { const d = Math.hypot(g.x - P.pos.x, g.z - P.pos.z); if (d < bd) { bd = d; best = g; } }
+      if (!best) return null; const ox = Math.sign(Math.round((best.x - c.cx) / 20)), oz = Math.sign(Math.round((best.z - c.cz) / 20));
+      return { x: best.x + ox * 14, y: best.y, z: best.z + oz * 14, label: `the ${{ N: 'north', S: 'south', E: 'east', W: 'west' }[best.dir] || ''} gate`.replace('  ', ' ') };
+    }
+    if (world.zoneAt(P.pos.x, P.pos.z) === s.zone && townAt(P.pos.x, P.pos.z) < 0) return null; // already in the hunting grounds
+    const t = world.towns && world.towns[s.zone], k = world.npcSpots['keeper' + s.zone];
+    return at(k ? [t ? t.x : ZONES[s.zone].camp[0], k[1], t ? t.z : ZONES[s.zone].camp[1]] : ZONES[s.zone].camp, `the lands around ${ZONE_INFO[s.zone].place}`);
+  }
+  if (s.type === 'practice') { const c = yardCenter(); return at(c, 'the training yard'); }
+  if (s.type === 'trial') { const t = world.temples && world.temples[s.elem]; return at(t, TEMPLE_NAME[s.elem]); }
+  if (s.type === 'boss' || s.type === 'jewel') { const z = s.zone ?? 8, a = arenaOf(z); return at(a, s.type === 'jewel' ? 'the Jewel of Dimension' : (ZONE_INFO[z].boss.arena || {}).name || 'the arena'); }
+  if (s.type === 'mini') { const l = lairList(s.zone)[s.i || 0]; return at(l, ZONE_INFO[s.zone].minis[s.i || 0].name.split(',')[0]); }
+  if (s.type === 'portal') return at(world.portal, 'the Rift Gate');
   return null;
 }
+// in the caves, below the rock roof?
+const caveSpot = (x, y, z) => y !== undefined && world.caveFloor && world.caveFloor(x, z) > 0 && y < world.colH(Math.floor(x), Math.floor(z)) - 3;
+// the goal as the hero should walk to it now: a goal down in the caves (or up out of them) leads to the best cave mouth first
+function questWay() {
+  const g = questGoal(); if (!g) return null;
+  const gIn = caveSpot(g.x, g.y, g.z), pIn = caveSpot(P.pos.x, P.pos.y, P.pos.z), M = world.caveMouths;
+  if (gIn === pIn || !M || !M.length) return g;
+  let best = null, bd = 1e9;
+  for (const m of M) { const d = Math.hypot(m.x - P.pos.x, m.z - P.pos.z) + Math.hypot(g.x - m.x, g.z - m.z); if (d < bd) { bd = d; best = m; } }
+  if (!pIn && Math.hypot(best.x - P.pos.x, best.z - P.pos.z) < 5) return g; // at the mouth: now follow the tunnel down
+  return { x: best.x, y: best.y, z: best.z, label: pIn ? 'cave mouth (the way out)' : 'cave mouth (the way down)' };
+}
+function questTarget() { const g = questWay(); return g ? [g.x, g.z] : null; }
 function advance(silent) {
   const s = quest[P.step]; if (!s) return;
-  P.step++; P.kc = 0;
+  P.step++; P.kc = 0; P.stepT = 0; stuckLvl = 0;
   if (s.type === 'trial' && !P.trials.includes(s.elem)) { const r = R.passTrial(P, s.elem); if (r.elem) toast(`${ELEMENTS[r.elem].name} learned!`, elemCss(r.elem)); }
   const newSkill = s.unlock !== undefined && R.unlockSkill(P, s.unlock) ? s.unlock : -1;
   if (s.pet && !P.pet) later(silent ? 0.1 : 0.6, adoptPet);
@@ -2789,10 +2829,11 @@ function advance(silent) {
   drawShards(); UI.badges(); saveGame(); checkStep();
   if (P.step >= quest.length && !P.ended) { P.ended = true; saveGame(); setTimeout(startEnding, 900); }
 }
-// some steps complete by themselves (the tutorial "do" steps, or a trial already passed)
+// some steps complete by themselves (the tutorial "do" steps, a trial already passed, a mini boss already beaten)
 function checkStep() {
   const s = quest[P.step]; if (!s) return;
-  const done = (s.type === 'do' && s.what === 'equip' && !!P.equip.armor) || (s.type === 'do' && s.what === 'skill' && (P.skills.some((r) => r > 1) || Object.values(P.passives).some((v) => v > 0))) || (s.type === 'trial' && P.trials.includes(s.elem));
+  const done = (s.type === 'do' && s.what === 'equip' && !!P.equip.armor) || (s.type === 'do' && s.what === 'skill' && (P.skills.some((r) => r > 1) || Object.values(P.passives).some((v) => v > 0))) || (s.type === 'trial' && P.trials.includes(s.elem))
+    || (s.type === 'mini' && (P.minis[s.zone + '-' + (s.i || 0)] || 0) > 0); // beaten on the way there: no need to wait for it to come back
   if (done) later(0.4, () => { if (quest[P.step] === s) advance(); });
 }
 function adoptStep(n) { n = Math.min(n, quest.length); if (n <= P.step) return; while (P.step < n) advance(true); toast('Your party\'s quest moved forward', '#ffd75e'); }
@@ -3012,6 +3053,42 @@ function updateHud() {
   if (curInteract) { setText('prompt', (isTouch ? '' : '[E] ') + curInteract.label); setText('tUse', curInteract.short); }
   if (bannerT > 0) { bannerT -= 0.016; if (bannerT <= 0) $('banner').style.opacity = 0; }
 }
+// ---- quest guide: arrow and distance in the quest box, the step's hint, "stuck?" hints, travel tips
+const travelTips = new TravelTips(world, (m, c) => toast(m, c)), _gv = new V3();
+let guideT = 0, stuckToastT = 0, guideKey = '';
+// seconds on one step before the first and the second "stuck?" hint
+const stuckTimes = (s) => (s.type === 'do' || s.type === 'practice' ? [70, 170] : s.type === 'talk' || s.type === 'portal' || s.type === 'jewel' ? [150, 330] : [240, 540]);
+function updateGuide(dt) {
+  const s = quest[P.step];
+  if (s && !modal && !P.down) P.stepT = (P.stepT || 0) + dt;
+  if (s && s.stuck && s.stuck.length) {
+    const th = stuckTimes(s), lvl = P.stepT >= th[1] ? 2 : P.stepT >= th[0] ? 1 : 0;
+    if (lvl > stuckLvl) { stuckLvl = lvl; stuckToastT = time; if (!modal) toast('💡 Stuck? ' + s.stuck[lvl - 1], '#ffe9a0'); }
+    else if (lvl === 2 && time - stuckToastT > 240 && !modal && !P.down) { stuckToastT = time; toast('💡 ' + s.stuck[1], '#ffe9a0'); }
+  }
+  guideT -= dt; if (guideT > 0) return; guideT = 0.25;
+  const g = s ? questWay() : null;
+  let dir = '';
+  if (g) {
+    const dx = g.x - P.pos.x, dz = g.z - P.pos.z, d = Math.hypot(dx, dz);
+    if (d > 7) {
+      camera.getWorldDirection(_gv);
+      let rel = Math.atan2(_gv.x, _gv.z) - Math.atan2(dx, dz); rel = Math.atan2(Math.sin(rel), Math.cos(rel)); // arrow relative to where the camera looks
+      const deg = Math.round(rel * 18 / Math.PI) * 10;
+      dir = `<i class="qarrow" style="transform:rotate(${deg}deg)">▲</i>${d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} ${compass(dx, dz)} · ${escapeHtml(g.label || '')}`;
+    }
+  }
+  // the hint shows for the first moments of a step and again when stuck; tap the quest box for the whole story
+  const hint = !s ? '' : stuckLvl ? '💡 ' + s.stuck[stuckLvl - 1] : P.stepT < 30 && s.hint ? s.hint : '';
+  const k = dir + '|' + hint; if (k !== guideKey) { guideKey = k; setHtml('questDir', dir); setText('questHint', hint); }
+  // short travel tips while walking: the way, a dimension above your level, a potion-only place, a waystone
+  let fight = false; for (const m of mobs) if (m.aggro && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 24) { fight = true; break; }
+  travelTips.update(time, 0.25, {
+    x: P.pos.x, y: P.pos.y, z: P.pos.z, level: P.level, zone: curZone, moving: P.moving, busy: !!modal || P.down || fight || mode !== 'play' || inCity(P.pos.x, P.pos.z) && P.step < gateIdx,
+    target: g ? { x: g.x, z: g.z, label: g.label } : null, stepAge: P.stepT || 0,
+    hasFx, count: (id) => R.countItem(P, id), ways: P.ways, wayOpen,
+  });
+}
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ------------------------------------------------------------ atmosphere, day & night, music
@@ -3119,7 +3196,7 @@ function showSelect() {
   UI.showSelect((k) => { show('select', false); newGame(k); });
 }
 function newGame(k) {
-  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0], arena: { w: 0, l: 0 } });
+  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, stepT: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0], arena: { w: 0, l: 0 } });
   P.name = account.user || HEROES[k].name;
   lookKey = ''; recalc(); P.hp = P.maxHp; P.yaw = 0; P.pitch = -0.15;
   const hs = homeSpot(); P.pos.set(hs.x, hs.y, hs.z); fogReset();
@@ -3137,7 +3214,7 @@ async function beginPlay(fresh) {
       `Morning light falls through the window. ${P.name} wakes up in a cosy little house in Valley City: a home of your very own, given to every hero who answers the Beacon.`,
       'Your bed here is free. Sleep in it any time to heal, and if you fall in battle, you will wake up here.',
       'Other heroes are arriving from every dimension. Say hello, team up in a party of up to four, and take on the great guardians together.',
-      'First things first: Elder Rowan is waiting in his hall in the north-west quarter of the city.'], () => UI.tip('move')); }
+      'First things first: Elder Rowan is waiting in his hall in the north of the city. Follow the arrow in the QUEST box.'], () => UI.tip('move')); }
   saveGame(); checkStep();
 }
 
@@ -3177,7 +3254,7 @@ const G = {
   claimBounty() { const g = R.claimBounty(P, ST); if (g.ok) { stinger('quest'); sfx.coin(); announce(g, 'Bounty complete!'); } return g; },
   sfx(n) { (sfx[n] || sfx.ui)(); },
   portrait: (k) => portraits[k],
-  quest: () => ({ steps: quest, step: P.step, kc: P.kc, shards: shardCount(), chapters }),
+  quest: () => ({ steps: quest, step: P.step, kc: P.kc, shards: shardCount(), chapters, stuck: stuckLvl }),
   auth: AUTH,
   chat(ch, text) { if (!net.on) { toast('Chat is offline right now.'); return false; } return net.chat(ch, text); },
   players: playersPublic,
@@ -3480,7 +3557,7 @@ function frame(now) {
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
-  fogReveal(dt); ACT.update(dt); updatePet(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
+  fogReveal(dt); ACT.update(dt); updateGuide(dt); updatePet(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) {
@@ -3962,5 +4039,5 @@ function royalInteract(add) {
 setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 200);
 buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
-window.AOD = { sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
+window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
