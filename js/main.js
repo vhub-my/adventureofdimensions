@@ -190,9 +190,9 @@ function shardCount() { return SHARD_ZONES.filter(shardWon).length; }
 const dayKey = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); };
 
 function saveGame(now, unload) {
-  if (mode !== 'play' || resetting) return;
+  if (mode !== 'play' || resetting || account.stale) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
+    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now(), base: account.rev };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -202,9 +202,12 @@ function saveGame(now, unload) {
 const cacheKey = () => SAVE_KEY + ':' + (account.user || '').toLowerCase();
 function parseSave(v) { try { const s = typeof v === 'string' ? JSON.parse(v) : v; return s && s.v === 2 && HEROES[s.hero] ? s : null; } catch (e) { return null; } }
 function loadSave() { return parseSave(store.get(cacheKey())); }
-// the save to play: the server's, unless this device holds a newer copy (it is uploaded on the next save)
-function pickSave(cloud) {
-  const c = parseSave(cloud), l = loadSave();
+// the save to play: the server's, unless this device holds a newer copy (it is uploaded on the next save).
+// base = the server's save counter when this device wrote its copy: if the server has moved on since, another device
+// (or a game master restore) saved after it, and the copy here is older progress even if its clock says otherwise.
+function pickSave(cloud, rev) {
+  let c = parseSave(cloud), l = loadSave();
+  if (l && Number.isFinite(l.base) && Number.isFinite(rev) && l.base !== rev) l = null;
   if (c && l) return (l.t || 0) > (c.t || 0) ? l : c;
   if (c || l) return c || l;
   // an adventure from before accounts existed, saved on this device: the first account to log in here takes it
@@ -3775,7 +3778,7 @@ async function enterWorld() {
     if (err === 'auth') { await account.logout().catch(() => {}); return { ok: false, msg: 'Please log in again.' }; }
     if (err === 'full') return { ok: false, msg: 'Every realm is full right now. Please try again in a minute.' };
     if (err) toast('The game server is not answering — you can play, and other heroes will appear when it is back.', '#ffb0a0');
-    const s = pickSave(authInfo && authInfo.save);
+    const s = pickSave(authInfo && authInfo.save, account.rev);
     show('title', false); settleViewport();
     if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
     else startCut(D.partyIntroSlides(), () => showSelect(), 'intro_party');
@@ -3783,6 +3786,13 @@ async function enterWorld() {
   } finally { entering = false; }
 }
 const authDone = (r) => { if (r && r.ok) authInfo = r; return r; };
+// another game window (a second tab, or the same account on another device) logged in after this one: the server
+// refuses our saves from now on, so stop here instead of playing on with progress that cannot be kept
+account.onStale = () => {
+  if (resetting) return;
+  resetting = true; net.stop(); voice.stop();
+  say('Adventure of Dimensions', ['Your hero was opened on another device or in another tab, so this one stopped.', 'Tap to load your hero again here.'], () => location.reload());
+};
 const AUTH = {
   register: (u, p) => account.register(u, p).then(authDone),
   login: (u, p) => account.login(u, p).then(authDone),

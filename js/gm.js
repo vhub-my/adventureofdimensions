@@ -131,7 +131,7 @@ export function initGM(H) {
     if (!r.ok) { S.msg = r.msg || 'That did not work.'; H.sfx('ui'); refresh(); return; }
     H.sfx('equip');
     const done = { approve: `${p.user} can play now.`, reject: `${p.user}'s request was removed.`, suspend: `${p.user} is paused and signed out.`, unsuspend: `${p.user} can play again.`,
-      logout: `${p.user} was signed out everywhere.`, password: `New password set for ${p.user}.`, delete: `${p.user} was deleted.` }[op];
+      logout: `${p.user} was signed out everywhere.`, password: `New password set for ${p.user}.`, delete: `${p.user} was deleted.`, restore: `${p.user}'s hero was restored.` }[op];
     H.toast(done, '#c8a8ff');
     S.data = null; load();
     if (op === 'delete' || op === 'reject') { S.tab = 'players'; S.id = null; S.det = null; return; }
@@ -263,7 +263,7 @@ export function initGM(H) {
   function logList(log, now, who) {
     const l = el('div', 'gm-log');
     if (!log || !log.length) { l.append(el('span', null, 'Nothing yet.')); return l; }
-    const V = { approve: 'approved', reject: 'rejected', suspend: 'suspended', unsuspend: 'un-suspended', logout: 'signed out', password: 'reset the password of', delete: 'deleted' };
+    const V = { approve: 'approved', reject: 'rejected', suspend: 'suspended', unsuspend: 'un-suspended', logout: 'signed out', password: 'reset the password of', delete: 'deleted', restore: 'restored a backup of' };
     for (const x of log) { const r = el('div'); add(r, el('b', null, x.gm), document.createTextNode(` ${V[x.act] || x.act} `), who ? el('b', null, x.who) : null, document.createTextNode(` · ${ago(x.t, now)}${x.info ? ' · ' + x.info : ''}`)); l.append(r); }
     return l;
   }
@@ -325,6 +325,7 @@ export function initGM(H) {
       if (p.status !== 'pending') acts.append(btn('Reset password', 'alt', box('pass')));
     }
     acts.append(btn('Sign out everywhere', 'alt', () => act('logout')));
+    if (p.backups && p.backups.length) acts.append(btn('Restore a backup', 'alt', box('restore')));
     if (!p.admin) acts.append(btn('Delete account', 'warn', box('delete')));
     add(c2, acts, msg);
     if (S.box === 'suspend') {
@@ -342,6 +343,16 @@ export function initGM(H) {
         const inp = el('input'); inp.type = 'text'; inp.placeholder = 'New password (empty = make one up)'; inp.maxLength = 64; inp.autocomplete = 'off';
         add(b, el('div', 'gm-note', 'Sets a temporary password and signs the player out everywhere.'),
           add(el('div', 'row'), inp, btn('Set password', 'alt', () => { const v = inp.value.trim(); if (v && (v.length < 6 || v.length > 64)) { S.msg = 'Passwords need 6 to 64 characters.'; UI.refresh(); return; } act('password', v ? { pass: v } : {}); })));
+      }
+      c2.append(b);
+    } else if (S.box === 'restore') {
+      // daily copies (14 days), the copy kept before "Start over" or an earlier restore, and the save before the last one
+      const b = el('div', 'gm-box'), K = { day: 'start of the day', reset: 'before Start over', restore: 'before a restore', prev: 'the save before the last' };
+      add(b, el('div', 'gm-note', `Puts ${p.user}'s hero back the way it was at that time. The hero as it is now is kept as a backup too. If they are playing, their game stops and loads the restored hero.`));
+      for (const k of p.backups) {
+        const when = k.t ? new Date(k.t * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+        const what = k.lv ? `${heroName(k.hero)} Lv ${k.lv} · ${stepLabel(k.step, k.end)[0]} · played ${dur(k.pt)}` : 'no hero';
+        add(b, add(el('div', 'row'), el('span', 'gm-note', `${when} (${K[k.kind] || k.kind}) — ${what}`), btn('Restore', 'warn', () => act('restore', { bak: k.id }))));
       }
       c2.append(b);
     } else if (S.box === 'delete') {

@@ -83,7 +83,10 @@ function aod_db(): PDO
 //   1: users.status ('ok' | 'pending' | 'suspended'), users.seen (last activity, unix s), users.summ (small JSON
 //      summary of the save for the game master's player list), activity (seconds played and sessions per user per
 //      UTC day, kept 60 days) and gm_log (what the game master did).
-const AOD_SCHEMA = 1;
+//   2: users.save_rev (counts writes of the save) and users.save_own (which game window may write it: the one that
+//      logged in or resumed last, so an older tab or phone can never overwrite newer progress), and save_bak (daily
+//      copies of every hero, kept 14 days, plus a copy before "Start over" and before a game master restore).
+const AOD_SCHEMA = 2;
 function aod_migrate(PDO $db): void
 {
     $db->exec('BEGIN IMMEDIATE');
@@ -96,6 +99,10 @@ function aod_migrate(PDO $db): void
         $db->exec('CREATE TABLE IF NOT EXISTS activity (uid INTEGER NOT NULL, day INTEGER NOT NULL, secs INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (uid, day))');
         $db->exec('CREATE INDEX IF NOT EXISTS activity_day ON activity(day)');
         $db->exec('CREATE TABLE IF NOT EXISTS gm_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, gm TEXT NOT NULL, act TEXT NOT NULL, target TEXT, info TEXT)');
+        if (!in_array('save_rev', $cols, true)) $db->exec('ALTER TABLE users ADD COLUMN save_rev INTEGER NOT NULL DEFAULT 0');
+        if (!in_array('save_own', $cols, true)) $db->exec('ALTER TABLE users ADD COLUMN save_own TEXT');
+        $db->exec('CREATE TABLE IF NOT EXISTS save_bak (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, t INTEGER NOT NULL, save TEXT NOT NULL)');
+        $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS save_bak_day ON save_bak(uid, day, kind)');
         $db->exec('PRAGMA user_version = ' . AOD_SCHEMA);
         $db->exec('COMMIT');
     } catch (Throwable $e) {
@@ -156,6 +163,60 @@ function aod_gc(): void
     $db->prepare('DELETE FROM sessions WHERE expires < ?')->execute([time()]);
     $db->prepare('DELETE FROM activity WHERE day < ?')->execute([intdiv(time(), 86400) - 60]);
     $db->exec('DELETE FROM gm_log WHERE id <= (SELECT MAX(id) FROM gm_log) - 3000');
+    aod_db_backup();
+}
+
+// ---- backups ----
+const AOD_BAK_DAYS = 14;   // per-hero copies in save_bak
+const AOD_DB_COPIES = 7;   // whole-database copies in data/backups (one per day)
+
+// A copy of one hero's current save in save_bak. kind 'day' keeps one per UTC day (the first one wins);
+// 'reset' and 'restore' keep the newest per day.
+function aod_save_backup(PDO $db, int $uid, string $kind): void
+{
+    $day = intdiv(time(), 86400);
+    if ($kind === 'day') { // cheap check first: most saves find today's copy already made
+        $q = $db->prepare("SELECT 1 FROM save_bak WHERE uid = ? AND day = ? AND kind = 'day'");
+        $q->execute([$uid, $day]);
+        if ($q->fetchColumn()) return;
+    }
+    $verb = $kind === 'day' ? 'INSERT OR IGNORE' : 'INSERT OR REPLACE';
+    $db->prepare("$verb INTO save_bak (uid, day, kind, t, save) SELECT id, ?, ?, COALESCE(save_t, ?), save FROM users WHERE id = ? AND save IS NOT NULL")
+        ->execute([$day, $kind, time(), $uid]);
+    $db->prepare('DELETE FROM save_bak WHERE uid = ? AND day < ?')->execute([$uid, $day - AOD_BAK_DAYS]);
+}
+
+// Once a day, a consistent copy of the whole database (VACUUM INTO) in data/backups/aod-YYYY-MM-DD.sqlite;
+// the newest AOD_DB_COPIES are kept. Download one from the hosting file manager to keep it somewhere safe.
+function aod_db_backup(): void
+{
+    $dir = aod_dir() . '/backups';
+    $f = $dir . '/aod-' . gmdate('Y-m-d') . '.sqlite';
+    if (file_exists($f)) return;
+    if (!is_dir($dir)) @mkdir($dir, 0750, true);
+    $lk = @fopen($dir . '/backup.lock', 'c');
+    if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return;
+    try {
+        if (!file_exists($f)) aod_db()->exec('VACUUM INTO ' . aod_db()->quote($f));
+        $all = glob($dir . '/aod-*.sqlite') ?: [];
+        sort($all);
+        foreach (array_slice($all, 0, max(0, count($all) - AOD_DB_COPIES)) as $old) @unlink($old);
+    } catch (Throwable $e) {
+        error_log('aod backup: ' . $e->getMessage());
+    } finally {
+        flock($lk, LOCK_UN); fclose($lk);
+    }
+}
+
+// The newest game window to log in or resume owns the save: only it may write (see auth.php 'save').
+function aod_claim_save(int $uid): array
+{
+    $own = bin2hex(random_bytes(8));
+    $db = aod_db();
+    $db->prepare('UPDATE users SET save_own = ? WHERE id = ?')->execute([$own, $uid]);
+    $q = $db->prepare('SELECT save_rev FROM users WHERE id = ?');
+    $q->execute([$uid]);
+    return ['own' => $own, 'rev' => (int)$q->fetchColumn()];
 }
 
 // Looks up a session token. Returns the user row (without password/save) or null.

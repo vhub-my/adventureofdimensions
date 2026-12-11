@@ -2,10 +2,13 @@
 // Adventure of Dimensions — accounts and cloud saves.
 // POST a JSON object; responds with JSON. See the PROTOCOL block at the top of api.php.
 //   {a:'register', user, pass}       -> {ok, token, user}            | {err:'taken'|'baduser'|'badpass'|'limit'}
-//   {a:'login', user, pass}          -> {ok, token, user, save}      | {err:'wrong'|'limit'}
-//   {a:'session', token}             -> {ok, user, save}             | {err:'expired'}
-//   {a:'save', token, save}          -> {ok}                         | {err:'expired'|'big'|'badsave'}
-//   {a:'reset', token, pass}         -> {ok}                         | {err:'wrong'|'limit'|'expired'}
+//   {a:'login', user, pass}          -> {ok, token, user, save, own, rev} | {err:'wrong'|'limit'}
+//   {a:'session', token}             -> {ok, user, save, own, rev}   | {err:'expired'}
+//   {a:'save', token, save, own?}    -> {ok, rev}                    | {err:'expired'|'big'|'badsave'|'stale'}
+//   {a:'reset', token, pass}         -> {ok, rev}                    | {err:'wrong'|'limit'|'expired'}
+//   own: login and session hand this game window the right to write the save (the newest window wins). A save
+//   with an older own gets 'stale' and changes nothing, so a phone left in the background cannot overwrite the
+//   progress made on another device. rev counts writes; the game keeps it with its local copy (see main.js pickSave).
 //   {a:'logout', token}              -> {ok}
 //   {a:'password', token, old, new}  -> {ok}                         | {err:'wrong'|'badpass'|'limit'|'expired'}
 //   Game master only (else {err:'denied'}): pending, approve, reject, and the account control panel
@@ -87,14 +90,14 @@ try {
             if ($r['status'] === 'suspended') aod_out(['err' => 'suspended']);
             if ($r['status'] !== 'ok') aod_out(['err' => 'pending']);
             rehash_if_needed((int)$r['id'], $r['pass'], $p);
-            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => aod_is_admin($lname)]);
+            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => aod_is_admin($lname)] + aod_claim_save((int)$r['id']));
         }
         case 'session': {
             $s = aod_session($in['token'] ?? null);
             if (!$s) aod_out(['err' => 'expired']);
             $q = $db->prepare('SELECT save FROM users WHERE id = ?');
             $q->execute([$s['id']]);
-            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null, 'test' => aod_is_admin($s['lname'])]);
+            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null, 'test' => aod_is_admin($s['lname'])] + aod_claim_save((int)$s['id']));
         }
         case 'save': {
             $s = aod_session($in['token'] ?? null);
@@ -106,8 +109,25 @@ try {
             if (!is_array($sv)) aod_out(['err' => 'badsave']);
             // keep the previous save as a backup; summ is the small summary the game master's player list reads
             $summ = json_encode(aod_summary($sv), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ?, summ = ? WHERE id = ?')->execute([$save, time(), $summ, $s['id']]);
-            aod_out(['ok' => 1]);
+            $own = $in['own'] ?? null; // (a game page from before 'own' existed sends none and is let through)
+            $uid = (int)$s['id'];
+            $db->exec('BEGIN IMMEDIATE');
+            try {
+                $q = $db->prepare('SELECT save_own FROM users WHERE id = ?');
+                $q->execute([$uid]);
+                $cur = $q->fetchColumn();
+                if (is_string($own) && is_string($cur) && !hash_equals($cur, $own)) { $db->exec('ROLLBACK'); aod_out(['err' => 'stale']); }
+                aod_save_backup($db, $uid, 'day'); // the first save of a day keeps a copy of the hero as it was
+                $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ?, summ = ?, save_rev = save_rev + 1 WHERE id = ?')->execute([$save, time(), $summ, $uid]);
+                $q = $db->prepare('SELECT save_rev FROM users WHERE id = ?');
+                $q->execute([$uid]);
+                $rev = (int)$q->fetchColumn();
+                $db->exec('COMMIT');
+            } catch (Throwable $e) {
+                try { $db->exec('ROLLBACK'); } catch (Throwable $e2) { /* not in a transaction */ }
+                throw $e;
+            }
+            aod_out(['ok' => 1, 'rev' => $rev]);
         }
         case 'reset': {
             $s = aod_session($in['token'] ?? null);
@@ -117,9 +137,12 @@ try {
             $q = $db->prepare('SELECT pass FROM users WHERE id = ?');
             $q->execute([$s['id']]);
             if (!is_string($p) || !check_pass($q->fetchColumn() ?: null, $p)) { failed($s['lname']); aod_out(['err' => 'wrong']); }
-            // the old save stays in save_prev as a backup (support can restore it)
-            $db->prepare('UPDATE users SET save_prev = COALESCE(save, save_prev), save_prev_t = COALESCE(save_t, save_prev_t), save = NULL, summ = NULL, save_t = ? WHERE id = ?')->execute([time(), $s['id']]);
-            aod_out(['ok' => 1]);
+            // the old save stays in save_prev and save_bak as a backup (the game master can restore it)
+            aod_save_backup($db, (int)$s['id'], 'reset');
+            $db->prepare('UPDATE users SET save_prev = COALESCE(save, save_prev), save_prev_t = COALESCE(save_t, save_prev_t), save = NULL, summ = NULL, save_t = ?, save_rev = save_rev + 1 WHERE id = ?')->execute([time(), $s['id']]);
+            $q = $db->prepare('SELECT save_rev FROM users WHERE id = ?');
+            $q->execute([$s['id']]);
+            aod_out(['ok' => 1, 'rev' => (int)$q->fetchColumn()]);
         }
         case 'logout': {
             $t = $in['token'] ?? null;

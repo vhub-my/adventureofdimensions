@@ -11,6 +11,8 @@
 //   {a:'gm_act', token, id, op, pass?, confirm?} -> {ok, ...} | {err:'denied'|'limit'|'nouser'|'self'|'admin'|'badpass'|'confirm'|'state'}
 //        op: approve | reject (pending only) | suspend | unsuspend | logout | password (GM-set or generated
 //        temporary password, returned once as {pass}) | delete (confirm must equal the account name)
+//        | restore (bak: a backup id from gm_player's p.backups, or 'prev' = the save before the last one; the
+//        current save is kept as a 'restore' backup first, and the game window playing it stops at its next save)
 
 declare(strict_types=1);
 
@@ -167,18 +169,19 @@ function aod_gm(string $a, array $in, PDO $db): void
             $p['n60'] = array_sum(array_map(fn($r) => (int)$r['n'], $all));
             $p['active60'] = count($all);
             $p['devices'] = (int)$r['dev'];
+            $p['backups'] = aod_backups($db, $id);
             aod_out(['ok' => 1, 'now' => $now, 'today' => $today, 'p' => $p, 'log' => aod_gm_logs($db, $r['name'], 20)]);
         }
         case 'gm_act': {
             $op = $in['op'] ?? '';
-            if (!in_array($op, ['approve', 'reject', 'suspend', 'unsuspend', 'logout', 'password', 'delete'], true)) aod_out(['err' => 'bad']);
+            if (!in_array($op, ['approve', 'reject', 'suspend', 'unsuspend', 'logout', 'password', 'delete', 'restore'], true)) aod_out(['err' => 'bad']);
             if (aod_hits('gm:' . $s['lname'], 600) >= AOD_GM_ACTS) aod_out(['err' => 'limit']);
             $id = (int)($in['id'] ?? 0);
             $q = $db->prepare('SELECT id, name, lname, status FROM users WHERE id = ?');
             $q->execute([$id]);
             $u = $q->fetch();
             if (!$u) aod_out(['err' => 'nouser']);
-            if ((int)$u['id'] === (int)$s['id'] && $op !== 'logout') aod_out(['err' => 'self']);
+            if ((int)$u['id'] === (int)$s['id'] && $op !== 'logout' && $op !== 'restore') aod_out(['err' => 'self']);
             if (aod_is_admin($u['lname']) && in_array($op, ['suspend', 'delete', 'password', 'reject'], true)) aod_out(['err' => 'admin']);
             aod_hit('gm:' . $s['lname']);
             $out = ['ok' => 1];
@@ -220,14 +223,51 @@ function aod_gm(string $a, array $in, PDO $db): void
                     if (!is_string($in['confirm'] ?? null) || strtolower($in['confirm']) !== $u['lname']) aod_out(['err' => 'confirm']);
                     $db->prepare('DELETE FROM sessions WHERE uid = ?')->execute([$id]);
                     $db->prepare('DELETE FROM activity WHERE uid = ?')->execute([$id]);
+                    $db->prepare('DELETE FROM save_bak WHERE uid = ?')->execute([$id]);
                     $db->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
                     break;
+                case 'restore': {
+                    $bak = $in['bak'] ?? null;
+                    if ($bak === 'prev') { $q = $db->prepare('SELECT save_prev AS save, save_prev_t AS t FROM users WHERE id = ?'); $q->execute([$id]); }
+                    else { $q = $db->prepare('SELECT save, t FROM save_bak WHERE id = ? AND uid = ?'); $q->execute([(int)$bak, $id]); }
+                    $b = $q->fetch();
+                    $sv = $b && is_string($b['save']) ? json_decode($b['save'], true) : null;
+                    if (!is_array($sv)) aod_out(['err' => 'nobak']);
+                    $summ = json_encode(aod_summary($sv), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    aod_save_backup($db, $id, 'restore');
+                    // a new owner: the game window playing this hero gets 'stale' at its next save and reloads the restored hero
+                    $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ?, summ = ?, save_rev = save_rev + 1, save_own = ? WHERE id = ?')
+                        ->execute([$b['save'], time(), $summ, bin2hex(random_bytes(8)), $id]);
+                    $info = 'from ' . gmdate('Y-m-d H:i', (int)($b['t'] ?? 0)) . ' UTC';
+                    break;
+                }
             }
-            aod_gm_log($db, $s['name'], $op, $u['name'], $op === 'delete' || $op === 'reject' ? 'was ' . $u['status'] : '');
+            aod_gm_log($db, $s['name'], $op, $u['name'], $op === 'delete' || $op === 'reject' ? 'was ' . $u['status'] : ($info ?? ''));
             aod_out($out);
         }
     }
     aod_out(['err' => 'bad']);
+}
+
+// the copies of a hero the game master can go back to: save_bak rows (newest first) and the save before the last one
+function aod_backups(PDO $db, int $uid): array
+{
+    $out = [];
+    $q = $db->prepare('SELECT id, kind, t, save FROM save_bak WHERE uid = ? ORDER BY t DESC LIMIT 40');
+    $q->execute([$uid]);
+    foreach ($q->fetchAll() as $r) {
+        $sv = json_decode((string)$r['save'], true);
+        $sm = is_array($sv) ? aod_summary($sv) : [];
+        $out[] = ['id' => (int)$r['id'], 'kind' => $r['kind'], 't' => (int)$r['t'], 'lv' => (int)($sm['lv'] ?? 0), 'step' => (int)($sm['st'] ?? 0), 'end' => (int)($sm['end'] ?? 0), 'hero' => $sm['h'] ?? '', 'pt' => (int)($sm['pt'] ?? 0)];
+    }
+    $q = $db->prepare('SELECT save_prev, save_prev_t FROM users WHERE id = ?');
+    $q->execute([$uid]);
+    $r = $q->fetch();
+    if ($r && is_string($r['save_prev'])) {
+        $sv = json_decode($r['save_prev'], true);
+        if (is_array($sv)) { $sm = aod_summary($sv); $out[] = ['id' => 'prev', 'kind' => 'prev', 't' => (int)$r['save_prev_t'], 'lv' => (int)$sm['lv'], 'step' => (int)$sm['st'], 'end' => (int)$sm['end'], 'hero' => $sm['h'], 'pt' => (int)$sm['pt']]; }
+    }
+    return $out;
 }
 
 // an easy temporary password for a child to type: word + 4 digits (about 2^20 choices; it is changed after login)
