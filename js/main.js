@@ -1445,7 +1445,7 @@ function groundMove(m, dt, moving) {
   if (fluidAt(m.pos.x, m.pos.y + 0.4, m.pos.z)) m.vel.y = 2.6; else m.vel.y = Math.max(-30, m.vel.y - gravity() * dt);
   const hit = moveBody(m, dt);
   if (hit && m.onGround && moving && !m.burrow) m.vel.y = 8.6;
-  if (m.pos.y < -5) { m.hp = 0; removeMob(m); }
+  if (m.pos.y < -5) { if (m.big) { m.pos.copy(m.home); m.pos.y += 2; m.vel.set(0, 0, 0); } else { m.hp = 0; removeMob(m); } }
 }
 
 // ---- spawning
@@ -1568,7 +1568,8 @@ function summonBoss(zone) {
   const a = arenaOf(zone); if (!a) return;
   for (const m of mobs) if (m.boss && m.zone === zone) return;
   const sp = a.spawn || [a.x + 5, a.y + 1, a.z + 5], def = mobDef(zone, BOSS);
-  const m = makeMob(zone, BOSS, sp[0], groundAt(sp[0], sp[1] + 4, sp[2]) + (def.fly ? 2.5 : 0), sp[2], true, net.id + ':b' + (++mobSeq), null);
+  const gy = groundAt(sp[0], sp[1] + 4, sp[2]), by = gy > 1 && Math.abs(gy - sp[1]) < 8 ? gy : sp[1]; // the ground may not be loaded yet
+  const m = makeMob(zone, BOSS, sp[0], by + (def.fly ? 2.5 : 0), sp[2], true, net.id + ':b' + (++mobSeq), null);
   const rematch = P.step > bossIdx(zone), n = partyNear(a.x, a.z, 50);
   m.maxHp = Math.round(m.maxHp * (1 + 0.6 * (n - 1)) * (rematch && n > 1 ? 1.25 : 1)); m.hp = m.maxHp; m.home.set(a.x, a.y, a.z);
   sfx.boss(); stinger('boss_appear'); banner(m.name, rematch ? 'returns for a rematch!' : 'has awakened!'); shake = 0.8;
