@@ -67,7 +67,7 @@ const kidId = parseInt(kidPid.slice(1), 36);
 
 // ---- the bag: big for the game master only
 ok(await gm.evaluate(() => AOD.P.bag.length) === 160, 'game master bag has 160 slots');
-ok(await kid.evaluate(() => AOD.P.bag.length) === 30, 'normal player bag stays at 30');
+ok(await kid.evaluate(() => AOD.P.bag.length === AOD.R.bagFor(AOD.P) && AOD.P.bag.length < 160), 'normal player bag follows their level (30 + 10 every 10 levels)');
 
 // ---- forged game master commands from a normal player are ignored
 await gm.evaluate(() => AOD.teleport(700, 70, 600)); await sleep(500);

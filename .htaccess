@@ -2,7 +2,7 @@
 # deploy ever ships with ?v=dev, "no-cache" still makes phones revalidate them (a cheap 304) instead of mixing old and
 # new modules, which breaks the game until the cache expires.
 <IfModule mod_headers.c>
-  <FilesMatch "\.(html|php|js|webmanifest)$">
+  <FilesMatch "\.(html|php|js|json|webmanifest)$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
   Header always set X-Content-Type-Options "nosniff"

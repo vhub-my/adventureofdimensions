@@ -12,7 +12,7 @@ export const CHANGELOG = [
       'Laser Grid: red lines cross the stage twice. Stand in a gap between the lines.',
       'Find a safe spot! When the whole stage glows red, run into a green circle of light before it goes off.',
       'Some bosses get dizzy after a big move. When you see "Dizzy! Hit it now!" they take extra damage for a few seconds.',
-      'The music now plays real recorded instruments (harp, flute, violin, trumpet, choir and more) instead of beeps. They download while the game loads, about 2 MB.',
+      'The music now plays real recorded instruments (harp, flute, violin, trumpet, choir and more) instead of beeps. They load in while the game starts.',
     ],
   },
   {

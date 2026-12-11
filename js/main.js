@@ -4678,9 +4678,10 @@ addEventListener('keydown', () => { if (mode === 'title' && $('title').classList
 // synth, and keeps it if the download fails. A thin bar under the title's music button shows progress.
 {
   const b = $('bMusic');
-  if (b) { b.classList.add('mload'); b.style.setProperty('--mp', '0'); }
+  const end = () => { if (b) { b.classList.remove('mload'); b.removeAttribute('title'); } };
+  if (b) { b.classList.add('mload'); b.style.setProperty('--mp', '0'); b.title = 'Loading the music instruments…'; }
   Music.loadSamples('assets/music/', (s) => { if (b && s.totalBytes) b.style.setProperty('--mp', Math.min(1, s.bytes / s.totalBytes).toFixed(3)); })
-    .then(() => { if (b) b.classList.remove('mload'); }, () => { if (b) b.classList.remove('mload'); });
+    .then(end, end);
 }
 onTap('bMusic', () => { setMusicOn(!musicOn); if (musicOn && mode === 'title') { musicWant = ''; setMusic(titleTune()); } });
 // after logging in: join a realm, then load the hero or begin the story
