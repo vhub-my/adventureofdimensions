@@ -726,10 +726,12 @@ export function partyCount(P, type, v = 1) {
   else P.party[type] = (P.party[type] || 0) + v;
   return PARTY_QUESTS.filter((q) => q.type === type && partyState(P, q) === 2 && !P.partyDone[q.id]);
 }
+// a party quest's reward for this hero now: xpF level bars of XP
+export function partyReward(P, q) { const r = q.reward || {}; if (r.xpF == null) return r; const { xpF, ...o } = r; return { ...o, xp: Math.round(xpF * xpNeed(P.level)) }; }
 export function claimParty(P, id, stats) {
   const q = partyById(id); if (!q) return no('Unknown quest.');
   if (partyState(P, q) !== 2) return no(P.partyDone[id] ? 'Already claimed.' : 'Not finished yet.');
-  P.partyDone[id] = 1; return { ok: true, msg: `Party quest complete: ${q.name}`, ...grant(P, q.reward, stats) };
+  P.partyDone[id] = 1; return { ok: true, msg: `Party quest complete: ${q.name}`, ...grant(P, partyReward(P, q), stats) };
 }
 
 // one-line summary used on the title screen and party list

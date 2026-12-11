@@ -186,7 +186,7 @@ function mobOffense(P, st, mob, kind, guard = 0) {
 function fight(P, def, lvl, kind, party = 1) {
   const st = R.calcStats(P);
   const ms = R.mobStats(lvl, def, kind);
-  const hpMul = kind === 'boss' ? 1 + 0.6 * (party - 1) : kind === 'mob' ? 1 : 1 + 0.5 * (party - 1);
+  const hpMul = kind === 'boss' ? 1 + 0.8 * (party - 1) : kind === 'mob' ? 1 + 0.25 * (party - 1) : 1 + 0.7 * (party - 1); // main.js summonBoss / spawn: mates near add 25% to ordinary monsters
   const mob = { ...def, elem: def.elem === 'random' ? 'none' : def.elem, dmg: ms.dmg, r: kind === 'mob' ? 0.8 : 2.2 };
   const big = kind !== 'mob';
   // a kid fights with the hero's own element and only switches when the monster resists it or is immune

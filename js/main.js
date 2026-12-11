@@ -1972,7 +1972,8 @@ function players() {
   return l;
 }
 // heroes standing near a point (me included when I am there)
-function partyNear(x, z, r) { let n = Math.hypot(P.pos.x - x, P.pos.z - z) < r ? 1 : 0; for (const o of others.values()) if (Math.hypot(o.pos.x - x, o.pos.z - z) < r) n++; return Math.max(1, n); }
+// heroes near a spot (the game master watching does not count, so a boss does not grow because of them)
+function partyNear(x, z, r) { let n = Math.hypot(P.pos.x - x, P.pos.z - z) < r ? 1 : 0; for (const o of others.values()) if (!o.gm && Math.hypot(o.pos.x - x, o.pos.z - z) < r) n++; return Math.max(1, n); }
 const inParty = () => { for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) return true; return false; };
 // party quests count only while at least two heroes are together
 function partyTick(type, v) {
@@ -2045,7 +2046,7 @@ function killMob(m) {
     const c = makeMob(m.zone, m.code, m.pos.x + (i ? 1 : -1), m.pos.y + 0.5, m.pos.z, true, net.id + ':s' + (++mobSeq), null, { lvl: Math.max(1, m.lvl - 2), elem: m.elem, child: true, hpMul: 0.4 });
     c.aggro = true;
   }
-  net.send(ev); creditKill(ev); removeMob(m);
+  net.send(ev); creditKill(ev, true); removeMob(m);
   if (m.kind === 'totem' && m.ritual >= 0) totemBroken(m);
   if (m.ritual >= 0 && m.kind === 'mob') waveCheck(m.ritual);
   if (m.rift) riftCheck();
@@ -2065,13 +2066,17 @@ function storyKillNearby(ev) {
   if (kind === 'boss') return s.type === 'boss' && s.zone === ev.z;
   return false;
 }
-function creditKill(ev) {
+// hit: this hero struck the monster. Party balance: ordinary monsters' XP is shared out among the friends nearby (each
+// still gets a bit more than a fair share), so a party does not level 2-5x faster than a hero alone; minis and guardians
+// give everyone full XP. The catch-up bonus for heroes behind the dimension only pays in full for monsters they hit.
+function creditKill(ev, hit = false) {
   if (Math.hypot(ev.x - P.pos.x, ev.zz - P.pos.z) > 55) return;
   const def = mobDef(ev.z, ev.k); if (!def) return;
   sfx.kill(kindOf(ev.k) !== 'mob', ev.x, ev.zz);
   const kind = kindOf(ev.k), pos = new V3(ev.x, (ev.y || P.pos.y) + 1, ev.zz), short = def.name.split(',')[0];
   let mates = 0; for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) mates++;
-  gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * (1 + 0.1 * mates) * (nightF > 0.6 ? 1.25 : 1) * R.catchUpXp(P, ev.z));
+  const share = kind === 'mob' ? (1 + 0.15 * mates) / (1 + mates) : 1 + 0.1 * mates, cu = R.catchUpXp(P, ev.z);
+  gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * share * (nightF > 0.6 ? 1.25 : 1) * (hit ? cu : Math.min(cu, 1.2)));
   const coins = Math.round((+ev.c || 0) * (ev.ch ? 0.4 : 1) * (1 + ST.coin / 100));
   spillCoins(pos, coins); bookKill(ev.z, ev.k);
   if (P.pet && P.pet.out) petXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * 0.6);
@@ -3079,7 +3084,7 @@ function spawnMobs(dt) {
       const x = l.x + 0.5, zz = l.z + 0.5, d = mobDef(z, code);
       const m = makeMob(z, code, x, groundAt(x, Math.min(WH - 3, l.y + 5), zz) + (d.fly ? 2 : 0), zz, true, net.id + ':e' + (++mobSeq), null);
       m.aggro = false; m.home.set(x, l.y, zz); miniCd[key] = time + 20;
-      m.maxHp = Math.round(m.maxHp * (1 + 0.5 * (partyNear(x, zz, 50) - 1))); m.hp = m.maxHp;
+      m.maxHp = Math.round(m.maxHp * (1 + 0.7 * (partyNear(x, zz, 50) - 1))); m.hp = m.maxHp;
     });
   }
   if (specialKey()) return; // the special areas have their own monsters
@@ -3103,7 +3108,10 @@ function spawnMobs(dt) {
     if (fly) y = Math.max(sy, above === B.WATER || above === B.LAVA ? SEA + 2 : sy) + 2.5;
     else if (above !== B.AIR) return;
   }
-  makeMob(zone, ti, x, y, z, true, net.id + ':' + (++mobSeq), null);
+  const nm = makeMob(zone, ti, x, y, z, true, net.id + ':' + (++mobSeq), null);
+  // friends close by: tougher monsters, so the quicker heroes do not finish every one before the others get there
+  let fr = 0; for (const o of others.values()) if (isMate(o) && !o.gm && o.pos.distanceTo(P.pos) < 40) fr++;
+  if (fr && nm) { nm.maxHp = Math.round(nm.maxHp * (1 + 0.25 * fr)); nm.hp = nm.maxHp; }
   UI.tip('mob');
 }
 // ---- the potion-only areas: their own monsters, and a titan waiting in each one's arena
@@ -3139,7 +3147,7 @@ function spawnSpecial(dt) {
     const d = sp.boss, y = d.swim || d.fly ? ar.y + 3 : ar.y + 0.05;
     const m = makeMob(zone, TITAN, ar.x, y, ar.z, true, net.id + ':t' + (++mobSeq), null);
     m.home.set(ar.x, y, ar.z); m.aggro = true; titanCd[zone] = time + 30;
-    m.maxHp = Math.round(m.maxHp * (1 + 0.5 * (partyNear(ar.x, ar.z, 50) - 1))); m.hp = m.maxHp;
+    m.maxHp = Math.round(m.maxHp * (1 + 0.7 * (partyNear(ar.x, ar.z, 50) - 1))); m.hp = m.maxHp;
     fx.ritual('bossArrive', { pos: m.pos, r: 7, color: d.accent }); sfx.boss(); shake = Math.max(shake, 0.6);
     bannerAll(d.name.split(',')[0] + ' awakens!', 'Titan of the ' + (a.name || 'deep'));
     return;
@@ -3225,6 +3233,9 @@ function updateArenas() {
       else if (rw.owner && rw.wave < 3 && d < a.r + 16 && !P.down) { if (time - rw.stallT > 3) { rw.stallT = time; waveCheck(z); } }
       else if (time - rw.stallT > 10) { rw.stallT = 0; resetRitual(z); }
     }
+    // lit braziers with no guardian (the hero who lit them left, or gave up): go dark again after 2 minutes
+    if (a.kind === 'light' && rw && rw.lit.size && !mobs.some((m) => m.boss && m.zone === z)) { if (!rw.litT) rw.litT = time; else if (time - rw.litT > 120) { rw.litT = 0; resetRitual(z); } }
+    else if (rw) rw.litT = 0;
     if (d > a.r + 16) continue;
     const r = ritOf(z);
     if (!r.hinted && d < a.r + 6 && !ritualBlock(z)) { r.hinted = true; const ar = ZONE_INFO[z].boss.arena; if (ar) toast(`${ar.name}: ${ar.text}`, '#ffd75e'); }
@@ -3249,7 +3260,7 @@ function summonBoss(zone) {
   const gy = groundAt(sp[0], sp[1] + 4, sp[2]), by = gy > 1 && Math.abs(gy - sp[1]) < 8 ? gy : sp[1]; // the ground may not be loaded yet
   const m = makeMob(zone, BOSS, sp[0], by + (def.fly ? 2.5 : 0), sp[2], true, net.id + ':b' + (++mobSeq), null);
   const rematch = P.step > bossIdx(zone), n = partyNear(a.x, a.z, 50);
-  m.maxHp = Math.round(m.maxHp * (1 + 0.6 * (n - 1)) * (rematch && n > 1 ? 1.25 : 1)); m.hp = m.maxHp; m.home.set(a.x, a.y, a.z);
+  m.maxHp = Math.round(m.maxHp * (1 + 0.8 * (n - 1)) * (rematch && n > 1 ? 1.25 : 1)); m.hp = m.maxHp; m.home.set(a.x, a.y, a.z);
   sfx.boss(); stinger('boss_appear'); banner(m.name, rematch ? 'returns for a rematch!' : 'has awakened!'); shake = 0.8;
   fx.ritual('bossArrive', { pos: m.pos, r: 6, color: m.def.accent || 0xb44cff });
   net.send({ t: 'boss', n: m.name, s: rematch ? 'returns for a rematch!' : 'has awakened!', x: r2(m.pos.x), y: r2(m.pos.y), z: r2(m.pos.z), c: m.def.accent || 0xb44cff });
@@ -3258,7 +3269,7 @@ function summonAvatar(e) {
   const t = world.temples[e], code = AVATAR + ELEM_ORDER.indexOf(e);
   if (mobs.some((m) => m.code === code)) return;
   const m = makeMob(t.zone, code, t.x + 4.5, t.y + 1, t.z + 4.5, true, net.id + ':a' + (++mobSeq), null, { lvl: Math.max(AVATARS[e].lvl, Math.min(P.level, AVATARS[e].lvl + 6)) });
-  m.maxHp = Math.round(m.maxHp * (1 + 0.6 * (partyNear(t.x, t.z, 50) - 1))); m.hp = m.maxHp; m.home.set(t.x, t.y, t.z);
+  m.maxHp = Math.round(m.maxHp * (1 + 0.8 * (partyNear(t.x, t.z, 50) - 1))); m.hp = m.maxHp; m.home.set(t.x, t.y, t.z);
   sfx.boss(); stinger('boss_appear'); banner(m.name, 'The trial begins!'); shake = 0.6; fx.pillar(m.pos.x, m.pos.y, m.pos.z, 2.5, elemColor(e), 26);
   net.send({ t: 'boss', n: m.name, s: 'The trial begins!', x: r2(m.pos.x), y: r2(m.pos.y), z: r2(m.pos.z), c: elemColor(e) });
 }
@@ -3276,7 +3287,7 @@ const riftOf = (z) => world.rifts && world.rifts[z];
 function openRift(z) {
   const s = riftOf(z);
   if (rift) return;
-  if (partyNear(s.x, s.z, 24) < 2) { say('Rift Stone', ['The stone crackles with storm light, but it will not open for one hero alone.', 'Two or more heroes must stand here together. Host or join a party from the title screen, then come back.']); UI.tip('rift'); return; }
+  if (partyNear(s.x, s.z, 24) < 2) { say('Rift Stone', ['The stone crackles with storm light, but it will not open for one hero alone.', 'Two or more heroes must stand here together. Invite a friend from Menu > Players & party, then come back.']); UI.tip('rift'); return; }
   if (P.level < D.zoneLevel(z) - 6) { say('Rift Stone', [`The storm beyond is fierce — level ${D.zoneLevel(z)} or more is wise.`]); }
   riftEvent({ t: 'rift', z, s: 'open' }); net.send({ t: 'rift', z, s: 'open' });
   rift.owner = true; rift.t = 0; later(3, () => nextRiftWave());
@@ -3286,7 +3297,7 @@ function nextRiftWave() {
   const s = riftOf(rift.z), zi = ZONE_INFO[rift.z];
   rift.wave++;
   if (rift.wave <= 3) {
-    const n = 3 + 2 * partyNear(s.x, s.z, 40) + rift.wave;
+    const n = 3 + 2 * (partyNear(s.x, s.z, 40) - 1) + rift.wave;
     bannerAll(`Storm Rift — wave ${rift.wave} of 3`, 'Hold the stone together!');
     fx.party('wave', { pos: [s.x + 0.5, s.y + 1, s.z + 0.5], r: 10, n: rift.wave });
     for (let i = 0; i < n; i++) {
@@ -3297,7 +3308,7 @@ function nextRiftWave() {
   } else {
     bannerAll('A Rift Horror tears through!', 'Defeat it together');
     const m = makeMob(rift.z, HORROR, s.x + 0.5, s.y + 3, s.z + 0.5, true, net.id + ':h' + (++mobSeq), null);
-    m.maxHp = Math.round(m.maxHp * (1 + 0.5 * (partyNear(s.x, s.z, 40) - 1))); m.hp = m.maxHp; m.home.set(s.x, s.y, s.z); m.rift = true; m.bound = true;
+    m.maxHp = Math.round(m.maxHp * (1 + 0.7 * (partyNear(s.x, s.z, 40) - 1))); m.hp = m.maxHp; m.home.set(s.x, s.y, s.z); m.rift = true; m.bound = true;
     fx.ritual('bossArrive', { pos: m.pos, r: 6, color: 0x9a6aff });
   }
 }
@@ -3306,11 +3317,11 @@ function riftCheck() {
   if (mobs.some((m) => m.mine && m.rift && m.kind === 'mob')) return;
   later(1.5, () => nextRiftWave());
 }
-function riftEvent(d) {
+function riftEvent(d, from) {
   const z = num(d.z, -1) | 0, s = riftOf(z); if (!s) return;
   if (d.s === 'open') {
     if (rift && rift.fx) rift.fx.stop();
-    rift = { z, wave: 0, owner: false, t: 0, fx: fx.party('riftOpen', { pos: [s.x + 0.5, s.y + 1, s.z + 0.5], r: 8 }) };
+    rift = { z, wave: 0, owner: false, t: 0, by: from != null ? String(from) : null, gone: 0, fx: fx.party('riftOpen', { pos: [s.x + 0.5, s.y + 1, s.z + 0.5], r: 8 }) };
     if (Math.hypot(P.pos.x - s.x, P.pos.z - s.z) < 60) { banner('The Storm Rift opens!', 'Stay together — the storm is coming'); sfx.boss(); }
   } else if (d.s === 'close') closeRift(d.ok);
 }
@@ -3336,7 +3347,11 @@ function riftReward(z) {
 function updateRift(dt) {
   if (!rift) return;
   rift.t += dt;
-  if (!rift.owner) return;
+  if (!rift.owner) { // the hero who opened it left the game: the storm dies down instead of hanging in the air for ever
+    rift.gone = rift.by && !net.peers[rift.by] ? rift.gone + dt : 0;
+    if (rift.gone > 6) closeRift(false);
+    return;
+  }
   const s = riftOf(rift.z);
   if (Math.hypot(P.pos.x - s.x, P.pos.z - s.z) > 70 || rift.t > 420) { net.send({ t: 'rift', z: rift.z, s: 'close' }); closeRift(false); }
 }
@@ -3458,7 +3473,7 @@ function syncPeers() {
     if (mode === 'play') {
       // live progress (one step) is shared by everyone; a bigger catch-up only flows from the party's host
       if (!isMatePid(pid) || o.gm || account.test) { /* only party members share quest progress; the game master's story stays apart */ }
-      else if (s.q === P.step + 1) adoptStep(s.q);
+      else if (s.q === P.step + 1) { if (o.tgt.distanceTo(P.pos) < 80) adoptStep(s.q); } // only when the friend is close: you were there for it
       else if (s.q > P.step && s.ho && !net.host) askCatchUp(s.q); // a bigger jump: ask first, so a younger player's story isn't skipped silently
       else if (s.q === P.step && s.kc > P.kc && quest[P.step] && quest[P.step].type === 'kill') { P.kc = s.kc; if (P.kc >= quest[P.step].n) advance(); }
     }
@@ -3551,7 +3566,7 @@ function netEvent(d, from) {
     case 'bca': if (Math.hypot(P.pos.x - num(d.x), P.pos.z - num(d.z)) < 70) callout(String(d.n || '').slice(0, 40), String(d.a || '').slice(0, 40), num(d.c, 0xffd75e), !!d.b); break;
     case 'bfx': bossFxNet(d); break;
     case 'rit': ritEvent(d); break;
-    case 'rift': riftEvent(d); break;
+    case 'rift': riftEvent(d, from); break;
     case 'revived': if (Array.isArray(d.by) && d.by.includes(net.id)) { partyTick('revives'); toast('You revived a teammate!', '#7dff8a'); } break;
     case 'mfx': if (MFX_KINDS.has(d.k)) fx.mobFx(d.k, { a: d.a, b: d.b, pos: d.a, r: clamp(num(d.r, 6), 1, 20), color: d.c === undefined ? undefined : num(d.c) }); break;
     case 'proj': spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: d.p[3], vy: d.p[4], vz: d.p[5], c: num(d.c, 0xffffff), g: num(d.g), rad: num(d.r), enemy: !!d.e, dmg: num(d.d), life: d.e ? 3 : d.l ? clamp(num(d.l, 2.2), 0.3, 4) : 2.2, wq: clamp(num(d.q), 0, 1), st: STYLE_ID[d.s], me: ELEM_ORDER[d.me], hs: typeof d.hs === 'string' ? d.hs : '' }); break;
@@ -3559,7 +3574,7 @@ function netEvent(d, from) {
     case 'slam': fx.ring(d.x, d.y, d.z, d.r, d.c); sfx.slam(num(d.x), num(d.z)); if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 30) shake = Math.max(shake, 0.5); if (!P.down && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < d.r && Math.abs(P.pos.y - d.y) < 2.2 && P.onGround) hurtPlayer(num(d.d), d, ELEM_ORDER[d.e]); break;
     case 'mark': fx.marker(num(d.x), num(d.y), num(d.z), clamp(num(d.r, 3), 0.5, 12), num(d.c, 0xffffff), clamp(num(d.d, 1), 0.2, 3)); break;
     case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); if (d.k === 'cast' && Array.isArray(o.pos)) Sfx.play(o.ult ? 'ult' : 'skill', sfxAt(num(o.pos[0]), num(o.pos[2]), { peer: true, elem: ELEMENTS[o.elem] ? o.elem : 'none', kind: 'nova', hero: p && p.hero })); break; }
-    case 'kill': if (isMatePid(from) || helped.has(d.id) || storyKillNearby(d)) creditKill(d); helped.delete(d.id); break;
+    case 'kill': if (isMatePid(from) || helped.has(d.id) || storyKillNearby(d)) creditKill(d, helped.has(d.id)); helped.delete(d.id); break;
     case 'rtc': voice.onSignal(from, d); break;
     case 'pvp': pvpReceive(d, from); break;
     case 'pvpko': arenaWin(d); break;
@@ -3957,7 +3972,8 @@ function helperTick() {
     if (time - (helpNearT.get(pid) || -99) > 25 || helpPaid.has(pid + ':' + prev)) continue;
     helpPaid.add(pid + ':' + prev);
     const st = quest[prev] || {}, f = HELP_STEP[st.type] ?? 0.08, big = f >= 0.12;
-    const r = R.grant(P, { xp: Math.round(D.xpNeed(P.level) * f), coins: Math.round((big ? 12 : 4) + P.level * (big ? 2 : 0.5)) }, ST);
+    let behind = 0; for (const b of others.values()) if (isMate(b) && b.q >= 0 && b.q < P.step) behind++;
+    const r = R.grant(P, { xp: Math.round(D.xpNeed(P.level) * Math.min(0.3, f / Math.max(1, behind))), coins: Math.round((big ? 12 : 4) + P.level * (big ? 2 : 0.5)) }, ST);
     if (big) P.counts.helps = (P.counts.helps || 0) + 1;
     if (big) stinger('quest'); sfx.coin();
     announce(r, `Helper reward: ${o.name || 'your friend'} finished a quest!`);
@@ -3993,7 +4009,7 @@ function checkStep() {
 // joining a party that is further along in the story: offer to skip ahead (once per party), or keep your own story
 let catchUp = { party: null, ans: null };
 function askCatchUp(n) {
-  const key = net.partyId || net.room || 'p';
+  const key = (net.party && net.party.id != null ? 'p' + net.party.id : '') + '@' + (net.room || '');
   if (catchUp.party !== key) catchUp = { party: key, ans: null };
   if (catchUp.ans === 'yes') { adoptStep(n); return; }
   if (catchUp.ans || $('catchPop') || mode !== 'play') return;
@@ -4003,7 +4019,18 @@ function askCatchUp(n) {
   d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sfx.ui(); catchUp.ans = b.dataset.a; d.remove(); if (catchUp.ans === 'yes') adoptStep(n); else toast('You keep your own story. You can still fight together!', '#9fe0ff'); });
   exitLock(); document.body.append(d);
 }
-function adoptStep(n) { n = Math.min(n, quest.length); if (n <= P.step) return; while (P.step < n) advance(true); toast('Your party\'s quest moved forward', '#ffd75e'); }
+function adoptStep(n) {
+  n = Math.min(n, quest.length); if (n <= P.step) return;
+  const from = P.step, lv = P.level, sp = P.sp, co = P.coins;
+  while (P.step < n) advance(true);
+  if (n - from < 2) { toast('Your party\'s quest moved forward', '#ffd75e'); return; }
+  // a big jump: show what the hero got, so the skipped story is not a silent mystery
+  const g = [P.level > lv ? `Level ${lv} → ${P.level}` : '', P.sp > sp ? `+${P.sp - sp} skill points` : '', P.coins > co ? `+${P.coins - co} coins` : ''].filter(Boolean);
+  const d = document.createElement('div'); d.id = 'catchPop';
+  d.innerHTML = `<div class="news-card"><h2>You caught up with your party!</h2><p>You skipped ${n - from} quests.</p>${g.length ? `<ul>${g.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}<p>Now on: ${quest[P.step] ? quest[P.step].text : 'the end of the story'}</p><p>Open Skills to spend your new points!</p><div class="row"><button class="gold" data-a="ok">Let's go!</button></div></div>`;
+  d.addEventListener('click', (e) => { if (e.target.closest('button')) { sfx.ui(); d.remove(); } });
+  if (!$('catchPop')) { exitLock(); document.body.append(d); }
+}
 function drawShards() {
   const el = $('shards'); el.innerHTML = ''; const n = shardCount();
   for (const z of SHARD_ZONES) { const i = document.createElement('i'); if (shardWon(z)) { i.className = 'on'; i.style.setProperty('--c', ZONE_INFO[z].shardColor); } i.title = ZONE_INFO[z].shard + (shardWon(z) ? '' : ' (not yet)'); el.append(i); }
@@ -4617,7 +4644,7 @@ const G = {
   voiceMute(b) { voice.setMuted(b === undefined ? !voice.muted : !!b); },
   helpMate: () => toggleHelp(),
   partyFocus: (pid) => setPartyFocus(pid),
-  party: () => ({ ...partyPublic(), on: !!(net.party && net.party.members && net.party.members.length > 1), size: net.party && net.party.members ? net.party.members.length : 1, quests: (D.PARTY_QUESTS || []).map((q) => { const [have, need] = R.partyProgress(P, q); return { id: q.id, name: q.name, text: q.text, have, need, state: R.partyState(P, q), reward: q.reward }; }) }),
+  party: () => ({ ...partyPublic(), on: !!(net.party && net.party.members && net.party.members.length > 1), size: net.party && net.party.members ? net.party.members.length : 1, quests: (D.PARTY_QUESTS || []).map((q) => { const [have, need] = R.partyProgress(P, q); return { id: q.id, name: q.name, text: q.text, have, need, state: R.partyState(P, q), reward: R.partyReward(P, q) }; }) }),
   claimParty(id) { const r = R.claimParty(P, id, ST); if (r.ok) { stinger('quest'); sfx.coin(); announce(r, 'Party quest complete!'); recalc(); saveGame(); } return r; },
   track(id) { P.track = id || null; saveGame(); }, tracked: () => P.track || null,
   setQuality(q) { store.set('aod_gfx', String(q)); if (skyFx && skyFx.setQuality) skyFx.setQuality(q); },
@@ -4662,7 +4689,7 @@ function partyPublic() {
   const pt = net.party; if (!pt || !Array.isArray(pt.members)) return { members: [], leader: false, invites: net.invites.slice() };
   const members = pt.members.map((pid) => {
     const me = String(pid) === String(net.id), r = net.roster[pid] || {}, o = others.get(pid) || others.get(String(pid));
-    return { pid, me, leader: String(pt.leader) === String(pid), name: me ? P.name : (pt.names && pt.names[pid]) || r.name || net.names[pid] || 'Hero', hero: me ? P.hero : r.hero || (o && o.hero) || 'leo', lvl: me ? P.level : r.lvl || (o && o.lv) || 1, zone: me ? curZone : r.zone, online: me || !!r.name, quest: me ? (quest[P.step] ? quest[P.step].text : '') : o && o.q >= 0 && quest[o.q] ? quest[o.q].text : '', behind: !me && !!o && o.q >= 0 && o.q < P.step, step: me ? P.step : o && o.q >= 0 ? o.q : -1, focus: partyFocus() === String(pid) };
+    return { pid, me, leader: String(pt.leader) === String(pid), name: me ? P.name : (pt.names && pt.names[pid]) || r.name || net.names[pid] || 'Hero', hero: me ? P.hero : r.hero || (o && o.hero) || 'leo', lvl: me ? P.level : r.lvl || (o && o.lv) || 1, zone: me ? curZone : r.zone, online: me || (!!r.name && !(pt.away || []).map(String).includes(String(pid))), quest: me ? (quest[P.step] ? quest[P.step].text : '') : o && o.q >= 0 && quest[o.q] ? quest[o.q].text : '', behind: !me && !!o && o.q >= 0 && o.q < P.step, step: me ? P.step : o && o.q >= 0 ? o.q : -1, focus: partyFocus() === String(pid) };
   });
   return { members, leader: String(pt.leader) === String(net.id), invites: net.invites.slice() };
 }
@@ -5569,14 +5596,14 @@ function royalInteract(add) {
 }
 
 // network runs on a timer so the party stays alive even while the tab is in the background
-setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 200);
+setInterval(() => { if (mode === 'play') net.tick(0.2, netState, onNetEvents); }, 200);
 buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
 window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)

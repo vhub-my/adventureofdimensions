@@ -3,6 +3,19 @@
 
 export const CHANGELOG = [
   {
+    v: '2.3', date: '11 Dec 2026', title: 'Fairer parties',
+    items: [
+      'Phone went to sleep? You now keep your place in the party for over two minutes (friends see you as "away"), instead of dropping out after a few seconds.',
+      'If the party leader goes away, the lead passes to a friend who is still playing, and a Storm Rift or lit braziers no longer get stuck when the hero who started them leaves.',
+      'Fairer XP in a party: monster XP is shared between the friends nearby (bosses and mini bosses still give everyone full XP), so the whole party grows at a steady pace together.',
+      'The big catch-up bonus for heroes who are behind now pays in full only for monsters you hit yourself, so join in the fight!',
+      'Party quest rewards now grow with your level, and helper rewards are shared when you help several friends.',
+      'Bosses, mini bosses and monsters are a little tougher when friends fight together, so everyone gets a turn.',
+      'Skip ahead to your party\'s story and a card now shows everything you gained. Story progress from a friend only reaches you when you are near them.',
+      'The coach card and the stronger-gear message now only pop up in Valley City and the camps, not out in the wild. The Leave castle button now sits under the map.',
+    ],
+  },
+  {
     v: '2.2', date: '11 Dec 2026', title: 'City map and handy hints',
     items: [
       'A detailed map of Valley City: open the map inside the city to see every shop, the smith, the inn, the castle, the gates and your own home. Switch between City and World with the tabs.',

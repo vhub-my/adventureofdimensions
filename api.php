@@ -83,6 +83,7 @@ require __DIR__ . '/server/lib.php';
 const REALM_MAX   = 16;
 const MAX_REALMS  = 60;
 const TIMEOUT     = 12.0;
+const PARTY_GRACE = 150.0; // a party member whose phone locked keeps their place this long (shown as away)
 const NEAR        = 150.0;
 const EV_CAP      = 400;
 const ROSTER_EVERY = 3.0;
@@ -146,8 +147,15 @@ function drop_player(array &$d, string $pid): void
 }
 function purge(array &$d, float $now): void
 {
-    foreach ($d['p'] as $k => $v) if ($now - $v['t'] > TIMEOUT) drop_player($d, (string)$k);
+    foreach ($d['p'] as $k => $v) if ($now - $v['t'] > (($v['pty'] ?? null) !== null ? PARTY_GRACE : TIMEOUT)) drop_player($d, (string)$k);
     $d['inv'] = array_values(array_filter($d['inv'], fn($v) => $now - $v['t'] < INVITE_TTL));
+    // a leader whose phone went to sleep hands the lead (and so the party boss) to a member who is still here
+    foreach ($d['pt'] as &$T) {
+        $L = $T['leader'];
+        if ($now - ($d['p'][$L]['t'] ?? 0) <= TIMEOUT) continue;
+        foreach ($T['members'] as $m) if ($now - ($d['p'][$m]['t'] ?? 0) <= TIMEOUT) { $T['leader'] = $m; break; }
+    }
+    unset($T);
 }
 function party_view(array $d, string $pid): ?array
 {
@@ -155,8 +163,9 @@ function party_view(array $d, string $pid): ?array
     if ($id === null || !isset($d['pt'][$id])) return null;
     $P = $d['pt'][$id];
     $names = [];
-    foreach ($P['members'] as $m) $names[$m] = $d['p'][$m]['nm'] ?? '?';
-    return ['id' => $id, 'leader' => $P['leader'], 'members' => $P['members'], 'names' => $names];
+    $away = []; $now = microtime(true);
+    foreach ($P['members'] as $m) { $names[$m] = $d['p'][$m]['nm'] ?? '?'; if ($now - ($d['p'][$m]['t'] ?? 0) > TIMEOUT) $away[] = $m; }
+    return ['id' => $id, 'leader' => $P['leader'], 'members' => $P['members'], 'names' => $names, 'away' => $away];
 }
 function party_op(array &$d, string $me, $op, float $now): ?string
 {
@@ -298,7 +307,7 @@ function reply(array &$d, string $me, int $since, float $now, ?string $pe, bool 
     $players = [];
     foreach ($d['p'] as $k => $v) {
         $k = (string)$k;
-        if ($k === $me || $v['s'] === null) continue;
+        if ($k === $me || $v['s'] === null || $now - $v['t'] > TIMEOUT) continue;
         if (in_array($k, $members, true) || hypot($v['x'] - $P['x'], $v['z'] - $P['z']) <= NEAR) $players[$k] = $v['s'];
     }
     $ev = [];

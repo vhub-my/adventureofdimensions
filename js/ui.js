@@ -1781,7 +1781,7 @@ export function initUI(G) {
           if (m.leader) extra.append(svgEl(UIC.crown, 'crown'));
           const pr = v.peers && v.peers[pid];
           if (v.on && (m.me || pr)) extra.append(svgEl(m.me ? (v.muted ? UIC.micMuted : UIC.micOn) : pr && pr.connected ? (gcall('muted', m.pid) ? UIC.mute : UIC.micOn) : UIC.micOff, 'vc'));
-          const mid = add(el('div', 'mid'), add(el('b', null, String(m.name || 'Hero')), m.me ? el('small', null, '(you)') : null, m.leader ? el('small', null, 'Leader') : null), el('span', null, `${heroName(m.hero)} · Lv ${m.lvl || 1}`));
+          const mid = add(el('div', 'mid'), add(el('b', null, String(m.name || 'Hero')), m.me ? el('small', null, '(you)') : null, m.leader ? el('small', null, 'Leader') : null, !m.online ? el('small', null, 'away') : null), el('span', null, `${heroName(m.hero)} · Lv ${m.lvl || 1}`));
           if (m.mh) { const h = pbar(Math.max(0, Math.round(m.hp || 0)), Math.round(m.mh), ' '); h.classList.add('hp'); mid.append(h); }
           const acts = el('div', 'acts');
           if (m.step >= 0) mid.append(el('span', 'pq', (m.focus ? '★ Party follows · ' : '') + `Story step ${m.step + 1}` + (m.quest ? ': ' + m.quest : '')));

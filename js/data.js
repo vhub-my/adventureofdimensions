@@ -802,18 +802,19 @@ export const SIDE = [
 
 // ------------------------------------------------------------------ party quests (progress only while 2+ heroes play together)
 // type is the party counter that counts toward it: kills, combos, rifts, riftZones, vaults, revives, bosses, minis
+// reward.xpF: the XP is that many of the hero's current level bars (so a low hero is not rocketed up 20 levels)
 export const PARTY_QUESTS = [
-  { id: 'p_kills1', name: 'Better Together', type: 'kills', n: 30, text: 'Defeat 30 monsters with a friend beside you', reward: { xp: 400, coins: 150, sp: 1, items: ['HEAL*3'] } },
-  { id: 'p_combo1', name: 'Elemental Duet', type: 'combos', n: 5, text: 'Trigger 5 element combos: two heroes hit the same monster with two different elements', reward: { xp: 600, sp: 1, items: ['elixir_atk*2'] } },
-  { id: 'p_revive', name: 'No Hero Left Behind', type: 'revives', n: 3, text: 'Revive a fallen friend 3 times', reward: { xp: 500, sp: 1, items: ['acc_bond'] } },
-  { id: 'p_vault1', name: 'Twin Seals', type: 'vaults', n: 1, text: 'Open a Twin Seal vault: two heroes stand on its two rune plates at once', reward: { xp: 1200, sp: 2, coins: 400 } },
-  { id: 'p_rift1', name: 'Into the Storm', type: 'rifts', n: 1, text: 'Close a Storm Rift together (touch a Rift Stone with 2+ heroes nearby)', reward: { xp: 1500, sp: 2, items: ['acc_storm'] } },
-  { id: 'p_mini', name: 'Pack Hunters', type: 'minis', n: 5, text: 'Defeat 5 mini bosses as a party', reward: { xp: 3000, sp: 2, coins: 800, items: ['HEAL*3'] } },
-  { id: 'p_boss', name: 'Guardian Breakers', type: 'bosses', n: 3, text: 'Defeat 3 guardians as a party (rematches count)', reward: { xp: 5000, sp: 3, coins: 1500 } },
-  { id: 'p_kills2', name: 'Unstoppable Team', type: 'kills', n: 300, text: 'Defeat 300 monsters together', reward: { xp: 12000, sp: 3, coins: 3000, items: ['elixir_atk*3', 'elixir_guard*3'] } },
-  { id: 'p_combo2', name: 'Perfect Harmony', type: 'combos', n: 50, text: 'Trigger 50 element combos', reward: { xp: 15000, sp: 4, items: ['acc_rift'] } },
-  { id: 'p_vault2', name: 'Vault Raiders', type: 'vaults', n: 6, text: 'Open 6 Twin Seal vaults', reward: { xp: 20000, sp: 3, items: ['acc_twin'] } },
-  { id: 'p_rift2', name: 'Stormchasers', type: 'riftZones', n: 5, text: 'Close Storm Rifts in 5 different dimensions', reward: { xp: 40000, sp: 5, items: ['acc_heart'] } },
+  { id: 'p_kills1', name: 'Better Together', type: 'kills', n: 30, text: 'Defeat 30 monsters with a friend beside you', reward: { xpF: 0.3, coins: 150, sp: 1, items: ['HEAL*3'] } },
+  { id: 'p_combo1', name: 'Elemental Duet', type: 'combos', n: 5, text: 'Trigger 5 element combos: two heroes hit the same monster with two different elements', reward: { xpF: 0.4, sp: 1, items: ['elixir_atk*2'] } },
+  { id: 'p_revive', name: 'No Hero Left Behind', type: 'revives', n: 3, text: 'Revive a fallen friend 3 times', reward: { xpF: 0.4, sp: 1, items: ['acc_bond'] } },
+  { id: 'p_vault1', name: 'Twin Seals', type: 'vaults', n: 1, text: 'Open a Twin Seal vault: two heroes stand on its two rune plates at once', reward: { xpF: 0.6, sp: 2, coins: 400 } },
+  { id: 'p_rift1', name: 'Into the Storm', type: 'rifts', n: 1, text: 'Close a Storm Rift together (touch a Rift Stone with 2+ heroes nearby)', reward: { xpF: 0.7, sp: 2, items: ['acc_storm'] } },
+  { id: 'p_mini', name: 'Pack Hunters', type: 'minis', n: 5, text: 'Defeat 5 mini bosses as a party', reward: { xpF: 1.0, sp: 2, coins: 800, items: ['HEAL*3'] } },
+  { id: 'p_boss', name: 'Guardian Breakers', type: 'bosses', n: 3, text: 'Defeat 3 guardians as a party (rematches count)', reward: { xpF: 1.2, sp: 3, coins: 1500 } },
+  { id: 'p_kills2', name: 'Unstoppable Team', type: 'kills', n: 300, text: 'Defeat 300 monsters together', reward: { xpF: 1.5, sp: 3, coins: 3000, items: ['elixir_atk*3', 'elixir_guard*3'] } },
+  { id: 'p_combo2', name: 'Perfect Harmony', type: 'combos', n: 50, text: 'Trigger 50 element combos', reward: { xpF: 1.8, sp: 4, items: ['acc_rift'] } },
+  { id: 'p_vault2', name: 'Vault Raiders', type: 'vaults', n: 6, text: 'Open 6 Twin Seal vaults', reward: { xpF: 2.0, sp: 3, items: ['acc_twin'] } },
+  { id: 'p_rift2', name: 'Stormchasers', type: 'riftZones', n: 5, text: 'Close Storm Rifts in 5 different dimensions', reward: { xpF: 3.0, sp: 5, items: ['acc_heart'] } },
 ];
 
 export const NPC_NAMES = {
