@@ -600,7 +600,7 @@ export function buildQuest() {
       'But the wilds are dangerous. The city guards will not open the gates for a new hero until you have learned to fight.',
       'Go to Trainer Hale at the training yard in the north-east quarter. Come back to me when he says you are ready.'] });
   add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 0, text: 'Visit Trainer Hale at the training yard in the north-east quarter of the city', xp: 25,
-    lines: ['So you are the new heroes. Listen well.', 'Every creature belongs to an element. Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water. Strike a weakness and you hit half again as hard.',
+    lines: ['So you are the new heroes. Listen well.', 'Every creature belongs to an element. Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water. Hit a monster with the element that beats it and you do one and a half times the damage!',
       'You begin with one element. Four temples hide in the world — each trial you pass teaches you a new one. Pass all four and you will Awaken.',
       'Monsters fight in many ways: some bite, some charge, some shoot from afar. Watch for red marks on the ground — that is where a big attack will land. Roll out of the way!',
       'Now — your first skill. Every hero has four, and I will teach you the first one today.',
