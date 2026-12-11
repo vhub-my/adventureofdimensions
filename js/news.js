@@ -3,6 +3,15 @@
 
 export const CHANGELOG = [
   {
+    v: '1.9', date: '11 Dec 2026', title: 'POWER button, quick slots and colourful auras',
+    items: [
+      'New gold POWER button above ATTACK (right mouse button on a computer): hold it to charge your power attack, let go to strike. Holding ATTACK now always does fast quick attacks.',
+      'Two quick slots next to your skills: pin any elixir, food, meal or Waystone Scroll from the Bag (Quick slot 1 or 2) and use it with one tap — or keys 5 and 6.',
+      'The level aura is redesigned: every element has its own colours, with a turning rune circle, spinning stars, ribbons of light, a halo, floating glyphs and, at level 100, a crown and rainbow light.',
+      'The HEAL button moved a little up to make room for POWER.',
+    ],
+  },
+  {
     v: '1.8', date: '11 Dec 2026', title: 'Weapon powers, glowing auras and easy controls',
     items: [
       'Hold ATTACK to charge a power attack! A ring fills at your feet — let go at half or full for a huge hit. Every hero has their own move.',
