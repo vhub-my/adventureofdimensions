@@ -21,8 +21,11 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
   hero wakes at the gate with full health and loses nothing; wins and losses are kept.
 - The Bag shows your hero in 3D wearing their gear; tap or point at a weapon or armour to try it on
   and compare stats.
-- Test mode (server/lib.php, AOD_TEST_MODE): a "Skip training" button and Game Master tools
-  (levels, skills, gear, elements, coins, waystones, no damage). Switch it off for real players.
+- Game master (server/lib.php, AOD_ADMINS): only the game master account gets the Game Master
+  tools (approve or reject new players, play as any hero, levels, skills, gear, elements, coins,
+  potions, waystones, no damage, jumps to the potion areas) and the "Skip training" button.
+- New accounts wait for the game master's approval (AOD_APPROVAL) before they can log in; existing
+  accounts stay approved. The game master is told in game when someone new is waiting.
 - Survival potions open three places you cannot otherwise reach: Bubble Brew (breathe underwater,
   2 minutes) for the Sunken Abyss deep under the Water dimension, Cloudwalk Draught (fly, 1 minute:
   jump to rise, Shift / DOWN to sink, a gentle float down when it ends) for the Sky Isles above

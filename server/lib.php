@@ -11,9 +11,13 @@ const AOD_FAIL_USER    = 8;         // failed logins per username per window
 const AOD_FAIL_IP      = 30;        // failed logins per IP per window (schools share one IP behind NAT)
 const AOD_REG_IP       = 20;        // new accounts per IP per hour
 const AOD_CHAT_MAX     = 160;
-// Testing helpers for the game's owner: the "Skip training" button and the Game Master tools.
-// Set to false before the game is opened to real players.
-const AOD_TEST_MODE    = true;
+// The game master: only these accounts (lower case) get the Game Master tools, the "Skip training" button,
+// hero switching and the registration approvals. New accounts wait for a game master to approve them.
+const AOD_ADMINS       = ['gamemaster'];
+const AOD_APPROVAL     = true;      // false: new accounts can play straight away
+const AOD_PENDING_MAX  = 200;       // waiting registrations kept at most (oldest are dropped first)
+
+function aod_is_admin(string $lname): bool { return in_array(strtolower($lname), AOD_ADMINS, true); }
 
 function aod_out(array $a): void
 {
@@ -71,6 +75,9 @@ function aod_db(): PDO
         $db->exec('CREATE TABLE IF NOT EXISTS hits (k TEXT NOT NULL, t INTEGER NOT NULL)');
         $db->exec('CREATE INDEX IF NOT EXISTS hits_k ON hits(k, t)');
     }
+    // accounts made before approvals existed stay approved ('ok'); new ones start 'pending'
+    $cols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    if (!in_array('status', $cols, true)) $db->exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'ok'");
     return $db;
 }
 
@@ -115,7 +122,7 @@ function aod_session(?string $token, bool $touch = true): ?array
     if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/', $token)) return null;
     $db = aod_db();
     $th = aod_th($token);
-    $q = $db->prepare('SELECT s.expires, u.id, u.name, u.lname, u.conn, u.realm, u.realm_t FROM sessions s JOIN users u ON u.id = s.uid WHERE s.th = ?');
+    $q = $db->prepare("SELECT s.expires, u.id, u.name, u.lname, u.conn, u.realm, u.realm_t FROM sessions s JOIN users u ON u.id = s.uid WHERE s.th = ? AND u.status = 'ok'");
     $q->execute([$th]);
     $r = $q->fetch();
     if (!$r || $r['expires'] < time()) return null;

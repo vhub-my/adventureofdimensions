@@ -15,6 +15,9 @@ const MSG = {
   big: 'Your save is too big to keep online.',
   badsave: 'That save could not be stored.',
   noacct: 'Please log in first.',
+  pending: 'Thanks! Your account is waiting for the game master to approve it. Ask them, then log in.',
+  full: 'Lots of new players are waiting for approval. Please try again later.',
+  denied: 'Only the game master can do that.',
 };
 const msg = (e) => MSG[e] || MSG.server;
 
@@ -61,6 +64,18 @@ export class Account {
     if (!j.ok) return { ok: false, err: j.err, msg: msg(j.err) };
     this._signedIn(j);
     return { ok: true, msg: `Welcome, ${j.user}! Your hero is ready.`, user: j.user, token: j.token, pid: j.pid, save: null };
+  }
+
+  // ---- game master only: new accounts waiting for approval
+  async pendingList() {
+    if (!this.token) return { ok: false, err: 'noacct', msg: MSG.noacct };
+    const j = await this._post({ a: 'pending', token: this.token });
+    return j.ok ? { ok: true, list: j.list || [] } : { ok: false, err: j.err, msg: msg(j.err) };
+  }
+  async decide(user, approve) {
+    if (!this.token) return { ok: false, err: 'noacct', msg: MSG.noacct };
+    const j = await this._post({ a: approve ? 'approve' : 'reject', token: this.token, user });
+    return j.ok ? { ok: true, n: j.n, msg: approve ? `${user} can play now.` : `${user} was turned away.` } : { ok: false, err: j.err, msg: msg(j.err) };
   }
 
   async login(user, pass) {

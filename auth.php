@@ -60,33 +60,37 @@ try {
             if (aod_hits('reg:ip:' . aod_ip(), 3600) >= AOD_REG_IP) aod_out(['err' => 'limit']);
             $lname = strtolower($u);
             $hash = hash_pass($p);
+            $status = AOD_APPROVAL && !aod_is_admin($lname) ? 'pending' : 'ok';
+            if ($status === 'pending' && (int)$db->query("SELECT COUNT(*) FROM users WHERE status = 'pending'")->fetchColumn() >= AOD_PENDING_MAX) aod_out(['err' => 'full']);
             try {
-                $db->prepare('INSERT INTO users (name, lname, pass, created) VALUES (?, ?, ?, ?)')->execute([$u, $lname, $hash, time()]);
+                $db->prepare('INSERT INTO users (name, lname, pass, created, status) VALUES (?, ?, ?, ?, ?)')->execute([$u, $lname, $hash, time(), $status]);
             } catch (PDOException $e) {
                 aod_out(['err' => 'taken']); // UNIQUE(lname)
             }
             aod_hit('reg:ip:' . aod_ip());
             $uid = (int)$db->lastInsertId();
-            aod_out(['ok' => 1, 'token' => aod_new_session($uid), 'user' => $u, 'pid' => aod_pid($uid), 'test' => AOD_TEST_MODE]);
+            if ($status === 'pending') aod_out(['err' => 'pending', 'user' => $u]);
+            aod_out(['ok' => 1, 'token' => aod_new_session($uid), 'user' => $u, 'pid' => aod_pid($uid), 'test' => aod_is_admin($lname)]);
         }
         case 'login': {
             $u = $in['user'] ?? null; $p = $in['pass'] ?? null;
             if (!is_string($u) || !is_string($p) || strlen($u) > 32 || strlen($p) > 128) aod_out(['err' => 'wrong']);
             $lname = strtolower($u);
             if (limited($lname)) aod_out(['err' => 'limit']);
-            $q = $db->prepare('SELECT id, name, pass, save FROM users WHERE lname = ?');
+            $q = $db->prepare('SELECT id, name, pass, save, status FROM users WHERE lname = ?');
             $q->execute([$lname]);
             $r = $q->fetch() ?: null;
             if (!check_pass($r['pass'] ?? null, $p)) { failed($lname); aod_out(['err' => 'wrong']); }
+            if ($r['status'] !== 'ok') aod_out(['err' => 'pending']);
             rehash_if_needed((int)$r['id'], $r['pass'], $p);
-            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => AOD_TEST_MODE]);
+            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => aod_is_admin($lname)]);
         }
         case 'session': {
             $s = aod_session($in['token'] ?? null);
             if (!$s) aod_out(['err' => 'expired']);
             $q = $db->prepare('SELECT save FROM users WHERE id = ?');
             $q->execute([$s['id']]);
-            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null, 'test' => AOD_TEST_MODE]);
+            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null, 'test' => aod_is_admin($s['lname'])]);
         }
         case 'save': {
             $s = aod_session($in['token'] ?? null);
@@ -129,6 +133,26 @@ try {
             // sign out every other device
             $db->prepare('DELETE FROM sessions WHERE uid = ? AND th <> ?')->execute([$s['id'], $s['th']]);
             aod_out(['ok' => 1]);
+        }
+        // ---- game master: approve or reject new accounts
+        case 'pending': {
+            $s = aod_session($in['token'] ?? null);
+            if (!$s) aod_out(['err' => 'expired']);
+            if (!aod_is_admin($s['lname'])) aod_out(['err' => 'denied']);
+            $rows = $db->query("SELECT name, created FROM users WHERE status = 'pending' ORDER BY created LIMIT 100")->fetchAll();
+            aod_out(['ok' => 1, 'list' => array_map(fn($r) => ['user' => $r['name'], 't' => (int)$r['created']], $rows)]);
+        }
+        case 'approve':
+        case 'reject': {
+            $s = aod_session($in['token'] ?? null);
+            if (!$s) aod_out(['err' => 'expired']);
+            if (!aod_is_admin($s['lname'])) aod_out(['err' => 'denied']);
+            $u = $in['user'] ?? null;
+            if (!valid_user($u)) aod_out(['err' => 'baduser']);
+            if ($a === 'approve') $q = $db->prepare("UPDATE users SET status = 'ok' WHERE lname = ? AND status = 'pending'");
+            else $q = $db->prepare("DELETE FROM users WHERE lname = ? AND status = 'pending'"); // the name becomes free again
+            $q->execute([strtolower($u)]);
+            aod_out(['ok' => 1, 'n' => $q->rowCount()]);
         }
         default:
             aod_out(['err' => 'bad']);

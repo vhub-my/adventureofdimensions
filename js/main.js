@@ -2534,8 +2534,8 @@ function openPause() {
     { label: 'Guide', desc: 'How to play: controls, levels, elements, gear, travel', btn: 'Guide', fn: () => openUI('guide') },
     { label: 'Save game', desc: 'Your progress also saves automatically every few seconds.', btn: 'Save', fn: () => { saveGame(); toast('Game saved'); closeModal(); } },
     { label: 'Players and party', desc: net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} heroes online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now', btn: 'Open', fn: () => openUI('social') },
-    ...(account.test ? [{ label: 'Game master tools (test mode)', desc: 'Levels, skills, gear and shortcuts for testing', btn: 'Open', cls: 'alt', fn: openGM }] : []),
-    ...(account.test && !trainingDone() ? [{ label: 'Skip the beginner training (test mode)', btn: 'Skip', cls: 'alt', fn: skipTraining }] : []),
+    ...(account.test ? [{ label: 'Game master tools', desc: 'Approvals, switch hero, levels, skills, gear and shortcuts', btn: 'Open', cls: 'alt', fn: openGM }] : []),
+    ...(account.test && !trainingDone() ? [{ label: 'Skip the beginner training (game master)', btn: 'Skip', cls: 'alt', fn: skipTraining }] : []),
     { label: 'Account', desc: `Logged in as ${account.user || '?'}. Chat settings, log out, or start over.`, btn: 'Open', fn: () => openUI('account') },
     { label: 'Music', desc: musicOn ? 'On' : 'Off', btn: 'Toggle', cls: 'alt', fn: () => { setMusicOn(!musicOn); openPause(); } },
     { label: 'Graphics', desc: { auto: 'Auto — adjusts to your device', 2: 'High — sharp sunlight shadows', 1: 'Medium — soft shadows, faster', 0: 'Low — fastest, for older phones' }[G.quality()], btn: 'Change', cls: 'alt', fn: () => { const o = ['auto', 2, 1, 0], q = o[(o.indexOf(G.quality()) + 1) % 4]; G.setQuality(q); openPause(); } },
@@ -2947,10 +2947,52 @@ function gmGear() {
   if (ITEMS[a]) P.equip.armor = { id: a, enh: (P.equip.armor && P.equip.armor.enh) || 0 };
   return t;
 }
+// ---- game master: play as any hero (keeps level, skills, bag and story; gear swaps to the same tier for the new hero)
+function gmSwitchHero(k) {
+  if (!account.test || !HEROES[k] || k === P.hero) return;
+  const old = P.hero; P.hero = k;
+  const w = P.equip.weapon, m = w && new RegExp('^w_' + old + '_(.+)$').exec(w.id);
+  if (m && ITEMS['w_' + k + '_' + m[1]]) w.id = 'w_' + k + '_' + m[1];
+  const a = P.equip.armor, am = a && /^a_(\d+)_/.exec(a.id), aid = am && `a_${am[1]}_${HEROES[k].gear}`;
+  if (aid && ITEMS[aid]) a.id = aid;
+  const e = HEROES[k].elem; if (!P.elems.includes(e)) P.elems.push(e); P.elem = e;
+  lookKey = ''; recalc(); hotbarKey = ''; UI.badges(); saveGame(true);
+  fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.4, elemColor(e), 20); sfx.level();
+  toast(`You are now ${HEROES[k].name}`, '#c8a8ff');
+}
+function openHeroSwitch() {
+  openMenu('Play as another hero', HERO_ORDER.map((k) => ({ label: HEROES[k].name + (k === P.hero ? ' (now)' : ''), desc: `${HEROES[k].title || ''} · ${ELEMENTS[HEROES[k].elem].name}`, btn: k === P.hero ? '✓' : 'Play', enabled: k !== P.hero, fn: () => { gmSwitchHero(k); closeModal(); } })),
+    'Your level, skills, bag and story stay the same. Your weapon and armour change to the new hero\'s version.');
+}
+// ---- game master: new accounts wait here until approved (server: auth.php 'pending' / 'approve' / 'reject')
+let gmPendingN = 0, gmPendT = -1e9;
+async function openApprovals() {
+  const r = await account.pendingList();
+  if (!r.ok) { toast(r.msg || 'Could not load the list', '#ff9080'); return; }
+  gmPendingN = r.list.length;
+  const ago = (t) => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+  const decide = async (u, yes) => { const d = await account.decide(u, yes); toast(d.msg || '', d.ok ? (yes ? '#7dff8a' : '#ffd75e') : '#ff9080'); openApprovals(); };
+  const items = [];
+  for (const x of r.list) {
+    items.push({ label: x.user, desc: 'Asked ' + ago(x.t), btn: 'Approve', fn: () => decide(x.user, true) });
+    items.push({ label: '↳ reject ' + x.user, desc: 'Removes the request (the name becomes free)', btn: 'Reject', fn: () => decide(x.user, false) });
+  }
+  if (!items.length) items.push({ label: 'Nobody is waiting', desc: 'New players appear here after they register', btn: 'Refresh', fn: () => openApprovals() });
+  openMenu(`New players waiting (${r.list.length})`, items, 'Only approve names you know. Players can only log in once approved.');
+}
+// tell the game master when someone new asks to join
+async function gmPendingCheck() {
+  if (!account.test || mode !== 'play' || time - gmPendT < 60) return; gmPendT = time;
+  const r = await account.pendingList(); if (!r.ok) return;
+  if (r.list.length > gmPendingN) toast(`${r.list.length} new player${r.list.length > 1 ? 's' : ''} waiting for approval: Menu → Game master tools`, '#c8a8ff');
+  gmPendingN = r.list.length;
+}
 function openGM() {
   if (!account.test) return;
   const done = (msg) => { recalc(); P.hp = P.maxHp; hotbarKey = ''; UI.badges(); saveGame(); toast(msg, '#c8a8ff'); openGM(); };
   openMenu('Game master tools', [
+    { label: `New players waiting${gmPendingN ? ' (' + gmPendingN + ')' : ''}`, desc: 'Approve or reject new accounts', btn: 'Open', fn: () => openApprovals() },
+    { label: `Play as another hero`, desc: `Now: ${HEROES[P.hero].name}`, btn: 'Switch', fn: () => openHeroSwitch() },
     { label: `Level: ${P.level}`, desc: 'Jump up in level (skill points come with it)', btn: '+1', fn: () => { gmLevel(P.level + 1); done('Level ' + P.level); } },
     { label: 'Level +10', btn: '+10', fn: () => { gmLevel(P.level + 10); done('Level ' + P.level); } },
     { label: 'Level 30 (arena unlocks)', btn: 'Lv 30', fn: () => { gmLevel(30); done('Level ' + P.level); } },
@@ -2972,7 +3014,7 @@ function openGM() {
     { label: 'Open every waystone', desc: gmWays ? 'On for this session' : 'Travel anywhere (this session only)', btn: gmWays ? 'Off' : 'On', fn: () => { gmWays = !gmWays; if (gmWays) for (const w of world.waystones) if (!P.ways.includes(w.id)) P.ways.push(w.id); done(gmWays ? 'All waystones open' : 'Waystones back to normal'); } },
     { label: 'No damage', desc: gmGod ? 'On: monsters cannot hurt you' : 'Off', btn: gmGod ? 'Off' : 'On', fn: () => { gmGod = !gmGod; done(gmGod ? 'No damage: on' : 'No damage: off'); } },
     { label: 'Reveal the whole map', btn: 'Reveal', fn: () => { fogBits.fill(1); fogDirty = true; done('Map revealed'); } },
-  ], 'Only available while the server is in test mode.');
+  ], 'Only the game master account sees these tools.');
 }
 // testing helper (test mode only): jump straight to the first hunt outside the walls
 function skipTraining() {
@@ -2980,7 +3022,7 @@ function skipTraining() {
   closeModal(); if (UI.isOpen()) UI.close();
   while (P.step < gateIdx) advance(true);
   for (const m of mobs.slice()) if (m.practice) removeMob(m); practice = null;
-  toast('Training skipped (test mode). The city gates are open.', '#9fe0ff'); saveGame();
+  toast('Training skipped. The city gates are open.', '#9fe0ff'); saveGame();
 }
 onTap('bSkipTut', (e) => { e.stopPropagation(); skipTraining(); });
 async function reconnect() {
@@ -3017,7 +3059,7 @@ function frame(now) {
   }
 
   // ---- play
-  updatePlayer(dt); updateGate(); updateArena();
+  updatePlayer(dt); updateGate(); updateArena(); gmPendingCheck();
   spawnMobs(dt); updateArenas(); updateRift(dt); updateVaults(dt);
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
