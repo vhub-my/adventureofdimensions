@@ -134,12 +134,16 @@ input::placeholder { color: #7d86a8; }
 .xm { display: none; }
 body.xmas #title .xm { display: block; }
 body.xmas #title { background: radial-gradient(ellipse 60% 45% at 50% 24%, rgba(120,170,255,.30), transparent 70%), radial-gradient(ellipse at center, rgba(8,14,34,.2), rgba(6,10,28,.88)); }
-body.xmas #title .sub { display: none; }
+body.xmas #title .xmsg, body.xmas #title .sub { transition: opacity .6s; }
+body.xmas #title:not(.xgreet) .xmsg { display: none; }
+body.xmas #title.xgreet .sub { display: none; }
+body.xmas #title:not(.xgreet) .sub { display: block !important; flex: none; margin: clamp(4px, 1.2vh, 10px) 0 clamp(2px, .8vh, 6px); font-size: clamp(12px, 3vh, 18px); color: #fff; animation: fadeIn .6s both; }
+@keyframes fadeIn { from { opacity: 0; } }
 .xsnow { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
 .xsnow i { position: absolute; top: -10px; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: .85; box-shadow: 0 0 4px rgba(255,255,255,.8); animation: xfall var(--d) linear var(--w) infinite; }
 @keyframes xfall { to { transform: translate(var(--x), 105vh); } }
-.xground { position: absolute; left: 0; right: 0; bottom: 0; height: clamp(34px, 11vh, 90px); pointer-events: none; z-index: 0; background: radial-gradient(ellipse 30% 70% at 15% 100%, #f4f8ff 60%, transparent 61%), radial-gradient(ellipse 34% 80% at 62% 100%, #eaf2ff 60%, transparent 61%), radial-gradient(ellipse 30% 60% at 95% 100%, #f4f8ff 60%, transparent 61%), linear-gradient(transparent 55%, #dfe9fb 56%); }
-.xtree { position: absolute; bottom: 30%; left: 2%; height: clamp(70px, 26vh, 200px); filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+.xground { position: absolute; left: 0; right: 0; bottom: 0; height: clamp(30px, 9vh, 70px); pointer-events: none; z-index: 0; background: radial-gradient(ellipse 22% 55% at 10% 100%, rgba(240,246,255,.55), transparent 70%), radial-gradient(ellipse 22% 50% at 90% 100%, rgba(240,246,255,.55), transparent 70%), linear-gradient(transparent, rgba(220,232,255,.16)); }
+.xtree { position: absolute; bottom: 8%; left: 2%; height: clamp(70px, 26vh, 200px); filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
 .xtree.r { left: auto; right: 2%; height: clamp(60px, 21vh, 170px); }
 .xtree .xstar { transform-origin: 30px 9px; animation: pulse 2s ease-in-out infinite; }
 .xhat { position: absolute; left: 30%; top: 2%; width: 46%; transform: rotate(14deg); z-index: 2; filter: drop-shadow(0 2px 0 rgba(0,0,0,.4)); animation: float 3.2s ease-in-out infinite; }
@@ -881,8 +885,8 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
     <span class="l2"><b style="--i:0">D</b><b style="--i:1">I</b><b style="--i:2">M</b><b style="--i:3">E</b><b style="--i:4">N</b><b style="--i:5">S</b><b style="--i:6">I</b><b style="--i:7">O</b><b style="--i:8">N</b><b style="--i:9">S</b></span>
   </h1>
   <div class="xmsg xm"><span>❄</span> Merry Christmas, heroes! <span>❄</span></div>
-  <div class="xlights xm" aria-hidden="true"></div>
   <div class="sub">Ten dimensions. Eight heroes. One Jewel. A whole world of heroes to adventure with.</div>
+  <div class="xlights xm" aria-hidden="true"></div>
   <div id="titleBox"></div>
   <button id="tapStart" class="plain"><span class="ts1">Tap to begin</span><span class="ts2">♪ with music</span></button>
 </div>

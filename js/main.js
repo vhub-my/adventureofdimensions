@@ -60,9 +60,11 @@ const portraits = makePortraits(renderer, HERO_ORDER);
 const world = new World(scene);
 // Christmas: the city is decorated through December (and carols play there), ?xmas=1 previews it
 const XMAS = isHolidaySeason();
+let titleGreetT = 0;
 const titleTune = () => (XMAS && Music.has && Music.has('xmas') ? 'xmas' : 'title');
 if (XMAS) {
   document.body.classList.add('xmas');
+  const tt = document.getElementById('title'); if (tt) tt.classList.add('xgreet');
   const t = document.getElementById('title'), sn = t && t.querySelector('.xsnow'), li = t && t.querySelector('.xlights');
   if (sn) for (let i = 0; i < 46; i++) { const f = document.createElement('i'); f.style.cssText = `left:${(Math.random() * 100).toFixed(1)}%;--d:${(6 + Math.random() * 8).toFixed(1)}s;--w:${(-Math.random() * 14).toFixed(1)}s;--s:${(3 + Math.random() * 6).toFixed(0)}px;--x:${(Math.random() * 60 - 30).toFixed(0)}px`; sn.append(f); }
   if (li) for (let i = 0; i < 22; i++) { const b = document.createElement('i'); b.style.cssText = `--c:${['#ff4b4b', '#ffd75e', '#4cff7a', '#4cc0ff', '#ff7ae0'][i % 5]};--w:${(i % 3) * 0.5}s`; li.append(b); }
@@ -80,6 +82,18 @@ function resize() {
   room.camera.aspect = w / h; room.camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize); resize();
+// iPhone: the on-screen keyboard (logging in) can leave the page shifted, showing a black bar until the game restarts.
+// Put the page back in place once the keyboard closes, after a turn of the phone, and on coming back to the game.
+function fixViewport() {
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return; // keyboard still open
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+  resize();
+}
+function settleViewport() { fixViewport(); for (const t of [150, 500, 1200]) setTimeout(fixViewport, t); }
+addEventListener('focusout', settleViewport); addEventListener('orientationchange', settleViewport); addEventListener('pageshow', settleViewport);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) settleViewport(); });
+if (window.visualViewport) { visualViewport.addEventListener('resize', fixViewport); visualViewport.addEventListener('scroll', fixViewport); }
 
 // ------------------------------------------------------------ audio
 let AC = null, musicOn = store.get('aod_music') !== '0';
@@ -2726,11 +2740,13 @@ function updateMusic(dt) {
 // The title screen holds the login card (ui.js draws it and calls G.auth). Everyone plays in a shared realm.
 function showTitle() {
   mode = 'title'; show('title'); show('loading', false);
+  if (XMAS) { $('title').classList.add('xgreet'); clearTimeout(titleGreetT); titleGreetT = setTimeout(() => $('title').classList.remove('xgreet'), 5000); }
   setMusicOn(musicOn); if (AC) setMusic(titleTune());
   // browsers only allow sound after a touch or click: until then a "Tap to begin" button stands in for the menu
   $('title').classList.toggle('locked', !AC || AC.state !== 'running');
 }
 function titleSound() {
+  if (XMAS && $('title').classList.contains('locked')) { $('title').classList.add('xgreet'); clearTimeout(titleGreetT); titleGreetT = setTimeout(() => $('title').classList.remove('xgreet'), 5000); }
   audioInit(); setTimeout(() => $('title').classList.remove('locked'), 220); // after the tap ends, so it can't press a menu button
   if (mode === 'title') setMusic(titleTune());
 }
@@ -2750,7 +2766,7 @@ async function enterWorld() {
     if (err === 'full') return { ok: false, msg: 'Every realm is full right now. Please try again in a minute.' };
     if (err) toast('The game server is not answering — you can play, and other heroes will appear when it is back.', '#ffb0a0');
     const s = pickSave(authInfo && authInfo.save);
-    show('title', false);
+    show('title', false); settleViewport();
     if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
     else startCut(D.partyIntroSlides(), () => showSelect(), 'intro_party');
     return { ok: true };
