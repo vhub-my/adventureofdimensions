@@ -437,10 +437,13 @@ body:has(#downed:not(.hidden)) #tipCard { display: none; } #downText { max-width
 .ftext.big { font-size: 24px; z-index: 1; }
 .ftext.crit { font-size: 36px; z-index: 2; letter-spacing: .02em; animation: fcrit .4s cubic-bezier(.2,1.8,.35,1); text-shadow: -2px -2px 0 #3a1600, 2px -2px 0 #3a1600, -2px 2px 0 #3a1600, 2px 2px 0 #3a1600, 0 4px 0 #000, 0 0 14px rgba(255,140,30,.85); }
 .ftext.crit::before { content: 'CRITICAL'; display: block; font-size: 11px; letter-spacing: .14em; color: #fff3c4; text-align: center; margin-bottom: 1px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+.ftext.sum { font-size: 22px; } .ftext.sum small, .ftext.side small { display: block; font-size: 10px; color: #e8edff; text-align: center; margin-top: 1px; letter-spacing: .02em; }
+.ftext.bump { animation: fbump .16s; } @keyframes fbump { 50% { transform: translate(-50%, -50%) scale(1.18); } }
+body.touch .ftext.sum { font-size: 20px; }
 @keyframes fpop { 0% { transform: translate(-50%, -50%) scale(.4); } 100% { transform: translate(-50%, -50%) scale(1); } }
 @keyframes fcrit { 0% { transform: translate(-50%, -50%) scale(2.3) rotate(-8deg); } 55% { transform: translate(-50%, -50%) scale(.92) rotate(3deg); } 100% { transform: translate(-50%, -50%) scale(1) rotate(0); } }
 body.touch .ftext { font-size: 17px; } body.touch .ftext.big { font-size: 21px; } body.touch .ftext.crit { font-size: 30px; }
-@media (prefers-reduced-motion: reduce) { .ftext, .ftext.crit { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ftext, .ftext.crit, .ftext.bump { animation: none; } }
 
 /* action bar (desktop): element switch, skills, hotbar in one row at the bottom centre */
 #actionBar { left: 50%; bottom: calc(30px + var(--sb)); transform: translateX(-50%); display: flex; align-items: flex-end; justify-content: center; gap: 12px; pointer-events: none; }

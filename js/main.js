@@ -337,9 +337,29 @@ function floatText(pos, text, color = '#fff', big = false, cls = '') {
   $('floats').appendChild(el); floats.push({ el, pos: pos.clone().add(_j.set(rand(-0.45, 0.45), rand(0, 0.3), rand(-0.45, 0.45))), life: crit ? 1.35 : big ? 1.2 : 1 });
 }
 const _pv = new V3(), _j = new V3();
+// Boss fights: fast hits merge into one counting total beside the boss; crits pop on their own beside it too. At most 3 per boss.
+function bossNum(m, d, crit, color, note) {
+  if (crit) { sideText(m, '✦' + d, '#ffd75e', 'crit'); return; }
+  const f = m.numF;
+  if (f && f.life > 0.35 && time - m.numT < 0.7 && floats.includes(f)) {
+    m.numV += d; m.numN++; m.numT = time; f.life = 1.1; f.el.style.color = color;
+    f.el.innerHTML = m.numV + '<small>' + m.numN + ' hits' + (note ? ' · ' + note : '') + '</small>';
+    f.el.classList.remove('bump'); void f.el.offsetWidth; f.el.classList.add('bump');
+  } else { m.numF = sideText(m, String(d), color, 'sum', note ? '<small>' + note + '</small>' : ''); m.numV = d; m.numN = 1; m.numT = time; }
+}
+function sideText(m, text, color, cls, extra = '') {
+  const el = document.createElement('div'); el.className = 'ftext side ' + cls; el.textContent = text; if (extra) el.insertAdjacentHTML('beforeend', extra); el.style.color = color;
+  $('floats').appendChild(el); const f = { el, m, pos: new V3(), rise: 0, life: cls === 'crit' ? 1 : 1.1 }; floats.push(f);
+  const own = floats.filter((x) => x.m === m); while (own.length > 3) { const o = own.shift(); o.el.remove(); floats.splice(floats.indexOf(o), 1); }
+  return f;
+}
+const _cr = new V3();
 function updateFloats(dt) {
+  _cr.setFromMatrixColumn(camera.matrixWorld, 0);
   for (let i = floats.length - 1; i >= 0; i--) {
-    const f = floats[i]; f.life -= dt; f.pos.y += dt * 1.4;
+    const f = floats[i]; f.life -= dt;
+    if (f.m) { f.rise += dt * 0.5; const m = f.m, own = floats.filter((x) => x.m === m); f.pos.set(m.pos.x + _cr.x * (m.r + 1.1), m.pos.y + m.h * 0.7 + f.rise, m.pos.z + _cr.z * (m.r + 1.1)); f.el.style.marginTop = -(own.length - 1 - own.indexOf(f)) * (isTouch ? 34 : 40) + 'px'; }
+    else f.pos.y += dt * 1.4;
     if (f.life <= 0) { f.el.remove(); floats.splice(i, 1); continue; }
     _pv.copy(f.pos).project(camera);
     if (_pv.z > 1) { f.el.style.display = 'none'; continue; }
@@ -583,7 +603,7 @@ function faceTo(m, k) {
 }
 function aimPitch(m, dt, k) {
   const hd = Math.max(0.5, flatDist(m)), dy = m.pos.y + m.h * 0.5 - (P.pos.y + 1.6);
-  const want = clamp(Math.atan2(dy, hd) * 0.7 - 0.16, -0.65, 0.4);
+  const want = clamp(Math.atan2(dy, hd) * 0.7 - 0.16, -0.65, m.big ? -0.05 : 0.4); // looking up at a big monster would swing the camera down to the floor
   P.pitch += (want - P.pitch) * Math.min(1, dt * k);
 }
 // is the ground ahead safe to walk onto by itself (no lava, no deep drop)?
@@ -713,7 +733,7 @@ function updateCamera() {
   const cp = Math.cos(P.pitch), vy = viewYaw(); yawSeen = P.yaw;
   fwd.set(-Math.sin(vy) * cp, Math.sin(P.pitch), -Math.cos(vy) * cp);
   const rx = Math.cos(vy), rz = -Math.sin(vy), up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0;
-  if (P.fp) { camT.set(P.pos.x, P.pos.y + 1.62 + up, P.pos.z); camera.position.copy(camT); }
+  if (P.fp) { camT.set(P.pos.x, P.pos.y + 1.62 + up, P.pos.z); camera.position.copy(camT); _cl.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10); }
   else {
     camT.set(P.pos.x, P.pos.y + 1.75 + up, P.pos.z);
     let off = 0.55;
@@ -725,12 +745,51 @@ function updateCamera() {
     }
     camera.position.set(camT.x - fwd.x * dist, camT.y - fwd.y * dist, camT.z - fwd.z * dist);
     camClose = dist < 1.25;
+    _cl.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
+    if (bossCam.k > 0.01 && bossCam.m) { bossFrame(bossCam.m, rx, rz, up); camera.position.lerp(_cb, bossCam.k); _cl.lerp(_clb, bossCam.k); camClose = false; }
   }
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.25; camera.position.y += rand(-1, 1) * shake * 0.25; }
   if (punch.t > 0) { const k = punch.a * (punch.t / punch.d) ** 2; camera.position.x += punch.x * k; camera.position.y -= k * 0.35; camera.position.z += punch.z * k; } // hit punch along the blow
-  camera.lookAt(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
+  camera.lookAt(_cl);
 }
 let shake = 0;
+// Boss camera: in a boss fight the camera pulls back by the boss's size and stays above the hero's head, looking a little
+// down past the hero at the boss, so a tall boss and its wind-up stay in view (before, aiming at a tall boss tilted the
+// camera up, which swung it down to the floor). It eases out once when the fight starts and stays steady until a few
+// seconds after it ends. In Classic the camera only pulls back along the aim line, so the crosshair still points true.
+const bossCam = { m: null, k: 0, t: 0 }, _bx = new THREE.Box3(), _cl = new V3(), _cb = new V3(), _clb = new V3();
+const bossCamOk = (m) => m.big && m.kind !== 'totem' && m.hp > 0 && mobs.includes(m);
+function bossCamTick(dt) {
+  let best = null, bd = 26;
+  if (!P.fp && !P.down) for (const m of mobs) {
+    if (!m.big || m.kind === 'totem' || !(m.hp > 0) || Math.abs(m.pos.y - P.pos.y) > 16) continue;
+    const d = flatDist(m) - m.r; if (d < bd && (m.aggro || m.kind === 'arena' || d < 12)) { bd = d; best = m; }
+  }
+  if (best) { bossCam.m = best; bossCam.t = 3; }
+  else if ((bossCam.t -= dt) <= 0 || (bossCam.m && !bossCamOk(bossCam.m))) bossCam.m = null;
+  if (P.fp) bossCam.m = null;
+  bossCam.k += ((bossCam.m ? 1 : 0) - bossCam.k) * Math.min(1, dt * 1.8);
+  // Easy and Tap: turn the camera gently to face the boss (unless the player just looked around), so the boss is never
+  // between the pulled-back camera and the hero
+  if (bossCam.m && autoCam() && time - lookT >= 1.2) { const m = bossCam.m; camYaw += wrapA(Math.atan2(-(m.pos.x - P.pos.x), -(m.pos.z - P.pos.z)) - camYaw) * Math.min(1, dt * 1.5) * bossCam.k; }
+}
+// where the boss camera sits (_cb) and looks (_clb)
+function bossFrame(m, rx, rz, up) {
+  if (m.camM !== m.model) { m.camM = m.model; _bx.setFromObject(m.model); m.camH = Math.max(m.h, _bx.max.y - _bx.min.y); } // long necks reach above userData.h
+  const H = m.camH, D = clamp(4 + H * 0.75 + m.r * 0.6, 7, 16), fly = Math.max(0, m.pos.y - P.pos.y), mid = m.pos.y + H * 0.5;
+  if (autoCam()) {
+    const vy = viewYaw(), dx = -Math.sin(vy), dz = -Math.cos(vy);
+    _cb.set(camT.x - dx * D + rx * 0.55, P.pos.y + up + 2 + D * 0.3 + fly * 0.4, camT.z - dz * D + rz * 0.55);
+    const along = clamp((m.pos.x - P.pos.x) * dx + (m.pos.z - P.pos.z) * dz, 3, 14) * 0.55;
+    _clb.set(P.pos.x + dx * along, P.pos.y + 1.2 + Math.max(0, mid - P.pos.y - 1.2) * 0.6, P.pos.z + dz * along);
+  } else {
+    _cb.set(camT.x - fwd.x * D, Math.max(camT.y - fwd.y * D, camT.y + 0.4 + D * 0.15), camT.z - fwd.z * D);
+    _clb.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
+  }
+  // pull in before a wall or cave roof
+  const vx = _cb.x - camT.x, vyy = _cb.y - camT.y, vz = _cb.z - camT.z, L = Math.hypot(vx, vyy, vz) || 1;
+  for (let d = 0.6; d <= L; d += 0.3) if (world.solid(Math.floor(camT.x + vx / L * d), Math.floor(camT.y + vyy / L * d), Math.floor(camT.z + vz / L * d))) { const k = Math.max(0.05, (d - 0.4) / L); _cb.set(camT.x + vx * k, camT.y + vyy * k, camT.z + vz * k); break; }
+}
 // the monster to aim at: the auto-aim lock, else the one under the crosshair (with a little aim assist), or null
 function aimMob(maxDist = 34) {
   if (aim.m && aim.hold > 0 && aimAlive(aim.m) && flatDist(aim.m) - aim.m.r <= maxDist) return aim.m;
@@ -1447,6 +1506,16 @@ function setFlash(model, c) {
   const L = u.flashL = []; u.flashC = c;
   model.traverse((o) => { if (!o.isMesh || Array.isArray(o.material) || o.material.transparent || o.material.isMeshBasicMaterial) return; L.push([o, o.material]); o.material = fm; });
 }
+// adds a glow of colour c at strength k (0..1) to a model; its plain materials are copied once so others are untouched
+function glowModel(model, k, c) {
+  const u = model.userData;
+  if (!u.glowL) {
+    if (!(k > 0)) return; u.glowL = [];
+    model.traverse((o) => { if (!o.isMesh || Array.isArray(o.material) || !o.material.emissive || o.material.transparent || o.material.emissive.getHex() !== 0) return; o.material = o.material.clone(); u.glowL.push(o.material); });
+  }
+  const q = Math.round(k * 50) / 50; if (u.glowK === q && u.glowCc === c) return; u.glowK = q; u.glowCc = c;
+  for (const mt of u.glowL) mt.emissive.setRGB((c >> 16 & 255) / 255 * q, (c >> 8 & 255) / 255 * q, (c & 255) / 255 * q);
+}
 const paleOf = (c, k = 0.55) => { const f = (v) => Math.round(v + (255 - v) * k); return (f(c >> 16 & 255) << 16) | (f(c >> 8 & 255) << 8) | f(c & 255); };
 const stony = (m) => m.stony ?? (m.stony = !m.rival && (!!m.still || /golem|rock|stone|crystal|totem|statue|titan|colossus|crab|tortoise|beetle|prism|shard|mirror|icicle|knight|mole|sandworm/i.test((m.def && m.def.model) || ''))); // chips fly off
 // the struck monster's looks: flinch (squash + recoil tilt), a shiver during hit-stop, the flash (called from updateMob after it places the model)
@@ -1463,6 +1532,13 @@ function hitLook(m, s, dt) {
       M.rotation.x = t * (m.hitDx * sn + m.hitDz * c); M.rotation.z = -t * (m.hitDx * c - m.hitDz * sn); m.tilted = true;
     }
     if (m.stopT > 0) { const j = (Math.sin(time * 95) > 0 ? 0.05 : -0.05) * (m.big ? 0.5 : 1); M.position.x += m.hitDx * j; M.position.z += m.hitDz * j; }
+  }
+  if (m.big && m.kind !== 'totem') { // bosses: a short soft glow, at most about 3 a second, instead of a solid flash
+    if (m.flash > (m.pfl || 0) + 0.01 && time - (m.lastF || -9) >= 0.34) { m.lastF = time; m.softF = 0.09; }
+    m.pfl = m.flash; m.softF = Math.max(0, (m.softF || 0) - dt);
+    if (M.userData.flashL) setFlash(M, 0);
+    if (!(m.def && m.def.stealth)) glowModel(M, m.softF / 0.09 * 0.32, m.flashC || 0xffffff);
+    return;
   }
   const fc = m.flash > 0.075 && !(m.def && m.def.stealth) ? m.flashC || 0xffffff : 0;
   if (fc || M.userData.flashL) setFlash(M, fc);
@@ -1750,9 +1826,10 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   helped.add(m.id); if (helped.size > 400) helped.delete(helped.values().next().value);
   function send() { if (m.mine) damageMob(m, d, kx, kz, e, o.skill ? 1 : 0, net.id, brk, o.ml); else net.send({ t: 'dmg', m: m.id, d, kx: r2(kx), kz: r2(kz), e: ELEM_ORDER.indexOf(e), s: o.skill ? 1 : 0, b: brk, ...(o.ml ? { ml: o.ml } : {}) }); }
   const pop = crit ? 'hit crit' : 'hit'; // damage numbers pop on impact (index.html .ftext.hit / .crit)
-  if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true, pop); sfx.weak(m, crit); UI.tip('weak'); }
-  else if (em.tag === 'resist') { floatText(top, d + ' Resist', '#9aa2b0', false, 'hit'); sfx.resist(); UI.tip('resist'); }
-  else { floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit, pop); sfx.hit(m, crit); }
+  const calm = m.big && m.kind !== 'totem'; // bosses: merged numbers beside the boss (bossNum)
+  if (em.tag === 'weak') { if (calm) bossNum(m, d, crit, elemCss(e), 'Weak!'); else floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true, pop); sfx.weak(m, crit); UI.tip('weak'); }
+  else if (em.tag === 'resist') { if (calm) bossNum(m, d, false, '#9aa2b0', 'Resist'); else floatText(top, d + ' Resist', '#9aa2b0', false, 'hit'); sfx.resist(); UI.tip('resist'); }
+  else { if (calm) bossNum(m, d, crit, '#fff'); else floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit, pop); sfx.hit(m, crit); }
   fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15; hitFeel(m, o, crit, em.tag || '', kx, kz);
   if (ST.lifesteal > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + Math.max(1, d * ST.lifesteal));
   send();
@@ -3017,7 +3094,7 @@ function updateMob(m, dt) {
   if (m.swim && m.model.userData.pitch) m.model.rotation.x += (clamp(-Math.atan2(m.vel.y, Math.hypot(m.vel.x, m.vel.z) + 0.5), -0.7, 0.7) - m.model.rotation.x) * Math.min(1, dt * 4);
   const base = (m.model.userData.s || 1) * (m.child ? 0.7 : 1), s = base * (1 + (S.charge ? Math.sin(m.t * 30) * 0.05 : 0)); hitLook(m, s, dt); // flinch, hit-stop shiver, flash
   m.model.userData.anim(m.t, (m.anim & 1) === 1 && !(m.anim & 16), (m.anim & 2) ? 0.5 + 0.5 * Math.sin(m.t * 12) : 0, S);
-  if (m.bar) m.bar.visible = S.stealth < 0.5 && S.burrow < 0.5;
+  if (m.bar) m.bar.visible = S.stealth < 0.5 && S.burrow < 0.5 && m !== hudBoss; // the top boss bar already shows this one
   const key = Math.round(m.hp) + m.elem + (m.chillT > 0 ? 'c' : '') + (m.anim & 128 ? 's' : '');
   if (key !== m.barKey && (m.hp < m.maxHp || m.pos.distanceTo(P.pos) < 26)) { m.barKey = key; drawBar(m); }
 }
@@ -4411,7 +4488,7 @@ function updateHud() {
   setText('tPot', 'HEAL\n' + pc);
   if (!isTouch) setText('deskInfo', `${flyingNow() ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
-  show('bossbar', !!boss); if (hudCache.bossOn !== !!boss) { hudCache.bossOn = !!boss; document.body.classList.toggle('boss-on', !!boss); }
+  hudBoss = boss; show('bossbar', !!boss); if (hudCache.bossOn !== !!boss) { hudCache.bossOn = !!boss; document.body.classList.toggle('boss-on', !!boss); }
   if (boss) { setText('bossName', boss.kind === 'arena' && arena.run ? `Stage ${arena.run.s} · ${boss.name.split(',')[0]} · Power ×${AR.powerTxt(arena.run.s)}` : `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
   elemHint(boss); { const nw = performance.now(); if (nw - hudSlowT >= 1000) { hudSlowT = nw; gearHint(); castleExitCheck(); coachTick(); } }
   let ph = '';
@@ -4424,7 +4501,7 @@ function updateHud() {
 }
 // ---- boss fights: which element to use. The boss bar says it in words and the element button pulses with
 // "Use X!" under it while you hold an element the boss shrugs off and know a better one.
-let hudSlowT = 0;
+let hudSlowT = 0, hudBoss = null;
 function elemHint(m) {
   let txt = '', cls = '', btn = '';
   if (m && ELEMENTS[m.elem]) {
@@ -5429,7 +5506,7 @@ function frame(now) {
   const js = quest[P.step]; const showJ = !!js && js.type === 'jewel', ja = world.altars[8];
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
-  updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
+  bossCamTick(dt); updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
   updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateArGuide(dt); stuckCheck(dt); if (holiday) holiday.update(dt, time, camera.position);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
