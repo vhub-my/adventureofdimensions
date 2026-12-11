@@ -840,17 +840,27 @@ let mapPick = null;
 // the main waystone of the next dimension of the story also wakes when the one before it is won, so a hero can travel
 // straight on to the next chapter instead of walking there
 const prevStoryZone = (z) => { const k = D.STORY.indexOf(z); return k > 0 ? D.STORY[k - 1] : -1; };
-const wayEarly = (w) => !w.id.startsWith('post') && prevStoryZone(w.zone) >= 0 && bossBeaten(prevStoryZone(w.zone));
+const wayEarly = (w) => !w.id.startsWith('post') && prevStoryZone(w.zone) >= 0 && bossBeaten(prevStoryZone(w.zone)) && !!(P.tips && P.tips['wk_' + w.zone]);
 const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone) || wayEarly(w);
-// whose fall wakes a sleeping waystone (for the hints): the guardian before it for a main waystone, its own otherwise
-const wayWakeZone = (w) => (!w.id.startsWith('post') && prevStoryZone(w.zone) >= 0 ? prevStoryZone(w.zone) : w.zone);
-// link the next dimension's waystone as soon as its previous chapter is won (no need to walk there and touch it first)
-function linkNextWays(quiet) {
-  const woke = [];
-  for (const w of world.waystones) { if (P.ways.includes(w.id) || !wayEarly(w)) continue; P.ways.push(w.id); woke.push(w); }
-  if (quiet || !woke.length) return;
-  toast(woke.length === 1 ? `The ${woke[0].name} waystone has woken: travel straight to the ${ZONE_INFO[woke[0].zone].name} from any waystone.`
-    : `New waystones woke: ${woke.map((w) => w.name).join(', ')}. Travel there from any waystone.`, '#9fe0ff');
+// what wakes a sleeping waystone, in words (for the waystone itself and the hints)
+function wayWakeText(w) {
+  const z = w.zone, pz = !w.id.startsWith('post') ? prevStoryZone(z) : -1, g = (zz) => ZONE_INFO[zz].boss.name.split(',')[0];
+  if (pz >= 0 && !bossBeaten(z)) return bossBeaten(pz) ? `Talk to ${ZONE_INFO[z].keeper || 'the camp keeper'} here at the camp and the waystone will wake.` : `It wakes once ${g(pz)}, the guardian of the ${ZONE_INFO[pz].name}, has fallen and you have spoken to ${ZONE_INFO[z].keeper || 'the camp keeper'} here.`;
+  return `It will only wake once ${g(z)}, the guardian of the ${ZONE_INFO[z].name}, has fallen.`;
+}
+// the camp keeper of the next dimension wakes its waystone for a hero who has won the dimension before it
+// (the first talk after that); returns the keeper's lines, or null when there is nothing to say about it
+function keeperWake(key) {
+  const m = /^keeper(\d+)$/.exec(key || ''); if (!m) return null;
+  const z = +m[1], pz = prevStoryZone(z), w = world.waystones.find((q) => q.zone === z && !q.id.startsWith('post'));
+  const t = P.tips || (P.tips = {});
+  if (!w || pz < 0 || t['wk_' + z] || !bossBeaten(pz)) return null;
+  t['wk_' + z] = 1;
+  if (!P.ways.includes(w.id)) P.ways.push(w.id);
+  if (bossBeaten(z)) return null; // it was awake already
+  sfx.level(); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); saveGame();
+  toast(`Waystone awakened: ${w.name}. Travel here from any waystone.`, '#9fe0ff');
+  return [`You beat ${ZONE_INFO[pz].boss.name.split(',')[0]}! Then you are a friend of this camp.`, `There — I have woken the ${w.name} waystone for you. From any waystone you can now travel straight here.`];
 }
 const isMate = (o) => isMatePid(o.pid);
 
@@ -2076,7 +2086,7 @@ function creditKill(ev) {
   if (kind === 'mob' && mates > 0) partyTick('kills');
   const s = quest[P.step];
   if (kind === 'boss') {
-    P.bosses[ev.z] = (P.bosses[ev.z] || 0) + 1; bossCd[ev.z] = time + BOSS_REMATCH_CD; later(4, () => linkNextWays()); if (mates > 0) partyTick('bosses');
+    P.bosses[ev.z] = (P.bosses[ev.z] || 0) + 1; bossCd[ev.z] = time + BOSS_REMATCH_CD; if (mates > 0) partyTick('bosses');
     sfx.level(); banner(short + ' is defeated!', ZONE_INFO[ev.z].shard ? 'The ' + ZONE_INFO[ev.z].shard + ' shines' : ev.z === 8 ? 'The Void King has fallen' : 'The dimension is safe again');
     fx.pillar(ev.x, ev.y || P.pos.y, ev.zz, 3, 0xffd75e, 30); victoryMusic(); resetRitual(ev.z);
     if (s && s.type === 'boss' && s.zone === ev.z) advance();
@@ -3705,6 +3715,7 @@ function announce(g, title) {
 function talk(n) {
   const s = quest[P.step];
   n.model.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
+  { const wl = keeperWake(n.key); if (wl) { say(n.name, wl, () => later(0.2, () => { if (!modal) talk(n); })); return; } }
   if (s && s.type === 'talk' && s.npc === n.key) { if (n.key === 'king') stinger('royal'); say(n.name, s.lines, () => advance()); return; }
   for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 2) { say(n.name, q.done, () => { stinger('quest'); sfx.coin(); announce(R.claimSide(P, q, ST), 'Quest complete: ' + q.name); }); return; }
   for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 0 && sideAvailable(q)) { say(n.name, q.lines, () => { R.acceptSide(P, q); toast('New quest: ' + q.name, '#ffd75e'); toast(q.text); sfx.coin(); UI.badges(); saveGame(); }); return; }
@@ -3806,14 +3817,14 @@ function rest() {
   fx.aura(P.model, 'heal', 0x7dffc8, 1.6); musicHold = 7; setMusic('rest'); saveGame();
 }
 function useWaystone(w) {
-  if (!wayOpen(w)) { const wz = wayWakeZone(w); say(w.name, ['The waystone is cold and silent.', `It will only wake once ${ZONE_INFO[wz].boss.name.split(',')[0]}, the guardian of the ${ZONE_INFO[wz].name}, has fallen.`, 'Until then you must travel on foot.']); sfx.error(); return; }
+  if (!wayOpen(w)) { say(w.name, ['The waystone is cold and silent.', wayWakeText(w), 'Until then you must travel on foot.']); sfx.error(); return; }
   if (!P.ways.includes(w.id)) { P.ways.push(w.id); toast(`Waystone awakened: ${w.name}`, '#9fe0ff'); sfx.level(); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); }
   saveGame(); UI.tip('way');
   const known = world.waystones.filter((x) => P.ways.includes(x.id) && wayOpen(x)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
   openMenu('Waystone — ' + w.name, known.map((t) => ({
     label: t.name, desc: ZONE_INFO[t.zone].name, btn: t.id === w.id ? 'Here' : 'Travel', enabled: t.id !== w.id,
     fn: () => { closeModal(); flash(); did('travel'); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
-  })), 'Waystones wake when a dimension\'s guardian falls, and the next dimension\'s waystone wakes with it. Awake waystones you have touched are linked.');
+  })), 'Waystones wake when a dimension\'s guardian falls. Beat a guardian and the keeper of the next camp wakes that camp\'s waystone for you. Awake waystones you have touched are linked.');
 }
 function openChest(c) {
   P.chests[c.id] = 1; P.counts.chests++; sfx.coin(); stinger('chest');
@@ -4396,7 +4407,7 @@ function updateGuide(dt) {
   travelTips.update(time, 0.25, {
     x: P.pos.x, y: P.pos.y, z: P.pos.z, level: P.level, zone: curZone, moving: P.moving, busy: !!modal || P.down || fight || mode !== 'play' || inCity(P.pos.x, P.pos.z) && P.step < gateIdx,
     target: g ? { x: g.x, z: g.z, label: g.label } : null, stepAge: P.stepT || 0,
-    hasFx: (k) => hasFx(k) || gearCovers(EFFECT_ITEM[k]), count: (id) => R.countItem(P, id), ways: P.ways, wayOpen, wayWakeZone, // gear that does the potion's job: no potion tip
+    hasFx: (k) => hasFx(k) || gearCovers(EFFECT_ITEM[k]), count: (id) => R.countItem(P, id), ways: P.ways, wayOpen, wayWakeText, // gear that does the potion's job: no potion tip
   });
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4540,7 +4551,6 @@ async function beginPlay(fresh) {
   show('loading'); $('loading').textContent = 'Entering the dimensions…';
   if (net.on) { show('roomTag'); $('roomTag').textContent = net.room; }
   teleport(P.pos.x, P.pos.y, P.pos.z);
-  setTimeout(() => { if (mode === 'play') linkNextWays(); }, 4000);
   if (landHealed) { landHealed = false; setTimeout(() => toast('A new day: the dug and built blocks are back to how they were.', '#9fe0ff'), 2500); }
   mode = 'play'; modal = null; show('hud'); show('touch', isTouch); show('loading', false); show('downed', false);
   drawShards(); hotbarKey = ''; drawHotbar(); curZone = -1; P.safeT = 3; P.down = false; P.riding = false; buildMount();
@@ -5563,7 +5573,7 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { arGuide, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)

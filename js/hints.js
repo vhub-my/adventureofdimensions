@@ -111,7 +111,7 @@ export function applyHints(quest, world) {
 
 // ---------------------------------------------------------------- travel tips
 // ctx is read every update: { x, y, z, level, zone, moving, busy, target: { x, z, label } | null,
-//   hasFx(k), count(itemId), ways: [ids], wayOpen(w), wayWakeZone(w), stepAge }
+//   hasFx(k), count(itemId), ways: [ids], wayOpen(w), wayWakeText(w), stepAge }
 // toast(text, colour) shows a tip. At most one tip every `gap` seconds; each kind has its own longer wait.
 export class TravelTips {
   constructor(world, toast) { this.world = world; this.toast = toast; this.last = -1e9; this.keys = {}; this.zone = -1; this.zoneT = 0; this.moveT = 0; this.gap = 28; this.saidWay = new Set(); }
@@ -145,7 +145,7 @@ export class TravelTips {
       if (c.ways.includes(w.id) || this.saidWay.has(w.id) || Math.hypot(w.x - c.x, w.z - c.z) > 16) continue;
       if (!this.ready(t, 'way', 45)) break;
       this.saidWay.add(w.id);
-      this.say(t, 'way', c.wayOpen(w) ? `A waystone is close by — touch it (E) to add ${w.name} to your travels.` : `That waystone is still asleep. It wakes when the guardian of the ${ZONE_INFO[c.wayWakeZone ? c.wayWakeZone(w) : w.zone].name} falls.`, '#9fe0ff'); return;
+      this.say(t, 'way', c.wayOpen(w) ? `A waystone is close by — touch it (E) to add ${w.name} to your travels.` : `That waystone is still asleep. ${c.wayWakeText ? c.wayWakeText(w) : `It wakes when the guardian of the ${ZONE_INFO[w.zone].name} falls.`}`, '#9fe0ff'); return;
     }
     // 4. the way to the objective, now and then while walking
     const tg = c.target;
