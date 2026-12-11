@@ -502,7 +502,7 @@ function pickTarget(prev, range = aimRange()) {
   const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), vx = -Math.sin(viewYaw()), vz = -Math.cos(viewYaw());
   let best = null, bs = Infinity;
   for (const m of foes()) {
-    if (!(m.hp > 0) || m.stealth > 0.5 || m.burrow > 0.5) continue;
+    if (!(m.hp > 0) || (m.stealth > 0.5 && !gear('seer')) || m.burrow > 0.5) continue;
     const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, hd = Math.hypot(dx, dz), d = Math.max(0, hd - m.r);
     if (d > range || Math.abs(m.pos.y - P.pos.y) > 9) continue;
     const c = hd > 0.01 ? Math.max((dx * fx_ + dz * fz) / hd, (dx * vx + dz * vz) / hd) : 1;
@@ -600,7 +600,7 @@ function screenTap(cx, cy) {
   if (CTL.scheme !== 'tap' || mode !== 'play' || modal || P.down) return;
   const r = canvas.getBoundingClientRect(); let best = null, bd = 64;
   for (const m of foes()) {
-    if (!(m.hp > 0) || m.stealth > 0.5) continue;
+    if (!(m.hp > 0) || (m.stealth > 0.5 && !gear('seer'))) continue;
     _a.set(m.pos.x, m.pos.y + m.h * 0.5, m.pos.z);
     if (_a.distanceTo(camera.position) > 60) continue;
     _a.project(camera); if (_a.z > 1 || _a.z < -1) continue;
@@ -704,6 +704,18 @@ function onLevelUp() {
   recalc(); P.hp = P.maxHp; sfx.level(); stinger('levelup');
   toast(`Level up! You are now level ${P.level} — +2 SP`, '#ffd75e');
   fx.levelUp(_a.set(P.pos.x, P.pos.y, P.pos.z)); UI.tip('level'); UI.badges();
+  checkWings();
+}
+// level 30: every hero's wing aura awakens (also on load, for heroes who were already 30 before wings existed)
+function checkWings(late) {
+  const id = R.grantWings(P); if (!id) return;
+  recalc(); UI.badges();
+  const worn = P.equip.wings && P.equip.wings.id === id, how = isTouch ? 'tap JUMP again in the air to double jump, hold it to float' : 'press SPACE again in the air to double jump, hold it to float';
+  later(late ? 3 : 1.2, () => {
+    banner('Wings!', `${ITEMS[id].name} ${worn ? 'shimmer on your back' : 'wait in your bag'}`); sfx.level();
+    if (P.model) fx.aura(P.model, 'buff', 0xe8f6ff, 2);
+    toast(`Your wing aura awakens: ${how}. Aeris the Wingwright, next to the smithy, can make them stronger.`, '#cfe8ff'); UI.tip('wings');
+  });
 }
 function gainXp(n) { if (R.gainXp(P, n * (1 + ST.xp / 100))) onLevelUp(); }
 // hands out { xp, coins, sp, items } and announces it
@@ -794,6 +806,57 @@ const SURV = { air: AIR_MAX, heat: 0, hurtT: 0, feather: 0, down: false, under: 
 const accIs = (id) => !!(P.equip.accessory && P.equip.accessory.id === id);
 const airMax = () => AIR_MAX * (accIs('acc_pearl') ? 2 : 1);
 const hasFx = (k) => (effects[k] || 0) > 0;
+// ---- visible gear (wings, helmet, mask, boots): their powers are ST.fn (rpg.calcStats; names in data.js GEAR_FN)
+const gear = (k) => !!(ST.fn && ST.fn[k]);
+const canBreathe = () => hasFx('breath') || gear('breath'), heatProof = () => hasFx('heat') || gear('heat');
+// wings: double jump (tier 1+), hold JUMP to float (1) or glide (2+); tier 3+ take off with a third JUMP and fly on a
+// meter that refills on the ground (tier 4: no meter, faster). No wing flight in arena fights, on a mount or in water.
+const WING = { fly: false, left: 0, beat: 0, glide: false, flyT: 0, max: -1 };
+const WST = { air: 0, fly: 0, glide: 0, beat: 0 }; // what the wing aura on my hero shows (models.js wingAnim)
+const wingMax = () => (ST.wing && ST.wing.t >= 3 ? ST.wing.flight : -1); // seconds of flight; 0 = endless
+const flyingNow = () => hasFx('fly') || WING.fly;
+function wingTakeOff() {
+  if (WING.fly || wingMax() < 0 || P.riding || P.inFluid || P.down) return false;
+  if (arenaFight()) { sayOnce('arenafly', 'No flying in an arena fight!', '#ffd75e', 6); return false; }
+  if (wingMax() > 0 && WING.left < 1) { sayOnce('wingtired', 'Your wings are tired: land to let them rest.', '#cfe8ff', 4); return false; }
+  WING.fly = true; WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.jump();
+  fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xe8f6ff, 12, 3); UI.tip('wingfly');
+  return true;
+}
+function wingLand(msg) { if (!WING.fly) return; WING.fly = false; if (msg) { SURV.feather = FEATHER_T; toast(msg, '#cfe8ff'); } }
+function updateWings(dt) {
+  const mx = wingMax();
+  if (mx !== WING.max) { WING.max = mx; WING.left = Math.max(0, mx); } // new wings: a full meter
+  WING.beat = Math.max(0, WING.beat - dt * 2.2);
+  if (mx < 0) WING.fly = false;
+  if (WING.fly) {
+    WING.flyT += dt;
+    if (P.riding || P.inFluid || arenaFight()) wingLand();
+    else if (P.onGround && WING.flyT > 0.4 && !(input.jump || keys.has('Space'))) wingLand();
+    else if (mx > 0) { WING.left -= dt; if (WING.left <= 0) { WING.left = 0; wingLand('Your wings are tired. You float gently down…'); } else if (WING.left + dt > 5 && WING.left <= 5) sayOnce('wing5', 'Wings tiring: find a place to land!', '#ffd75e', 6); }
+  } else if (mx > 0 && (P.onGround || P.inFluid)) WING.left = Math.min(mx, WING.left + dt * mx / 6); // rest on the ground: full again in 6 s
+  if (mx > 0 && WING.left > mx) WING.left = mx;
+}
+// gear that lets you walk on water / lava: stand on the top of the surface unless you hold DOWN
+function fluidWalk() {
+  if (P.vel.y > 0 || downHeld()) return;
+  const ww = gear('waterwalk'), lw = gear('lavawalk'); if (!ww && !lw) return;
+  const X = Math.floor(P.pos.x), Z = Math.floor(P.pos.z), y = Math.floor(P.pos.y - 0.02), b = world.get(X, y, Z);
+  if (!((ww && b === B.WATER) || (lw && b === B.LAVA)) || world.get(X, y + 1, Z) === b) return;
+  if (P.pos.y - (y + 1) > -0.45) { P.pos.y = y + 1; P.vel.y = 0; P.onGround = true; P.jumps = 0; }
+}
+// treasure sense (Seer's Visor, Starseer Mask): unopened chests nearby sparkle
+let treasureT = 0;
+function treasureSense(dt) {
+  if (!gear('treasure') || !world.chests || (treasureT -= dt) > 0) return;
+  treasureT = 1.6;
+  for (const c of world.chests) {
+    if (P.chests[c.id]) continue;
+    const d = Math.hypot(c.x + 0.5 - P.pos.x, c.z + 0.5 - P.pos.z);
+    if (d < 36 && Math.abs(c.y - P.pos.y) < 24) { fx.pillar(c.x + 0.5, c.y + 1, c.z + 0.5, 0.6, 0xffe680, isTouch ? 8 : 14); if (d > 6) sayOnce('treasure', 'Your visor tingles: a treasure chest is near! Look for the golden sparkle.', '#ffe680', 60); }
+  }
+}
+const lampPower = () => (gear('lamp2') ? 1 : gear('lamp') ? 0.6 : 0);
 const downHeld = () => !modal && (SURV.down || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyX'));
 function sayOnce(k, msg, col, every = 20) { if ((SURV.said[k] || -1e9) + every > time) return; SURV.said[k] = time; toast(msg, col); }
 function addEffect(k, dur) {
@@ -833,19 +896,20 @@ function updateSurvival(dt) {
   if (vent && !SURV.vent) { toast('Bubble vent: you breathe the bubbles!', '#9fe0ff'); sfx.coin(); }
   SURV.vent = vent;
   if (!under || vent) { SURV.air = Math.min(airMax(), SURV.air + dt * (vent ? 8 : 6)); SURV.hurtT = 0; }
-  else if (!hasFx('breath') && !P.down) {
+  else if (!canBreathe() && !P.down) {
     const was = SURV.air; SURV.air = Math.max(0, SURV.air - dt);
     if (was > airMax() * 0.34 && SURV.air <= airMax() * 0.34) sayOnce('air', 'Running out of air: swim up!', '#ff9080', 8);
-    if (SURV.air <= 0) { SURV.hurtT -= dt; if (SURV.hurtT <= 0) { SURV.hurtT = 1; envHurt(P.maxHp * 0.12, 'air'); sayOnce('drown', 'No air left! Swim up or drink a Bubble Brew!', '#ff9080', 4); } }
+    if (SURV.air <= 0) { SURV.hurtT -= dt; if (SURV.hurtT <= 0) { SURV.hurtT = 1; envHurt(P.maxHp * 0.12, 'air'); sayOnce('drown', 'No air left! Swim up, drink a Bubble Brew or wear Diving Goggles!', '#ff9080', 4); } }
   }
   // heat: builds up inside the Magma Heart unless you drank an Ember Ward Tonic
   const hot = !!(world.isHot && world.isHot(P.pos.x, P.pos.y + 1, P.pos.z));
-  if (hot && !SURV.hot && !hasFx('heat')) sayOnce('hot', 'It is scorching in here! Drink an Ember Ward Tonic or get out.', '#ff9a4c', 15);
+  if (hot && !SURV.hot && !heatProof()) sayOnce('hot', 'It is scorching in here! Drink an Ember Ward Tonic, wear a Magmaward Helm, or get out.', '#ff9a4c', 15);
   SURV.hot = hot;
-  if (hot && !hasFx('heat') && !P.down) {
+  if (hot && !heatProof() && !P.down) {
     SURV.heat = Math.min(1, SURV.heat + dt / (HEAT_FILL * (accIs('acc_ember') ? 2 : 1)));
     if (SURV.heat >= 1) { SURV.hurtT -= dt; if (SURV.hurtT <= 0) { SURV.hurtT = 1; envHurt(P.maxHp * 0.1, 'heat'); sayOnce('burn', 'Too hot! You are burning!', '#ff9a4c', 4); } }
   } else SURV.heat = Math.max(0, SURV.heat - dt / 4);
+  treasureSense(dt);
 }
 function resetSurvival() { SURV.air = airMax(); SURV.heat = 0; SURV.hurtT = 0; SURV.feather = 0; }
 function survivalMeters() {
@@ -853,11 +917,15 @@ function survivalMeters() {
   return {
     air: SURV.under || SURV.air < am - 0.05 ? SURV.air / am : null,
     heat: SURV.hot || SURV.heat > 0.01 ? SURV.heat : null,
-    flying: hasFx('fly'), swimming: !!P.inFluid,
+    flying: flyingNow(), swimming: !!P.inFluid,
     effects: Object.keys(effects).filter((k) => effects[k] > 0).map((k) => ({ id: EFFECT_ITEM[k], name: EFFECT_NAME[k], left: effects[k], total: effTotal[k] || effects[k] })),
+    wing: wingMax() > 0 && (WING.fly || WING.left < wingMax() - 0.05) ? { left: WING.left, total: wingMax(), fly: WING.fly, id: P.equip.wings ? P.equip.wings.id : '' } : null,
+    gear: { breath: gear('breath'), heat: gear('heat'), fly: wingMax() >= 0 }, // the survival panel stops asking for potions the gear replaces
   };
 }
-function quickItems() { const n = {}; for (const e of P.bag) if (e && QUICK_ITEMS.includes(e.id)) n[e.id] = (n[e.id] || 0) + e.n; return QUICK_ITEMS.filter((id) => n[id]).map((id) => ({ id, n: n[id] })); }
+function quickItems() { const n = {}; for (const e of P.bag) if (e && QUICK_ITEMS.includes(e.id)) n[e.id] = (n[e.id] || 0) + e.n; return QUICK_ITEMS.filter((id) => n[id] && !gearCovers(id)).map((id) => ({ id, n: n[id] })); }
+// no potion buttons for what your gear already does (goggles: breathing, Magmaward: heat, flying wings: flight)
+const gearCovers = (id) => (id === 'potion_breath' && gear('breath')) || (id === 'potion_heat' && gear('heat')) || (id === 'potion_fly' && wingMax() >= 0);
 // the two quick-use slots (pinned from the bag; next to the skills; keys 5 and 6)
 const itemCount = (id) => P.bag.reduce((n, e) => n + (e && e.id === id ? e.n || 1 : 0), 0);
 function quickSlots() { return (P.quick || ['', '']).map((id) => ({ id: id || '', n: id ? itemCount(id) : 0 })); }
@@ -885,7 +953,8 @@ function hurtPlayer(d, src, me, st) {
   if (P.riding) dismount();
   $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180);
   floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), '-' + d, '#ff7a6a');
-  if (src && st === 'pull') { const dx = src.x - P.pos.x, dz = src.z - P.pos.z, l = Math.hypot(dx, dz) || 1, f = Math.min(16, l * 2.2); P.vel.x += dx / l * f; P.vel.z += dz / l * f; P.vel.y = Math.max(P.vel.y, 4); UI.tip('pull'); }
+  if (src && gear('steady')) { /* Stormguard Helm: you keep your footing */ }
+  else if (src && st === 'pull') { const dx = src.x - P.pos.x, dz = src.z - P.pos.z, l = Math.hypot(dx, dz) || 1, f = Math.min(16, l * 2.2); P.vel.x += dx / l * f; P.vel.z += dz / l * f; P.vel.y = Math.max(P.vel.y, 4); UI.tip('pull'); }
   else if (src) { const dx = P.pos.x - src.x, dz = P.pos.z - src.z, l = Math.hypot(dx, dz) || 1; P.vel.x += dx / l * 5; P.vel.z += dz / l * 5; P.vel.y = Math.max(P.vel.y, 3); }
   if (st && st !== 'pull') applyStatus(st, d);
   if (P.hp <= 0) downPlayer();
@@ -980,7 +1049,8 @@ function updatePlayer(dt) {
     mx += joy.x; my -= joy.y;
   }
   let ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
-  const fl = fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z), flying = hasFx('fly');
+  updateWings(dt);
+  const fl = fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z), flying = flyingNow();
   // Shift sinks while flying or swimming; otherwise it is sprint
   const sprint = (!fl && !flying && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || Math.hypot(joy.x, joy.y) > 0.92;
   const vy = viewYaw(), fx_ = -Math.sin(vy), fz = -Math.cos(vy), rx = Math.cos(vy), rz = -Math.sin(vy);
@@ -992,8 +1062,9 @@ function updatePlayer(dt) {
   updateDebuffs(dt); updateSurvival(dt); if (P.down) return;
   const T = updateMechanics(dt), rooted = P.deb.root > 0;
   let speed = 6.2 * h.speed * ST.speed * (P.riding ? mountSpeed() : sprint ? 1.35 : 1) * T.spd * (P.deb.slow > 0 ? 0.55 : 1) * (rooted ? 0 : 1);
-  if (fl) speed *= (h.swim ? 1.1 : 0.62) * (fl === B.WATER && hasFx('breath') ? 1.45 : fl === B.LAVA && hasFx('heat') ? 1.3 : 1);
-  else if (flying) speed *= 1.3;
+  if (fl) speed *= (h.swim || gear('swim') ? 1.1 : 0.62) * (fl === B.WATER && canBreathe() ? 1.45 : fl === B.LAVA && heatProof() ? 1.3 : 1);
+  else if (flying) speed *= WING.fly && ST.wing.endless ? 1.6 : 1.3;
+  else if (WING.glide) speed *= 1.25;
   const acc = Math.min(1, dt * (P.onGround || fl ? 14 : flying ? 9 : 6) * T.acc);
   P.vel.x += (wish.x * speed - P.vel.x) * acc; P.vel.z += (wish.z * speed - P.vel.z) * acc;
   if (P.rollT > 0) { P.rollT -= dt; P.vel.x = P.rollX * 13; P.vel.z = P.rollZ * 13; }
@@ -1011,19 +1082,23 @@ function updatePlayer(dt) {
     P.jumps = 0;
   } else {
     P.vel.y = Math.max(-30, P.vel.y - gravity() * dt);
-    const jv = (curZone === 8 ? 10.6 : 8.8) * T.jump;
+    const jv = (curZone === 8 ? 10.6 : 8.8) * T.jump * (gear('jump') ? 1.18 : 1);
     if (jumpEdge && P.onGround && !rooted) { P.vel.y = jv; sfx.jump(); }
-    else if (jumpEdge && h.wings && P.jumps < 1 && !P.riding) { P.vel.y = 8.6; P.jumps++; sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1, P.pos.z), 0xffffff, 6, 2); }
-    if (h.wings && jumpHeld && P.vel.y < -2.4) P.vel.y = -2.4;
+    else if (jumpEdge && gear('djump') && P.jumps < 1 && !P.riding && !rooted) { P.vel.y = 8.6; P.jumps++; WING.beat = 1; sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xe8f6ff, 6, 2); }
+    else if (jumpEdge && P.jumps >= 1 && wingMax() >= 0 && !P.riding && !rooted) wingTakeOff();
+    WING.glide = false;
+    if (gear('glide') && jumpHeld && P.vel.y < -1.3 && !P.riding) { P.vel.y = -1.3; WING.glide = true; } // spread wings: a long, fast glide
+    else if (gear('slowfall') && jumpHeld && P.vel.y < -2.4 && !P.riding) P.vel.y = -2.4;
     if (SURV.feather > 0 && P.vel.y < -2.6) P.vel.y = -2.6; // the draught wears off gently
   }
   if (boxHits(P.pos.x, P.pos.y, P.pos.z, P.hw, P.h)) P.pos.y += 0.25; // un-stick
   const hit = moveBody(P, dt);
+  fluidWalk();
   if (P.onGround) P.jumps = 0;
   if (hit && P.onGround && (ml > 0.2 || P.rollT > 0) && !boxHits(P.pos.x + wish.x * 0.6, P.pos.y + 1.05, P.pos.z + wish.z * 0.6, P.hw, P.h)) P.vel.y = 8.8;
   P.pos.x = clamp(P.pos.x, 2, WORLD - 2); P.pos.z = clamp(P.pos.z, 2, WORLD - 2);
   if (P.pos.y < -8) respawn();
-  if (fl === B.LAVA && !hasFx('heat')) { P.lavaT -= dt; if (P.lavaT <= 0) { P.lavaT = 0.5; hurtPlayer(6 + P.maxHp * 0.06, null, 'fire'); } }
+  if (fl === B.LAVA && !heatProof()) { P.lavaT -= dt; if (P.lavaT <= 0) { P.lavaT = 0.5; hurtPlayer(6 + P.maxHp * 0.06, null, 'fire'); } }
   P.moving = ml > 0.15; if (P.moving) P.walkT += dt * (sprint || P.riding ? 1.3 : 1);
   P.playTime += dt;
   // whirl skills keep hitting while they last
@@ -1061,7 +1136,7 @@ function mine(dt) {
   if (P.riding) dismount();
   const k = t.x + ',' + t.y + ',' + t.z;
   if (k !== mineKey) { mineKey = k; mineProg = 0; }
-  mineProg += dt * (hero().mine || 1) / 0.55;
+  mineProg += dt * (hero().mine || 1) * (gear('dig') ? 1.5 : 1) / 0.55;
   P.atkT = Math.max(P.atkT, 0.5 + 0.5 * Math.sin(time * 16));
   show('mineBar'); $('mineBar').firstElementChild.style.width = Math.min(100, mineProg * 100) + '%';
   if (Math.random() < dt * 8) sfx.dig();
@@ -1844,7 +1919,7 @@ function updateHazards(dt) {
     }
     if (h.s === 'r' || h.s === 'w') { if (moveHazard(h, dt)) hazards.splice(i, 1); continue; }
     h.life -= dt; h.tick -= dt;
-    if (h.tick <= 0) { h.tick = 0.6; if (!P.down && inHazard(h, P.pos)) { applyStatus(POOL_ST[h.pk] || 'web', h.d * 0.4); if (h.pk !== 'gel') dotPlayer(Math.max(1, h.d * 0.08), POOL_COL[h.pk] ? '#' + POOL_COL[h.pk].toString(16).padStart(6, '0') : '#9be04a'); } }
+    if (h.tick <= 0) { h.tick = 0.6; if (!P.down && inHazard(h, P.pos) && !((h.pk === 'poison' || h.pk === 'spore') && gear('poison'))) { applyStatus(POOL_ST[h.pk] || 'web', h.d * 0.4); if (h.pk !== 'gel') dotPlayer(Math.max(1, h.d * 0.08), POOL_COL[h.pk] ? '#' + POOL_COL[h.pk].toString(16).padStart(6, '0') : '#9be04a'); } }
     if (h.life <= 0) hazards.splice(i, 1);
   }
 }
@@ -1852,6 +1927,7 @@ function updateHazards(dt) {
 function applyStatus(st, d = 0) {
   const b = P.deb; if (!st || !b) return;
   const res = 1 - Math.min(0.6, (ST.statusRes || 0));
+  if ((st === 'poison' && gear('poison')) || (st === 'freeze' && gear('warm'))) return; // Leafweave / Starseer mask filter poison, the Frostfang Helm keeps you warm
   if (st === 'web' || st === 'slow') { b.slow = Math.max(b.slow, 2.6 * res); fx.aura(P.model, 'slow', 0xe8e8e8, 2.6 * res); UI.tip('slow'); }
   else if (st === 'freeze') { b.slow = Math.max(b.slow, 2.2 * res); b.root = Math.max(b.root, 0.8 * res); fx.mobFx('freeze', { pos: P.pos }); UI.tip('slow'); }
   else if (st === 'root') { b.root = Math.max(b.root, 1.1 * res); fx.aura(P.model, 'root', 0x8fd14f, 1.1 * res); }
@@ -2465,7 +2541,7 @@ function updateMob(m, dt) {
   if ((m.anim & 4) && !m.auraB) m.auraB = fx.aura(m.model, 'burn', 0xff7a2c, 30); else if (!(m.anim & 4) && m.auraB) { m.auraB.stop(); m.auraB = null; }
   if ((m.anim & 8) && !m.auraC) m.auraC = fx.aura(m.model, 'chill', 0x7ad8ff, 30); else if (!(m.anim & 8) && m.auraC) { m.auraC.stop(); m.auraC = null; }
   const S = m.state;
-  S.burrow += ((m.anim & 32 ? 1 : 0) - S.burrow) * Math.min(1, dt * 8); S.stealth += ((m.anim & 64 ? 0.85 : 0) - S.stealth) * Math.min(1, dt * 5);
+  S.burrow += ((m.anim & 32 ? 1 : 0) - S.burrow) * Math.min(1, dt * 8); S.stealth += ((m.anim & 64 ? (gear('seer') ? 0.42 : 0.85) : 0) - S.stealth) * Math.min(1, dt * 5);
   S.shield = !!(m.anim & 128); S.charge = !!(m.anim & 256); S.cast = m.anim & 512 ? 1 : 0;
   if (m.big) { S.phase = bossPhase(m); S.sig = S.cast ? Math.min(1, (S.sig || 0) + dt * 0.9) : 0; } // the model reads both: phase regalia, wind-up crouch
   m.model.position.copy(m.pos); m.model.rotation.y = m.yaw;
@@ -2699,7 +2775,7 @@ function specialNoBuild(x, y, z) {
   const S = world.special; if (!S) return false;
   let no = !!(world.specialAt && world.specialAt(x + 0.5, y + 0.5, z + 0.5));
   const sk = S.sky; if (sk && Math.hypot(x - sk.x, z - sk.z) < sk.r + 30 && y > skyFloor() - 20) no = true;
-  if (no) sayOnce('nobuild', 'The wind blows your blocks away here. Only a Cloudwalk Draught gets you up!', '#cfe8ff', 4);
+  if (no) sayOnce('nobuild', 'The wind blows your blocks away here. Only a Cloudwalk Draught or flying wings get you up!', '#cfe8ff', 4);
   return no;
 }
 function spawnSpecial(dt) {
@@ -2954,8 +3030,8 @@ function terrainUnder() {
 }
 function updateMechanics(dt) {
   const { under, body } = terrainUnder(); const T = { acc: 1, spd: 1, jump: 1 };
-  if (B.ICE !== undefined && under === B.ICE && P.onGround) { T.acc = 0.12; T.spd = 1.15; }
-  if (B.QUICKSAND !== undefined && (under === B.QUICKSAND || body === B.QUICKSAND)) { T.spd = 0.45; T.jump = 0.7; UI.tip('quicksand'); }
+  if (B.ICE !== undefined && under === B.ICE && P.onGround) { T.acc = gear('grip') ? 1 : 0.12; T.spd = 1.15; }
+  if (B.QUICKSAND !== undefined && (under === B.QUICKSAND || body === B.QUICKSAND) && !gear('sand')) { T.spd = 0.45; T.jump = 0.7; UI.tip('quicksand'); }
   if (B.WEB !== undefined && body === B.WEB) { T.spd = 0.35; T.jump = 0.5; }
   if (B.BOUNCE !== undefined && under === B.BOUNCE && P.onGround && P.vel.y <= 0.1) { P.vel.y = 15.5; sfx.jump(); fx.ritual('bounce', { pos: P.pos }); UI.tip('bounce'); }
   if (B.VENT !== undefined && (under === B.VENT || blockAt(P.pos.x, P.pos.y - 1.1, P.pos.z) === B.VENT)) { P.vel.y = Math.max(P.vel.y, 17); P.jumps = 0; if (Math.random() < 0.2) fx.ritual('vent', { pos: P.pos }); }
@@ -3004,7 +3080,13 @@ function updateAuras(dt) {
   auras.update(dt, time);
 }
 const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
-function peerLook(lk) { lk = Array.isArray(lk) ? lk : []; return { wTier: clamp(num(lk[0]) | 0, 0, 9), wEnh: clamp(num(lk[1]) | 0, 0, 10), aTier: clamp(num(lk[2], -1) | 0, -1, 9), elem: ELEM_ORDER[lk[3]] || 'none', harmony: !!lk[4], wGuardian: !!lk[5], aStyle: lk[6] ? 'g' : 'm', aEnh: 0, style: MD.styleFrom(lk[7]) }; }
+function peerLook(lk) {
+  lk = Array.isArray(lk) ? lk : [];
+  const gr = Array.isArray(lk[8]) ? R.gearLook(lk[8].slice(0, 4).map((i) => D.GEAR_NET[(num(i) | 0) - 1] || '')) : undefined; // visible gear (older clients: none sent)
+  return { wTier: clamp(num(lk[0]) | 0, 0, 9), wEnh: clamp(num(lk[1]) | 0, 0, 10), aTier: clamp(num(lk[2], -1) | 0, -1, 9), elem: ELEM_ORDER[lk[3]] || 'none', harmony: !!lk[4], wGuardian: !!lk[5], aStyle: lk[6] ? 'g' : 'm', aEnh: 0, style: MD.styleFrom(lk[7]), gear: gr };
+}
+const gearNet = () => D.GEAR_SLOTS.map((sl) => (P.equip[sl] ? D.GEAR_NET.indexOf(P.equip[sl].id) + 1 : 0));
+const wingBits = () => (WST.air ? 1 : 0) | (WST.fly ? 2 : 0) | (WST.glide ? 4 : 0) | (WING.beat > 0.5 ? 8 : 0);
 function syncPeers() {
   const seenMobs = new Set();
   for (const pid in net.peers) {
@@ -3018,6 +3100,7 @@ function syncPeers() {
     }
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
+    { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
     o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; peerSwing(o, s); }
@@ -3057,7 +3140,8 @@ function updateOthers(dt) {
     if (o.tag) o.tag.visible = camera.position.distanceToSquared(o.pos) > 20; // a name tag right next to the camera fills the screen
     if (o.down) o.model.position.y += 0.3;
     if (o.mount) { o.mount.position.copy(o.pos); o.mount.rotation.y = o.yaw + Math.PI; if (o.mount.userData.anim) o.mount.userData.anim(o.t, o.moving); }
-    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, false, { mounted: !!o.mount }); weaponMotes(o.model, dt, o.el);
+    if (o.wst) o.wst.beat = Math.max(0, o.wst.beat - dt * 2.2);
+    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, !!(o.wst && o.wst.fly), { mounted: !!o.mount }); weaponMotes(o.model, dt, o.el);
   }
 }
 function netState() {
@@ -3066,7 +3150,7 @@ function netState() {
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
     q: P.step, kc: P.kc, ho: net.host ? 1 : 0, zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
-    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style)], fx: auraCode(myAuras()), m };
+    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style), gearNet()], wb: wingBits(), fx: auraCode(myAuras()), m };
 }
 function onNetEvents(list) {
   for (const { d, f } of list) {
@@ -3260,6 +3344,10 @@ function talk(n) {
       : s.type === 'portal' || (s.type === 'boss' && s.zone === 8) ? ['The Rift Gate is open. Malgrath waits beyond it.']
       : [`You carry ${shardCount()} of the eight shards.`, 'Follow the roads from the plaza. Each camp keeper will guide you to a guardian\'s arena.']);
   } else if (k === 'smith') openUI('smith', { npc: n.name });
+  else if (k === 'wingwright') {
+    if (P.level < D.WING_LVL && !R.ownsWings(P)) say(n.name, [`Wings? Not yet, little one. Every hero's wing aura wakes at level ${D.WING_LVL}.`, 'Come back then, and I will teach them to glide, and one day to fly.']);
+    else openUI('wings', { npc: n.name });
+  }
   else if (k === 'inn') openInn();
   else if (/^inn\d+$/.test(k)) openTownInn(+k.slice(3), n.name);
   else if (k.startsWith('merchant')) openUI('shop', { zone: +k.slice(8), npc: n.name });
@@ -3694,7 +3782,7 @@ function updateHud() {
   const eb = $('elemBtn'); if (eb) { setCls(eb, 'hidden', P.elems.length < 2); if (hudCache.eb !== P.elem) { hudCache.eb = P.elem; eb.dataset.elem = P.elem; eb.textContent = ELEMENTS[P.elem].icon; eb.title = `${ELEMENTS[P.elem].name} — switch element (Tab)`; } }
   const tm = $('tMount'); if (tm) setCls(tm, 'hidden', !P.mount || !isTouch);
   setText('tPot', 'HEAL\n' + pc);
-  if (!isTouch) setText('deskInfo', `${hasFx('fly') ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
+  if (!isTouch) setText('deskInfo', `${flyingNow() ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss);
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
@@ -3740,7 +3828,7 @@ function updateGuide(dt) {
   travelTips.update(time, 0.25, {
     x: P.pos.x, y: P.pos.y, z: P.pos.z, level: P.level, zone: curZone, moving: P.moving, busy: !!modal || P.down || fight || mode !== 'play' || inCity(P.pos.x, P.pos.z) && P.step < gateIdx,
     target: g ? { x: g.x, z: g.z, label: g.label } : null, stepAge: P.stepT || 0,
-    hasFx, count: (id) => R.countItem(P, id), ways: P.ways, wayOpen,
+    hasFx: (k) => hasFx(k) || gearCovers(EFFECT_ITEM[k]), count: (id) => R.countItem(P, id), ways: P.ways, wayOpen, // gear that does the potion's job: no potion tip
   });
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3758,7 +3846,7 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
-  skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: ZONE_INFO[curZone], focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000 });
+  skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: ZONE_INFO[curZone], focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000, lamp: mode === 'play' ? lampPower() : 0 });
   horizonView(dt); underView();
   fx.ambient(curZone, nightF, camera.position, dt, { underground: underground() });
   const night = nightF > 0.6;
@@ -3883,7 +3971,7 @@ async function beginPlay(fresh) {
       'Other heroes are arriving from every dimension. Say hello, team up in a party of up to four, and take on the great guardians together.',
       'First things first: Elder Rowan is waiting in his hall in the north of the city. Follow the arrow in the QUEST box.'], () => askControls(() => UI.tip('move'))); }
   else if (!CTL.chosen && !store.get('aod_ctl_hint')) { store.set('aod_ctl_hint', '1'); later(4, () => toast('New: easier controls and auto-aim! Open the Menu and pick Controls.', '#9fe0ff')); }
-  saveGame(); checkStep();
+  checkWings(true); saveGame(); checkStep();
 }
 
 let cut = null;
@@ -4178,6 +4266,8 @@ function openGM() {
     { label: 'Coins +5000', btn: '+5000', fn: () => { P.coins += 5000; done('+5000 coins'); } },
     { label: 'Large potions ×10', btn: 'Give', fn: () => { R.addItem(P, 'potion_l', 10); done('10 large potions'); } },
     { label: 'Every brew for my level ×3', desc: 'Healing, Mending, Might, Ironskin, Swiftness, Focus, Keen Eye, Lifeblood, Rune Oil, Scholar, Lucky, Thunder Flask, Phoenix', btn: 'Give', fn: () => { R.addItem(P, D.healId(P.level), 3); for (const k in D.BREWS) R.addItem(P, D.brewId(k, P.level), 3); R.addItem(P, 'phoenix', 1); done('Brews added'); } },
+    { label: 'Every helmet, mask and boots', desc: 'One of each piece of visible gear (they go in the bag)', btn: 'Give', fn: () => { let n = 0; for (const id of D.GEAR_NET) if (ITEMS[id].type !== 'wings' && !R.addItem(P, id, 1)) n++; done(n + ' pieces of gear added'); } },
+    { label: `Wings tier: ${ST.wing && ST.wing.t ? ST.wing.t : 'none'}`, desc: 'Wear the next wings (1 double jump, 2 glide, 3 fly, 4 fly forever)', btn: 'Next', fn: () => { const t = ((ST.wing && ST.wing.t) || 0) % 4 + 1; P.equip.wings = { id: D.WING_TIERS[t].id, enh: 0 }; done('Wings tier ' + t); } },
     { label: 'Survival potions ×5 each', desc: 'Bubble Brew, Cloudwalk Draught and Ember Ward Tonic', btn: 'Give', fn: () => { for (const id of QUICK_ITEMS) R.addItem(P, id, 5); done('Survival potions added'); } },
     ...['abyss', 'sky', 'magma'].filter((k) => world.special && world.special[k]).map((k) => {
       const a = world.special[k], p = k === 'sky' ? a.launch : a.entrance || [a.x, a.y || SEA, a.z];
@@ -4255,6 +4345,7 @@ function frame(now) {
   // hero model (and mount)
   const M = P.model, up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0; M.visible = !P.fp && !camClose;
   M.position.copy(P.pos); M.position.y += up; M.rotation.y = P.yaw + Math.PI; M.rotation.x = P.down ? -1.4 : 0; if (P.down) M.position.y += 0.3;
+  WST.air = !P.onGround && !P.inFluid && !P.riding ? 1 : 0; WST.fly = flyingNow() && !P.onGround ? 1 : 0; WST.glide = WING.glide ? 1 : 0; WST.beat = WING.beat; M.userData.wst = WST;
   animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0 }); weaponMotes(M, dt, P.elem);
   if (mountMesh) { mountMesh.visible = !P.fp && !camClose; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
   if (P.hurtT > 0) M.visible = M.visible && Math.sin(time * 50) > 0;

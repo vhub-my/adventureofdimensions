@@ -1670,6 +1670,7 @@ export class World {
         set(ox + 18, y + 3, M(8), B.LANTERN);
       });
       spot('smith', 18 + 15, -3);
+      spot('wingwright', 18 + 15 + 8, -3); // Aeris the Wingwright, just east of the smithy
     }
     { // stable with paddock (east quarter, south of the street)
       const ox = cx + 4, oz = cz + 6;
@@ -3758,6 +3759,7 @@ function makeWorldMaterials(tex) {
     uSunComp: { value: 1 }, uSelfK: { value: 1 }, uTime: { value: 0 },
     uSunDirW: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
     uHorizon: { value: new THREE.Color(0.6, 0.78, 0.95) },
+    uLamp: { value: new THREE.Vector4(0, -999, 0, 0) }, uLampK: { value: 0 }, // a lamp the hero wears (helmets): position, strength; how dark it is (0 day .. 1 night)
   };
   const VS = [
     ['#include <common>', '#include <common>\nattribute vec4 lit;\nvarying vec4 vLit;\nvarying vec3 vWN;\nvarying vec3 vWP;'],
@@ -3766,7 +3768,8 @@ function makeWorldMaterials(tex) {
   ];
   const FS_HEAD = `#include <common>
 uniform vec3 uSkyCol, uGndCol, uTorch, uMinAmb, uSunDirW, uSunCol, uHorizon;
-uniform float uSunComp, uSelfK, uTime;
+uniform float uSunComp, uSelfK, uTime, uLampK;
+uniform vec4 uLamp;
 varying vec4 vLit; varying vec3 vWN; varying vec3 vWP;`;
   const FS_LIGHT = `#include <aomap_fragment>
   float lAo = vLit.x, lSk = vLit.y, lBl = vLit.z;
@@ -3774,6 +3777,8 @@ varying vec4 vLit; varying vec3 vWN; varying vec3 vWP;`;
   float lSh = lN.y > 0.5 ? 1.0 : (lN.y < -0.5 ? 0.62 : (abs(lN.x) > 0.5 ? 0.86 : 0.76));
   vec3 lAmb = mix(uGndCol, uSkyCol, lN.y * 0.5 + 0.5) * lSh * (lSk * lSk) + uMinAmb;
   float lB = lBl * lBl * (3.0 - 2.0 * lBl);
+  vec3 lLv = uLamp.xyz - vWP; float lLd = length(lLv);
+  lB += uLamp.w * (1.0 - smoothstep(1.5, 10.0, lLd)) * (0.55 + 0.45 * max(dot(lN, lLv / max(lLd, 0.001)), 0.0)) * max(uLampK, 1.0 - lSk);
   reflectedLight.indirectDiffuse = diffuseColor.rgb * (lAmb + uTorch * lB) * lAo;
   reflectedLight.directDiffuse *= uSunComp * smoothstep(0.84, 1.0, lSk) * (0.5 + 0.5 * lAo);`;
   const OUT = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';

@@ -74,7 +74,8 @@ Keep all current exports and `World` methods (see current file). Changes / addit
   silver, golden, crystal, ember, void, star) and with enhancement (+3 faint glow, +6 bright glow
   and larger details, +9 radiant with extra floating bits). Armour tier changes trim/pauldrons/
   helmet colour. `elem` tints the weapon glow. `harmony` = glowing four-colour aura form.
-  `userData.parts` keeps `legL, legR, armL, armR, head, torso, weapon, wingL, wingR, halo`.
+  `userData.parts` keeps `legL, legR, armL, armR, head, torso, weapon, halo` and `gw` (the wing aura pair, see
+  Visible gear below). `look.gear = { w, wt, h, m, b }` dresses the hero in visible gear (`wearGear`).
   Weapon extras by enhancement: glow shell at +6, orbiting shards at +9, wider pulsing aura at +10, and
   `userData.parts.wTip` (the business end) from which main.js sheds element-coloured motes from +7 (local hero and
   peers alike, from the synced look). Basic-attack weapon perks (+3/+5/+7/+10) are listed in docs/BALANCE.md.
@@ -88,6 +89,61 @@ Keep all current exports and `World` methods (see current file). Changes / addit
 - `npcModel(key)` — distinct looks for all npcSpot keys (hash unknown keys to a varied look).
 - `cropModel(kind, stage)` kinds `wheat, carrot, pumpkin, starfruit`, stage 0..3.
 - `nameSprite(text, color)`, `box`, `pivot` as now.
+
+## Visible gear: wings, helmet, mask, boots (`js/data.js`, `js/rpg.js`, `js/models.js`, `js/wings.js`)
+
+![Heroes in full gear sets and the four wing tiers](shots/gear.png)
+
+Every hero has four extra equipment slots that show on the model and give powers, next to weapon, armour and the
+old accessory slot (shown as **Charm** in the UI; its id stays `accessory`). Data: `GEAR_SLOTS`, `GEAR_FN`
+(power id → [name, kid text]), `WING_TIERS`, `WING_LVL` and the items made by `gear()` in `data.js`.
+`rpg.calcStats` returns `fn` (the set of powers from worn gear), `wing = { t, flight, endless }` and
+`look.gear = { w, wt, h, m, b }` (look keys). Old saves load: `fixState` adds the four slots (null).
+
+**Powers** (all wired in `main.js`, names in `GEAR_FN`): `djump` double jump, `slowfall` hold JUMP to float,
+`glide` hold JUMP to glide (fall −1.3 m/s, +25% speed), `fly` third JUMP in the air takes off (meter), `starfly`
+no meter and ×1.6 flight speed, `lamp`/`lamp2` a light around the hero in the dark (world.js `uLamp` + a little
+hemisphere light, from sky.js), `dig` ×1.5 digging, `steady` no knockback or pull, `warm` immune to freeze,
+`heat` heat shield (the Ember Ward effect: no heat build-up, lava does not burn), `poison` immune to poison (status
+and poison/spore pools), `breath` breathe underwater, `swim` strong swimmer speed, `clear` (goggles' clear view,
+listed for kids; the breath power already keeps you safe), `seer` sneaking monsters show half-visible and can be
+targeted, `treasure` unopened chests within 36 m sparkle, `jump` jump ×1.18, `sand` no quicksand slow, `waterwalk`
+/ `lavawalk` stand on the water / lava surface (hold DOWN to go in), `grip` full grip on ice.
+
+**Wings.** Every hero gets Glimmer Wings at level 30 (`rpg.grantWings`, from `onLevelUp` and on load for heroes
+already past 30; banner, toast, tip). Luna is born with Angel Wings (`startWings: 'wings_luna'`, same powers as
+tier 1; her old white model wings are gone and `h.wings` no longer exists). Aeris the Wingwright stands just east
+of the smithy in Valley City (`npcSpots.wingwright`, `NPC.wingwright` wears Zephyr wings) and opens the `wings`
+panel: current pair with tier pips and powers, the next tier with new powers, level, coins and materials, and a
+Make button (`rpg.upgradeWings`, which replaces the worn pair). Tiers: 1 Glimmer (30) double jump + float,
+2 Zephyr (50) glide, 3 Aurora (70) flight on a 25 s meter that refills in 6 s on the ground (shown with the potion
+timers), 4 Celestial (90) endless and faster. No wing flight on a mount, in water or in an arena fight; landing
+ends a flight. A Cloudwalk Draught still flies before tier 3 (the Sky Isles and their Skystones need it).
+
+**Wing aura (`js/wings.js`).** Not a solid model: each wing is one mesh of curved feather quads (primaries,
+secondaries, coverts; membranes of light and trailing ribbons on the higher tiers) drawn by a shader as soft
+translucent feathers with a root-to-tip gradient (`WING_PAL` by look), a shimmer band in the hero's element colour,
+a halo, faint near the body so the hero shows through, premultiplied glow blending (reads by day and glows at
+night), scene fog. Tiers grow in span (0.82 → 1.42) and feather count; tiers 3/4 add a point cloud of drifting
+motes. Draw calls: 2 per hero (+1 motes); geometry and materials are cached, one shared time uniform. Motion
+(`wingAnim`, from `animateHumanoid` via `g.userData.wst = { air, fly, glide, beat }`): a slow breathing flap at
+rest, folded back while walking or riding, spread with quick flaps in the air, spread still when gliding, big beats
+when flying, a strong downstroke on a double jump (`beat`).
+
+**Helmets, masks, boots (`wearGear` in models.js).** Plain bevelled boxes, so they merge into the head / leg batch
+in `bake()`. A helmet removes what the hero wears above y 0.36 on the head (hats, hoods, hair crowns, the top
+ponytail; objects with `userData.keep` stay) and raises the halo; masks sit over the face; boots are a bigger shell
+over the hero's boots. Looks: helmets `lantern, storm, delver, frost, magma`; masks `leaf, dive, seer, star`;
+boots `spring, dune, tide, frost, ember`.
+
+**Network.** `netState.lk[8]` = the four worn gear items as `GEAR_NET` indexes (+1, 0 = none; append-only list in
+data.js); `wb` = wing state bits (1 air, 2 fly, 4 glide, 8 beat). `peerLook` turns `lk[8]` into `look.gear`
+(`rpg.gearLook`); older clients send none and are drawn without gear (Luna keeps her wings). Peers' wings flap from
+`wb`. The server is unchanged (gm.php net worth still counts weapon, armour and charm only).
+
+**UI.** The Bag's gear stage: left Helmet, Mask, Armour, Boots; right Weapon, Wings, Charm, Mount, Companion; empty
+slots show a dim silhouette and say where to get one. Item cards list the powers ("Powers while you wear it").
+The potion belt hides survival potions the gear replaces. GM tools: give every helmet/mask/boots, cycle wing tier.
 
 ## Music (`js/music.js`)
 ```js

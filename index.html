@@ -632,7 +632,7 @@ body.touch #tipCard { top: calc(50px + var(--st)); max-width: min(250px, 38vw); 
 @media (min-width: 1000px) and (min-height: 600px) { .gslot { width: 76px; } .gslot .cell { --cell: 56px; } .gslot .gl { font-size: 11px; } .gs { font-size: 12.5px; padding: 2px 8px; } .gear-top { font-size: 16px; } }
 @media (max-width: 900px) { .pn-bag .cells { --cols: 5; } }
 @media (max-width: 720px) { .pn-bag .cells { --cols: 4; } .pn-bag { grid-template-columns: minmax(210px, 1fr) auto minmax(160px, .8fr); } .gslot { width: 54px; } .gslot .cell { --cell: 40px; } .gear-l, .gear-r { gap: 2px; padding: 0 3px; } .gear-hint { display: none; } }
-@media (max-height: 400px) { .gs { font-size: 10px; padding: 0 4px; gap: 3px; } .gs i { font-size: 9.5px; } .gslot .cell { --cell: 38px; } .gear-l, .gear-r { gap: 2px; } .gear-top { padding-top: 3px; font-size: 13px; } .gear-try { top: 24px; } }
+@media (max-height: 400px) { .gslot .gl { display: none; } .gslot { width: 46px; } .gs { font-size: 10px; padding: 0 4px; gap: 3px; } .gs i { font-size: 9.5px; } .gslot .cell { --cell: 38px; } .gear-l, .gear-r { gap: 2px; } .gear-top { padding-top: 3px; font-size: 13px; } .gear-try { top: 24px; } }
 .pn-skills { grid-template-columns: minmax(150px, .7fr) minmax(190px, 1fr) minmax(190px, 1.05fr); }
 .pn-quests { grid-template-columns: minmax(124px, .3fr) 1fr; }
 .qtabs { display: flex; flex-direction: column; gap: 6px; flex: none; } .qtabs button { position: relative; }
@@ -645,7 +645,7 @@ body.touch #tipCard { top: calc(50px + var(--st)); max-width: min(250px, 38vw); 
 .pips { flex-wrap: wrap; } .pips.many { gap: 3px; } .pips.many i { width: 6px; height: 6px; } .pips.big.many { gap: 6px; } .pips.big.many i { width: 10px; height: 10px; }
 .pn-guide { grid-template-columns: minmax(150px, .42fr) 1fr; }
 .pn-shop { grid-template-columns: auto minmax(200px, 1fr); }
-.pn-smith { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+.pn-smith, .pn-wings { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; }
 .pn-stash { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; }
 .pn-board { grid-template-columns: minmax(200px, .8fr) 1.2fr; }
 .pn-farm { grid-template-columns: minmax(200px, .85fr) 1.15fr; }
@@ -932,7 +932,8 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
 </style>
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/activities.js": "./js/activities.js?v=dev", "./js/news.js": "./js/news.js?v=dev", "./js/horizon.js": "./js/horizon.js?v=dev", "./js/gm.js": "./js/gm.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev", "./js/gamemenu.js": "./js/gamemenu.js?v=dev",
-      "./js/levelaura.js": "./js/levelaura.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev" } }</script>
+      "./js/levelaura.js": "./js/levelaura.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
+      "./js/wings.js": "./js/wings.js?v=dev" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
