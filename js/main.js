@@ -23,6 +23,7 @@ import { initGMTools } from './gmtools.js';
 import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } from './controls.js';
 import { initGameMenu } from './gamemenu.js';
 import { LevelAura } from './levelaura.js';
+import { ArGuide } from './arguide.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
@@ -110,6 +111,7 @@ function horizonView(dt) {
 { const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
 const room = new Room();
 const fx = new Fx(scene, camera, { low: isTouch });
+const arGuide = new ArGuide(scene, camera, { hud: document.getElementById('hud') }); arGuide.setStyle(localStorage.getItem('aod_ar') || 'off');
 const levelAura = new LevelAura(scene, { low: isTouch }); // the hero's soft light aura that grows with level (js/levelaura.js)
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -227,6 +229,15 @@ const dayKey = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFul
 // dug and placed blocks last for the day they were made: the next day the land is back as it was (blocks you
 // collected stay in your pocket); editDay is the day the current edits belong to
 let editDay = dayKey(), landHealed = false;
+// AR way-finding (js/arguide.js): the guide to the quest goal and markers for party members
+function updateArGuide(dt) {
+  if (mode !== 'play') { arGuide.update(dt, P.pos, null, () => 0); arGuide.updateMates([], P.pos, innerWidth, innerHeight); return; }
+  const h = helpMate(), g = arGuide.style !== 'off' ? questWay(h ? h.q : P.step) : null;
+  arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z));
+  const list = [];
+  if (localStorage.getItem('aod_armates') === '1') for (const o of others.values()) if (isMate(o) && o.pos) list.push({ id: o.pid, name: o.name, pos: o.pos, img: portraits[o.hero] || '', down: o.down });
+  arGuide.updateMates(list, P.pos, innerWidth, innerHeight);
+}
 function healLandIfNewDay() {
   const d = dayKey(); if (d === editDay) return;
   editDay = d;
@@ -4851,7 +4862,7 @@ function frame(now) {
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
   updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
-  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); if (holiday) holiday.update(dt, time, camera.position);
+  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateArGuide(dt); if (holiday) holiday.update(dt, time, camera.position);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
@@ -5347,7 +5358,7 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { arGuide, helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
