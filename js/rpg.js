@@ -4,6 +4,7 @@ import {
   HEROES, ITEMS, ELEMENTS, ELEM_ORDER, MASTERY_XP, PASSIVES, MAX_RANK, rankCost, passiveCost, BAG_SIZE, STASH_SIZE, MAX_ENH, ENH_STEP, SELL_RATE,
   ENH_ORE, SHOP_EXTRA, ZONE_INFO, AVATARS, FEARS, SIDE, STAT_LABEL, STAT_UNIT, MAX_LEVEL, xpNeed, zoneLevel,
   CHAPTER, STORY, spForLevel, rankLevel, MASTERY_PER, PARTY_QUESTS, TIER_COUNT,
+  COMPANIONS, HERO_PET, PET_NAMES, PET_MAX, petNeed, petStage,
 } from './data.js';
 
 const ok = (msg = '') => ({ ok: true, msg });
@@ -15,7 +16,7 @@ export function newState(hero) {
   const P = {
     hero, level: 1, xp: 0, sp: 0, coins: 0,
     elems: [HEROES[hero].elem], elem: HEROES[hero].elem, trials: [], mastery: { earth: 0, fire: 0, water: 0, wind: 0 },
-    skills: [0, 0, 0, 0],                 // rank per slot, 0 = not learned yet
+    skills: [1, 0, 0, 0],                 // rank per slot, 0 = not learned yet (every hero starts knowing skill 1)
     passives: { vit: 0, pow: 0, focus: 0, haste: 0, attune: 0 },
     equip: { weapon: { id: `w_${hero}_0`, enh: 0 }, armor: null, accessory: null },
     bag: new Array(BAG_SIZE).fill(null), stash: new Array(STASH_SIZE).fill(null),
@@ -33,6 +34,8 @@ export function newState(hero) {
     counts: { kills: 0, chests: 0, harvests: 0, elites: 0, bounties: 0, deaths: 0 },
     buffs: [],                            // { k: 'atk'|'guard'|'speed'|'regen'|'xp', v, t } seconds left
     tips: {},
+    pet: null,                            // { kind, name, lvl, xp, out, trainAt (ms), trains }
+    book: {},                             // 'zone:code' -> kills (0 = seen)
   };
   addItem(P, 'potion_s', 2);
   return P;
@@ -42,7 +45,7 @@ export function fixState(P) {
   const d = newState(P.hero);
   for (const k in d) if (P[k] === undefined || P[k] === null && k !== 'mount' && k !== 'bounty') P[k] = d[k];
   for (const k of ['mastery', 'passives', 'counts', 'party']) P[k] = { ...d[k], ...P[k] };
-  P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK));
+  P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK)); if (!P.skills[0]) P.skills[0] = 1;
   P.equip = { weapon: null, armor: null, accessory: null, ...P.equip };
   for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
   if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };
@@ -53,7 +56,7 @@ export function fixState(P) {
   return P;
 }
 export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
-  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips'];
+  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'pet', 'book'];
 
 // ------------------------------------------------------------------ items
 export const itemOf = (e) => (e ? ITEMS[e.id] : null);
@@ -144,6 +147,7 @@ export const buyPrice = (id) => ITEMS[id].price;
 export function sellPrice(e) { const it = itemOf(e); return it ? Math.max(1, Math.round(it.price * SELL_RATE * (1 + 0.25 * (e.enh || 0)))) : 0; }
 // what a merchant in `zone` sells to this hero. progress = the furthest chapter reached (the village shop grows with it).
 export function shopStock(P, zone, progress = 0) {
+  if (zone >= ZONE_INFO.length) return [...(SHOP_EXTRA[zone] || [])];
   const t = zone === 0 ? clamp(progress, 0, TIER_COUNT - 1) : CHAPTER[zone], out = [];
   const gear = (k) => { out.push(`w_${P.hero}_${k}`, `a_${k}_m`, `a_${k}_g`); };
   if (zone === 0) { gear(0); if (t > 0) gear(t); } else gear(t);
@@ -197,6 +201,7 @@ export function calcStats(P) {
     for (const e in s.res || {}) res[e] += s.res[e];
     for (const e in s.elemDmg || {}) elemDmg[e] += s.elemDmg[e];
   }
+  const pa = petAura(P); for (const k in pa) if (k in g) g[k] += pa[k];
   const aw = isAwakened(P), awM = aw ? 1.1 : 1;
   for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * MASTERY_PER + (aw ? 0.1 : 0); res[e] = Math.min(0.6, res[e]); }
   const w = itemOf(P.equip.weapon), a = itemOf(P.equip.armor);
@@ -422,6 +427,10 @@ export function sideProgress(P, q) {
     case 'harvest': return [Math.min(q.n, P.counts.harvests - (st.base || 0)), q.n];
     case 'chests': return [Math.min(q.n, P.counts.chests - (st.base || 0)), q.n];
     case 'elements': return [P.trials.length, 4];
+    case 'search': case 'talk': return [st.f ? 1 : 0, 1];
+    case 'rescue': return [st.f ? 1 : 0, 1];
+    case 'pettrain': return [Math.min(q.n, ((P.pet && P.pet.trains) || 0) - (st.base || 0)), q.n];
+    case 'petlvl': return [Math.min(q.n, P.pet ? P.pet.lvl : 0), q.n];
   }
   return [0, 1];
 }
@@ -432,7 +441,7 @@ export function sideState(P, q) {
 }
 export function acceptSide(P, q) {
   if (P.side[q.id]) return no('Already accepted.');
-  P.side[q.id] = { s: 1, base: q.type === 'harvest' ? P.counts.harvests : q.type === 'chests' ? P.counts.chests : q.type === 'bounties' ? P.counts.bounties : 0 };
+  P.side[q.id] = { s: 1, base: q.type === 'harvest' ? P.counts.harvests : q.type === 'chests' ? P.counts.chests : q.type === 'bounties' ? P.counts.bounties : q.type === 'pettrain' ? (P.pet ? P.pet.trains || 0 : 0) : q.type === 'rescue' ? (P.minis['9-1'] || 0) : 0 };
   for (const tok of q.give || []) { const { id, n } = resolveReward(P, tok); addItem(P, id, n); }
   return ok(`New quest: ${q.name}`);
 }
@@ -443,7 +452,7 @@ export function claimSide(P, q, stats) {
   P.side[q.id].s = 2; return { ok: true, msg: `Quest complete: ${q.name}`, ...grant(P, q.reward, stats) };
 }
 // can this side quest be offered yet? (prerequisite quest and level)
-export function sideAvailable(P, q) { return (!q.req || sideState(P, sideById(q.req)) === 3) && P.level >= (q.lvl || 1); }
+export function sideAvailable(P, q) { return (!q.req || sideState(P, sideById(q.req)) === 3) && P.level >= (q.lvl || 1) && (!q.pet || !!P.pet); }
 export const activeSides = (P) => SIDE.filter((q) => { const s = sideState(P, q); return s === 1 || s === 2; });
 
 // ------------------------------------------------------------------ bounties (repeatable hunts from the boards)
@@ -495,3 +504,29 @@ export function claimParty(P, id, stats) {
 // one-line summary used on the title screen and party list
 export function heroLine(P) { const h = HEROES[P.hero]; return `${h.name}, ${h.title} · level ${P.level}`; }
 export { AVATARS, STORY, CHAPTER };
+
+// ------------------------------------------------------------------ companions
+export const petKindOf = (hero) => HERO_PET[hero];
+export function adoptPet(P) {
+  if (P.pet) return no('You already have a Companion.');
+  const kind = HERO_PET[P.hero];
+  P.pet = { kind, name: PET_NAMES[kind], lvl: 1, xp: 0, out: true, trainAt: 0, trains: 0 };
+  return ok(`${PET_NAMES[kind]} the ${COMPANIONS[kind].name} has chosen you!`);
+}
+// returns the number of levels gained
+export function petGainXp(P, n) {
+  const p = P.pet; if (!p || p.lvl >= PET_MAX || n <= 0) return 0;
+  let lv = 0; p.xp += Math.round(n);
+  while (p.lvl < PET_MAX && p.xp >= petNeed(p.lvl)) { p.xp -= petNeed(p.lvl); p.lvl++; lv++; }
+  if (p.lvl >= PET_MAX) p.xp = 0;
+  return lv;
+}
+export const petAbilities = (P) => (P.pet ? COMPANIONS[P.pet.kind].abilities.map((a) => ({ ...a, unlocked: P.pet.lvl >= a.lvl })) : []);
+// stat bonus while the companion is out: the kind's aura, growing every 10 levels
+export function petAura(P) {
+  const p = P.pet; if (!p || !p.out) return {};
+  const c = COMPANIONS[p.kind], k = 1 + Math.floor(p.lvl / 10), out = {};
+  for (const s in c.aura) out[s] = c.aura[s] * k;
+  return out;
+}
+export const petStageOf = (P) => (P.pet ? petStage(P.pet.lvl) : 0);

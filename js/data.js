@@ -33,7 +33,7 @@ export const MASTERY_PER = 0.03;
 const R = (a, b, dp = 2) => [0, 1, 2, 3, 4].map((i) => +(a + (b - a) * i / 4).toFixed(dp)); // ranks 1..5; ranks 6..10 are extended below
 export const SKILL_SLOTS = ['Skill 1', 'Skill 2', 'Skill 3', 'Ultimate'];
 // where each skill slot comes from (see buildQuest milestones)
-export const SKILL_SOURCE = ['Taught by Trainer Hale in Valley Village', 'Awakens when King Gloop, the Valley guardian, falls', 'Awakens when Sandscourge, the third guardian, falls', 'Awakens at the halfway point: when Granitus, the fifth guardian, falls'];
+export const SKILL_SOURCE = ['Known from the start', 'Taught by Trainer Hale in Valley Village', 'Awakens when King Gloop, the Valley guardian, falls', 'Awakens at the halfway point: when Granitus, the fifth guardian, falls'];
 export const MAX_RANK = 10;
 export const rankCost = (rank) => 1 + Math.floor(rank / 3);    // SP to raise a skill from `rank` to rank+1
 export const rankLevel = (rank) => (rank < 2 ? 1 : (rank - 1) * 10); // hero level needed to reach rank+1 (rank 3 at 10, rank 10 at 80)
@@ -506,11 +506,11 @@ export function buildQuest() {
   add({ type: 'talk', npc: 'elder', text: 'Return to Elder Rowan', xp: 30, coins: 50, items: ['A:0', 'potion_s*3'],
     lines: ['Well done! You have a hero\'s heart.', 'Take this armour — open your Bag and put it on. A hero is only as good as their gear.'] });
   add({ type: 'do', what: 'equip', text: 'Open your Bag and equip your new armour', xp: 10 });
-  add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 0, text: 'Visit Trainer Hale at the training yard in the village', xp: 25, sp: 2,
+  add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 1, text: 'Visit Trainer Hale at the training yard in the village', xp: 25, sp: 2,
     lines: ['So you are the new heroes. Listen well.', 'Every creature belongs to an element. Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water. Strike a weakness and you hit half again as hard.',
       'You begin with one element. Four temples hide in the world — each trial you pass teaches you a new one. Pass all four and you will Awaken.',
       'Monsters fight in many ways: some bite, some charge, some shoot from afar. Watch for red marks on the ground — that is where a big attack will land. Roll out of the way!',
-      'Now: your first skill. Fights earn XP for levels, and SP for skills. I have given you two skill points — open Skills and spend one.'] });
+      'You already know one skill. I will teach you a second. Fights earn XP for levels, and SP for skills. I have given you two skill points — open Skills and spend one.'] });
   add({ type: 'do', what: 'skill', text: 'Open Skills and spend a skill point', xp: 10 });
   add({ type: 'talk', npc: 'elder', text: 'Speak with Elder Rowan about the guardians', xp: 30, items: ['scroll_home'],
     lines: ['Every dimension has a guardian, twisted by Malgrath\'s shadow. Even ours: King Gloop, the Great Slime, has woken in Slime Hollow.',
@@ -518,14 +518,24 @@ export function buildQuest() {
       'And every land has fierce mini bosses too — Big Bertha the giant boar has been flattening our farms!',
       'Deal with Bertha, then ring the bell. Touch every waystone you pass: they are linked, and you can travel between them in a blink.'] });
   add({ type: 'mini', zone: 0, i: 0, text: 'Defeat Big Bertha at her hog wallow in the meadows (marked on your map)', xp: part(0, 0.8), sp: 1, coins: 40 });
-  add({ type: 'boss', zone: 0, unlock: 1, text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'potion_m*2'] });
+  add({ type: 'boss', zone: 0, unlock: 2, text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'potion_m*2'] });
   add({ type: 'talk', npc: 'elder', text: 'Tell Elder Rowan that King Gloop is beaten', xp: part(1, 0.2), items: ['potion_s*3'],
-    lines: ['Ha! The whole village heard that bell — and then the splat!',
-      'Now the real journey begins. Eight guardians in eight dimensions each hold a shard. Bring all eight here and the Rift Gate in our plaza will open the way to Malgrath.',
-      'Merchants trade in every camp, and each has a place to rest. Take bounties from the boards if you need coin.',
-      'Start with the road east, to the Dimension of Woods. Go well!'] });
+    lines: ['Ha! The whole city heard that bell — and then the splat!',
+      'And look — a royal herald has been waiting for you all morning. King Aldric himself asks for the heroes who beat King Gloop.',
+      'The castle stands in the middle of the city. Climb to the Throne Room at the very top. Do not keep a king waiting!'] });
+  add({ type: 'talk', npc: 'king', id: 'king1', text: 'Climb the castle to the Throne Room and meet King Aldric', xp: part(1, 0.2), coins: 60,
+    lines: ['So these are the heroes of the bell! Come closer. Forgive an old king his tired eyes.',
+      'Three nights ago a shadow came through my daughter\'s window. Princess Elara is gone. My guards found only black feathers and the smell of deep caves.',
+      'Elara loved the magical creatures of the Grove. She was raising eight rare eggs there — and this morning, the moment the bell rang, they began to hatch.',
+      'Keeper Fen says the hatchlings are calling for heroes. Go to the Companion Grove in the city. If one chooses you, keep it close. Perhaps together you can find my girl.'] });
+  add({ type: 'talk', npc: 'petkeeper', id: 'adopt', pet: true, text: 'Visit Keeper Fen at the Companion Grove and meet your Companion', xp: part(1, 0.2), items: ['pet_treat*5'],
+    lines: ['Shh — listen. Do you hear that little cracking? This egg has been waiting for you.',
+      'There! A Companion has chosen you. It will follow you, fight beside you, and grow stronger with every battle.',
+      'Feed it treats and bring it to the training ring here to make it grow. Grown companions learn new tricks. Open the Companion page to see them.',
+      'Now: the Elder says eight guardians in eight dimensions each hold a shard. Bring all eight home and the Rift Gate will open the way to Malgrath.',
+      'Start with the road east, to the Dimension of Woods. And if you hear anything about the princess... the Queen will want to know.'] });
   // chapters 2..9
-  const unlockAt = { 2: 2, 4: 3 };
+  const unlockAt = { 4: 3 };
   for (ch = 1; ch < 9; ch++) {
     const z = STORY[ch], zi = ZONE_INFO[z], keeper = 'keeper' + z, mini = zi.minis[0], boss = zi.boss;
     add({ type: 'talk', npc: keeper, zone: z, text: `Travel to ${zi.place} in the ${zi.name} and speak with ${zi.keeper}`, xp: part(z, 0.3), lines: zi.hello });
@@ -610,6 +620,8 @@ export const NPC_NAMES = {
   v1: 'Farmer Tobin', v2: 'Little Pip', v3: 'Old Wren', v4: 'Guard Dunn', v5: 'Baker Suli',
   merchant1: 'Pedlar Ivo', merchant2: 'Trader Samir', merchant3: 'Chandler Nell', merchant4: 'Outfitter Greta', merchant5: 'Furrier Kai', merchant6: 'Gemcutter Rin', merchant7: 'Quartermaster Vol', merchant8: 'Wanderer Nyx', merchant9: 'Tinker Bolt',
   keeper8: 'Warden Sol', keeper9: 'Lampwright Ossie',
+  king: 'King Aldric', queen: 'Queen Maren', princess: 'Princess Elara', princessCell: 'Princess Elara', captain: 'Captain Roderick', mage: 'Court Mage Elowen', cook: 'Royal Cook Bertram', maid: 'Maid Posy', petkeeper: 'Keeper Fen',
+  guardN: 'Gate Guard Hollis', guardS: 'Gate Guard Bree', guardE: 'Gate Guard Oswin', guardW: 'Gate Guard Tamsin', knight1: 'Sir Gareth', knight2: 'Dame Isolde',
   scout1: 'Scout Bram', scout2: 'Scout Laila', scout3: 'Scout Finn', scout4: 'Scout Astrid', scout5: 'Scout Niko', scout6: 'Scout Mei', scout7: 'Scout Dax', scout8: 'Scout Vex', scout9: 'Scout Pell',
 };
 export const VILLAGERS = {
@@ -617,6 +629,14 @@ export const VILLAGERS = {
   v2: ['I\'m going to be a hero too, when I\'m bigger!'],
   v3: ['Roads lead from the plaza to every dimension. Stay on them and you will not get lost.', 'Under the mountains there are caves so deep the sun has never seen them. Take a light — or a friend.'],
   v4: ['Monsters grow bolder at night — more of them, and nastier kinds. But they give more XP, too.', 'If a friend falls in battle, stand beside them for a moment and they will get back up.', 'Heard of the Storm Rifts? Strange stones in every land. They only open for two or more heroes together.'],
+  guardN: ['The North Gate. The road to the mountains and the frost starts here.', 'Inside the walls no monster may tread — and no one may dig. King\'s orders.'],
+  guardS: ['The South Gate. Salt on the wind — the sea is that way.', 'Fishing boats used to come up the river. Now it is mostly monsters.'],
+  guardE: ['The East Gate. The Woods lie east, then the Sands.', 'Keep your companion close out there. They are braver than they look.'],
+  guardW: ['The West Gate. Beyond it — the wilds, and Slime Hollow.', 'At night the bridge lanterns light themselves. Mage Elowen\'s doing.'],
+  knight1: ['The castle is open to all heroes. The King insists.', 'Climb all the way up for the Throne Room. Mind the stairs — they are older than me.'],
+  knight2: ['Princess Elara trained with us every morning. She was the best of us with a bow.', 'If you find who took her, save some of the fight for me.'],
+  maid: ['The princess\'s room is on the royal floor. We have not touched a thing.', 'She left the Grove eggs in Keeper Fen\'s care. She always said they would choose real heroes one day.'],
+  princess: ['Thank you, heroes. The castle feels like home again.', 'Look after your Companion — it was my favourite egg, you know. All of them were my favourite.'],
   v5: ['Dig with your tool and you can carry blocks to build with. Ore, herbs and crystals go to your bag instead — merchants pay for those.', 'There are old vaults out there with two rune plates outside. My grandpa said they open only when two friends stand on them at once.'],
 };
 
@@ -626,7 +646,7 @@ export const GUIDE = [
   { title: 'Controls',
     touch: ['Left stick: move — push it all the way to sprint.', 'Drag the right half of the screen to look around.', 'ATTACK uses the selected slot: weapon, dig tool or a block to place. Tap the slots at the top to switch.', 'JUMP, ROLL (a quick dodge that avoids damage), the three SKILL buttons and ULT are on the right.', 'The round element button switches your element. HEAL drinks a potion. The gold button talks, opens and uses things nearby.', 'Bag, Skills, Quests and Guide are in the Menu.'],
     desk: ['WASD move · Shift sprint · Space jump · Mouse look · Left click attack / dig / place', 'Ctrl or C: dodge roll (avoids damage for a moment)', '1 2 3: skills · 4 or R: Ultimate · Tab or Z: switch element', 'Q potion · E interact · H mount · B bag · K skills · J quests · M map · G guide · Esc menu', 'Mouse wheel or [ ]: change slot (weapon, dig tool, blocks) · V first person'] },
-  { title: 'Levels, XP and SP', body: ['Defeating monsters, finishing quests, opening chests and harvesting crops all give XP. Fill the bar to gain a level: more health and attack, and 1 SP (2 SP every fifth level). The highest level is 100.', 'SP are Skill Points. Spend them in the Skills screen to rank up your skills — up to rank 10, and each rank looks and hits bigger — or to buy passive talents. Higher ranks need a higher level.', 'You also earn SP from guardians, mini bosses, bounties, party quests and many side quests.', 'Skills unlock along the journey: the first from Trainer Hale, more as guardians fall, and your Ultimate at the halfway point.'] },
+  { title: 'Levels, XP and SP', body: ['Defeating monsters, finishing quests, opening chests and harvesting crops all give XP. Fill the bar to gain a level: more health and attack, and 1 SP (2 SP every fifth level). The highest level is 100.', 'SP are Skill Points. Spend them in the Skills screen to rank up your skills — up to rank 10, and each rank looks and hits bigger — or to buy passive talents. Higher ranks need a higher level.', 'You also earn SP from guardians, mini bosses, bounties, party quests and many side quests.', 'You know your first skill from the start. Trainer Hale teaches the second, King Gloop\'s fall awakens the third, and your Ultimate awakens at the halfway point.'] },
   { title: 'Monsters', body: ['Every dimension has its own monsters, and they fight in different ways. Some bite, some charge or leap at you, some shoot, lob or breathe from afar.', 'A red mark on the ground shows where a big attack will land: roll or run out of it!', 'Watch for tricks: webs and ice slow you, poison and burns hurt over time, some monsters burrow, turn invisible, hide behind a shield or explode when they fall.', 'Each dimension also has two mini bosses in their dens (red ✖ on the map) and a guardian. Guardians and mini bosses can be fought again for more loot.'] },
   { title: 'The four elements', body: ['Water beats Fire. Fire beats Wind. Wind beats Earth. Earth beats Water.', 'Hit a monster with the element that beats it for big "Weak!" damage. Hit it with the element it beats and it resists. A few monsters are immune to their own element.', 'A monster\'s element shows as a coloured mark on its health bar. Switch your element to match the fight — your attacks and skills change colour with it. A weakness hit also breaks monster shields.', 'You start with one element. Each temple trial you pass (Earth in the Woods, Fire in the Sands, Water at sea, Wind on the peaks) teaches a new one. Pass all four trials to Awaken: more health and power, a mightier Ultimate and a halo of all four elements.', 'Each element also has a side effect: Fire burns, Water chills and slows, Earth staggers, Wind knocks back and exposes.'] },
   { title: 'Gear, bag and storage', body: ['Open your Bag to equip a weapon, armour and an accessory. Each has its own bonuses — crit, speed, lifesteal, elemental power or resistance — so swap gear to suit the dimension you are in.', 'Gear comes in ten tiers, one per dimension; better tiers need a higher level. Guardians drop their own powerful weapons.', 'Brenna the Smith in the village enhances weapons and armour (+1 to +10) for coins and ore. Enhanced weapons glow and grow.', 'Your bag holds 30 stacks. Storage chests at the inn and in every camp share one big stash.'] },
@@ -707,3 +727,112 @@ export function endingSlides(party) {
     { cam: 'jewel', text: 'THE END', end: true },
   ];
 }
+
+// ------------------------------------------------------------------ companions (one magical pet per hero, adopted at the Companion Grove)
+// ability kinds main.js knows: bite (melee hit) | bolt (ranged hit) | chain | charge | aoe | mark | shield | guard | heal | cdr | pounce
+// st: status on hit (stun | slow | burn | knock | mark | dazzle); aura: stat bonus while the companion is out (+per 10 companion levels)
+export const PET_MAX = 50;
+export const petNeed = (l) => Math.round(50 + 18 * l + 1.6 * l * l);
+export const petStage = (l) => (l >= 25 ? 2 : l >= 10 ? 1 : 0);
+export const PET_STAGES = ['Hatchling', 'Young', 'Grown'];
+export const petAtk = (l) => 5 + 2.4 * l + 0.035 * l * l;   // base damage of a companion hit at level l
+export const PET_TRAIN_CD = 600;                            // seconds between training sessions
+export const COMPANIONS = {
+  pebble: { name: 'Stone Armadillo', hero: 'leo', elem: 'earth', color: '#b89a6a', desc: 'A round little digger with a shell like river stones. It rolls into fights and shields its friend with stone.', aura: { def: 3 },
+    abilities: [
+      { lvl: 1, kind: 'bite', name: 'Pebble Nip', desc: 'Nips at your target.', mul: 1, cd: 1.4 },
+      { lvl: 5, kind: 'charge', name: 'Rock Roll', desc: 'Curls into a ball and rolls into a foe, stunning it.', mul: 2.4, cd: 9, st: 'stun' },
+      { lvl: 15, kind: 'shield', name: 'Stone Skin', desc: 'Covers you in stone: a shield worth 12% of your health.', amt: 0.12, cd: 22 },
+      { lvl: 30, kind: 'aoe', name: 'Tremor', desc: 'Stamps the ground: damages and stuns everything near it.', mul: 2.2, r: 4.5, cd: 16, st: 'stun' }] },
+  skyclaw: { name: 'Griffin Chick', hero: 'kael', elem: 'earth', color: '#e0b860', desc: 'Half eagle, half lion, all heart. It dives from above and guards its friend with its wings.', aura: { hp: 30 },
+    abilities: [
+      { lvl: 1, kind: 'bite', name: 'Talon Swipe', desc: 'Swipes at your target.', mul: 1, cd: 1.3 },
+      { lvl: 5, kind: 'charge', name: 'Dive Strike', desc: 'Dives from the sky, stunning a foe.', mul: 2.4, cd: 9, st: 'stun' },
+      { lvl: 15, kind: 'guard', name: 'Guardian Wings', desc: 'Spreads its wings over you: 30% less damage for 5 seconds.', amt: 0.3, dur: 5, cd: 24 },
+      { lvl: 30, kind: 'aoe', name: 'Roaring Gust', desc: 'A lion\'s roar that knocks back every foe nearby.', mul: 1.8, r: 5, cd: 15, st: 'knock' }] },
+  cinder: { name: 'Ember Fox', hero: 'rokh', elem: 'fire', color: '#ff8a3c', desc: 'A quick fox whose tail burns like a campfire. It marks prey for its hunter.', aura: { crit: 2 },
+    abilities: [
+      { lvl: 1, kind: 'bite', name: 'Ember Bite', desc: 'A burning bite.', mul: 1, cd: 1.2, st: 'burn' },
+      { lvl: 5, kind: 'mark', name: 'Hunter\'s Mark', desc: 'Marks your target: it takes 20% more damage for 6 seconds.', mul: 0.6, cd: 10, st: 'mark' },
+      { lvl: 15, kind: 'bolt', name: 'Fox Fire', desc: 'Throws three wisps of fox fire.', mul: 1.1, n: 3, cd: 11, st: 'burn' },
+      { lvl: 30, kind: 'pounce', name: 'Blaze Pounce', desc: 'Leaps on a weakened foe: triple damage below 35% health.', mul: 2, cd: 12 }] },
+  fizzle: { name: 'Spark Salamander', hero: 'ignis', elem: 'fire', color: '#ff5a2c', desc: 'A crackling salamander that sneezes sparks. Things near it tend to catch fire.', aura: { atk: 2 },
+    abilities: [
+      { lvl: 1, kind: 'bolt', name: 'Spark Spit', desc: 'Spits a spark at your target.', mul: 0.9, cd: 1.5, st: 'burn' },
+      { lvl: 5, kind: 'aoe', name: 'Flame Burst', desc: 'Bursts into flame, burning every foe nearby.', mul: 1.6, r: 4, cd: 10, st: 'burn' },
+      { lvl: 15, kind: 'bolt', name: 'Spark Shower', desc: 'Sprays five sparks around your target.', mul: 0.8, n: 5, cd: 12, st: 'burn' },
+      { lvl: 30, kind: 'aoe', name: 'Little Volcano', desc: 'A huge burst of flame around your target.', mul: 3, r: 5, cd: 18, st: 'burn', atTarget: true }] },
+  nimbus: { name: 'Cloud Owl', hero: 'luna', elem: 'wind', color: '#d8f0ff', desc: 'A fluffy owl made of soft cloud. It whips up gusts and brings gentle rain to heal.', aura: { speed: 2 },
+    abilities: [
+      { lvl: 1, kind: 'bolt', name: 'Wind Feather', desc: 'Flings a sharp feather of wind.', mul: 0.9, cd: 1.4 },
+      { lvl: 5, kind: 'aoe', name: 'Gust', desc: 'A gust that knocks foes away.', mul: 1.2, r: 4.5, cd: 9, st: 'knock' },
+      { lvl: 15, kind: 'heal', name: 'Soothing Rain', desc: 'A soft rain that heals you and nearby friends by 12%.', amt: 0.12, cd: 20 },
+      { lvl: 30, kind: 'chain', name: 'Thunderhoot', desc: 'A hoot of thunder that leaps between five foes.', mul: 1.8, n: 5, cd: 14, st: 'stun' }] },
+  shelly: { name: 'Tide Turtle', hero: 'nerissa', elem: 'water', color: '#4cc0e8', desc: 'A gentle turtle with a shell full of sea bubbles. It shields whoever is hurt the most.', aura: { regen: 1 },
+    abilities: [
+      { lvl: 1, kind: 'bolt', name: 'Water Squirt', desc: 'Squirts water at your target.', mul: 0.9, cd: 1.5 },
+      { lvl: 5, kind: 'shield', name: 'Bubble Shield', desc: 'Wraps you in a bubble: a shield worth 10% of your health.', amt: 0.1, cd: 16 },
+      { lvl: 15, kind: 'aoe', name: 'Tidal Splash', desc: 'A splash that slows every foe nearby.', mul: 1.4, r: 4.5, cd: 12, st: 'slow' },
+      { lvl: 30, kind: 'heal', name: 'Healing Spring', desc: 'Heals you and nearby friends by 20%.', amt: 0.2, cd: 22 }] },
+  glint: { name: 'Crystal Moth', hero: 'zia', elem: 'wind', color: '#c8a8ff', desc: 'A moth with wings of living crystal. Its light dazzles foes and quickens its friend\'s magic.', aura: { cdr: 2 },
+    abilities: [
+      { lvl: 1, kind: 'bolt', name: 'Prism Spark', desc: 'A spark of split light.', mul: 0.9, cd: 1.4 },
+      { lvl: 5, kind: 'chain', name: 'Prism Chain', desc: 'Light that jumps between three foes.', mul: 1.2, n: 3, cd: 9 },
+      { lvl: 15, kind: 'cdr', name: 'Mana Mote', desc: 'Gives you a mote of light: your skill cooldowns drop by 2 seconds.', amt: 2, cd: 18 },
+      { lvl: 30, kind: 'aoe', name: 'Dazzling Wings', desc: 'A flash of crystal light: foes nearby are stunned.', mul: 1.6, r: 5, cd: 16, st: 'stun' }] },
+  sleet: { name: 'Frost Wolf Cub', hero: 'yuki', elem: 'water', color: '#bfe8ff', desc: 'A snowy cub with icy blue eyes. It hunts beside its friend and freezes the slow.', aura: { crit: 2 },
+    abilities: [
+      { lvl: 1, kind: 'bite', name: 'Frost Fang', desc: 'A chilling bite that slows.', mul: 1, cd: 1.2, st: 'slow' },
+      { lvl: 5, kind: 'aoe', name: 'Frost Howl', desc: 'A howl that slows every foe nearby.', mul: 1.2, r: 4.5, cd: 10, st: 'slow' },
+      { lvl: 15, kind: 'pounce', name: 'Pack Pounce', desc: 'Leaps on a weakened foe: triple damage below 35% health.', mul: 2, cd: 11 },
+      { lvl: 30, kind: 'charge', name: 'Avalanche Dash', desc: 'Dashes through a foe in a burst of snow, stunning it.', mul: 3, cd: 13, st: 'stun' }] },
+};
+export const HERO_PET = { leo: 'pebble', kael: 'skyclaw', rokh: 'cinder', ignis: 'fizzle', luna: 'nimbus', nerissa: 'shelly', zia: 'glint', yuki: 'sleet' };
+export const PET_NAMES = { pebble: 'Pebbles', skyclaw: 'Skye', cinder: 'Cinder', fizzle: 'Fizzle', nimbus: 'Nimbus', shelly: 'Shelly', glint: 'Glint', sleet: 'Sleet' };
+item('pet_treat', { type: 'consumable', name: 'Companion Treat', price: 30, use: { pet: 0.35 }, desc: 'A crunchy treat from the Grove. Feed it to your Companion: a good chunk of companion XP.' });
+item('pet_feast', { type: 'consumable', name: 'Grove Feast', price: 160, rarity: 1, use: { pet: 1.2 }, desc: 'A whole basket of Grove treats: more than a level of companion XP.' });
+acc('acc_locket', 'Queen\'s Locket', 2, 600, { hp: 60, regen: 2 }, 'Queen Maren\'s silver locket. It holds a tiny portrait of the princess.', 8);
+acc('acc_signet', 'Royal Signet', 2, 900, { atk: 10, crit: 5, coin: 10 }, 'The King\'s own seal. Merchants bow when they see it.', 15);
+acc('acc_ribbon', 'Elara\'s Ribbon', 3, 2500, { atk: 18, crit: 8, speed: 6, xp: 10 }, 'The princess tied it to your Companion\'s collar. It glows when you are brave.', 45);
+SHOP_EXTRA.push(['pet_treat', 'pet_feast', 'potion_s', 'potion_m', 'antidote']); // index 10: Keeper Fen in the Grove
+
+// ------------------------------------------------------------------ the castle: the lost princess and royal errands
+// extra side quest types: search {spot} (inspect a place) | talk {npc} (speak to someone) | rescue (free the princess) | pettrain {n} | petlvl {n}
+SIDE.push(
+  { id: 'royal1', giver: 'queen', name: 'The Empty Room', type: 'search', spot: 'princessRoom', text: 'Search Princess Elara\'s bedroom on the royal floor of the castle', reward: { xp: 120, coins: 80 }, pet: true,
+    lines: ['You are the heroes my husband spoke of. Please... I cannot sleep for worrying.', 'Elara\'s room is just along the hall. The guards found nothing, but they did not have a Companion\'s nose. Look again, for me.'],
+    found: ['A torn black feather, cold as ice... and a smear of glowing moss on the windowsill.', 'Your Companion sniffs the moss and shivers. Whatever took the princess came from somewhere deep and dark.'],
+    done: ['Glowing moss? Then she is underground somewhere. Take this to Captain Roderick at once.'] },
+  { id: 'royal2', giver: 'captain', req: 'royal1', name: 'The Shadow\'s Feather', type: 'talk', npc: 'mage', text: 'Show the black feather to Court Mage Elowen in the library tower', reward: { xp: 160, sp: 1 },
+    lines: ['A feather like ice and moss that glows. That is magic, not any beast I know.', 'Elowen will know. Her tower is above the library. Hurry.'],
+    talk: ['A Shade-Crow feather. Malgrath\'s spies fly on these. So the Void King took her — to make the King obey, I fear.', 'The moss is glowmoss. It grows in one place only: the Dimension of Caves, deep under the mountains.'],
+    done: ['The Caves... that is a long and dangerous road. We will need to see more clearly before we march.'] },
+  { id: 'royal3', giver: 'mage', req: 'royal2', name: 'A Scrying Potion', type: 'collect', item: ZONE_INFO[1].mobs[0].drop, n: 5, text: `Bring 5 ${ITEMS[ZONE_INFO[1].mobs[0].drop].name} from the Woods to Court Mage Elowen for a scrying potion (${ZONE_INFO[1].mobs[0].name}s drop them)`, reward: { xp: 900, coins: 300, items: ['pet_treat*5'] },
+    lines: ['With a scrying potion I can follow the feather\'s trail and see exactly where she is kept.', 'Bring me five of what the creatures of the Woods carry. Your Companion will find them.'],
+    done: ['The potion shows... a cell of black iron, deep in a maze of fresh tunnels in the Caves. A burrowing brute guards it — Old Diggory.', 'You are not ready for the Caves yet. Grow stronger — you and your Companion — and come back to me.'] },
+  { id: 'royal4', giver: 'mage', req: 'royal3', lvl: 44, name: 'Into the Deep', type: 'rescue', text: 'Defeat Old Diggory in the Caves, then free Princess Elara from her cell', reward: { xp: 30000, sp: 3, coins: 2500 },
+    lines: ['You are ready. Old Diggory guards her cell in the maze of fresh tunnels — I have marked it on your map.', 'Beat him, then open the cell. Bring her home.'],
+    done: ['She is free? She is FREE! I must tell the King!'] },
+  { id: 'royal5', giver: 'king', req: 'royal4', name: 'Homecoming', type: 'talk', npc: 'princess', text: 'Visit Princess Elara in her room in the castle', reward: { xp: 20000, sp: 3, coins: 3000, items: ['acc_ribbon', 'pet_feast*3'] },
+    lines: ['My daughter is home. My daughter is HOME! Hero, the whole kingdom owes you.', 'She asked to see you — and your Companion — the moment you came back. Go up to her.'],
+    talk: ['There you are! And there is my little hatchling, all grown up.', 'Malgrath wanted to use me to make Father give him the city. You ruined everything for him. Good.', 'Here — my ribbon. I tied it on every egg in the Grove. It belongs with you two now.'],
+    done: ['Elara has not stopped talking about you. Every bard in the city is writing songs. Go, hero — finish what Malgrath started.'] },
+  { id: 'queen2', giver: 'queen', req: 'royal1', lvl: 5, name: 'The Queen\'s Locket', type: 'chests', n: 4, text: 'Thieves hid the Queen\'s locket in a treasure chest somewhere. Open 4 chests to find it', reward: { xp: 400, items: ['acc_locket'] },
+    lines: ['When the shadow came, thieves used the chaos to rob us. My locket — with Elara\'s portrait — was taken.', 'They hide their loot in old chests out in the wilds. Will you look?'],
+    done: ['My locket! Keep it, please. It will remind you who you are fighting for.'] },
+  { id: 'cook1', giver: 'cook', name: 'The Royal Feast', type: 'harvest', n: 8, text: 'Harvest 8 crops for Royal Cook Bertram\'s welcome-home feast', reward: { xp: 500, coins: 250, items: ['pet_treat*6', 'potion_m*2'] },
+    lines: ['When the princess comes home there will be a FEAST. I am planning it already. Hope is the best spice.', 'Grow me eight crops in the city fields. And here — treats for your little one.'], give: ['seed_carrot*4'],
+    done: ['Glorious! The feast will be legendary. Your Companion already had a taste, I think.'] },
+  { id: 'captain2', giver: 'captain', req: 'royal2', name: 'Bounties of the Crown', type: 'bounties', n: 3, text: 'Complete 3 bounties from any bounty board', reward: { xp: 900, sp: 1, items: ['acc_signet'] },
+    lines: ['With the princess gone, monsters grow bold on every road. The Crown pays for every hunt on the bounty boards.', 'Finish three and I will give you the King\'s own signet.'],
+    done: ['Three hunts, three fewer worries. The King wanted you to have this.'] },
+  { id: 'pet1', giver: 'petkeeper', name: 'First Lessons', type: 'pettrain', n: 2, text: 'Finish 2 training sessions with your Companion at the Grove\'s training ring', reward: { xp: 300, items: ['pet_treat*5'] }, pet: true,
+    lines: ['Companions grow from battle, from treats — and most of all from training together.', 'Step into the training ring and start a session from the Companion page. Strike the glowing targets with your Companion!'],
+    done: ['Look how proud it is! Training is good for both of you.'] },
+  { id: 'pet2', giver: 'petkeeper', req: 'pet1', name: 'All Grown Up', type: 'petlvl', n: 10, text: 'Raise your Companion to level 10', reward: { xp: 2500, sp: 2, items: ['pet_feast*2'] }, pet: true,
+    lines: ['At level 10 a hatchling grows into a young companion — bigger, braver, and with new tricks.'],
+    done: ['It has grown! Elara would be so happy to see this.'] },
+  { id: 'pet3', giver: 'petkeeper', req: 'pet2', name: 'Majestic', type: 'petlvl', n: 25, text: 'Raise your Companion to level 25, when it becomes fully grown', reward: { xp: 15000, sp: 3, items: ['pet_feast*3'] }, pet: true,
+    lines: ['At level 25 a companion is fully grown, and its true power shows.'],
+    done: ['Magnificent. There is no stronger bond in all ten dimensions.'] },
+);

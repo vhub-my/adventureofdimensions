@@ -15,6 +15,9 @@
 //   Music.setIntensity(0..1)  phases for tracks that have them (boss0, boss8, boss9, miniboss, rift):
 //                             <.34 phase 0, <.67 phase 1, else phase 2; the switch lands on the next bar.
 //                             null (default) = the track walks through its phases by itself.
+//   tracks 'castle' (royal city / castle interior) and 'grove' (Companion Grove) are ordinary looping tracks: play(id).
+//   stingers 'coin' 'item' 'rare' (pickups: no ducking, may retrigger fast), 'hatch' (egg / adoption), 'petlvl', 'royal'.
+//   Like every stinger they are silent while setEnabled(false) — they ride the music bus and volume.
 //   Music.section             cutscene section that is sounding right now (-1 when no cutscene)
 //   Music.onSection = fn(i)   optional callback fired when a cutscene section starts sounding
 // Notation used by the data below:
@@ -38,7 +41,7 @@ const MAXV = LOW ? 48 : 72; // polyphony cap (notes incl. the ones pre-scheduled
 
 let ctx = null, M = null, on = true, vol = 0.5, timer = null;
 let decks = [], cur = null, want = null, night = false, inten = null;
-let live = 0, made = 0, seed = 1, lastSting = {};
+let live = 0, made = 0, seed = 1, lastSting = {}, coinN = 0, coinT = -9;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const mtof = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -407,6 +410,26 @@ T.rest = { key: 65, sc: 'maj', bpm: 72, bar: 12, s: [
   { bars: 8, ch: '1 | 1 | 4 | 1 | 6 | 4 | 1 | 5', p: [m('harp', LUL + ' | ' + LUL2, { d: 4, o: 1 }), a('harp', '0 2 3 4 3 2', { r: 53, v: 0.35 }), a('bass', '0 - - - - -', { r: 41, v: 0.45 }), c('warm', { v: 0.45, r: 53 })] },
   { bars: 8, ch: '1 | 1 | 4 | 1 | 2 | 6 | 5 | 1', p: [m('harp', "1 - 2 | 3 - 5 | 6 - 5 | 3 - 1' | 2' - 1' | 6 - 5 | 3 - 2 | 1 - -", { d: 4, o: 1, v: 0.8 }), m('flute', "1 - 2 | 3 - 5 | 6 - 5 | 3 - 1' | 2' - 1' | 6 - 5 | 3 - 2 | 1 - -", { d: 4, v: 0.6 }), a('harp', '0 2 3 4 3 2', { r: 53, v: 0.35 }), a('bass', '0 - - - - -', { r: 41, v: 0.45 }), c('warm', { v: 0.45, r: 53 })] },
 ] };
+// ---- castle: inside the walled royal city — regal, warm Eb major processional; horn call, harp, strings, light march snare
+const CA_A = "1 - 5, - 1 3 5 - | 6 - 5 - 4 3 4 - | 3 - 1 - 2 3 4 5 | 5 - - - - - . 5, | 6 - 4 - 1' - 6 - | 2' - 1' 7 6 - 5 - | 6 5 4 3 2 - 3 2 | 1 - - - - - . .";
+const CA_AH = '5, - 3, - 5, 1 3 - | 4 - 3 - 1 1 1 - | 1 - 6, - 7, 1 2 2 | 2 - - - - - . 5, | 4 - 1 - 3 - 3 - | 6 - 6 5 4 - 2 - | 4 3 1 1 7, - 1 7, | 5, - - - - - . .';
+const CA_B = "3' - - 2' 1' - 6 - | 1' - - 7 6 - 4 - | 5 - 1' - 3' - 5' - | 5' - 4' 3' 2' - - - | 3' - - 2' 1' - 6 - | 4' - 3' 2' 1' - 6 - | 2' - 3' 4' 7 - 2' - | 1' - - - - - - -";
+const CA_CA = '1 | 4 | 6 5 | 1 | 4 1 | 2 5 | 4 5 | 1', CA_CB = '6 | 4 | 1 | 5 | 6 | 4 | 2 5 | 1';
+const CA_D = { k: 'x.......x.......', s: '....x.....o.x.oo' };
+T.castle = { key: 63, sc: 'maj', bpm: 96, s: [
+  { bars: 8, ch: CA_CA, p: [m('horn', CA_A), m('flute', CA_A, { o: 1, v: 0.35, alt: 2 }), a('harp', '0 1 2 3 4 3 2 1', { d: 1, r: 51, v: 0.4, n: 1 }), a('bass', '0 - - - 2 - - -', { r: 39, v: 0.65 }), c('pad', { v: 0.45, r: 55 }), dr({ s: '....o.......o.oo' }, { v: 0.45, n: 1 })] },
+  { bars: 8, ch: CA_CA, p: [m('brass', CA_A, { v: 0.85 }), m('horn', CA_AH, { v: 0.5 }), m('fiddle', CA_A, { o: 1, v: 0.3, alt: 2 }), a('harp', '0 2 3 2 4 2 3 2', { d: 1, r: 51, v: 0.38, n: 1 }), a('bass', '0 . 0 . 2 . 0 .', { r: 39, v: 0.7 }), c('pad', { v: 0.45, r: 55 }), dr(CA_D, { v: 0.55, n: 1 })] },
+  { bars: 8, ch: CA_CB, p: [m('fiddle', CA_B, { o: -1, v: 0.9 }), m('horn', CA_B, { o: -1, v: 0.5, alt: 2 }), m('cello', CA_AH, { o: -1, v: 0.35 }), a('harp', '0 1 2 3 4 5 4 3', { d: 1, r: 51, v: 0.4, n: 1 }), a('bass', '0 - - - 0 - 2 -', { r: 39, v: 0.65 }), c('pad', { v: 0.5, r: 55 }), dr({ ti: 'x.......x.......', s: '............o.oo', c: head(128, 'o') }, { v: 0.5, n: 1 })] },
+] };
+// ---- grove: the Companion Grove — soft, magical, playful D major / lydian; music box, pizzicato, chimes
+const GV_A = "5 . 3 . 5 6 5 . | 3 . 1 . 3 4 3 . | 4 . 6 . 1' . 6 4 | 5 - - . 2 . 7, . | 5 . 3 . 5 6 5 . | 1' . 6 . 3' 2' 1' . | 2' . 1' 6 7 . 5 . | 1' - - . . . . .";
+const GV_B = "1' - 7 . 5 . 3 . | 2 - 4 . 6 . 2' . | 1' - 7 . 5 . 3 5 | 6 - - . . . . . | 3' - 2' . 1' . 6 . | 2' - 1' . 6 . 4 . | 3 . 4 . 5 . 7 . | 1' - - . . . . .";
+const GV_CH = ". . . . . . . . | . . . . . . 5' . | . . . . . . . . | . . . 2'' . . . . | . . . . . . . . | . . . . . . 3'' . | . . . . . . . . | 5' . 1'' . . . . .";
+const GV_D = { sh: '..o...o...o...o.', r: '....x.......x..o' };
+T.grove = { key: 62, sc: 'maj', bpm: 108, s: [
+  { bars: 8, ch: '1 | 6 | 4 | 5 | 1 | 6 | 2 5 | 1', p: [m('mbox', GV_A, { o: 1 }), m('glass', GV_CH, { v: 0.4, alt: 2 }), a('pizz', '0 . 2 . 1 . 2 .', { r: 38, v: 0.8 }), st('pizz', '..x...x.', { r: 57, v: 0.35 }), c('warm', { v: 0.35, r: 57 }), dr(GV_D, { v: 0.5, n: 1, alt: 2 })] },
+  { bars: 8, ch: '1 | 2 | 1 | 2 | 6 | 2 | 6 5 | 1', sc: 'lyd', p: [m('glass', GV_B, { o: 1, v: 0.85 }), m('mbox', GV_B, { v: 0.45, alt: 2 }), m('flute', GV_B, { v: 0.3, alt: 1 }), a('harp', '0 1 2 3 2 1 2 3', { d: 1, r: 57, v: 0.3, n: 1 }), a('pizz', '0 . 2 . 0 . 2 1', { r: 38, v: 0.8 }), c('pad', { v: 0.3, r: 57 }), dr(GV_D, { v: 0.5, n: 1 }), fx([[0, 'sparkle', 86, 0.6], [64, 'sparkle', 90, 0.5]])] },
+] };
 // ---- victory: brass fanfare, then the main theme as a jolly dance (loops from section 1)
 const VD = { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' };
 T.victory = { key: 65, sc: 'maj', bpm: 132, loop: 1, s: [
@@ -627,7 +650,7 @@ const CS = {
   ] },
 };
 // per-track loudness trim (measured offline so every track sits at a similar level)
-const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11 };
+const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11, castle: 1.08, grove: 1.04 };
 
 // ------------------------------------------------------------------ engine
 function mkBus(g) {
@@ -760,6 +783,9 @@ function duck(depth, len) { const t = ctx.currentTime; M.duck.gain.cancelSchedul
 
 // ------------------------------------------------------------------ stingers (k = tonic of the current music)
 const N1 = (i, t, n, d, v) => note(i, t, n, d, v, M.sting);
+// coins picked up in a quick streak step up a pentatonic ladder (resets after 0.6 s of quiet)
+const COIN_UP = [0, 2, 4, 7, 9];
+function coinStep(t) { coinN = t - coinT < 0.6 && t >= coinT ? Math.min(coinN + 1, COIN_UP.length - 1) : 0; coinT = t; return COIN_UP[coinN]; }
 const ST = {
   levelup: { duck: [0.45, 1.3], f(t, k) { [0, 4, 7].forEach((s, i) => N1('brass', t + i * 0.09, k + s, 0.09, 1)); N1('brass', t + 0.27, k + 12, 0.7, 1.1); pad('pad', t + 0.27, [k, k + 4, k + 7].map(mtof), 0.8, 1, M.sting); [24, 28, 31, 36].forEach((s, i) => N1('bell', t + 0.3 + i * 0.07, k + s, 0.3, 0.5)); DR.c(t + 0.27, 0.7, M.sting); } },
   quest: { duck: [0.55, 1.0], f(t, k) { [5, 9, 12].forEach((s) => N1('harp', t, k + s, 0.4, 0.7)); N1('flute', t, k + 7, 0.12, 1); N1('flute', t + 0.14, k + 12, 0.1, 1); N1('flute', t + 0.27, k + 12, 0.1, 1); N1('flute', t + 0.4, k + 16, 0.6, 1.1); [0, 4, 7, 12].forEach((s, i) => N1('harp', t + 0.4 + i * 0.02, k + s, 0.6, 0.7)); N1('mbox', t + 0.62, k + 28, 0.3, 0.5); } },
@@ -772,6 +798,25 @@ const ST = {
   dawn: { duck: [0.7, 1.2], f(t, k) { [0, 4, 7, 12, 16].forEach((s, i) => N1('harp', t + i * 0.11, k + s, 0.5, 0.8)); N1('flute', t + 0.33, k + 12, 0.2, 0.8); N1('flute', t + 0.55, k + 16, 0.2, 0.8); N1('flute', t + 0.77, k + 19, 0.6, 0.9); FX.birds(t + 0.9, M.sting, 1); FX.birds(t + 1.5, M.sting, 0.6); } },
   combo: { f(t, k) { fm(t, mtof(k + 19), 0.16, M.sting, 4, 0.6, 0.06); fm(t + 0.09, mtof(k + 24), 0.2, M.sting, 4, 0.6, 0.09); } }, // tiny two-note ta-da, no ducking
   harmony: { duck: [0.3, 2.6], f(t, k) { N1('sbass', t, k - 12, 0.9, 1); N1('brass', t + 0.18, k - 5, 0.7, 1); N1('glass', t + 0.36, k + 16, 0.8, 1); N1('flute', t + 0.54, k + 23, 0.5, 1); FX.rev(t + 0.2, M.sting, 0.55, 1); FX.hit(t + 0.76, M.sting, k - 24, 0.9); pad('choir', t + 0.76, [k, k + 4, k + 7, k + 11].map(mtof), 1.7, 1.2, M.sting); pad('pad', t + 0.76, [k - 12, k - 5, k + 2].map(mtof), 1.7, 1, M.sting); FX.sparkle(t + 0.8, M.sting, k + 24, 1); FX.sparkle(t + 1.15, M.sting, k + 28, 0.8); [12, 16, 19, 23, 26].forEach((s, i) => N1('bell', t + 0.9 + i * 0.1, k + 12 + s, 0.6, 0.45)); } },
+  // ---- pickups & companions. coin / item / rare never duck the music and may retrigger quickly (gap = min seconds between plays)
+  coin: { gap: 0.045, f(t, k) { const s = coinStep(t); fm(t, mtof(k + 24 + s), 0.06, M.sting, 2, 0.3, 0.035); fm(t + 0.045, mtof(k + 31 + s), 0.08, M.sting, 2, 0.3, 0.09); } }, // tiny two-ping ding; a quick streak climbs the scale
+  item: { gap: 0.06, f(t, k) { tone(t, 320, 880, 0.07, 0.11, 0.05, M.sting); nz(t, 0.05, 0.05, M.sting, 'bandpass', 2400, 1.2, 0.02); fm(t + 0.05, mtof(k + 19), 0.07, M.sting, 4, 0.5, 0.12); } },
+  rare: { duck: [0.8, 0.6], gap: 0.15, f(t, k) { [0, 4, 7, 11, 14].forEach((s, i) => N1('glass', t + i * 0.05, k + 12 + s, 0.35, 0.6)); FX.sparkle(t + 0.2, M.sting, k + 24, 0.9); N1('bell', t + 0.25, k + 24, 0.6, 0.45); nz(t, 0.06, 0.25, M.sting, 'highpass', 7000, 0.7, 0.08); } },
+  hatch: { duck: [0.45, 2.6], f(t, k) {
+    [0, 0.32, 0.52, 0.62].forEach((d, i) => { nz(t + d, 0.22 + i * 0.05, 0.025, M.sting, 'bandpass', 1800 + i * 300, 2.5); tone(t + d, 900 + i * 120, 600, 0.02, 0.06, 0.02, M.sting, 'triangle'); }); // shell cracks
+    FX.riser(t + 0.3, M.sting, 0.5, 0.7); nz(t + 0.82, 0.25, 0.06, M.sting, 'lowpass', 2200); tone(t + 0.82, 260, 1100, 0.09, 0.2, 0.08, M.sting); // pop!
+    [0, 4, 7, 9, 12, 16, 18, 19].forEach((s, i) => N1('mbox', t + 0.86 + i * 0.07, k + 12 + s, 0.3, 0.75)); // lydian-tinted music box run
+    [0, 4, 7, 12].forEach((s, i) => N1('harp', t + 0.86 + i * 0.03, k + s, 1, 0.6)); pad('pad', t + 0.9, [k, k + 4, k + 7, k + 11].map(mtof), 1.3, 0.9, M.sting);
+    FX.sparkle(t + 1.4, M.sting, k + 24, 0.8); N1('glass', t + 1.5, k + 16, 0.9, 0.8); N1('glass', t + 1.5, k + 24, 0.9, 0.6); N1('bell', t + 1.75, k + 31, 0.8, 0.35);
+  } },
+  petlvl: { duck: [0.7, 0.9], f(t, k) { tone(t, 1900, 2900, 0.05, 0.07, 0.03, M.sting); tone(t + 0.09, 2100, 3300, 0.05, 0.07, 0.03, M.sting); [7, 12, 16, 19].forEach((s, i) => N1('mbox', t + 0.2 + i * 0.075, k + 12 + s, 0.2, 0.8)); N1('bell', t + 0.5, k + 24, 0.5, 0.45); [0, 4, 7].forEach((s) => N1('pizz', t + 0.5, k + s, 0.2, 0.6)); } }, // chirp-chirp + bright arpeggio
+  royal: { duck: [0.35, 2.1], f(t, k) {
+    [0, 0.12, 0.24].forEach((d) => { N1('brass', t + d, k - 5, 0.09, 0.9); DR.s(t + d, 0.35, M.sting); }); // triplet pick-up
+    N1('brass', t + 0.36, k, 0.34, 1); N1('horn', t + 0.36, k - 5, 0.34, 0.7); N1('brass', t + 0.74, k + 4, 0.18, 1); N1('horn', t + 0.74, k, 0.18, 0.7);
+    N1('brass', t + 0.96, k + 7, 0.95, 1.1); N1('horn', t + 0.96, k + 4, 0.95, 0.8); N1('fiddle', t + 0.96, k + 12, 0.95, 0.6);
+    pad('pad', t + 0.96, [k - 12, k - 5, k, k + 4].map(mtof), 1.0, 1, M.sting); [0, 4, 7, 12, 16, 19].forEach((s, i) => N1('harp', t + 0.96 + i * 0.04, k + s, 0.7, 0.6));
+    DR.ti(t + 0.36, 0.7, M.sting, mtof(k - 24)); DR.ti(t + 0.96, 0.9, M.sting, mtof(k - 24)); DR.c(t + 0.96, 0.6, M.sting);
+  } },
 };
 
 // ------------------------------------------------------------------ public API
@@ -832,7 +877,7 @@ export const Music = {
   stinger(name) {
     try {
       const s = ST[name]; if (!s || !ctx || !on) return; const t = ctx.currentTime;
-      if (lastSting[name] != null && t - lastSting[name] < (name === 'combo' ? 0.1 : 0.25) && t >= lastSting[name]) return; lastSting[name] = t;
+      if (lastSting[name] != null && t - lastSting[name] < (s.gap != null ? s.gap : name === 'combo' ? 0.1 : 0.25) && t >= lastSting[name]) return; lastSting[name] = t;
       if (live > MAXV * 1.5) return;
       const key = cur ? cur.sec._key : 60;
       if (s.duck) duck(s.duck[0], s.duck[1]);
