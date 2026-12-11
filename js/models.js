@@ -2468,6 +2468,18 @@ const HATS = {
   bonnet: (h, c, t) => h.add(B(0.52, 0.32, 0.4, c, 0, 0.36, -0.08), B(0.54, 0.06, 0.07, t, 0, 0.46, 0.14), B(0.06, 0.2, 0.04, t, -0.2, 0.0, 0.2)),
   goggles: (h, c, t) => h.add(B(0.47, 0.08, 0.47, 0x2a2424, 0, 0.39, 0), B(0.15, 0.12, 0.04, c, -0.11, 0.39, 0.24), B(0.15, 0.12, 0.04, c, 0.11, 0.39, 0.24), B(0.09, 0.07, 0.03, t, -0.11, 0.39, 0.262, 0.6), B(0.09, 0.07, 0.03, t, 0.11, 0.39, 0.262, 0.6)),
   helm: (h, c, t) => h.add(B(0.5, 0.18, 0.5, c, 0, 0.44, 0), B(0.52, 0.05, 0.52, t, 0, 0.37, 0), B(0.06, 0.16, 0.04, c, 0, 0.28, 0.235), B(0.08, 0.12, 0.2, t, 0, 0.58, 0)),
+  crown: (h, c, t) => h.add(B(0.4, 0.1, 0.4, 0xa81e2a, 0, 0.56, 0), B(0.52, 0.12, 0.52, c, 0, 0.5, 0), B(0.54, 0.03, 0.54, shade(c, 0.75), 0, 0.445, 0),
+    B(0.09, 0.14, 0.09, c, -0.215, 0.62, 0.215), B(0.09, 0.14, 0.09, c, 0.215, 0.62, 0.215), B(0.09, 0.14, 0.09, c, -0.215, 0.62, -0.215), B(0.09, 0.14, 0.09, c, 0.215, 0.62, -0.215),
+    B(0.09, 0.2, 0.05, c, 0, 0.64, 0.24), B(0.05, 0.2, 0.09, c, -0.24, 0.64, 0), B(0.05, 0.2, 0.09, c, 0.24, 0.64, 0), B(0.08, 0.12, 0.08, c, 0, 0.66, 0), B(0.06, 0.06, 0.06, c, 0, 0.75, 0),
+    B(0.1, 0.08, 0.03, t, 0, 0.5, 0.27, 0.9), B(0.06, 0.06, 0.03, 0x3cb8ff, -0.15, 0.5, 0.265, 0.8), B(0.06, 0.06, 0.03, 0x3cb8ff, 0.15, 0.5, 0.265, 0.8)),
+  tiara: (h, c, t) => h.add(B(0.5, 0.05, 0.5, c, 0, 0.45, 0), B(0.16, 0.08, 0.03, c, 0, 0.5, 0.25), B(0.08, 0.14, 0.03, c, 0, 0.54, 0.25), B(0.06, 0.06, 0.03, t, 0, 0.52, 0.265, 0.9),
+    B(0.06, 0.08, 0.03, c, -0.13, 0.5, 0.25), B(0.06, 0.08, 0.03, c, 0.13, 0.5, 0.25), B(0.04, 0.04, 0.03, 0xffffff, -0.13, 0.55, 0.255, 0.6), B(0.04, 0.04, 0.03, 0xffffff, 0.13, 0.55, 0.255, 0.6)),
+  chef: (h, c, t) => h.add(B(0.5, 0.12, 0.5, c, 0, 0.47, 0), B(0.44, 0.22, 0.44, c, 0, 0.62, 0), B(0.56, 0.16, 0.56, shade(c, 0.96), 0, 0.78, 0), B(0.3, 0.06, 0.3, c, 0, 0.88, 0), B(0.51, 0.03, 0.51, t, 0, 0.44, 0)),
+  maid: (h, c, t) => h.add(B(0.5, 0.05, 0.5, t, 0, 0.43, 0), B(0.42, 0.1, 0.05, c, 0, 0.5, 0.1), B(0.46, 0.04, 0.06, shade(c, 0.92), 0, 0.555, 0.1), B(0.12, 0.08, 0.04, t, 0.18, 0.44, 0.24)),
+  kettle: (h, c, t) => h.add(B(0.5, 0.17, 0.5, c, 0, 0.45, 0), B(0.38, 0.08, 0.38, c, 0, 0.56, 0), B(0.7, 0.04, 0.7, c, 0, 0.37, 0), B(0.52, 0.04, 0.52, t, 0, 0.41, 0), B(0.06, 0.1, 0.06, t, 0, 0.64, 0), B(0.71, 0.02, 0.71, shade(c, 0.7), 0, 0.35, 0)),
+  plume: (h, c, t, pl) => h.add(B(0.52, 0.22, 0.52, c, 0, 0.43, 0), B(0.05, 0.26, 0.3, c, -0.25, 0.2, 0.05), B(0.05, 0.26, 0.3, c, 0.25, 0.2, 0.05), B(0.06, 0.2, 0.03, c, 0, 0.24, 0.235),
+    B(0.54, 0.04, 0.54, t, 0, 0.33, 0), B(0.06, 0.06, 0.4, t, 0, 0.56, 0), B(0.08, 0.16, 0.34, pl ?? 0xc83030, 0, 0.66, -0.04), B(0.08, 0.26, 0.12, pl ?? 0xc83030, 0, 0.58, -0.26)),
+  ranger: (h, c, t) => h.add(B(0.72, 0.04, 0.68, c, 0, 0.45, 0), B(0.44, 0.16, 0.42, c, 0, 0.54, 0), B(0.46, 0.05, 0.44, t, 0, 0.49, 0), rot(B(0.04, 0.28, 0.08, 0xe05a3a, 0.24, 0.62, -0.06), 0, 0, -0.45), rot(B(0.04, 0.2, 0.06, 0xffd040, 0.27, 0.58, -0.1), 0, 0, -0.6)),
   circlet: (h, c, t) => h.add(B(0.5, 0.06, 0.5, c, 0, 0.37, 0), B(0.1, 0.12, 0.03, t, 0, 0.38, 0.255, 0.9), rot(B(0.07, 0.16, 0.07, t, -0.2, 0.62, 0, 0.8), 0.4, 0.4), rot(B(0.08, 0.2, 0.08, t, 0, 0.68, -0.06, 0.8), 0.4, 0.4), rot(B(0.07, 0.16, 0.07, t, 0.2, 0.62, 0, 0.8), 0.4, 0.4)),
 };
 const TOOLS = {
@@ -2481,6 +2493,12 @@ const TOOLS = {
   fork: (c) => [B(0.05, 1.7, 0.05, c, 0, 0.3, 0), B(0.3, 0.05, 0.05, 0x8d95a2, 0, 1.14, 0), B(0.04, 0.26, 0.04, 0x8d95a2, -0.13, 1.28, 0), B(0.04, 0.26, 0.04, 0x8d95a2, 0, 1.28, 0), B(0.04, 0.26, 0.04, 0x8d95a2, 0.13, 1.28, 0)],
   sword: (c) => [B(0.07, 0.07, 0.18, 0x4a3626, 0, 0, 0.04), B(0.2, 0.06, 0.05, c, 0, 0, 0.14), B(0.08, 0.05, 0.7, c, 0, 0, 0.5)],
   mug: (c, t) => [B(0.15, 0.18, 0.15, c, 0, 0.0, 0.1), B(0.13, 0.04, 0.13, t, 0, 0.1, 0.1), B(0.04, 0.1, 0.06, c, 0.09, 0, 0.1)],
+  sceptre: (c, t) => [B(0.05, 0.76, 0.05, c, 0, 0.14, 0), B(0.1, 0.05, 0.1, c, 0, 0.44, 0), B(0.15, 0.15, 0.15, t, 0, 0.54, 0, 0.9), B(0.05, 0.08, 0.05, c, 0, 0.66, 0), B(0.09, 0.03, 0.03, c, 0, 0.68, 0), B(0.08, 0.06, 0.08, c, 0, -0.24, 0)],
+  halberd: (c, t) => [B(0.05, 2.0, 0.05, c, 0, 0.4, 0), B(0.05, 0.3, 0.04, 0xd8dee8, 0, 1.54, 0), B(0.03, 0.3, 0.26, 0xc6ced9, 0, 1.26, 0.15), B(0.03, 0.12, 0.08, 0xc6ced9, 0, 1.36, 0.3), B(0.03, 0.08, 0.14, 0xc6ced9, 0, 1.26, -0.08),
+    B(0.08, 0.08, 0.08, t, 0, 1.08, 0), B(0.05, 0.14, 0.05, t, 0, 0.98, 0.04), B(0.07, 0.06, 0.07, t, 0, -0.58, 0)],
+  ladle: (c) => [B(0.05, 0.05, 0.44, c, 0, 0, 0.2), B(0.16, 0.1, 0.16, 0xa8b0bc, 0, -0.04, 0.46), B(0.12, 0.03, 0.12, 0xe8b860, 0, 0.015, 0.46)],
+  duster: (c, t) => [B(0.04, 0.04, 0.36, c, 0, 0, 0.16), B(0.16, 0.14, 0.18, t, 0, 0, 0.42), B(0.1, 0.2, 0.12, shade(t, 0.88), 0, 0.02, 0.5), B(0.2, 0.08, 0.1, shade(t, 1.1), 0, 0, 0.5)],
+  crook: (c, t) => [B(0.05, 1.6, 0.05, c, 0, 0.3, 0), B(0.05, 0.05, 0.22, c, 0, 1.1, 0.09), B(0.05, 0.2, 0.05, c, 0, 1.02, 0.2), B(0.08, 0.08, 0.08, t, 0, 0.78, 0), B(0.03, 0.14, 0.06, 0xe05a3a, 0.04, 0.68, 0)],
   basket: (c, t) => [B(0.3, 0.16, 0.24, c, 0, -0.14, 0.08), B(0.04, 0.14, 0.04, c, 0, -0.03, 0.08), B(0.14, 0.1, 0.12, t, -0.06, -0.04, 0.06), B(0.1, 0.08, 0.1, 0xd8a050, 0.08, -0.05, 0.1)],
 };
 // s: { shirt, pants, hair, skin, wide, hs, sleeveLen, boot, glove, eye, blush, scale,
@@ -2488,6 +2506,13 @@ const TOOLS = {
 function dress(s) {
   const g = humanoid({ boot: 0x3a2a1c, ...s }), p = g.userData.parts, t = p.torso, h = p.head, W = p.W;
   if (s.robe) { t.add(B(0.6 * W, 0.52, 0.4, s.robe[0], 0, -0.2, 0), B(0.64 * W, 0.06, 0.44, s.robe[1], 0, -0.45, 0), B(0.1, 0.5, 0.03, s.robe[1], 0, 0.3, 0.155)); p.stride = 0.5; }
+  if (s.gown) { const [c, r] = s.gown; t.add(B(0.6 * W, 0.4, 0.42, c, 0, -0.14, 0), B(0.72 * W, 0.34, 0.52, shade(c, 0.9), 0, -0.5, 0), B(0.74 * W, 0.05, 0.54, r, 0, -0.66, 0), B(0.54 * W, 0.06, 0.32, r, 0, 0.06, 0), B(0.12, 0.42, 0.03, r, 0, -0.3, 0.265)); p.stride = 0.25; }
+  if (s.tabard) {
+    const [c, r] = s.tabard;
+    t.add(B(0.4 * W, 0.62, 0.03, c, 0, 0.3, 0.165), B(0.4 * W, 0.62, 0.03, c, 0, 0.3, -0.165), B(0.36 * W, 0.26, 0.03, c, 0, -0.12, 0.17), B(0.36 * W, 0.26, 0.03, c, 0, -0.12, -0.17),
+      B(0.37 * W, 0.04, 0.035, r, 0, -0.24, 0.17), B(0.04, 0.88, 0.035, r, -0.2 * W, 0.18, 0.17), B(0.04, 0.88, 0.035, r, 0.2 * W, 0.18, 0.17),
+      B(0.14, 0.04, 0.03, r, 0, 0.38, 0.185), B(0.04, 0.2, 0.03, r, 0, 0.36, 0.185), rot(B(0.08, 0.08, 0.03, r, 0, 0.44, 0.19), 0, 0, PI / 4));
+  }
   if (s.skirt) { t.add(B(0.6, 0.36, 0.4, s.skirt, 0, -0.1, 0), B(0.66, 0.14, 0.46, shade(s.skirt, 0.88), 0, -0.3, 0)); p.stride = 0.6; }
   if (s.vest) t.add(B(0.17 * W, 0.5, 0.03, s.vest, -0.18 * W, 0.38, 0.16), B(0.17 * W, 0.5, 0.03, s.vest, 0.18 * W, 0.38, 0.16), B(0.54 * W, 0.5, 0.03, s.vest, 0, 0.38, -0.16));
   if (s.buttons) for (let i = 0; i < 3; i++) t.add(B(0.05, 0.05, 0.02, s.buttons, 0, 0.2 + i * 0.16, 0.16));
@@ -2503,8 +2528,12 @@ function dress(s) {
       B(0.07, 0.5, 0.03, shade(c, 0.6), -0.17 * W, 0.4, 0.16), B(0.07, 0.5, 0.03, shade(c, 0.6), 0.17 * W, 0.4, 0.16), B(0.1, 0.14, 0.06, 0xd8b04a, 0.22, 0.52, -0.46));
   }
   if (s.bow) t.add(rot(B(0.05, 0.9, 0.05, WOOD, 0, 0.36, -0.2), 0, 0, 0.5), rot(B(0.02, 0.86, 0.02, 0xf0f0e0, 0.04, 0.33, -0.24), 0, 0, 0.5), rot(B(0.12, 0.5, 0.12, 0x6a4a2a, -0.1, 0.4, -0.25), 0, 0, -0.4));
-  if (s.cape) { p.cape = pivot(0, 0.62, -0.17, B(0.6 * W, 0.8, 0.04, s.cape, 0, -0.4, -0.02)); t.add(p.cape, B(0.66 * W, 0.1, 0.4, s.cape, 0, 0.62, -0.01)); }
-  if (s.hat) HATS[s.hat[0]](h, s.hat[1], s.hat[2] ?? shade(s.hat[1], 0.7));
+  if (s.cape) {
+    const L = s.capeLen ?? 0.8;
+    p.cape = pivot(0, 0.62, -0.17, B(0.6 * W, L, 0.04, s.cape, 0, -L / 2, -0.02)); t.add(p.cape, B(0.66 * W, 0.1, 0.4, s.cape, 0, 0.62, -0.01));
+    if (s.capeTrim) p.cape.add(B(0.62 * W, 0.08, 0.05, s.capeTrim, 0, -L + 0.04, -0.02));
+  }
+  if (s.hat) HATS[s.hat[0]](h, s.hat[1], s.hat[2] ?? shade(s.hat[1], 0.7), s.hat[3]);
   if (s.veil) h.add(B(0.46, 0.17, 0.04, s.veil, 0, 0.09, 0.225));
   if (s.beard) {
     const [c, long] = Array.isArray(s.beard) ? s.beard : [s.beard];
@@ -2513,12 +2542,41 @@ function dress(s) {
   }
   if (s.tool) {
     const [k, c, r] = s.tool, w = hold(p.armR, ...TOOLS[k](c ?? WOOD, r ?? 0xffd060));
-    const fwd = k === 'hammer' || k === 'axe' || k === 'sword' || k === 'spyglass';
+    const fwd = k === 'hammer' || k === 'axe' || k === 'sword' || k === 'spyglass' || k === 'ladle' || k === 'duster';
     w.rotation.x = fwd ? -0.4 : 0; w.userData.rx = w.rotation.x;
-    p.weapon = w; p.wUp = fwd ? -PI / 2 : k === 'staff' || k === 'spear' || k === 'fork' ? 0 : null;
+    p.weapon = w; p.wUp = fwd ? -PI / 2 : k === 'staff' || k === 'spear' || k === 'fork' || k === 'halberd' || k === 'crook' || k === 'sceptre' ? 0 : null;
   }
+  if (s.shield) { const [c, r] = s.shield; p.offhand = hold(p.armL, B(0.05, 0.46, 0.36, c, -0.09, 0.04, 0.04), B(0.06, 0.5, 0.04, r, -0.09, 0.04, 0.22), B(0.06, 0.5, 0.04, r, -0.09, 0.04, -0.14), B(0.06, 0.04, 0.36, r, -0.09, 0.28, 0.04), B(0.06, 0.04, 0.3, r, -0.09, -0.2, 0.04), B(0.07, 0.12, 0.12, r, -0.1, 0.06, 0.04)); }
+  if (s.extra) s.extra(p, g);
   if (s.scale) g.scale.setScalar(s.scale);
   return g;
+}
+const ROYAL = 0x24408a;
+// small extras for the royal court looks
+function ermine(p) { for (const [x, y] of [[-0.24, 0.62], [0.24, 0.62], [-0.08, 0.64], [0.1, 0.6]]) p.torso.add(B(0.04, 0.05, 0.02, INK, x, y, 0.225)); p.torso.add(B(0.04, 0.05, 0.02, INK, -0.2, -0.45, 0.225), B(0.04, 0.05, 0.02, INK, 0.16, -0.45, 0.225)); }
+function plate(p) {
+  const st = 0xc6ced9, W = p.W;
+  p.torso.add(B(0.3 * W, 0.24, 0.04, st, 0, 0.5, 0.18), B(0.3 * W, 0.03, 0.045, GOLD, 0, 0.38, 0.18));
+  for (const ar of [p.armL, p.armR]) ar.add(B(0.26, 0.14, 0.28, st, 0, 0.04, 0));
+  for (const l of [p.legL, p.legR]) l.add(B(0.26 * W, 0.2, 0.06, st, 0, -0.28, 0.13), B(0.2, 0.1, 0.07, GOLD, 0, -0.28, 0.15));
+}
+function tamer(p) { // satchel across the body + a little songbird on the shoulder
+  const t = p.torso;
+  t.add(rot(B(0.06, 0.8, 0.03, 0x4a3020, 0, 0.36, 0.17), 0, 0, 0.62), B(0.24, 0.2, 0.12, 0x9a6a3a, -0.26, 0.08, 0.12), B(0.25, 0.08, 0.13, 0x7a5432, -0.26, 0.16, 0.12), B(0.06, 0.06, 0.02, GOLD, -0.26, 0.12, 0.19),
+    B(0.06, 0.12, 0.06, 0xd8c070, -0.18, 0.24, 0.1));
+  const bird = pivot(-0.32, 0.76, -0.02, B(0.12, 0.11, 0.16, 0x3c9ad8, 0, 0.06, 0), B(0.1, 0.06, 0.1, 0xffe0a0, 0, 0.03, 0.05), B(0.11, 0.1, 0.1, 0x3c9ad8, 0, 0.15, 0.06),
+    B(0.04, 0.03, 0.05, 0xf09a30, 0, 0.14, 0.13), B(0.02, 0.03, 0.02, INK, -0.056, 0.17, 0.09), B(0.02, 0.03, 0.02, INK, 0.056, 0.17, 0.09), B(0.06, 0.03, 0.1, 0x2a6aa0, 0, 0.06, -0.12),
+    B(0.03, 0.08, 0.12, 0x2a6aa0, -0.06, 0.06, -0.01), B(0.03, 0.08, 0.12, 0x2a6aa0, 0.06, 0.06, -0.01), B(0.03, 0.05, 0.03, 0xe05a3a, 0, 0.22, 0.05));
+  bird.scale.setScalar(1.25); t.add(bird); fxBob(p, bird, 0.012, 5);
+}
+const G_SKIN = [0xe0b088, 0xc8946a, 0xf0c8a0, 0x8a5a3c], G_HAIR = [0x2a1a10, 0x5a3a1c, 0xb8622a, 0x14141c];
+function guardLook(i) {
+  return { shirt: 0x8a929e, pants: 0x2a2e3a, hair: G_HAIR[i], skin: G_SKIN[i], beard: i === 1 ? G_HAIR[i] : undefined, tabard: [ROYAL, GOLD], cuffs: 0x8a929e, glove: 0x4a3626, belt: 0x3a2a1c, boot: 0x2a2a30,
+    epaul: 0xc6ced9, hat: ['kettle', 0xb8c0cc, GOLD], tool: ['halberd', 0x6a4a2a, GOLD] };
+}
+function knightLook(i) {
+  return { shirt: 0xc6ced9, pants: 0x5a626e, hair: G_HAIR[i + 1], skin: G_SKIN[i + 2], wide: true, tabard: [ROYAL, GOLD], cuffs: 0xc6ced9, glove: 0x8a929e, boot: 0x8a929e, cape: i ? 0x1a2c66 : undefined,
+    hat: ['plume', 0xd8dee8, GOLD, i ? 0xf4f0e6 : ROYAL], tool: ['spear', 0x6a4a2a, GOLD], shield: [ROYAL, GOLD], extra: plate };
 }
 const NPC = {
   elder: { shirt: 0x6a4aa0, pants: 0x4a3470, hair: 0xe8e8e8, skin: 0xe6c09a, hs: 'long', brow: 0xe8e8e8, beard: [0xf0f0f0, 1], robe: [0x6a4aa0, GOLD], collar: 0x8a6ac0, hat: ['circlet', GOLD, 0x8fd14f], cuffs: GOLD, tool: ['staff', 0x8a6a3e, 0xffe680] },
@@ -2537,6 +2595,23 @@ const NPC = {
   keeper4: { shirt: 0xc8402a, pants: 0x4a4a54, hair: 0xd8a848, skin: 0xe8b890, wide: true, beard: 0xd8a848, hat: ['goggles', 0x8d95a2, 0x9fe8f4], collar: 0xe8e0d0, pack: [0x5a6a3a, 0xc8a050], belt: 0x3a2a1c, glove: 0x3a3a40, boot: 0x3a3028, tool: ['axe', 0x8a6a3e] },
   keeper5: { shirt: 0xb8d0e4, pants: 0x6a7a9a, hair: 0x1a1a22, skin: 0xf0d0b8, hat: ['fur', 0x8a6a4a, 0xf4f0e6], collar: 0xf4f0e6, cuffs: 0xf4f0e6, robe: [0xb8d0e4, 0xf4f0e6], scarf: 0xd8503c, glove: 0x8a6a4a, boot: 0x8a6a4a, tool: ['lantern', 0, 0x9fe0ff] },
   keeper6: { shirt: 0xc87ae0, pants: 0x7a4a9a, hair: 0xf4f4ff, skin: 0xd8b0c0, hs: 'long', brow: 0xf4f4ff, eye: 0x7ae0ff, eyeGlow: 0.8, robe: [0xa85ac8, 0x7ae0ff], collar: 0x6a3a9a, cuffs: 0x7ae0ff, hat: ['circlet', 0xe8d8ff, 0x7ae0ff], tool: ['staff', 0xe8d8ff, 0x7ae0ff] },
+  // royal court (palace).  Royal palette: deep blue + gold
+  king: { shirt: 0xa81e2a, pants: 0x6a1420, hair: 0xe4e4ec, skin: 0xe8bc94, brow: 0xe4e4ec, beard: [0xf0f0f4, 1], robe: [0xa81e2a, 0xf4f0e6], collar: 0xf4f0e6, cuffs: 0xf4f0e6, belt: GOLD,
+    cape: 0x8a1622, capeLen: 1.22, capeTrim: 0xf4f0e6, hat: ['crown', GOLD, 0xe03040], tool: ['sceptre', GOLD, 0x3cb8ff], boot: 0x4a1a1a, extra: ermine },
+  queen: { shirt: ROYAL, pants: ROYAL, hair: 0x6a3a1c, skin: 0xf0c8a0, hs: 'long', blush: true, gown: [ROYAL, GOLD], collar: 0xf4f0e6, cuffs: GOLD, cape: 0x1a2c66, capeLen: 1.1, capeTrim: GOLD,
+    hat: ['tiara', GOLD, 0xe03040], extra: (p) => p.torso.add(B(0.18, 0.06, 0.03, GOLD, 0, 0.5, 0.165), B(0.06, 0.06, 0.03, 0xe03040, 0, 0.47, 0.18, 0.6)) },
+  princess: { shirt: 0xf08ab8, pants: 0xf08ab8, hair: 0xf0c860, skin: 0xf6d4b4, hs: 'long', blush: true, gown: [0xf08ab8, 0xfff0f6], cuffs: 0xfff0f6, sleeveLen: 0.3, hat: ['tiara', GOLD, 0x7ae0ff], scale: 0.8,
+    extra: (p) => p.torso.add(B(0.2, 0.08, 0.03, 0xfff0f6, 0, 0.56, 0.165), rot(B(0.12, 0.1, 0.04, 0xe05a8a, 0, 0.06, 0.24), 0, 0, PI / 4)) },
+  captain: { shirt: 0x8a929e, pants: 0x2a2e3a, hair: 0x5a3a1c, skin: 0xd8a47c, wide: true, beard: 0x5a3a1c, tabard: [ROYAL, GOLD], epaul: GOLD, cuffs: 0xc6ced9, glove: 0x5a626e, boot: 0x2a2a30,
+    cape: ROYAL, capeTrim: GOLD, belt: 0x3a2a1c, hat: ['plume', 0xc6ced9, GOLD, GOLD], tool: ['sword', 0xd8dee8], shield: [ROYAL, GOLD], extra: plate },
+  mage: { shirt: 0x2a2470, pants: 0x1c1850, hair: 0xb8b8c8, skin: 0xe6c09a, brow: 0xd8d8e0, beard: [0xe0e0e8, 1], robe: [0x2a2470, GOLD], collar: 0x3a3490, cuffs: GOLD,
+    hat: ['wizard', 0x2a2470, GOLD], tool: ['staff', 0x5a3a8a, 0x7ad0ff], extra: (p) => p.torso.add(B(0.06, 0.06, 0.02, 0xfff0a0, -0.16, 0.18, 0.165, 0.8), B(0.06, 0.06, 0.02, 0xfff0a0, 0.14, 0.42, 0.165, 0.8), B(0.05, 0.05, 0.02, 0xfff0a0, -0.12, -0.3, 0.205, 0.8)) },
+  cook: { shirt: 0xf6f2ea, pants: 0x3a3a44, hair: 0x2a1a10, skin: 0xe0a880, wide: true, sleeveLen: 0.3, apron: 0xffffff, scarf: 0xc83030, belt: 0x3a2a1c, hat: ['chef', 0xffffff, 0xe8e0d0], tool: ['ladle', 0x8a6a3e], blush: true,
+    extra: (p) => p.head.add(B(0.2, 0.05, 0.03, 0x2a1a10, 0, 0.14, 0.232)) },
+  maid: { shirt: 0x24305a, pants: 0x1c2444, hair: 0x7a3a1c, skin: 0xf0c8a0, hs: 'bun', blush: true, skirt: 0x24305a, apron: 0xffffff, collar: 0xffffff, cuffs: 0xffffff, hat: ['maid', 0xffffff, 0x24305a], tool: ['duster', 0x5a3a1c, 0xf4d0e0] },
+  petkeeper: { shirt: 0x6a9a48, pants: 0x5a4a32, hair: 0xb8622a, skin: 0xd8a47c, hs: 'pony', vest: 0x7a5432, belt: 0x4a3020, glove: 0x7a5432, cuffs: 0x4a3020, boot: 0x4a3020, scarf: 0xe8a040,
+    hat: ['ranger', 0x7a5a3a, 0x3c8a6a], tool: ['crook', 0x8a6a3e, 0x8fd14f], extra: tamer },
+  guardN: guardLook(0), guardS: guardLook(1), guardE: guardLook(2), guardW: guardLook(3), knight1: knightLook(0), knight2: knightLook(1),
   keeper7: { shirt: 0x4a2a22, pants: 0x2a2222, hair: 0xe8562a, skin: 0xa8704c, wide: true, hs: 'spiky', sleeveLen: 0.18, beard: 0xe8562a, apron: 0x2a2424, belt: 0xff7a2c, glove: 0x6a3020, hat: ['goggles', 0x4a4a54, 0xff9a3c], epaul: 0x5a626e, boot: 0x1c1818, tool: ['hammer', 0x2a2424, 0xff7a2c] },
 };
 const M_HATC = [0xe0c870, 0x2f5a2e, 0xf4ecd0, 0xc83030, 0x8a6a4a, 0xe8eef4, 0x6a3a9a, 0x4a4a54];
@@ -2630,6 +2705,343 @@ export function cropModel(kind, stage) {
   g.userData.kind = k; g.userData.stage = st;
   g.userData.anim = sp ? (t) => { sp.position.y = sp.userData.y0 + S(t * 3) * 0.05; sp.rotation.y = t * 2; } : () => {};
   if (sp) sp.userData.y0 = sp.position.y;
+  return bake(g);
+}
+
+// ---------------------------------------------------------------------------------------
+// companion pets.  petModel(kind, stage 0..2) -> group facing +Z, origin on the ground.
+//   Heights about 0.45 / 0.7 / 1.0 blocks (fliers include their hover gap).  Drive it with
+//   animatePet(g, t, moving, act, opts).  userData.{ kind, stage, fly, h, parts }
+// ---------------------------------------------------------------------------------------
+const PET_H = [0.45, 0.7, 1.0];
+// big glossy pet eyes: dark eye + white glint
+function petEyes(o, x, y, z, s, col = INK) {
+  o.add(B(s, s * 1.15, 0.03, col, -x, y, z), B(s, s * 1.15, 0.03, col, x, y, z),
+    B(s * 0.42, s * 0.42, 0.02, 0xffffff, -x + s * 0.18, y + s * 0.24, z + 0.02, 0.3), B(s * 0.42, s * 0.42, 0.02, 0xffffff, x + s * 0.18, y + s * 0.24, z + 0.02, 0.3));
+}
+function petLeg(x, z, h, w, c, foot) {
+  const l = pivot(x, h, z, B(w, h, w, c, 0, -h / 2, 0));
+  if (foot != null) l.add(B(w + 0.02, 0.05, w + 0.05, foot, 0, -h + 0.025, 0.02));
+  return l;
+}
+// parts: b body pivot, head, tail, tail2, legs, legAx, wingL, wingR, wingRest, flap, spark, glows, orbit, bub, mode, walk, wag, fly, y0
+function petParts(o) { return { legs: [], legAx: 'x', glows: [], wag: 0.3, walk: 14, mode: 'pounce', wingRest: 0, flap: 0.5, y0: 0, ...o }; }
+const PET = {
+  pebble(st) { // stone-shelled armadillo pup (earth)
+    const sh = 0x9a9286, sh2 = 0x7e776c, top = 0xb4ad9f, belly = 0xe6c8a0, skin = 0xd8a888, moss = 0x6cb04a, gem = 0x8fd14f, b = pivot(0, 0, 0);
+    const legs = [petLeg(-0.16, 0.17, 0.13, 0.11, shade(skin, 0.85), 0x5a4a3a), petLeg(0.16, 0.17, 0.13, 0.11, shade(skin, 0.85), 0x5a4a3a), petLeg(-0.16, -0.17, 0.13, 0.11, shade(skin, 0.85), 0x5a4a3a), petLeg(0.16, -0.17, 0.13, 0.11, shade(skin, 0.85), 0x5a4a3a)];
+    b.add(...legs, B(0.4, 0.12, 0.56, belly, 0, 0.18, 0));
+    const hh = [0.22, 0.3, 0.33, 0.3, 0.21];
+    for (let i = 0; i < 5; i++) {
+      const z = 0.27 - i * 0.135, h = hh[i];
+      b.add(B(0.52, h, 0.14, i % 2 ? sh2 : sh, 0, 0.13 + h / 2, z), B(0.4, 0.04, 0.12, top, 0, 0.15 + h, z));
+      if (st === 2 && i < 4) b.add(B(0.53, h - 0.06, 0.02, gem, 0, 0.13 + h / 2, z - 0.07, 0.7));
+    }
+    b.add(B(0.18, 0.04, 0.16, moss, -0.1, 0.49, -0.02), B(0.1, 0.04, 0.1, shade(moss, 1.2), 0.12, 0.46, 0.14), B(0.08, 0.03, 0.08, shade(moss, 0.8), 0.06, 0.5, -0.12));
+    if (st >= 1) b.add(B(0.08, 0.06, 0.08, sh2, 0.14, 0.5, -0.06), B(0.07, 0.05, 0.07, sh, -0.16, 0.45, 0.16));
+    if (st === 2) {
+      b.add(rot(B(0.08, 0.2, 0.08, gem, 0.02, 0.56, -0.04, 0.9), 0.2, 0.4, 0.2), rot(B(0.06, 0.14, 0.06, gem, -0.1, 0.53, 0.04, 0.9), -0.3, 0.3, -0.4), rot(B(0.06, 0.13, 0.06, gem, 0.12, 0.52, 0.08, 0.9), 0.3, 0, 0.5),
+        B(0.42, 0.04, 0.46, GOLD, 0, 0.13, 0));
+    }
+    const head = pivot(0, 0.25, 0.34, B(0.26, 0.22, 0.2, skin, 0, 0, 0.06), B(0.14, 0.1, 0.14, skin, 0, -0.04, 0.22), B(0.07, 0.05, 0.03, 0x4a3a3a, 0, -0.02, 0.295),
+      B(0.3, 0.07, 0.2, sh, 0, 0.12, 0.04), B(0.2, 0.04, 0.1, top, 0, 0.16, 0.04), rot(B(0.08, 0.12, 0.04, skin, -0.12, 0.15, -0.02), 0, 0, 0.3), rot(B(0.08, 0.12, 0.04, skin, 0.12, 0.15, -0.02), 0, 0, -0.3),
+      B(0.05, 0.07, 0.02, 0xe89a9a, -0.12, 0.15, 0.0), B(0.05, 0.07, 0.02, 0xe89a9a, 0.12, 0.15, 0.0), B(0.05, 0.03, 0.02, 0xf2a0a0, -0.1, -0.05, 0.161), B(0.05, 0.03, 0.02, 0xf2a0a0, 0.1, -0.05, 0.161));
+    petEyes(head, 0.07, 0.03, 0.161, 0.06);
+    if (st === 2) head.add(B(0.07, 0.07, 0.03, gem, 0, 0.12, 0.15, 1));
+    const tail = pivot(0, 0.19, -0.33, B(0.12, 0.1, 0.14, sh2, 0, 0, -0.06), B(0.08, 0.07, 0.12, sh, 0, -0.02, -0.18), B(0.05, 0.05, 0.08, sh2, 0, -0.03, -0.27));
+    b.add(head, tail);
+    return { b, h: 0.55, P: petParts({ head, tail, legs, wag: 0.35, walk: 15 }) };
+  },
+  skyclaw(st) { // griffin chick: feathered front, tawny hind, stubby wings
+    const fur = 0xd8a058, dark = 0xb07a3a, fea = 0xf6efe0, beak = 0xf2c230, tal = 0xe8b040, wing = 0xe0cfb0, sky = 0x7ad0ff, b = pivot(0, 0, 0);
+    const legs = [petLeg(-0.1, 0.14, 0.2, 0.08, tal, shade(tal, 0.8)), petLeg(0.1, 0.14, 0.2, 0.08, tal, shade(tal, 0.8)), petLeg(-0.11, -0.16, 0.2, 0.1, fur, dark), petLeg(0.11, -0.16, 0.2, 0.1, fur, dark)];
+    b.add(...legs, B(0.34, 0.28, 0.5, fur, 0, 0.33, 0), B(0.3, 0.06, 0.4, shade(fur, 1.15), 0, 0.2, 0), B(0.34, 0.3, 0.14, fea, 0, 0.37, 0.22), B(0.24, 0.1, 0.06, fea, 0, 0.24, 0.27));
+    const head = pivot(0, 0.52, 0.24, B(0.36, 0.32, 0.32, fea, 0, 0.12, 0.04), B(0.12, 0.1, 0.12, beak, 0, 0.06, 0.24), B(0.08, 0.06, 0.06, shade(beak, 0.75), 0, 0.01, 0.3),
+      B(0.08, 0.05, 0.03, 0xc8a070, -0.1, 0.25, 0.205), B(0.08, 0.05, 0.03, 0xc8a070, 0.1, 0.25, 0.205), B(0.06, 0.04, 0.02, 0xf2a0a0, -0.14, 0.06, 0.205), B(0.06, 0.04, 0.02, 0xf2a0a0, 0.14, 0.06, 0.205),
+      rot(B(0.05, 0.14, 0.05, fea, -0.06, 0.32, -0.06), -0.5, 0, 0.3), rot(B(0.05, 0.16, 0.05, fea, 0.04, 0.33, -0.08), -0.6, 0, -0.2));
+    petEyes(head, 0.09, 0.15, 0.205, 0.075);
+    const mkW = (s) => {
+      const L = [0.26, 0.32, 0.42][st], w = pivot(s * 0.17, 0.44, 0.06, B(0.05, 0.18, L, wing, s * 0.01, -0.03, -L / 2 + 0.04), B(0.05, 0.1, L * 0.6, shade(wing, 0.88), s * 0.01, -0.14, -L * 0.55));
+      if (st === 2) w.add(B(0.055, 0.08, 0.12, sky, s * 0.012, -0.12, -L + 0.02, 0.8));
+      return w;
+    };
+    const wingL = mkW(-1), wingR = mkW(1);
+    const tail = pivot(0, 0.4, -0.25, rot(B(0.06, 0.06, 0.28, fur, 0, 0.05, -0.12), 0.5), B(0.12, 0.12, 0.12, st === 2 ? GOLD : dark, 0, 0.13, -0.26));
+    if (st === 2) {
+      head.add(rot(B(0.05, 0.2, 0.06, GOLD, 0, 0.36, -0.12), -0.7), rot(B(0.04, 0.16, 0.05, sky, -0.07, 0.32, -0.12, 0.7), -0.8, 0, 0.3), rot(B(0.04, 0.16, 0.05, sky, 0.07, 0.32, -0.12, 0.7), -0.8, 0, -0.3));
+      b.add(B(0.36, 0.05, 0.16, GOLD, 0, 0.5, 0.2), B(0.06, 0.06, 0.03, sky, 0, 0.47, 0.29, 0.9));
+      tail.add(rot(B(0.04, 0.14, 0.04, sky, 0, 0.22, -0.3, 0.8), -0.4));
+    }
+    b.add(head, wingL, wingR, tail);
+    return { b, h: 0.86, P: petParts({ head, tail, legs, wingL, wingR, flap: 0.25, wag: 0.25, walk: 13 }) };
+  },
+  cinder(st) { // ember fox with a flame-tipped tail
+    const c = 0xe8642c, dark = 0xb8441c, cr = 0xfff0d8, paw = 0x3a2420, f1 = 0xff9a28, f2 = 0xffd050, f3 = 0xfff6c0, b = pivot(0, 0, 0);
+    const legs = [petLeg(-0.09, 0.15, 0.2, 0.09, dark, paw), petLeg(0.09, 0.15, 0.2, 0.09, dark, paw), petLeg(-0.09, -0.15, 0.2, 0.09, dark, paw), petLeg(0.09, -0.15, 0.2, 0.09, dark, paw)];
+    b.add(...legs, B(0.26, 0.22, 0.46, c, 0, 0.3, 0), B(0.22, 0.18, 0.1, cr, 0, 0.31, 0.21), B(0.2, 0.04, 0.36, cr, 0, 0.19, 0));
+    const head = pivot(0, 0.43, 0.23, B(0.3, 0.25, 0.26, c, 0, 0.06, 0.04), B(0.14, 0.1, 0.14, cr, 0, -0.02, 0.22), B(0.06, 0.04, 0.03, INK, 0, 0.02, 0.29),
+      B(0.08, 0.08, 0.06, cr, -0.14, -0.02, 0.12), B(0.08, 0.08, 0.06, cr, 0.14, -0.02, 0.12),
+      rot(B(0.1, 0.18, 0.05, c, -0.1, 0.26, 0.0), 0, 0, 0.15), rot(B(0.1, 0.18, 0.05, c, 0.1, 0.26, 0.0), 0, 0, -0.15),
+      rot(B(0.1, 0.06, 0.055, paw, -0.115, 0.36, 0.0), 0, 0, 0.15), rot(B(0.1, 0.06, 0.055, paw, 0.115, 0.36, 0.0), 0, 0, -0.15),
+      B(0.05, 0.1, 0.02, 0xffc0a0, -0.1, 0.25, 0.03), B(0.05, 0.1, 0.02, 0xffc0a0, 0.1, 0.25, 0.03),
+      B(0.05, 0.03, 0.02, f2, -0.13, 0.04, 0.171, 0.8), B(0.05, 0.03, 0.02, f2, 0.13, 0.04, 0.171, 0.8));
+    petEyes(head, 0.075, 0.08, 0.171, 0.065);
+    const ts = [0.8, 0.95, 1.15][st];
+    const tail = pivot(0, 0.36, -0.22, rot(B(0.14 * ts, 0.14 * ts, 0.22, c, 0, 0.04, -0.1), -0.5), B(0.2 * ts, 0.2 * ts, 0.18 * ts, f1, 0, 0.13, -0.24, 0.6),
+      B(0.14 * ts, 0.18 * ts, 0.14 * ts, f2, 0, 0.13 + 0.15 * ts, -0.28, 0.9), B(0.07, 0.1, 0.07, f3, 0, 0.13 + 0.28 * ts, -0.3, 1));
+    if (st >= 1) b.add(B(0.06, 0.03, 0.2, f1, 0, 0.42, -0.06, 0.7), B(0.04, 0.03, 0.03, f2, 0, 0.415, 0.12, 0.7));
+    if (st === 2) {
+      tail.add(glow(0.3, 0.42, 0.3, 0xffa030, 0, 0.3, -0.26, 0.25), rot(B(0.08, 0.14, 0.08, f2, 0.1, 0.2, -0.32, 0.9), 0, 0, -0.5), rot(B(0.08, 0.14, 0.08, f2, -0.1, 0.2, -0.32, 0.9), 0, 0, 0.5));
+      head.add(B(0.06, 0.12, 0.06, f2, 0, 0.24, 0.08, 0.9), B(0.04, 0.08, 0.04, f3, 0, 0.32, 0.08, 1));
+      b.add(B(0.32, 0.14, 0.12, f1, 0, 0.42, 0.17, 0.6), B(0.24, 0.1, 0.1, f2, 0, 0.48, 0.13, 0.85));
+      for (const l of legs) l.add(B(0.095, 0.04, 0.095, f1, 0, -0.08, 0, 0.7));
+    }
+    b.add(head, tail);
+    return { b, h: 0.8, P: petParts({ head, tail, legs, glows: [tail], wag: 0.35, walk: 16 }) };
+  },
+  fizzle(st) { // fire salamander with a spark crest
+    const c = 0xd8402a, bl = 0xffc860, sp = 0xffd040, cr = 0xffa020, b = pivot(0, 0, 0), y = 0.2;
+    const legs = [];
+    for (const [sx, sz] of QL) {
+      const l = pivot(sx * 0.15, y - 0.02, sz * 0.15, B(0.14, 0.07, 0.08, c, sx * 0.07, 0, 0), B(0.08, 0.16, 0.08, shade(c, 0.85), sx * 0.13, -0.07, 0), B(0.12, 0.03, 0.12, bl, sx * 0.14, -0.15, 0.02));
+      legs.push(l);
+    }
+    b.add(...legs, B(0.3, 0.16, 0.5, c, 0, y, 0), B(0.26, 0.04, 0.44, bl, 0, y - 0.09, 0));
+    for (const [x, z] of [[-0.09, 0.12], [0.08, -0.04], [-0.06, -0.17], [0.1, 0.18]]) b.add(B(0.07, 0.02, 0.07, sp, x, y + 0.085, z));
+    const n = [3, 4, 6][st], ch = [0.07, 0.1, 0.14][st];
+    for (let i = 0; i < n; i++) { const z = 0.18 - i * (0.4 / n), hh = ch * (1 - Math.abs(i - n / 2) / n * 0.6); b.add(B(0.04, hh, 0.07, i % 2 ? sp : cr, 0, y + 0.08 + hh / 2, z, 0.8)); }
+    const jaw = pivot(0, -0.03, 0.02, B(0.28, 0.05, 0.2, bl, 0, -0.03, 0.1));
+    const spark = pivot(0, -0.02, 0.3, B(0.09, 0.09, 0.09, 0xffe070, 0, 0, 0, 1), B(0.05, 0.05, 0.05, 0xffffff, 0, 0, 0.05, 1), glow(0.18, 0.18, 0.18, 0xff9a30, 0, 0, 0, 0.35));
+    spark.scale.setScalar(0.001);
+    const head = pivot(0, y + 0.06, 0.25, B(0.34, 0.14, 0.24, c, 0, 0.02, 0.1), B(0.1, 0.1, 0.08, c, -0.11, 0.1, 0.08), B(0.1, 0.1, 0.08, c, 0.11, 0.1, 0.08),
+      B(0.2, 0.02, 0.02, shade(c, 0.45), 0, -0.02, 0.222), B(0.06, 0.04, 0.02, 0xff8a8a, -0.13, 0.0, 0.222), B(0.06, 0.04, 0.02, 0xff8a8a, 0.13, 0.0, 0.222), B(0.04, 0.12 + ch * 0.5, 0.08, cr, 0, 0.14 + ch * 0.25, 0.04, 0.8), jaw, spark);
+    petEyes(head, 0.11, 0.11, 0.122, 0.07);
+    if (st >= 1) head.add(rot(B(0.03, 0.1, 0.04, sp, -0.19, 0.06, 0.02, 0.7), 0, 0, 0.7), rot(B(0.03, 0.1, 0.04, sp, 0.19, 0.06, 0.02, 0.7), 0, 0, -0.7));
+    if (st === 2) head.add(rot(B(0.03, 0.12, 0.04, cr, -0.2, 0.1, -0.04, 0.8), 0, 0, 0.4), rot(B(0.03, 0.12, 0.04, cr, 0.2, 0.1, -0.04, 0.8), 0, 0, -0.4), B(0.08, 0.06, 0.03, GOLD, 0, 0.1, 0.205, 0.5));
+    const tail2 = pivot(0, 0, -0.2, B(0.12, 0.08, 0.2, c, 0, -0.01, -0.1), B(0.06, 0.05, 0.14, c, 0, -0.02, -0.26), B(0.05, 0.03, 0.05, sp, 0, 0.03, -0.12), B(0.03, 0.06, 0.06, cr, 0, 0.04, -0.22, 0.8));
+    if (st === 2) tail2.add(B(0.08, 0.08, 0.08, 0xffe070, 0, 0, -0.35, 1), glow(0.16, 0.16, 0.16, 0xff9a30, 0, 0, -0.35, 0.3));
+    const tail = pivot(0, y - 0.01, -0.24, B(0.18, 0.12, 0.22, c, 0, 0, -0.1), B(0.04, 0.06, 0.06, cr, 0, 0.08, -0.08, 0.8), tail2);
+    b.add(head, tail);
+    return { b, h: 0.6, P: petParts({ head, tail, tail2, legs, legAx: 'y', jaw, spark, mode: 'spit', wag: 0.3, walk: 16 }) };
+  },
+  nimbus(st) { // cloud owl (flier); cloud puffs are softly self-lit so they read white in shade
+    const cl = 0xf4f8ff, cl2 = 0xd4e2f4, face = 0xffffff, beak = 0xf2c230, b = pivot(0, 0, 0), B = (w, h, d, c, x, y, z, e) => box(w, h, d, c, x, y, z, e ?? (c === cl || c === cl2 || c === face ? 0.22 : 0));
+    b.add(B(0.42, 0.34, 0.36, cl, 0, 0.46, 0), B(0.5, 0.2, 0.28, cl2, 0, 0.42, -0.02), B(0.32, 0.14, 0.42, cl, 0, 0.38, 0), B(0.3, 0.26, 0.04, face, 0, 0.44, 0.18),
+      B(0.06, 0.06, 0.08, 0x8a94a8, -0.08, 0.27, 0.08), B(0.06, 0.06, 0.08, 0x8a94a8, 0.08, 0.27, 0.08), B(0.22, 0.1, 0.16, cl2, 0, 0.36, -0.22), B(0.14, 0.08, 0.12, cl, 0, 0.32, -0.3));
+    const head = pivot(0, 0.62, 0.0, B(0.46, 0.32, 0.38, cl, 0, 0.12, 0), B(0.5, 0.16, 0.3, cl2, 0, 0.06, -0.04), B(0.38, 0.22, 0.03, face, 0, 0.1, 0.19),
+      B(0.15, 0.15, 0.02, 0xffd860, -0.09, 0.12, 0.2, 0.25), B(0.15, 0.15, 0.02, 0xffd860, 0.09, 0.12, 0.2, 0.25), B(0.07, 0.06, 0.06, beak, 0, 0.02, 0.21), B(0.05, 0.04, 0.05, shade(beak, 0.8), 0, -0.02, 0.22),
+      rot(B(0.08, 0.16, 0.08, cl2, -0.17, 0.32, 0), 0, 0, 0.45), rot(B(0.08, 0.16, 0.08, cl2, 0.17, 0.32, 0), 0, 0, -0.45), B(0.05, 0.03, 0.02, 0xf4b0c0, -0.17, 0.03, 0.2), B(0.05, 0.03, 0.02, 0xf4b0c0, 0.17, 0.03, 0.2));
+    petEyes(head, 0.09, 0.11, 0.212, 0.075);
+    const mkW = (s) => {
+      const k = [0.8, 0.95, 1.15][st], w = pivot(s * 0.22, 0.5, 0, B(0.3 * k, 0.07, 0.26, cl2, s * 0.15 * k, 0, -0.02), B(0.18 * k, 0.08, 0.2, cl, s * 0.32 * k, -0.02, -0.04), B(0.12, 0.08, 0.14, cl, s * 0.1, 0.03, 0.06));
+      if (st === 2) w.add(B(0.1, 0.06, 0.08, 0xfff27a, s * 0.4 * k, -0.03, -0.12, 0.7));
+      return w;
+    };
+    const wingL = mkW(-1), wingR = mkW(1);
+    b.add(head, wingL, wingR);
+    const P = petParts({ head, wingL, wingR, fly: true, mode: 'flap', flap: 0.45, wingRest: 0.1, y0: 0.06 });
+    if (st >= 1) b.add(B(0.1, 0.05, 0.02, 0xc8dcf4, -0.06, 0.48, 0.205), B(0.1, 0.05, 0.02, 0xc8dcf4, 0.06, 0.4, 0.205));
+    if (st === 2) {
+      b.add(rot(B(0.04, 0.12, 0.02, 0xfff27a, -0.02, 0.45, 0.205, 1), 0, 0, -0.4), rot(B(0.04, 0.12, 0.02, 0xfff27a, 0.02, 0.37, 0.205, 1), 0, 0, -0.4));
+      const orbit = pivot(0, 0.5, 0);
+      for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2; orbit.add(B(0.1, 0.07, 0.08, cl2, S(a) * 0.42, 0.02 * i, C(a) * 0.42), B(0.03, 0.05, 0.03, 0x9fe0ff, S(a) * 0.42, -0.06 + 0.02 * i, C(a) * 0.42, 0.8)); }
+      b.add(orbit); P.orbit = orbit;
+    }
+    return { b, h: 0.98, P };
+  },
+  shelly(st) { // tide turtle with a bubbly shell
+    const sk = 0x6ad0b0, sh = 0x2a7ac8, shL = 0x5aaae8, shD = 0x1e5a9a, rim = 0xf0e0b0, bub = 0xbff4ff, b = pivot(0, 0, 0);
+    const legs = [];
+    for (const [sx, sz] of QL) { const l = pivot(sx * 0.2, 0.1, sz * 0.15, B(0.16, 0.08, 0.13, sk, sx * 0.06, -0.04, sz * 0.02), B(0.06, 0.04, 0.08, shade(sk, 0.85), sx * 0.14, -0.06, sz * 0.04)); legs.push(l); }
+    b.add(...legs, B(0.42, 0.08, 0.48, rim, 0, 0.11, 0), B(0.54, 0.05, 0.6, st === 2 ? GOLD : shD, 0, 0.16, 0), B(0.5, 0.12, 0.56, sh, 0, 0.23, 0), B(0.42, 0.1, 0.46, sh, 0, 0.33, 0), B(0.28, 0.07, 0.32, shL, 0, 0.41, 0));
+    for (const [x, z] of [[-0.14, 0.14], [0.14, 0.14], [-0.14, -0.14], [0.14, -0.14]]) b.add(B(0.13, 0.03, 0.13, shL, x, 0.385, z));
+    for (const [x, z] of [[-0.25, 0.1], [0.25, 0.1], [-0.25, -0.12], [0.25, -0.12]]) b.add(B(0.02, 0.07, 0.12, shL, x, 0.24, z));
+    const bp = pivot(0, 0.46, 0);
+    const bs = st === 0 ? [[0.06, 0.02, 0.02, 0.08]] : st === 1 ? [[0.06, 0.02, 0.02, 0.08], [-0.08, 0.0, -0.06, 0.06]] : [[0.06, 0.04, 0.02, 0.09], [-0.09, 0.0, -0.07, 0.07], [0.0, 0.1, -0.02, 0.05], [-0.04, 0.0, 0.12, 0.05]];
+    for (const [x, yy, z, s] of bs) bp.add(B(s, s, s, bub, x, yy, z, 0.45), B(s * 0.35, s * 0.35, 0.02, 0xffffff, x + s * 0.2, yy + s * 0.2, z + s / 2, 0.6));
+    if (st === 2) bp.add(B(0.1, 0.1, 0.1, 0xfff4f8, 0, -0.01, -0.14, 0.9), glow(0.16, 0.16, 0.16, 0xbff4ff, 0, -0.01, -0.14, 0.35), rot(B(0.04, 0.12, 0.04, 0xff8aa8, 0.16, -0.04, -0.12), 0, 0, -0.4), rot(B(0.04, 0.09, 0.04, 0xff8aa8, 0.2, -0.06, -0.06), 0, 0, -0.8), rot(B(0.04, 0.1, 0.04, 0xff8aa8, -0.17, -0.05, 0.1), 0, 0, 0.5));
+    const spark = pivot(0, 0.0, 0.26, B(0.08, 0.08, 0.1, 0x8ae0ff, 0, 0, 0, 0.8), B(0.05, 0.05, 0.05, 0xffffff, 0, 0.02, 0.06, 0.8), glow(0.16, 0.16, 0.16, 0x3cb8ff, 0, 0, 0, 0.3));
+    spark.scale.setScalar(0.001);
+    const head = pivot(0, 0.22, 0.3, B(0.22, 0.2, 0.22, sk, 0, 0.04, 0.08), B(0.16, 0.06, 0.06, sk, 0, -0.02, 0.0), B(0.1, 0.02, 0.02, shade(sk, 0.5), 0, -0.01, 0.192),
+      B(0.05, 0.03, 0.02, 0xf2a0b0, -0.08, 0.0, 0.191), B(0.05, 0.03, 0.02, 0xf2a0b0, 0.08, 0.0, 0.191), spark);
+    if (st >= 1) head.add(B(0.18, 0.04, 0.12, shL, 0, 0.15, 0.08));
+    petEyes(head, 0.065, 0.08, 0.191, 0.06);
+    const tail = pivot(0, 0.14, -0.3, B(0.08, 0.06, 0.1, sk, 0, 0, -0.04));
+    b.add(head, tail, bp);
+    const P = petParts({ head, tail, legs, legAx: 'y', spark, bub: bp, mode: 'spit', wag: 0.2, walk: 8 });
+    return { b, h: 0.6, P };
+  },
+  glint(st) { // crystal moth / prism sprite (flier)
+    const bd = 0xf4eeff, fz = 0xe0d0ff, gem = 0xe07cff, wc = [0xff9ad8, 0x8ff0ff, 0xc8a0ff, 0xfff0a0], b = pivot(0, 0, 0);
+    b.add(B(0.2, 0.2, 0.2, fz, 0, 0.5, 0), B(0.16, 0.16, 0.24, bd, 0, 0.46, -0.2), B(0.1, 0.1, 0.1, fz, 0, 0.44, -0.36), B(0.24, 0.08, 0.04, shade(fz, 0.9), 0, 0.46, -0.2),
+      B(0.28, 0.08, 0.26, 0xffffff, 0, 0.6, 0.02));
+    const head = pivot(0, 0.63, 0.08, B(0.24, 0.22, 0.22, bd, 0, 0.08, 0.04), B(0.05, 0.03, 0.02, 0xf4a0d0, -0.08, 0.02, 0.151), B(0.05, 0.03, 0.02, 0xf4a0d0, 0.08, 0.02, 0.151),
+      rot(B(0.03, 0.22, 0.03, fz, -0.07, 0.28, 0.02), 0.3, 0, 0.35), rot(B(0.03, 0.22, 0.03, fz, 0.07, 0.28, 0.02), 0.3, 0, -0.35),
+      B(0.1, 0.1, 0.03, gem, -0.13, 0.38, 0.06, 0.8), B(0.1, 0.1, 0.03, gem, 0.13, 0.38, 0.06, 0.8));
+    petEyes(head, 0.065, 0.08, 0.151, 0.08);
+    const k = [0.75, 0.95, 1.15][st];
+    const mkW = (s) => {
+      const w = pivot(s * 0.09, 0.54, 0, B(0.4 * k, 0.03, 0.26 * k, wc[0], s * 0.22 * k, 0.04, 0.06, 0.45), B(0.28 * k, 0.03, 0.2 * k, wc[1], s * 0.16 * k, -0.02, -0.16 * k, 0.45),
+        B(0.12 * k, 0.035, 0.1 * k, wc[3], s * 0.3 * k, 0.045, 0.06, 0.6), B(0.4 * k, 0.035, 0.03, 0xffffff, s * 0.22 * k, 0.05, 0.06 + 0.13 * k, 0.3));
+      if (st >= 1) w.add(B(0.16 * k, 0.035, 0.12 * k, wc[2], s * 0.24 * k, -0.015, -0.2 * k, 0.6));
+      if (st === 2) w.add(B(0.06, 0.03, 0.22, wc[1], s * 0.12, -0.03, -0.34 * k, 0.8), B(0.07, 0.04, 0.07, 0xffffff, s * 0.42 * k, 0.05, 0.06, 1));
+      return w;
+    };
+    const wingL = mkW(-1), wingR = mkW(1);
+    b.add(head, wingL, wingR);
+    const P = petParts({ head, wingL, wingR, fly: true, mode: 'glow', flap: 0.55, wingRest: 0.35, y0: 0.08 });
+    const core = pivot(0, 0.5, 0.11, B(0.08, 0.08, 0.04, gem, 0, 0, 0, 1));
+    if (st === 2) core.add(glow(0.16, 0.16, 0.12, gem, 0, 0, 0, 0.3), rot(B(0.06, 0.06, 0.06, 0xffffff, 0, 0, 0.02, 1), PI / 4, PI / 4));
+    b.add(core); P.glows.push(core);
+    if (st === 2) {
+      const orbit = pivot(0, 0.5, 0);
+      for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2; orbit.add(rot(B(0.05, 0.05, 0.05, wc[i], S(a) * 0.36, (i % 2) * 0.12 - 0.06, C(a) * 0.36, 1), PI / 4, PI / 4)); }
+      b.add(orbit); P.orbit = orbit;
+    }
+    return { b, h: 0.98, P };
+  },
+  sleet(st) { // frost wolf cub
+    const c = 0xeaf4ff, mk = 0x7096c8, wh = 0xffffff, ice = 0x9fe0ff, b = pivot(0, 0, 0);
+    const legs = [petLeg(-0.1, 0.15, 0.21, 0.1, c, wh), petLeg(0.1, 0.15, 0.21, 0.1, c, wh), petLeg(-0.1, -0.15, 0.21, 0.1, c, wh), petLeg(0.1, -0.15, 0.21, 0.1, c, wh)];
+    for (const l of legs) l.add(B(0.13, 0.07, 0.15, wh, 0, -0.17, 0.02));
+    b.add(...legs, B(0.3, 0.24, 0.48, c, 0, 0.32, 0), B(0.24, 0.04, 0.34, mk, 0, 0.45, -0.04), B(0.36, 0.24, 0.14, wh, 0, 0.36, 0.2));
+    const head = pivot(0, 0.46, 0.25, B(0.3, 0.26, 0.26, c, 0, 0.06, 0.04), B(0.15, 0.1, 0.14, wh, 0, -0.01, 0.22), B(0.07, 0.05, 0.03, INK, 0, 0.03, 0.295),
+      B(0.14, 0.05, 0.03, mk, 0, 0.17, 0.172), B(0.09, 0.08, 0.06, wh, -0.14, -0.02, 0.12), B(0.09, 0.08, 0.06, wh, 0.14, -0.02, 0.12),
+      rot(B(0.1, 0.14, 0.06, mk, -0.1, 0.25, -0.01), 0, 0, 0.2), rot(B(0.1, 0.14, 0.06, mk, 0.1, 0.25, -0.01), 0, 0, -0.2), B(0.05, 0.08, 0.02, 0xf0c8d8, -0.1, 0.24, 0.025), B(0.05, 0.08, 0.02, 0xf0c8d8, 0.1, 0.24, 0.025));
+    petEyes(head, 0.075, 0.08, 0.171, 0.065, st === 2 ? 0x1c4a8a : 0x24304a);
+    const n = [1, 3, 5][st];
+    for (let i = 0; i < n; i++) { const z = 0.16 - i * 0.08, hh = 0.1 + (i % 2) * 0.04 + st * 0.02; b.add(rot(B(0.05, hh, 0.05, ice, (i % 2 ? 0.05 : -0.05) * (i ? 1 : 0), 0.46 + hh / 2, z, 0.6), -0.4, 0, (i % 2 ? -0.2 : 0.2) * (i ? 1 : 0))); }
+    const tail = pivot(0, 0.4, -0.24, rot(B(0.15, 0.15, 0.26, c, 0, 0.06, -0.11), -0.6), rot(B(0.13, 0.13, 0.12, st === 2 ? ice : wh, 0, 0.17, -0.22, st === 2 ? 0.7 : 0), -0.6));
+    if (st >= 1) head.add(B(0.05, 0.08, 0.05, ice, 0, 0.22, 0.12, 0.6));
+    if (st === 2) {
+      tail.add(glow(0.22, 0.22, 0.22, ice, 0, 0.17, -0.22, 0.25));
+      b.add(rot(B(0.06, 0.14, 0.06, ice, -0.17, 0.42, 0.2, 0.8), 0, 0, 0.6), rot(B(0.06, 0.14, 0.06, ice, 0.17, 0.42, 0.2, 0.8), 0, 0, -0.6), rot(B(0.05, 0.12, 0.05, ice, -0.12, 0.28, 0.27, 0.8), 0.5, 0, 0.3), rot(B(0.05, 0.12, 0.05, ice, 0.12, 0.28, 0.27, 0.8), 0.5, 0, -0.3));
+      head.add(rot(B(0.04, 0.12, 0.04, ice, -0.06, 0.24, 0.1, 0.9), 0, 0, 0.3), rot(B(0.04, 0.12, 0.04, ice, 0.06, 0.24, 0.1, 0.9), 0, 0, -0.3));
+    }
+    b.add(head, tail);
+    return { b, h: 0.8, P: petParts({ head, tail, legs, glows: st === 2 ? [tail] : [], wag: 0.4, walk: 15 }) };
+  },
+};
+export const PET_KINDS = Object.keys(PET);
+export function petModel(kind, stage = 0) {
+  const k = PET[kind] ? kind : 'pebble', st = clamp(Math.round(stage || 0), 0, 2), R = PET[k](st), g = new THREE.Group(), P = R.P;
+  P.b = R.b; P.ph = (k.length * 1.7) % 6.28; P.y0 = R.b.position.y + (P.y0 || 0);
+  if (P.fly) P.y0 += 0.12;
+  if (P.head && st < 2) P.head.scale.setScalar(st === 0 ? 1.32 : 1.12); // big-headed babies
+  g.add(R.b);
+  const sc = PET_H[st] / R.h;
+  g.scale.setScalar(sc);
+  g.userData.parts = P; g.userData.kind = k; g.userData.stage = st; g.userData.fly = !!P.fly; g.userData.h = PET_H[st]; g.userData.pet = true;
+  animatePet(g, 0, false, 0, { time: 0 });
+  return bake(g);
+}
+// animatePet(g, t, moving, act = 0..1 attack/cast pulse, opts = { time })
+export function animatePet(g, t, moving, act = 0, opts) {
+  const P = g.userData.parts; if (!P) return;
+  const now = opts && opts.time != null ? opts.time : performance.now() * 0.001;
+  if (P.egg) { // idle wobble with an occasional excited shake
+    const sh = Math.pow(Math.max(0, S(now * 0.9 + P.ph)), 8);
+    P.e.rotation.z = S(now * 1.6) * 0.04 + S(now * 18) * 0.14 * sh; P.e.rotation.x = C(now * 1.3) * 0.03;
+    if (P.glows) for (const o of P.glows) o.scale.setScalar(1 + S(now * 3) * 0.1);
+    return;
+  }
+  const a = clamp(act || 0, 0, 1), k = a > 0 ? S(PI * a) : 0, br = S(now * 2.2 + P.ph), b = P.b;
+  let by = P.y0, bz = 0, brx = 0;
+  if (P.fly) { by += S(now * 2.4 + P.ph) * 0.05; brx = moving ? 0.2 : 0; }
+  else if (moving) by += Math.abs(S(t * P.walk)) * 0.035;
+  // legs
+  const L = P.legs;
+  if (L.length === 4) {
+    const sw = moving ? S(t * P.walk) * (P.legAx === 'y' ? 0.5 : 0.7) : 0;
+    for (let i = 0; i < 4; i++) L[i].rotation[P.legAx] = (i === 0 || i === 3 ? sw : -sw) * (P.legAx === 'y' && i % 2 ? -1 : 1);
+  }
+  // head: idle look-around + breathing nod
+  if (P.head) { P.head.rotation.y = moving ? 0 : S(now * 0.6 + P.ph) * 0.3; P.head.rotation.x = br * 0.04; }
+  if (P.tail) P.tail.rotation.y = S(now * (moving ? 11 : 4.5)) * P.wag;
+  if (P.tail2) P.tail2.rotation.y = S(now * (moving ? 11 : 4.5) - 1.1) * P.wag * 1.2;
+  // wings
+  let flap = P.wingL ? (P.fly ? S(now * (moving ? 15 : 9)) * P.flap : S(now * 2.5) * 0.04 + (moving ? S(t * P.walk) * 0.08 : 0)) : 0;
+  // attack / cast pulse
+  if (k > 0) {
+    switch (P.mode) {
+      case 'pounce': { const s2 = S(PI * 2 * a); bz = k * 0.22; by += k * 0.12; brx = -s2 * 0.3; if (L.length === 4) { L[0].rotation.x = L[1].rotation.x = -k * 1.0; L[2].rotation.x = L[3].rotation.x = k * 0.7; } if (P.wingL) flap += k * 0.9; break; }
+      case 'spit': if (P.head) P.head.rotation.x = -S(PI * 2 * a) * 0.45; bz = -k * 0.05; break;
+      case 'flap': flap = k * 1.1 + S(now * 24) * 0.3 * k; by += k * 0.1; brx = -k * 0.25; break;
+      case 'glow': flap = flap * (1 - k) + k * 0.7; by += k * 0.05; break;
+    }
+  }
+  b.position.y = by; b.position.z = bz; b.rotation.x = brx;
+  b.scale.set(1 + br * 0.012, 1 + br * 0.02, 1);
+  if (P.wingL) { P.wingL.rotation.z = -(P.wingRest + flap); P.wingR.rotation.z = P.wingRest + flap; }
+  if (P.jaw) P.jaw.rotation.x = P.mode === 'spit' ? k * 0.7 : 0;
+  if (P.spark) P.spark.scale.setScalar(k > 0.05 ? 0.3 + k * 1.1 : 0.001);
+  for (let i = 0; i < P.glows.length; i++) P.glows[i].scale.setScalar(1 + S(now * 4 + i) * 0.06 + (P.mode === 'glow' ? k * 0.9 : k * 0.15));
+  if (P.orbit) { P.orbit.rotation.y = now * 1.6; P.orbit.position.y = 0.5 + S(now * 2) * 0.03; }
+  if (P.bub) P.bub.position.y = 0.46 + S(now * 2.6) * 0.02 + k * 0.06;
+}
+
+// petEgg(kind) -> decorated egg ~0.5 tall for hatchery nests (origin at the bottom). animatePet(egg, t) wobbles it.
+const EGG_ROWS = [[0.18, 0.03], [0.28, 0.05], [0.33, 0.07], [0.35, 0.08], [0.34, 0.08], [0.31, 0.07], [0.26, 0.06], [0.2, 0.04], [0.12, 0.03]];
+function eggW(y) { let y0 = 0; for (const [w, h] of EGG_ROWS) { if (y < y0 + h) return w; y0 += h; } return 0.1; }
+const EGG = {
+  pebble: [0x9a9286, (d) => { d.dot(0, 0.12, 0.2, 0.09, 0x6cb04a); d.dot(1, -0.06, 0.3, 0.07, 0x6cb04a); d.dot(2, 0.04, 0.16, 0.1, 0x7e776c); d.dot(3, 0, 0.26, 0.08, 0x7e776c); d.band(0.08, 0.03, 0xb4ad9f); d.dot(0, -0.04, 0.32, 0.06, 0x8fd14f, 0.9); d.top(0x6cb04a); }],
+  skyclaw: [0xf6efe0, (d) => { d.band(0.18, 0.05, 0xd8a058); for (let f = 0; f < 4; f++) d.dot(f, 0.08, 0.27, 0.05, 0xd8a058); d.band(0.34, 0.02, GOLD); d.feather(0x7ad0ff); }],
+  cinder: [0xe8642c, (d) => { for (let f = 0; f < 4; f++) { d.dot(f, -0.06, 0.1, 0.08, 0xffd050, 0.5); d.dot(f, 0.0, 0.17, 0.06, 0xff9a28, 0.5); d.dot(f, 0.07, 0.22, 0.05, 0xffd050, 0.6); } d.band(0.05, 0.03, 0xb8441c); d.top(0xffd050, 0.9); }],
+  fizzle: [0xd8402a, (d) => { d.dot(0, -0.06, 0.12, 0.07, 0xffd040); d.dot(0, 0.06, 0.26, 0.06, 0xffd040); d.dot(1, 0.04, 0.18, 0.08, 0xffd040); d.dot(2, -0.05, 0.3, 0.06, 0xffd040); d.dot(3, 0.03, 0.1, 0.07, 0xffd040); d.dot(3, -0.04, 0.33, 0.05, 0xffd040); d.top(0xffa020, 0.8); }],
+  nimbus: [0xeaf2ff, (d) => { d.band(0.14, 0.07, 0xffffff); d.band(0.2, 0.03, 0xd4e2f4); for (let f = 0; f < 4; f++) d.dot(f, 0.08, 0.3, 0.05, 0xc8dcf4); d.dot(0, 0, 0.3, 0.04, 0xfff27a, 1); }],
+  shelly: [0x5ac0a0, (d) => { for (let f = 0; f < 4; f++) { d.dot(f, -0.08, 0.2, 0.1, 0x2a7ac8); d.dot(f, 0.08, 0.2, 0.1, 0x5aaae8); } d.band(0.08, 0.03, 0xf0e0b0); d.bubble(0xbff4ff); }],
+  glint: [0xe8dcff, (d) => { d.dot(0, 0, 0.2, 0.08, 0xff9ad8, 0.6); d.dot(1, 0, 0.24, 0.08, 0x8ff0ff, 0.6); d.dot(2, 0, 0.18, 0.08, 0xfff0a0, 0.6); d.dot(3, 0, 0.26, 0.08, 0xc8a0ff, 0.6); d.band(0.36, 0.02, 0xffffff); d.shard(0xe07cff); }],
+  sleet: [0xd8ecff, (d) => { d.band(0.12, 0.04, 0x8aa4c4); for (let f = 0; f < 4; f++) d.dot(f, 0.05, 0.24, 0.05, 0x9fe0ff, 0.5); d.dot(0, -0.08, 0.3, 0.04, 0x9fe0ff, 0.5); d.shard(0x9fe0ff); }],
+};
+export function petEgg(kind) {
+  const k = EGG[kind] ? kind : 'pebble', [col, deco] = EGG[k], g = new THREE.Group(), e = pivot(0, 0, 0), glows = [];
+  let y = 0;
+  EGG_ROWS.forEach(([w, h], i) => { const c = i % 2 ? col : shade(col, 1.05); e.add(B(w, h, w * 0.78, c, 0, y + h / 2, 0), B(w * 0.78, h, w, c, 0, y + h / 2, 0)); y += h; });
+  const face = (f, u, yy, s, c, em = 0) => { const r = eggW(yy) / 2 + 0.005, [x, z] = [[u, r], [r, -u], [-u, -r], [-r, u]][f]; e.add(rot(B(s, s, 0.03, c, x, yy, z, em), 0, f * PI / 2, 0)); };
+  const d = {
+    dot: face,
+    band: (yy, h, c) => { const w = eggW(yy) + 0.02; e.add(B(w, h, w * 0.8, c, 0, yy, 0), B(w * 0.8, h, w, c, 0, yy, 0)); },
+    top: (c, em = 0.5) => e.add(B(0.08, 0.04, 0.08, c, 0, y + 0.01, 0, em)),
+    feather: (c) => e.add(rot(B(0.04, 0.14, 0.03, c, 0.03, y + 0.05, 0, 0.6), 0, 0, -0.4), rot(B(0.04, 0.1, 0.03, 0xffffff, -0.03, y + 0.03, 0), 0, 0, 0.4)),
+    bubble: (c) => e.add(B(0.07, 0.07, 0.07, c, 0.04, y + 0.03, 0.02, 0.5), B(0.05, 0.05, 0.05, c, -0.06, y + 0.06, -0.03, 0.5)),
+    shard: (c) => { const s = pivot(0, y + 0.06, 0, rot(B(0.07, 0.14, 0.07, c, 0, 0, 0, 0.9), 0, PI / 4, 0), rot(B(0.04, 0.09, 0.04, c, 0.06, -0.02, 0.02, 0.9), 0, 0, -0.5)); e.add(s); glows.push(s); },
+  };
+  deco(d);
+  g.add(e);
+  g.userData.parts = { egg: true, e, glows, ph: k.length };
+  g.userData.kind = k; g.userData.egg = true; g.userData.h = y;
+  return bake(g);
+}
+
+// ---------------------------------------------------------------------------------------
+// loot drops.  lootModel(kind, rarity) -> tiny baked group, origin at the bottom centre.
+//   kind: 'coin' | 'coins' | 'item' | 'gear';  rarity 0..4 indexes RARITY in data.js
+// ---------------------------------------------------------------------------------------
+const RARITY_HEX = [0xd8d8d8, 0x6fdc6f, 0x5aa8ff, 0xc77dff, 0xffb347]; // RARITY[i].css in data.js
+const COIN = 0xf6c83a, COIN_D = 0xc8961c, COIN_L = 0xfff0a0;
+function coinFlat(o, x, y, z, ry = 0) { o.add(rot(B(0.2, 0.05, 0.14, COIN, x, y, z, 0.15), 0, ry, 0), rot(B(0.14, 0.05, 0.2, COIN, x, y, z, 0.15), 0, ry, 0), rot(B(0.1, 0.055, 0.1, COIN_D, x, y, z), 0, ry, 0)); }
+export function lootModel(kind, rarity = 0) {
+  const r = clamp(rarity | 0, 0, 4), rc = RARITY_HEX[r], g = new THREE.Group();
+  if (kind === 'coin') {
+    g.add(B(0.28, 0.2, 0.07, COIN, 0, 0.14, 0, 0.2), B(0.2, 0.28, 0.07, COIN, 0, 0.14, 0, 0.2), B(0.24, 0.24, 0.05, COIN_D, 0, 0.14, 0), B(0.08, 0.12, 0.09, COIN_L, 0, 0.14, 0, 0.35), B(0.12, 0.04, 0.09, COIN_L, 0, 0.14, 0, 0.35));
+  } else if (kind === 'coins') {
+    coinFlat(g, 0, 0.025, 0); coinFlat(g, 0.02, 0.075, 0.01, 0.4); coinFlat(g, -0.01, 0.125, -0.01, 0.9);
+    coinFlat(g, -0.12, 0.025, 0.07, 0.6); coinFlat(g, 0.12, 0.025, -0.05, 1.2); coinFlat(g, -0.08, 0.07, -0.08, 0.2);
+    g.add(rot(B(0.18, 0.14, 0.05, COIN, 0.06, 0.2, 0.08, 0.2), 0.25, 0.3, 0.1), rot(B(0.14, 0.18, 0.05, COIN, 0.06, 0.2, 0.08, 0.2), 0.25, 0.3, 0.1), rot(B(0.06, 0.08, 0.06, COIN_L, 0.06, 0.2, 0.08, 0.35), 0.25, 0.3, 0.1));
+  } else if (kind === 'gear') {
+    const wood = 0x8a5a36, lid = shade(rc, 0.8), band = r >= 3 ? GOLD : 0xb8c0cc;
+    g.add(B(0.36, 0.18, 0.26, wood, 0, 0.09, 0), B(0.38, 0.1, 0.28, lid, 0, 0.23, 0), B(0.3, 0.05, 0.2, shade(rc, 0.95), 0, 0.3, 0),
+      B(0.04, 0.27, 0.29, band, -0.12, 0.15, 0), B(0.04, 0.27, 0.29, band, 0.12, 0.15, 0), B(0.39, 0.03, 0.29, band, 0, 0.18, 0),
+      B(0.09, 0.1, 0.03, band, 0, 0.16, 0.14), B(0.07, 0.07, 0.04, rc, 0, 0.23, 0.15, 1));
+    if (r >= 2) g.add(rot(B(0.07, 0.07, 0.07, rc, 0, 0.36, 0, 1), PI / 4, 0, PI / 4));
+    if (r >= 3) g.add(glow(0.46, 0.36, 0.36, rc, 0, 0.18, 0, 0.18));
+  } else { // 'item': tied cloth pouch tinted by rarity
+    const cl = r === 0 ? 0xc8b48a : shade(rc, 0.85), tie = r >= 2 ? GOLD : 0x6a4a2a, lt = shade(cl, 1.12);
+    g.add(B(0.2, 0.04, 0.2, shade(cl, 0.85), 0, 0.02, 0), B(0.3, 0.15, 0.22, cl, 0, 0.11, 0), B(0.22, 0.15, 0.3, cl, 0, 0.11, 0), B(0.2, 0.05, 0.2, cl, 0, 0.205, 0),
+      B(0.11, 0.04, 0.11, tie, 0, 0.245, 0), B(0.22, 0.05, 0.14, lt, 0, 0.285, 0), B(0.14, 0.05, 0.22, lt, 0, 0.285, 0), B(0.05, 0.04, 0.05, lt, 0.09, 0.32, 0.09), B(0.05, 0.04, 0.05, lt, -0.09, 0.32, -0.09),
+      rot(B(0.03, 0.1, 0.03, tie, 0.05, 0.2, 0.06), 0.3, 0, -0.3), B(0.07, 0.07, 0.03, rc, 0, 0.12, 0.155, r ? 0.9 : 0.2));
+  }
+  g.userData.kind = kind; g.userData.rarity = r;
   return bake(g);
 }
 

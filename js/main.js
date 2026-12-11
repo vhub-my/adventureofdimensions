@@ -2591,7 +2591,7 @@ function buildPet() {
   if (!P.pet || !P.pet.out || mode !== 'play') return;
   const stage = R.petStageOf(P), model = petMesh(P.pet.kind, stage);
   skyFx.prepare(model); skyFx.addBlob(model, 0.3 + stage * 0.1); scene.add(model);
-  const tag = nameSprite(P.pet.name, '#9fe0ff'); tag.position.y = (model.userData.height || 0.7 + stage * 0.3) + 0.5; tag.scale.multiplyScalar(0.8); model.add(tag);
+  const tag = nameSprite(P.pet.name, '#9fe0ff'); tag.position.y = (model.userData.h || 0.7 + stage * 0.3) + 0.45; tag.scale.multiplyScalar(0.8); model.add(tag);
   pet = { kind: P.pet.kind, stage, model, tag, pos: model.position, yaw: P.yaw, t: 0, act: 0, cds: {}, target: null, moving: false, thinkT: 0, fly: !!model.userData.fly };
   pet.pos.set(P.pos.x - 1.2, P.pos.y, P.pos.z - 1.2);
 }
@@ -2715,10 +2715,10 @@ function updatePet(dt) {
     pet.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - pet.yaw), Math.cos(Math.atan2(dx, dz) - pet.yaw)) * Math.min(1, dt * 10);
   } else { pet.moving = false; if (tgt) { const tp = tgt.orb ? tgt.mesh.position : tgt.pos; pet.yaw = Math.atan2(tp.x - pet.pos.x, tp.z - pet.pos.z); } else pet.yaw += Math.atan2(Math.sin(P.yaw - pet.yaw), Math.cos(P.yaw - pet.yaw)) * Math.min(1, dt * 3); }
   const ground = world.groundBelow(pet.pos.x, Math.max(pet.pos.y, gy) + 2.5, pet.pos.z);
-  const ty = pet.fly ? Math.max(ground, gy) + 1.1 + Math.sin(pet.t * 3) * 0.12 : ground > 0 ? ground : gy;
+  const ty = pet.fly ? Math.max(ground, gy) + 0.4 : ground > 0 ? ground : gy;
   pet.pos.y += (ty - pet.pos.y) * Math.min(1, dt * (pet.fly ? 4 : 12));
   pet.model.rotation.y = pet.yaw;
-  if (MD.animatePet) MD.animatePet(pet.model, pet.t, pet.moving, pet.act, { stage: pet.stage, fly: pet.fly });
+  if (MD.animatePet) MD.animatePet(pet.model, pet.t, pet.moving, pet.act, { time });
   pet.tag.visible = Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) < 18;
   // fight
   if (training && tgt && tgt.orb) { if (tgt.mesh.position.distanceTo(pet.pos) < 1.3 + (pet.fly ? 1 : 0)) { pet.act = 1; trainingHit(tgt); } return; }
@@ -2789,9 +2789,9 @@ function updatePeerPets(dt) {
     const s = Math.sin(o.yaw), c = Math.cos(o.yaw), gx = o.pos.x + s * 1.4 + c * 1.1, gz = o.pos.z + c * 1.4 - s * 1.1, pp = p.model.position;
     const dx = gx - pp.x, dz = gz - pp.z, d = Math.hypot(dx, dz);
     if (d > 20) pp.set(gx, o.pos.y, gz); else if (d > 0.3) { const sp = Math.min(d * 3.5, 9); pp.x += dx / d * sp * dt; pp.z += dz / d * sp * dt; p.yaw = Math.atan2(dx, dz); }
-    const g = world.groundBelow(pp.x, o.pos.y + 2.5, pp.z), ty = p.fly ? Math.max(g, o.pos.y) + 1.1 : g > 0 ? g : o.pos.y;
+    const g = world.groundBelow(pp.x, o.pos.y + 2.5, pp.z), ty = p.fly ? Math.max(g, o.pos.y) + 0.4 : g > 0 ? g : o.pos.y;
     pp.y += (ty - pp.y) * Math.min(1, dt * 8); p.model.rotation.y = p.yaw;
-    if (MD.animatePet) MD.animatePet(p.model, p.t, d > 0.5, p.act, { fly: p.fly });
+    if (MD.animatePet) MD.animatePet(p.model, p.t, d > 0.5, p.act, { time });
   }
 }
 function removePeerPet(o) { if (o && o.pet) { scene.remove(o.pet.model); skyFx.removeBlob(o.pet.model); o.pet = null; o.petKey = ''; } }
