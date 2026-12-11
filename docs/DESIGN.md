@@ -430,7 +430,8 @@ Other creature keys: `totem` (ritual objects for `break`: `def.variant` = `root 
 - Weapon and armour tiers go to 10 (`look.wTier`, `look.aTier` 0..9).
 
 ## Combat numbers (level 100)
-- `MAX_LEVEL = 100`. `xpNeed(l) = round(40 + 16 l + 0.3 l²)`. Monster XP `5 + 2.5 L`; mini ×8; boss ×25.
+- `MAX_LEVEL = 100`. `xpNeed(l) = round(50 + 22 l + 0.45 l²)`. Monster XP `5 + 2.6 L`; mini ×6; boss ×15.
+  The tuned numbers and their reasons are in `docs/BALANCE.md`; rerun the model with `node tools/balance.mjs`.
 - SP: 1 per level, +1 more every 5th level; skills have **10 ranks** (visual tier = ceil(rank / 2)),
   passives 10 ranks. Quests, bosses, trials, party quests give SP too.
 - Gear: 10 tiers, one per map in story order; a tier needs the map's base level to equip.

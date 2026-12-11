@@ -1,0 +1,212 @@
+# Balance
+
+This file records how the game's numbers were checked and tuned, and how to check them again.
+The players are kids (about 8 to 12), so the goals are fair, rewarding and never grindy or punishing:
+
+| goal | target |
+|---|---|
+| ordinary monsters | 2 to 6 basic hits for an on-level hero |
+| dimension guardian (boss), solo, on level | 45 to 120 s, a handful of potions at most |
+| mini bosses / temple avatars | about 15 to 60 s |
+| titans (potion-only areas) | hard but doable solo with potions, easy with friends |
+| difficulty between zones | no spikes; the hero should arrive at each zone at about its level |
+| economy | the right-grade potions, brews and armour are affordable from normal play; no buy/sell or enhance/sell loops |
+| defeat | a small, predictable cost |
+
+## How to rerun
+
+```
+node tools/balance.mjs                  # full report
+node tools/balance.mjs combat           # one section: xp prog combat heroes titans players economy potions gear exploit flags
+node tools/balance.mjs --hero rokh      # follow another hero through the progression sim
+node tools/balance.mjs --json           # machine-readable output
+node tools/balance.mjs --why zia 7      # damage/defence breakdown for one hero at one chapter's guardian
+```
+
+The script imports the real `js/data.js` and `js/rpg.js`, so it always reflects the current numbers. Nothing in
+the game imports it. It ends with a **Flags** list: every place a number falls outside the targets above.
+
+## Method
+
+`tools/balance.mjs` is an expected-value model of a typical player, not a random simulation.
+
+1. **Progression.** Walks `buildQuest()` chapter by chapter in story order (`STORY`). Per chapter the player kills
+   a set number of monsters (22 in the Valley, 40-60 after), the minis the quest asks for, the guardian, the temple
+   trials, side quests, about 4 chests and 1 bounty. XP comes from the same functions the game uses (`mobStats`,
+   quest rewards, `gainXp`, plus the new `catchUpXp`). The player buys the chapter's armour, enhances gear to +3,
+   buys the right potions, stays at the inn about twice and is defeated about once every two chapters. Skill points
+   are spent as a kid would: unlock skills, raise them evenly, then passives.
+2. **Combat.** For each hero, the hero's state *just before* the guardian fight (level, gear, skills, passives,
+   pet) fights the zone's monsters, minis, guardian, temple avatars and titans. Damage uses `calcStats`,
+   `skillInfo`, `skillCd`, element multipliers, crit and armour rules mirrored from `main.js` (crit ×1.7, armour
+   ×0.55 on basic non-weakness hits, boss attack cooldown ×0.7, guardian moves every 4.4/3.5/2.6 s by phase).
+   Skill area effects are scored by geometry (a fan only hits a big target with the arrows that fit its width).
+   Assumptions for a kid: lands about 85% of basic swings on monsters and 70% on bosses, uses skills about 60% of
+   the time they are ready, dodges about half of the telegraphed big attacks. The kid fights with the hero's home
+   element and switches only if the target resists or is immune to it.
+3. **Economy.** Income per chapter (kills, quests, chests, bounties, sold materials) against the price of the
+   right heal potion, brews, armour and shop accessories, all shown as "monsters' worth of coins".
+4. **Exploits.** Every shop item is checked for buy-then-sell profit, every enhancement step for
+   enhance-then-sell profit, farm seeds for crop profit, and duplicate mount rewards.
+5. **Sensitivity.** The same progression is rerun for a player who skips side quests, a story-only player
+   (no extras, 60% of the monsters) and an explorer (50% more monsters, all extras).
+
+All assumptions sit in the `A` object at the top of the script and the goals in `TARGET`, so they are easy to change.
+
+## Findings before tuning
+
+From the original numbers (77 flags):
+
+- **Far too much XP.** Each chapter gave about 2.2 times the XP needed to reach the next zone's level. Guardian
+  XP alone (×40) was 20-50% of it. The typical player left the Valley at level 16 (Woods is level 8), was level 100
+  by the Lava zone, and fought everything after chapter 2 heavily over-levelled.
+- **Chapter 1 was a wall.** King Gloop was level 11 against a level-8 hero: 113 s and about 42 potions solo on
+  average, 57 for the slowest hero. After that, guardians died in 10-30 s, minis in 2-5 s, monsters in 1-2 hits.
+- **Titans and the Rift Horror were trivial**, because of the over-levelling: titans 9-27 s with no potions,
+  the Rift Horror 3-8 s.
+- **Heroes were unequal.** Single-target damage relative to the average hero: Rokh 1.4-2.4x, Zia 0.5x.
+- **Enhance-then-sell loop.** `sellPrice` gave +25% of the item's price per enhancement level, more than the
+  smith charges at many steps: 92 profitable enhance-then-sell steps.
+- **Defeat cost 10% of coins with no cap.** Coins pile up, so by the end one defeat cost 4,418 coins, the value
+  of 58 monsters.
+- **Legendary brews cost 14-21 monsters' worth**, against 4-6 for Minor ones, because brew prices grew faster
+  than income.
+- **Duplicate item.** `acc_locket` was defined twice in `data.js`; the first definition (a shop accessory) was
+  silently replaced by the royal quest's Queen's Locket, so Port Coral sold a quest reward.
+
+## Before / after
+
+Typical player (Leo), level when entering each chapter, at its guardian and when leaving it:
+
+| chapter | guardian L | before in / at boss / out | after in / at boss / out |
+|---|---|---|---|
+| 1 Valley | 11 → 8 | 1 / 8 / 16 | 1 / 6 / 11 |
+| 2 Woods | 18 | 16 / 23 / 28 | 11 / 17 / 21 |
+| 3 Sand | 28 | 28 / 35 / 41 | 21 / 28 / 31 |
+| 4 Water | 38 | 41 / 48 / 53 | 31 / 38 / 42 |
+| 5 Mountains | 48 | 53 / 62 / 67 | 42 / 50 / 54 |
+| 6 Caves | 58 | 67 / 72 / 77 | 54 / 59 / 63 |
+| 7 Frost | 68 | 77 / 83 / 88 | 63 / 69 / 73 |
+| 8 Crystal | 78 | 88 / 94 / 99 | 73 / 78 / 82 |
+| 9 Lava | 88 | 99 / 100 / 100 | 82 / 87 / 92 |
+| 10 Shadow | 100 | 100 / 100 / 100 | 92 / 97 / 100 |
+
+Combat, average over all eight heroes, solo, on-level hero from the progression sim:
+
+| | ch1 | ch2 | ch3 | ch4 | ch5 | ch6 | ch7 | ch8 | ch9 | ch10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| guardian seconds, before | 113 | 39 | 31 | 27 | 19 | 12 | 13 | 12 | 10 | 15 |
+| guardian seconds, after | 70 | 58 | 69 | 78 | 71 | 56 | 64 | 70 | 68 | 99 |
+| guardian potions, before | 42.1 | 2.9 | 1.8 | 0 | 0.3 | 0 | 0.1 | 0 | 0.1 | 0 |
+| guardian potions, after | 3.6 | 0.6 | 0.6 | 0.1 | 1.1 | 0.8 | 0.5 | 0.1 | 0.9 | 0.9 |
+| basic hits per monster, before | 1.3 | 1.1 | 1.8 | 2 | 2 | 1.6 | 1.6 | 1.9 | 1.8 | 2.6 |
+| basic hits per monster, after | 2.5 | 1.8 | 2.9 | 3.3 | 3.2 | 2.7 | 2.6 | 3.3 | 3.2 | 4.4 |
+
+Temple avatars went from 2-23 s to 15-68 s.
+
+Titans, solo, hero at the guardian of that chapter:
+
+| titan | before: time / potions avg (max) | after: time / potions avg (max) | after, party of 3 |
+|---|---|---|---|
+| Mawdeep (Water, L42) | 27 s / 0.8 (3) | 110 s / 6.5 (16) | 73 s / 0.4 each |
+| Stormcrown (Mountains, L52) | 19 s / 0 | 90 s / 0.6 (3) | 60 s / 0 |
+| Pyrrhus (Lava, L92) | 11 s / 0 | 96 s / 3.3 (8) | 64 s / 0.5 each |
+| Rift Horror (party of 2) | 3-8 s | 33-44 s | - |
+
+At the end of the titan's chapter the solo times drop to 53-79 s and 0.3-2.6 potions.
+
+Hero single-target damage relative to the average hero (neutral guardian, same level and gear):
+
+| hero | before (ch2-ch10) | after (ch2-ch10) |
+|---|---|---|
+| Leo | 1.2-1.5 | 1.2-1.3 |
+| Kael | 0.6-0.8 | 0.7-0.9 |
+| Rokh | 1.4-2.4 | 1.2-1.5 |
+| Ignis | 0.9-1.2 | 1.0-1.2 |
+| Luna | 0.6-1.0 | 0.7-1.0 |
+| Nerissa | 0.7-0.8 | 0.7-0.9 |
+| Zia | 0.5-0.7 | 0.7-0.9 |
+| Yuki | 1.1-1.3 | 1.1-1.3 |
+
+The slower heroes (Kael, Luna, Nerissa, Zia) are also the ones that almost never go down (tank, healer, shields),
+so their guardian fights are longer but safer.
+
+Economy and exploits:
+
+| | before | after |
+|---|---|---|
+| enhance-then-sell profitable steps | 92 | 0 |
+| buy-then-sell profit | none | none |
+| defeat cost at ch5 / ch10 | 1,098 / 4,418 coins (32 / 58 monsters) | 167 / 305 coins (5 / 4 monsters) |
+| Legendary brew price (monsters' worth) | 11.5-19.1 | 5.3-8.8 |
+| Superior brew price (monsters' worth) | 8.1-13.5 | 5.2-8.7 |
+| right-grade heal potion | 1.3-4.8 monsters | unchanged |
+| flags | 77 | 8 |
+
+## What changed and why
+
+All changes are numbers in `js/data.js` and `js/rpg.js`, plus one line in `js/main.js`. No item ids or save
+fields were renamed, so old saves load as before (an old save keeps its level and its XP towards the next level;
+the next level just needs a bit more XP).
+
+### XP and pacing
+- `xpNeed(l)`: `40 + 16l + 0.3l²` → `50 + 22l + 0.45l²`. About 40% more XP per level, so the same play no longer
+  overshoots each zone.
+- Monster XP `5 + 3L` → `5 + 2.6L`. Mini XP ×10 → ×6, guardian ×40 → ×15. The guardian was handing out a whole
+  zone's worth of levels at once.
+- Story quest XP (`buildQuest`, `part`) ×1.15. Story quests are now the backbone of levelling (30-45% of a
+  chapter's XP), which helps the players who skip extras.
+- New `catchUpXp(P, zone)` in `rpg.js`, applied to kill XP in `creditKill` (the one-line change in `main.js`):
+  kills give +12% XP for each level the hero is below the zone's level + 2, up to 2.5x. A hero at or above the zone's
+  level gets nothing extra. This pulls players who skip content back towards the zone level without
+  pushing the typical player ahead.
+
+### Monsters (`mobStats`, `mobLevel`)
+- Base HP `16 + 7L + 0.12L²` → `(26 + 7L + 0.12L²) × (1.3 + L/250)`. The hero's power grows faster than a plain
+  level curve (skill ranks, passives, gear enhancement, pets), so monster HP needs a growing factor to stay at 2-6 hits.
+- Monster damage `3 + L + 0.006L²` is unchanged; the multipliers below changed.
+- Guardian: level = zone + 10 (zone + 7 below level 5, so King Gloop is level 8, not 11). HP ×52 → ×(10 + 2·min(L, 90)), so the
+  fight length stays about the same at every level instead of shrinking. Damage ×2.5 → ×(0.6 + 0.0085L). Guardians
+  hit very often (cooldown ×0.7 plus specials), so the old ×2.5 is what made chapter 1 cost 42 potions.
+- Minis: HP ×9 → ×(12 + 0.6L), damage ×1.5 → ×1.25.
+- Temple avatars: HP ×10 → ×(12 + 0.6L), damage ×1.6 → ×1.3.
+- Titans: HP ×45 → ×(16 + 2.1L), damage ×2.4 → ×(1.3 + 0.01L). Hard solo with potions, easy with friends.
+- Rift Horror (party only): HP ×14 → ×(20 + L), damage ×1.6.
+- Party HP scaling in `main.js` is untouched (boss ×(1 + 0.6(n−1)), minis and titans ×(1 + 0.5(n−1))).
+
+### Heroes (skills in `HEROES`)
+- Rokh was too strong: Arrow Storm R(1.1,1.6) → R(0.8,1.1); Blast Arrow fan [1,1,1,2,3] → [1,1,1,1,2] (damage
+  R(2.4,4) → R(2.6,4)); Hunter's Focus R(0.25,0.5) → R(0.2,0.4); Rain of Arrows R(1.6,2.6) → R(1.4,1.9).
+- Zia was too weak: base attack 0.8 → 0.88; Prism Ray R(3,5) → R(4.5,8); Chain Spark R(1.6,2.6) → R(2.2,3.6);
+  Prismatic Storm beam R(4,6.5) → R(6,10).
+- Kael: base attack 0.95 → 1; Shield Bash R(2,3.4) → R(2.4,4.2); Blade Cyclone R(0.6,1) → R(0.7,1.2).
+- Leo: Boulder Toss boulders [1,1,2,2,3] → [1,1,2,2,2], damage R(2.2,3.4) → R(2.4,3.6).
+- Yuki: Winter's Edge R(0.3,0.6) → R(0.25,0.45).
+
+### Economy
+- `sellPrice`: an enhanced item now sells for 40% (the normal sell rate) of its price **plus the coins spent on its
+  enhancement**, instead of +25% of its price per level. Enhancing is never profitable to sell, but you still get
+  some of the money back.
+- `deathCost`: 10% of coins, now capped at `5 + 3 × level` (305 coins at level 100).
+- `GRADE_PRICE` (brew price multiplier per grade) `[1,3,7,14,26]` → `[1,3,6,9,12]`, so brews cost about the same
+  number of monsters at every grade.
+- Removed the dead first definition of `acc_locket` (the shop "Mending Locket" that the Queen's Locket replaced)
+  and took `acc_locket` out of the Port Coral shop list, so a quest reward is no longer for sale. The id and the
+  quest reward are unchanged.
+
+## Known limits and open points
+
+- It is a model. Kill counts, hit and dodge rates and skill use are guesses about a typical kid; the in-game feel
+  should still be playtested, especially the chapter 1 guardian (1-6 potions now depending on the hero, the most in the game; it is the
+  tutorial boss and the Valley sells cheap potions).
+- Remaining flags (8): Woods monsters take 1.8 hits (the player is still a little over level after the Valley);
+  guardian time varies 3-4x between heroes in some chapters because of element matchups and support heroes being
+  slower but much safer; Rokh is 1.5x the average at chapter 10.
+- Stormcrown is the easiest titan (0.6 potions); Mawdeep is the hardest (up to 16 potions for an unlucky solo
+  player at the guardian's level, 2.6 at the chapter's end).
+- A story-only player (no extras, 60% of the monsters) still falls 5-10 levels behind from chapter 5, with 9-12
+  potions on some guardians, even with catch-up XP. Skipping only side quests is fine.
+- Coins are still plentiful later (about 50k left at the end); prices for late shop items could rise if gold
+  should matter more. Farming carrots, pumpkins and starfruit loses coins (a crop sells for less than its seed);
+  wheat makes a small profit. Neither is an exploit, but the crop prices may want a look.
+- Guardians are tuned for solo play; parties rely on the existing HP scaling in `main.js`.

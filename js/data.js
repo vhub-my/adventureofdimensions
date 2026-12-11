@@ -10,7 +10,7 @@ export const CHAPTER = []; STORY.forEach((z, c) => { CHAPTER[z] = c; }); // zone
 export const ZONE_LVL = [1, 8, 18, 28, 38, 58, 68, 78, 90, 48]; // monster base level per zone id
 export const SHARD_ZONES = [1, 2, 3, 4, 9, 5, 6, 7]; // the eight guardian shards, in story order
 export const MAX_LEVEL = 100;
-export const xpNeed = (l) => Math.round(40 + 16 * l + 0.3 * l * l);
+export const xpNeed = (l) => Math.round(50 + 22 * l + 0.45 * l * l);
 export const zoneLevel = (z) => ZONE_LVL[z] || 1; // monsters of zone z start at this level
 export const spForLevel = (l) => 1 + (l % 5 === 0 ? 1 : 0); // SP gained on reaching level l
 
@@ -58,19 +58,19 @@ export const HEROES = {
     blurb: 'A fearless boy from the Waking World. His pickaxe hits hard and digs through anything.',
     skills: [
       { name: 'Quake Smash', cd: 8, desc: 'Slams the ground, damaging everything around him.', e: [{ kind: 'nova', r: R(4.5, 7), dmg: R(2, 3.6), knock: 1 }] },
-      { name: 'Boulder Toss', cd: 7, desc: 'Hurls heavy boulders that burst on impact.', e: [{ kind: 'volley', n: [1, 1, 2, 2, 3], spread: 0.16, speed: 20, dmg: R(2.2, 3.4), style: 'bomb', rad: R(3, 4.4), g: 16 }] },
+      { name: 'Boulder Toss', cd: 7, desc: 'Hurls heavy boulders that burst on impact.', e: [{ kind: 'volley', n: [1, 1, 2, 2, 2], spread: 0.16, speed: 20, dmg: R(2.4, 3.6), style: 'bomb', rad: R(3, 4.4), g: 16 }] },
       { name: 'Whirling Pick', cd: 11, desc: 'Spins like a drill, shredding all nearby foes.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3, 4), dmg: R(0.55, 0.95) }] },
       { name: 'Earthshatter', cd: 45, ult: true, desc: 'The ground erupts: boulders rain down all around Leo.', e: [{ kind: 'meteor', n: R(7, 14, 0), r: R(3.5, 4.5), dmg: R(3, 5), area: 9, self: true }, { kind: 'nova', r: R(7, 9), dmg: R(2, 3), knock: 2 }] },
     ],
   },
   kael: {
     name: 'Kael', sex: 'm', title: 'The Mountain Knight', role: 'Tank', elem: 'earth', weapon: 'Blade', style: 'melee', gear: 'm',
-    hp: 1.5, atk: 0.95, speed: 0.95, range: 3.2, cd: 0.48, def: 3,
+    hp: 1.5, atk: 1, speed: 0.95, range: 3.2, cd: 0.48, def: 3,
     blurb: 'Sworn shield of Highpass. Slow, steady and almost impossible to knock down.',
     skills: [
-      { name: 'Shield Bash', cd: 6, desc: 'Charges forward shield-first, smashing through enemies.', e: [{ kind: 'dash', dist: R(5, 8), dmg: R(2, 3.4) }] },
+      { name: 'Shield Bash', cd: 6, desc: 'Charges forward shield-first, smashing through enemies.', e: [{ kind: 'dash', dist: R(5, 8), dmg: R(2.4, 4.2) }] },
       { name: 'Iron Guard', cd: 14, desc: 'Raises his shield: he and nearby allies take far less damage.', e: [{ kind: 'buff', dur: R(5, 8), guard: R(0.5, 0.8), party: 9 }] },
-      { name: 'Blade Cyclone', cd: 10, desc: 'A spinning storm of steel.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3, 4.2), dmg: R(0.6, 1) }] },
+      { name: 'Blade Cyclone', cd: 10, desc: 'A spinning storm of steel.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3, 4.2), dmg: R(0.7, 1.2) }] },
       { name: 'Aegis of the Mountain', cd: 50, ult: true, desc: 'A shockwave, then an unbreakable aura: huge protection and power for the whole party.', e: [{ kind: 'nova', r: R(7, 10), dmg: R(3, 5), knock: 2 }, { kind: 'buff', dur: R(8, 12), guard: R(0.7, 0.9), atk: R(0.2, 0.4), party: 14 }] },
     ],
   },
@@ -79,10 +79,10 @@ export const HEROES = {
     hp: 0.95, atk: 0.85, speed: 1.08, cd: 0.36,
     blurb: 'A desert scout whose arrows fly fast and far.',
     skills: [
-      { name: 'Arrow Storm', cd: 8, desc: 'Looses a fan of arrows at once.', e: [{ kind: 'volley', n: [5, 7, 9, 11, 13], spread: 0.08, speed: 46, dmg: R(1.1, 1.6), style: 'arrow', g: 3 }] },
-      { name: 'Blast Arrow', cd: 7, desc: 'An arrow that explodes where it lands.', e: [{ kind: 'volley', n: [1, 1, 1, 2, 3], spread: 0.12, speed: 40, dmg: R(2.4, 4), style: 'arrow', rad: R(3, 4.5), g: 3 }] },
-      { name: "Hunter's Focus", cd: 18, desc: 'Sharpens his senses: faster and deadlier for a while.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.25, 0.5), speed: R(0.15, 0.3) }] },
-      { name: 'Rain of Arrows', cd: 45, ult: true, desc: 'Darkens the sky with arrows over a wide area.', e: [{ kind: 'meteor', n: R(16, 30, 0), r: R(2, 2.6), dmg: R(1.6, 2.6), area: 8 }] },
+      { name: 'Arrow Storm', cd: 8, desc: 'Looses a fan of arrows at once.', e: [{ kind: 'volley', n: [5, 7, 9, 11, 13], spread: 0.08, speed: 46, dmg: R(0.8, 1.1), style: 'arrow', g: 3 }] },
+      { name: 'Blast Arrow', cd: 7, desc: 'An arrow that explodes where it lands.', e: [{ kind: 'volley', n: [1, 1, 1, 1, 2], spread: 0.12, speed: 40, dmg: R(2.6, 4), style: 'arrow', rad: R(3, 4.5), g: 3 }] },
+      { name: "Hunter's Focus", cd: 18, desc: 'Sharpens his senses: faster and deadlier for a while.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.2, 0.4), speed: R(0.15, 0.3) }] },
+      { name: 'Rain of Arrows', cd: 45, ult: true, desc: 'Darkens the sky with arrows over a wide area.', e: [{ kind: 'meteor', n: R(16, 30, 0), r: R(2, 2.6), dmg: R(1.4, 1.9), area: 8 }] },
     ],
   },
   ignis: {
@@ -120,13 +120,13 @@ export const HEROES = {
   },
   zia: {
     name: 'Zia', sex: 'f', title: 'The Crystal Mage', role: 'Piercing magic', elem: 'wind', weapon: 'Orb', style: 'pierce', gear: 'g',
-    hp: 0.9, atk: 0.8, speed: 1, cd: 0.5,
+    hp: 0.9, atk: 0.88, speed: 1, cd: 0.5,
     blurb: 'A scholar of Prism Hollow. Her crystal shards pass straight through whole lines of monsters.',
     skills: [
-      { name: 'Prism Ray', cd: 9, desc: 'A blinding beam strikes every monster in a line.', e: [{ kind: 'beam', len: R(26, 36), w: R(0.9, 1.8), dmg: R(3, 5) }] },
-      { name: 'Chain Spark', cd: 7, desc: 'Lightning leaps from foe to foe.', e: [{ kind: 'chain', jumps: [3, 4, 5, 6, 8], dmg: R(1.6, 2.6), range: 9 }] },
+      { name: 'Prism Ray', cd: 9, desc: 'A blinding beam strikes every monster in a line.', e: [{ kind: 'beam', len: R(26, 36), w: R(0.9, 1.8), dmg: R(4.5, 8) }] },
+      { name: 'Chain Spark', cd: 7, desc: 'Lightning leaps from foe to foe.', e: [{ kind: 'chain', jumps: [3, 4, 5, 6, 8], dmg: R(2.2, 3.6), range: 9 }] },
       { name: 'Crystal Barrier', cd: 16, desc: 'A shell of crystal shields her and mends her wounds.', e: [{ kind: 'buff', dur: R(5, 8), guard: R(0.45, 0.7), regen: R(0.03, 0.06), party: 6 }] },
-      { name: 'Prismatic Storm', cd: 45, ult: true, desc: 'Shards and rays burst in every direction.', e: [{ kind: 'volley', n: [16, 20, 24, 28, 36], spread: 'ring', speed: 26, dmg: R(1.8, 3), style: 'shard', pierce: true }, { kind: 'beam', len: 36, w: R(1.6, 2.6), dmg: R(4, 6.5) }] },
+      { name: 'Prismatic Storm', cd: 45, ult: true, desc: 'Shards and rays burst in every direction.', e: [{ kind: 'volley', n: [16, 20, 24, 28, 36], spread: 'ring', speed: 26, dmg: R(1.8, 3), style: 'shard', pierce: true }, { kind: 'beam', len: 36, w: R(1.6, 2.6), dmg: R(6, 10) }] },
     ],
   },
   yuki: {
@@ -136,7 +136,7 @@ export const HEROES = {
     skills: [
       { name: 'Blink Dash', cd: 5, desc: 'Dashes forward in a flash, cutting everything in her path.', e: [{ kind: 'dash', dist: R(8, 12), dmg: R(3, 5) }] },
       { name: 'Frost Fan', cd: 7, desc: 'Flings a fan of icy knives.', e: [{ kind: 'volley', n: [5, 6, 7, 8, 9], spread: 0.11, speed: 34, dmg: R(1.6, 2.4), style: 'shard' }] },
-      { name: "Winter's Edge", cd: 18, desc: 'Enters a deadly focus: faster, stronger.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.3, 0.6), speed: R(0.15, 0.3) }] },
+      { name: "Winter's Edge", cd: 18, desc: 'Enters a deadly focus: faster, stronger.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.25, 0.45), speed: R(0.15, 0.3) }] },
       { name: 'Thousand Cuts', cd: 45, ult: true, desc: 'A blizzard of slashes shreds everything around her.', e: [{ kind: 'spin', dur: R(3, 4.5), r: R(4.5, 6), dmg: R(1.3, 2.2) }, { kind: 'buff', dur: 4, guard: 0.6 }] },
     ],
   },
@@ -211,7 +211,6 @@ acc('acc_fang', 'Fang Charm', 1, 110, { crit: 6 }, 'Sharpens your eye for weak s
 acc('acc_boots', 'Swiftfoot Anklet', 1, 120, { speed: 8 }, 'Lightens every step.');
 acc('acc_lens', "Scholar's Lens", 1, 140, { xp: 12 }, 'You learn faster from every fight.');
 acc('acc_coin', "Merchant's Coin", 1, 140, { coin: 20 }, 'Monsters seem to carry more coins.');
-acc('acc_locket', 'Mending Locket', 2, 360, { regen: 4, hp: 80 }, 'Slowly knits wounds closed.', 20);
 acc('acc_earth', 'Stone Sigil', 2, 300, { elemDmg: { earth: 0.15 }, res: { wind: 0.15 } }, 'Earth strikes harder; wind hurts less.', 8);
 acc('acc_pearl', 'Pearl of the Deep', 3, 1800, { hp: 120, res: { water: 0.15 } }, 'Hold your breath twice as long underwater. Dropped by Mawdeep.', 30);
 acc('acc_feather', 'Stormcrown Feather', 3, 2400, { speed: 8, res: { wind: 0.15 } }, 'Flying potions last half as long again. Dropped by Stormcrown.', 40);
@@ -252,7 +251,7 @@ item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, r
 // ---- brews: timed potions in five grades (ids family_1 .. family_5). Each shows an aura on the hero while it works.
 export const GRADES = [{ name: 'Minor', lvl: 1 }, { name: '', lvl: 20 }, { name: 'Greater', lvl: 40 }, { name: 'Superior', lvl: 60 }, { name: 'Legendary', lvl: 80 }];
 export const gradeFor = (level) => (level >= 80 ? 4 : level >= 60 ? 3 : level >= 40 ? 2 : level >= 20 ? 1 : 0);
-const GRADE_PRICE = [1, 3, 7, 14, 26];
+const GRADE_PRICE = [1, 3, 6, 9, 12]; // brew price per grade: about 6-8 monsters' coins at every grade
 const pc = (v) => Math.round(v * 100) + '%';
 // buff: the stat it raises (rpg.calcStats), v: value per grade, dur: seconds (grades last a little longer)
 export const BREWS = {
@@ -319,7 +318,7 @@ export const SHOP_EXTRA = [
   ['antidote', 'carrot', 'seed_wheat', 'seed_carrot', 'seed_pumpkin', 'scroll_home', 'acc_vigor'],
   ['antidote', 'scroll_home', 'acc_fang', 'acc_boots', 'acc_earth'],
   ['antidote', 'scroll_home', 'acc_lens', 'acc_coin', 'acc_fire'],
-  ['potion_breath', 'antidote', 'scroll_home', 'acc_locket', 'acc_water', 'seed_starfruit'],
+  ['potion_breath', 'antidote', 'scroll_home', 'acc_water', 'seed_starfruit'],
   ['potion_fly', 'antidote', 'scroll_home', 'acc_wind', 'acc_tooth'],
   ['antidote', 'scroll_home', 'acc_glass', 'mount_wolf'],
   ['antidote', 'scroll_home', 'acc_emblem'],
@@ -540,7 +539,7 @@ export const TEMPLE_NAME = { earth: 'Temple of Earth', fire: 'Temple of Fire', w
 // reward tokens: 'W:k' hero weapon tier k, 'WG:k' guardian weapon, 'A:k' armour (hero's style) tier k, or an item id (optionally 'id*n')
 // step.unlock = skill slot (0..3) every hero gains when the step completes; step.ch = chapter index
 export function buildQuest() {
-  const S = [], part = (z, f) => Math.round(xpNeed(zoneLevel(z) + 3) * f);
+  const S = [], part = (z, f) => Math.round(xpNeed(zoneLevel(z) + 3) * f * 1.15); // story xp: the backbone of levelling (docs/BALANCE.md)
   let ch = 0; const add = (o) => S.push({ ch, ...o });
   const short = (n) => n.split(',')[0];
   // chapter 1: Valley

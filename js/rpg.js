@@ -158,7 +158,9 @@ export const potionCount = (P) => P.bag.reduce((n, e) => n + (e && ITEMS[e.id].p
 
 // ------------------------------------------------------------------ shops & smith
 export const buyPrice = (id) => ITEMS[id].price;
-export function sellPrice(e) { const it = itemOf(e); return it ? Math.max(1, Math.round(it.price * SELL_RATE * (1 + 0.25 * (e.enh || 0)))) : 0; }
+// enhanced gear also pays back part of the coins spent at the smith (never more than it cost, so enhancing to sell is no profit)
+function enhSpent(e) { let n = 0; for (let l = 0; l < (e.enh || 0); l++) { const c = enhCost({ id: e.id, enh: l }); if (c) n += c.coins; } return n; }
+export function sellPrice(e) { const it = itemOf(e); return it ? Math.max(1, Math.round((it.price + enhSpent(e)) * SELL_RATE)) : 0; }
 // what a merchant in `zone` sells to this hero. progress = the furthest chapter reached (the village shop grows with it).
 export function shopStock(P, zone, progress = 0) {
   if (zone >= ZONE_INFO.length) return [...(SHOP_EXTRA[zone] || [])];
@@ -242,6 +244,9 @@ export function calcStats(P) {
     look: { wTier: w ? w.tier : 0, wEnh: P.equip.weapon ? P.equip.weapon.enh || 0 : 0, wGuardian: !!(w && w.guardian), aTier: a ? a.tier : -1, aStyle: a ? a.style : '', aEnh: P.equip.armor ? P.equip.armor.enh || 0 : 0, elem: P.elem, harmony: aw, style: (P.styles && P.styles[P.hero]) || null },
   };
 }
+// catch-up: a hero who is behind the monsters of a dimension learns faster from them (+12% xp per level behind, up to
+// x2.5), so a player who skips side quests is never stuck grinding. Heroes at or above the dimension's level get x1.
+export function catchUpXp(P, zone) { return 1 + 0.12 * clamp(zoneLevel(zone) + 2 - P.level, 0, 12.5); }
 // adds xp; returns the number of levels gained (each level also grants SP: see spForLevel)
 export function gainXp(P, n) {
   let up = 0; P.xp += Math.max(0, Math.round(n));
@@ -348,22 +353,26 @@ export function grant(P, r, stats) {
 // kind: 'mob' | 'mini' | 'boss' | 'avatar' | 'rift' | 'totem' | 'titan' (the potion-only areas' great monsters)
 export function mobLevel(zone, kind = 'mob', night = false, rnd = Math.random) {
   const L = zoneLevel(zone);
-  if (kind === 'boss') return L + 10;
+  if (kind === 'boss') return L + (L < 5 ? 7 : 10); // King Gloop is level 8: the first guardian should not tower over a new hero
   if (kind === 'titan') return L + 14;
   if (kind === 'mini') return L + 5;
   if (kind === 'rift') return L + 8;
   if (kind === 'totem') return L + 6;
   return L + Math.floor(rnd() * 5) + (night ? 1 : 0);
 }
+// Balance (see docs/BALANCE.md, tools/balance.mjs): heroes grow faster than a plain level curve (skill ranks, talents,
+// crits, elements), so health grows a little faster with level (grow) and the big monsters' health multipliers grow
+// with level too. Guardians are tuned so one on-level hero needs about a minute; a party gets extra health per hero (main.js).
 export function mobStats(L, def = {}, kind = 'mob') {
-  let hp = 16 + 7 * L + 0.12 * L * L, dmg = 3 + 1.0 * L + 0.006 * L * L, xp = 5 + 3 * L, coins = 2 + 0.8 * L, spd = 3.2 + Math.min(1, L * 0.02);
+  const grow = 1.3 + L / 250;
+  let hp = (26 + 7 * L + 0.12 * L * L) * grow, dmg = 3 + 1.0 * L + 0.006 * L * L, xp = 5 + 2.6 * L, coins = 2 + 0.8 * L, spd = 3.2 + Math.min(1, L * 0.02);
   hp *= def.hp || 1; if (def.small) { hp *= 0.75; xp *= 0.9; } spd += def.spd || 0; if (def.armor) dmg *= 1.05;
   if (['shot', 'spread', 'lob', 'beam'].includes(def.atk)) hp *= 0.85;
-  if (kind === 'mini') { hp *= 9; dmg *= 1.5; xp *= 10; coins *= 10; spd += 0.4; }
-  if (kind === 'boss') { hp *= 52; dmg *= 2.5; xp *= 40; coins *= 35; spd = 3.9 + Math.min(1, L * 0.01); } // built for a party of three or four
-  if (kind === 'titan') { hp *= 45; dmg *= 2.4; xp *= 35; coins *= 30; spd = 4 + Math.min(1, L * 0.01); } // a party fight in a place you need a potion to reach
-  if (kind === 'avatar') { hp *= 10; dmg *= 1.6; xp *= 8; coins *= 8; spd = 3.8; }
-  if (kind === 'rift') { hp *= 14; dmg *= 1.6; xp *= 15; coins *= 15; spd = 3.6; }
+  if (kind === 'mini') { hp *= 12 + 0.6 * L; dmg *= 1.25; xp *= 6; coins *= 10; spd += 0.4; }
+  if (kind === 'boss') { hp *= 10 + 2 * Math.min(L, 90); dmg *= 0.6 + 0.0085 * L; xp *= 15; coins *= 35; spd = 3.9 + Math.min(1, L * 0.01); }
+  if (kind === 'titan') { hp *= 16 + 2.1 * L; dmg *= 1.3 + 0.01 * L; xp *= 35; coins *= 30; spd = 4 + Math.min(1, L * 0.01); } // a party fight in a place you need a potion to reach
+  if (kind === 'avatar') { hp *= 12 + 0.6 * L; dmg *= 1.3; xp *= 8; coins *= 8; spd = 3.8; }
+  if (kind === 'rift') { hp *= 20 + 1.0 * L; dmg *= 1.6; xp *= 15; coins *= 15; spd = 3.6; }
   if (kind === 'totem') { hp *= 3; dmg *= 0.6; xp *= 2; coins = 0; spd = 0; }
   return { hp: Math.round(hp), dmg, xp: Math.round(xp), coins: Math.round(coins), spd: Math.max(1.2, spd) };
 }
@@ -417,7 +426,8 @@ export function vaultLoot(P, zone, rnd = Math.random) {
   if (rnd() < 0.5) items.push('acc_twin'); else items.push(['acc_fang', 'acc_boots', 'acc_tooth', 'acc_locket'][Math.floor(rnd() * 4)]);
   return { coins: 120 + 120 * t, xp: Math.round(xpNeed(zoneLevel(zone) + 3) * 0.5), sp: 1, items };
 }
-export const deathCost = (P) => Math.floor(P.coins * 0.1);
+// a defeat costs a tenth of the purse, but never more than a handful of monsters' worth of coins (kind to young savers)
+export const deathCost = (P) => Math.max(0, Math.min(Math.floor(P.coins * 0.1), 5 + 3 * (P.level || 1)));
 
 // ------------------------------------------------------------------ farming
 export function cropState(plot, now = Date.now()) {

@@ -1226,7 +1226,7 @@ function creditKill(ev) {
   const def = mobDef(ev.z, ev.k); if (!def) return;
   const kind = kindOf(ev.k), pos = new V3(ev.x, (ev.y || P.pos.y) + 1, ev.zz), short = def.name.split(',')[0];
   let mates = 0; for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) mates++;
-  gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * (1 + 0.1 * mates) * (nightF > 0.6 ? 1.25 : 1));
+  gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * (1 + 0.1 * mates) * (nightF > 0.6 ? 1.25 : 1) * R.catchUpXp(P, ev.z));
   const coins = Math.round((+ev.c || 0) * (ev.ch ? 0.4 : 1) * (1 + ST.coin / 100));
   spillCoins(pos, coins); bookKill(ev.z, ev.k);
   if (P.pet && P.pet.out) petXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * 0.6);
