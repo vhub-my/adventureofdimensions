@@ -1555,11 +1555,11 @@ function hitLook(m, s, dt) {
     }
     if (m.stopT > 0) { const j = (Math.sin(time * 95) > 0 ? 0.05 : -0.05) * (m.big ? 0.5 : 1); M.position.x += m.hitDx * j; M.position.z += m.hitDz * j; }
   }
-  if (m.big && m.kind !== 'totem') { // bosses: a short soft glow, at most about 3 a second, instead of a solid flash
+  if (m.big && m.kind !== 'totem') { // bosses: a short soft glow, at most about 3 a second, instead of a solid flash (0.18 peak: emissive is linear, so 0.32 already read as a near-white fill)
     if (m.flash > (m.pfl || 0) + 0.01 && time - (m.lastF || -9) >= 0.34) { m.lastF = time; m.softF = 0.09; }
     m.pfl = m.flash; m.softF = Math.max(0, (m.softF || 0) - dt);
     if (M.userData.flashL) setFlash(M, 0);
-    if (!(m.def && m.def.stealth)) glowModel(M, m.softF / 0.09 * 0.32, m.flashC || 0xffffff);
+    if (!(m.def && m.def.stealth)) glowModel(M, m.softF / 0.09 * 0.18, m.flashC || 0xffffff);
     return;
   }
   const fc = m.flash > 0.075 && !(m.def && m.def.stealth) ? m.flashC || 0xffffff : 0;
