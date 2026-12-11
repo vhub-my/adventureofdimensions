@@ -1669,7 +1669,7 @@ function creditKill(ev) {
   if (kind === 'mob' && mates > 0) partyTick('kills');
   const s = quest[P.step];
   if (kind === 'boss') {
-    P.bosses[ev.z] = (P.bosses[ev.z] || 0) + 1; if (mates > 0) partyTick('bosses');
+    P.bosses[ev.z] = (P.bosses[ev.z] || 0) + 1; bossCd[ev.z] = time + BOSS_REMATCH_CD; if (mates > 0) partyTick('bosses');
     sfx.level(); banner(short + ' is defeated!', ZONE_INFO[ev.z].shard ? 'The ' + ZONE_INFO[ev.z].shard + ' shines' : ev.z === 8 ? 'The Void King has fallen' : 'The dimension is safe again');
     fx.pillar(ev.x, ev.y || P.pos.y, ev.zz, 3, 0xffd75e, 30); victoryMusic(); resetRitual(ev.z);
     if (s && s.type === 'boss' && s.zone === ev.z) advance();
@@ -2656,6 +2656,8 @@ function spawnMobs(dt) {
 }
 // ---- the potion-only areas: their own monsters, and a titan waiting in each one's arena
 const titanCd = {};
+// a beaten guardian rests a little before a rematch (like mini bosses and titans), so rematches stay a treat, not the fastest XP and coin farm
+const bossCd = {}, BOSS_REMATCH_CD = 150;
 let specT = 0;
 // which special area the hero is in (for the sky, anywhere above its islands' lowest level counts)
 function specialKey(x = P.pos.x, y = P.pos.y, z = P.pos.z) {
@@ -2712,6 +2714,7 @@ function ritualBlock(z) {
   const s = quest[P.step], idx = bossIdx(z), zi = ZONE_INFO[z];
   if (mobs.some((m) => m.boss && m.zone === z)) return [];
   if (!(s && s.type === 'boss' && s.zone === z) && P.step <= idx && peerStepMax() <= idx) return ['A seal of light holds the guardian asleep.', 'Finish the story quests of this dimension first — check your quest book.'];
+  if (P.step > idx && (bossCd[z] || 0) > time) return [`${zi.boss.name.split(',')[0]} is resting after your last fight.`, `Come back in about ${Math.max(1, Math.round((bossCd[z] - time) / 60))} minute${bossCd[z] - time > 90 ? 's' : ''} for a rematch.`];
   const im = zi.boss.immune;
   if (im && P.elems.every((e) => im.includes(e)) && others.size === 0) return [`${zi.boss.name.split(',')[0]} is immune to ${im.map((e) => ELEMENTS[e].name).join(' and ')} — the only element you know.`, 'Pass a temple trial to learn another element first. Temples are marked on your map.'];
   return null;
