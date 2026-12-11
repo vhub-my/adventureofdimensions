@@ -23,6 +23,15 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
   and compare stats.
 - Test mode (server/lib.php, AOD_TEST_MODE): a "Skip training" button and Game Master tools
   (levels, skills, gear, elements, coins, waystones, no damage). Switch it off for real players.
+- Survival potions open three places you cannot otherwise reach: Bubble Brew (breathe underwater,
+  2 minutes) for the Sunken Abyss deep under the Water dimension, Cloudwalk Draught (fly, 1 minute:
+  jump to rise, Shift / DOWN to sink, a gentle float down when it ends) for the Sky Isles above
+  the Mountains, and Ember Ward Tonic (no heat or lava burns, 2 minutes) for the Magma Heart inside
+  the volcano. Without water breathing your air runs out after 15 seconds underwater: surface or
+  find a bubble vent. Heat builds up in the Magma Heart. Each place has its own monsters and a
+  titan boss for a party; the camp keepers of the Water, Mountains and Lava dimensions give quests
+  and starter potions, merchants there sell more, and the
+  timers, air bubbles and heat meter show on the HUD with a quick potion belt.
 - Eight heroes (four boys, four girls), each with a weapon line, three skills and an ultimate.
   Trainer Hale teaches each hero their first skill and lets them try it on practice monsters in the training yard; the rest unlock along the story and rank up with skill points (SP).
 - Valley City: a walled, safe city (no monsters, no digging) with four gates and bridges over a
