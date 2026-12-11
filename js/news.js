@@ -13,6 +13,8 @@ export const CHANGELOG = [
       'Bosses, mini bosses and monsters are a little tougher when friends fight together, so everyone gets a turn.',
       'Skip ahead to your party\'s story and a card now shows everything you gained. Story progress from a friend only reaches you when you are near them.',
       'A calmer coach: its card shows only in Valley City and the camps, once per visit, and tucks itself away after a little while. Tips you have seen a few times stop coming back, and experienced heroes see fewer and shorter tips.',
+      'New heroes get a friendly gold arrow that shows exactly where to tap next: Skills, ROLL, the Bag and Wardrobe, the map (City, World and Me), the Menu and the Journal with your first sticker.',
+      'Your first hunt outside the city walls is now a guided lesson with gentle monsters: try the POWER attack, ROLL to dodge, drink a HEAL potion, and pick up the coins and items monsters drop. After that, the monsters are back to normal.',
       'New players now start with Easy controls and auto-aim on (change them any time in Menu > Controls).',
       'The stronger-gear message only pops up in Valley City and the camps, and the Leave castle button now sits under the map.',
     ],
