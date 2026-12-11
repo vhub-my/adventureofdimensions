@@ -285,9 +285,9 @@ item('starfruit', { type: 'consumable', name: 'Starfruit', price: 40, rarity: 2,
 item('cactus_fruit', { type: 'consumable', name: 'Cactus Fruit', price: 7, use: { heal: 0.12 }, desc: 'Juicy. Restores 12% health.' });
 item('glowcap', { type: 'consumable', name: 'Glowcap Stew', price: 30, rarity: 1, use: { heal: 0.4, buff: { speed: 0.15, dur: 60 } }, desc: 'Restores 40% health and quickens your step.' });
 item('seed_wheat', { type: 'seed', name: 'Wheat Seeds', price: 4, crop: 'wheat', gives: 'wheat', grow: 150, yield: [3, 5], desc: 'Grows in a few minutes. Sells well in bulk.' });
-item('seed_carrot', { type: 'seed', name: 'Carrot Seeds', price: 8, crop: 'carrot', gives: 'carrot', grow: 210, yield: [2, 4], desc: 'A healthy snack for the road.' });
-item('seed_pumpkin', { type: 'seed', name: 'Pumpkin Seeds', price: 16, crop: 'pumpkin', gives: 'pumpkin', grow: 330, yield: [1, 3], desc: 'Slow, but worth it.' });
-item('seed_starfruit', { type: 'seed', name: 'Starfruit Seeds', price: 45, rarity: 2, crop: 'starfruit', gives: 'starfruit', grow: 600, yield: [1, 2], desc: 'A rare crop from beyond the Rift.' });
+item('seed_carrot', { type: 'seed', name: 'Carrot Seeds', price: 3, crop: 'carrot', gives: 'carrot', grow: 210, yield: [2, 4], desc: 'A healthy snack for the road.' });
+item('seed_pumpkin', { type: 'seed', name: 'Pumpkin Seeds', price: 9, crop: 'pumpkin', gives: 'pumpkin', grow: 330, yield: [1, 3], desc: 'Slow, but worth it.' });
+item('seed_starfruit', { type: 'seed', name: 'Starfruit Seeds', price: 16, rarity: 2, crop: 'starfruit', gives: 'starfruit', grow: 600, yield: [1, 2], desc: 'A rare crop from beyond the Rift.' });
 const mat = (id, name, price, rarity = 0, desc = 'A material. Smiths use ore; merchants buy the rest.') => item(id, { type: 'material', name, price, rarity, desc });
 mat('mat_pearl', 'Abyss Pearl', 120, 2, 'A glowing pearl from the Sunken Abyss. Merchants pay well for it.');
 mat('mat_skystone', 'Skystone', 160, 2, 'A stone that floats a little above your hand. From the Sky Isles.');
