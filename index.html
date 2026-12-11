@@ -406,7 +406,41 @@ body.touch #tipCard { top: calc(50px + var(--st)); max-width: min(250px, 38vw); 
 .res.bump { animation: bump .35s ease-out; } @keyframes bump { 40% { transform: scale(1.25); } }
 .pn-x { flex: none; width: 46px; height: 40px; padding: 0; font-size: 17px; margin-bottom: 4px; }
 .pn-body { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); gap: 8px; padding: 8px; }
-.pn-bag { grid-template-columns: minmax(140px, .62fr) auto minmax(190px, 1fr); }
+.pn-bag { grid-template-columns: minmax(250px, 1.15fr) auto minmax(190px, .9fr); }
+/* bag: the gear stage, the hero standing on a pedestal with the equipped slots around them */
+.gear-col { min-height: 0; }
+.gear { position: relative; flex: 1; min-height: 0; border-radius: 8px; border: 2px solid var(--line); overflow: hidden; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(ellipse 80% 45% at 50% 100%, #343e74, transparent 75%), linear-gradient(#171c3a, #0d1024); box-shadow: inset 0 0 0 2px rgba(120,140,220,.18), inset 0 -30px 40px -20px rgba(0,0,0,.5); }
+.gear::before { content: ''; position: absolute; left: 15%; right: 15%; top: 12%; bottom: 10%; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, var(--ec), transparent); opacity: .28; }
+.gear::after { content: ''; position: absolute; inset: 0; z-index: -1; background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(255,255,255,.025) 46px 48px); pointer-events: none; }
+.gear-cv { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; touch-action: none; cursor: grab; }
+.gear-cv:active { cursor: grabbing; }
+.gear.nogl::before { opacity: .5; }
+.gear > :not(canvas) { position: relative; z-index: 1; pointer-events: none; }
+.gear-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 5px 8px 0; font-size: 14px; text-shadow: 0 2px 0 #000; min-width: 0; }
+.gear-top b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gear-top .lv { margin-left: auto; flex: none; background: var(--line); color: var(--gold); font-weight: 900; font-size: 12px; padding: 1px 8px; border-radius: 9px; border: 2px solid #3b4675; }
+.gear-l, .gear-r { grid-row: 2; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 2px 6px; }
+.gear-l { grid-column: 1; } .gear-r { grid-column: 3; }
+.gslot { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 64px; cursor: pointer; }
+.gslot .cell { --cell: 46px; transition: box-shadow .2s; }
+.gslot .gl { max-width: 100%; font-size: 10px; font-weight: 800; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 #000, 0 0 3px #000; color: #e8ecff; }
+.gslot.empty .gl { color: var(--mute); font-weight: 700; }
+.gslot.swap .cell { box-shadow: 0 0 0 2px #7fe37f, 0 0 12px 2px rgba(127,227,127,.8); animation: selPop .2s ease-out; }
+.gslot.sel .cell { border-color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 10px 2px var(--rc, #fff); }
+.cell .pico { width: 78%; height: 78%; pointer-events: none; } .cell.dim .pico { filter: grayscale(.7); }
+.ttl > .pico { flex: none; width: 40px; height: 40px; background: var(--line); border: 2px solid var(--rc, #2a3360); border-radius: 6px; padding: 2px; }
+.gear-try { position: absolute !important; left: 50%; top: 30px; transform: translateX(-50%); max-width: 70%; padding: 1px 9px; border-radius: 9px; background: rgba(40,110,60,.85); border: 1px solid #7fe37f; font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .15s; }
+.gear-try.on { opacity: 1; }
+.gear-bot { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 5px 5px; }
+.gear-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 4px; }
+.gs { display: flex; align-items: baseline; gap: 4px; padding: 1px 6px; border-radius: 6px; background: rgba(8,10,22,.75); border: 1px solid #3b4675; font-size: 11px; white-space: nowrap; }
+.gs span { color: var(--mute); font-weight: 700; } .gs b { color: #fff; }
+.gs i { font-style: normal; font-weight: 900; font-size: 10.5px; } .gs i.up { color: var(--good); } .gs i.dn { color: var(--bad); }
+.gear-hint { font-size: 10px; color: var(--mute); font-weight: 600; opacity: .8; }
+@media (min-width: 1000px) and (min-height: 600px) { .gslot { width: 76px; } .gslot .cell { --cell: 56px; } .gslot .gl { font-size: 11px; } .gs { font-size: 12.5px; padding: 2px 8px; } .gear-top { font-size: 16px; } }
+@media (max-width: 900px) { .pn-bag .cells { --cols: 5; } }
+@media (max-width: 720px) { .pn-bag .cells { --cols: 4; } .pn-bag { grid-template-columns: minmax(210px, 1fr) auto minmax(160px, .8fr); } .gslot { width: 54px; } .gslot .cell { --cell: 40px; } .gear-l, .gear-r { gap: 2px; padding: 0 3px; } .gear-hint { display: none; } }
+@media (max-height: 400px) { .gs { font-size: 10px; padding: 0 4px; gap: 3px; } .gs i { font-size: 9.5px; } .gslot .cell { --cell: 38px; } .gear-l, .gear-r { gap: 2px; } .gear-top { padding-top: 3px; font-size: 13px; } .gear-try { top: 24px; } }
 .pn-skills { grid-template-columns: minmax(150px, .7fr) minmax(190px, 1fr) minmax(190px, 1.05fr); }
 .pn-quests { grid-template-columns: minmax(124px, .3fr) 1fr; }
 .qtabs { display: flex; flex-direction: column; gap: 6px; flex: none; } .qtabs button { position: relative; }

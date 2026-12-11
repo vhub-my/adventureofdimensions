@@ -4,6 +4,8 @@
 import * as D from './data.js';
 import * as rpg from './rpg.js';
 import * as IC from './icons.js';
+import * as THREE from 'three';
+import { heroModel, animateHumanoid, petModel } from './models.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -261,39 +263,170 @@ export function initUI(G) {
   }
   const bagCount = (P) => P.bag.filter(Boolean).length;
 
-  // ---------------------------------------------------------------- BAG
-  function pBag(body) {
-    const P = G.P, h = heroOf(), S = G.stats();
-    // hero column: portrait, equipment, mounts
-    const c1 = el('div', 'col'), por = el('div', 'portrait'); por.dataset.elem = P.elem;
-    let src = ''; try { src = G.portrait(P.hero) || ''; } catch (e) { src = ''; }
-    if (src) { const img = el('img'); img.alt = ''; img.src = src; por.append(img); }
-    add(por, elemBadge(P.elem), el('span', 'lv', 'Lv ' + P.level), el('div', 'who', P.name && P.name !== h.name ? `${P.name} · ${h.name}` : `${h.name}, ${h.title}`));
-    const eq = el('div', 'equip');
-    for (const slot of SLOTS) {
-      const e = P.equip[slot];
-      if (e) eq.append(cell({ id: e.id, n: 1, enh: e.enh || 0 }, { sel: isSel('equip', slot), on: () => pick('equip', slot) }));
-      else { const g = el('div', 'cell ghost'); g.append(icon(slot === 'weapon' ? `w_${P.hero}_0` : slot === 'armor' ? 'a_0_m' : 'acc_vigor')); g.title = 'No ' + SLOT_NAME[slot]; g.addEventListener('click', () => { G.sfx('ui'); G.toast(`No ${SLOT_NAME[slot]} yet. Tap one in your bag, then Equip.`); }); eq.append(g); }
-    }
-    const sc1 = el('div', 'scroll'); sc1.dataset.sc = 'hero';
-    add(sc1, el('div', 'col-h', 'Equipped'), eq);
-    if (P.mounts && P.mounts.length) {
-      const ms = el('div', 'mounts');
-      for (const kind of P.mounts) {
-        const c = el('div', 'chip' + (P.mount === kind ? ' sel' : '')); add(c, icon('mount_' + kind), MOUNT_NAME[kind] || cap(kind));
-        c.addEventListener('click', () => { if (P.mount === kind) return; P.mount = kind; G.sfx('equip'); G.changed('mount'); render(); });
-        ms.append(c);
+  // ---------------------------------------------------------------- BAG: the hero on a pedestal, wearing the gear (live 3D preview)
+  // One small WebGL renderer, made the first time the Bag opens and reused; it only draws while the Bag is on screen.
+  const PV = { r: null, scene: null, cam: null, spin: null, hero: null, pet: null, key: '', petKey: '', ring: null, yaw: 0.45, vel: 0, drag: null, lastDrag: -9, raf: 0, last: 0, swing: 0, w: 0, h: 0, failed: false };
+  function pvInit() {
+    if (PV.r || PV.failed) return !!PV.r;
+    try {
+      const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, G.isTouch ? 1.25 : 1.5)); r.shadowMap.enabled = false;
+      const c = r.domElement; c.className = 'gear-cv'; c.setAttribute('aria-label', 'Your hero. Drag to turn.');
+      const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 40);
+      sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3050, 1.5));
+      const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(2.5, 4, 5); sc.add(key);
+      const rim = new THREE.DirectionalLight(0xa8c8ff, 1.1); rim.position.set(-3, 2.5, -4); sc.add(rim);
+      // pedestal: a stone disc with a glowing element ring
+      const ped = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.18, 0.22, 8), new THREE.MeshLambertMaterial({ color: 0x4a5274 })); disc.position.y = -0.11;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.03, 8), new THREE.MeshLambertMaterial({ color: 0x6a7398 })); top.position.y = 0.012;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.035, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.85 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02;
+      ped.add(disc, top, ring); sc.add(ped);
+      const spin = new THREE.Group(); sc.add(spin);
+      // backdrop: an opaque painted gradient (glow effects on the weapons need a solid background behind them)
+      const bc = document.createElement('canvas'); bc.width = 64; bc.height = 128; const bg = new THREE.CanvasTexture(bc); bg.colorSpace = THREE.SRGBColorSpace; sc.background = bg;
+      Object.assign(PV, { r, scene: sc, cam, spin, ring, bc, bg, bgKey: '' });
+      c.addEventListener('pointerdown', (e) => { PV.drag = { id: e.pointerId, x: e.clientX }; PV.vel = 0; try { c.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } });
+      c.addEventListener('pointermove', (e) => { if (!PV.drag || PV.drag.id !== e.pointerId) return; const dx = e.clientX - PV.drag.x; PV.drag.x = e.clientX; PV.yaw += dx * 0.012; PV.vel = dx * 0.012 * 60; PV.lastDrag = performance.now(); });
+      const up = (e) => { if (PV.drag && PV.drag.id === e.pointerId) { PV.drag = null; PV.lastDrag = performance.now(); } };
+      c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+      return true;
+    } catch (e) { PV.failed = true; console.warn('Hero preview unavailable', e); return false; }
+  }
+  function pvLook(look) {
+    const P = G.P, key = P.hero + '|' + JSON.stringify(look || {});
+    if (key !== PV.key) {
+      const old = PV.key; PV.key = key;
+      if (PV.hero) PV.spin.remove(PV.hero);
+      try { PV.hero = heroModel(P.hero, look); PV.spin.add(PV.hero); } catch (e) { PV.hero = null; console.error(e); }
+      if (old) PV.swing = 1; // a little flourish when the gear changes
+      const ec = (D.ELEMENTS[look && look.elem] || {}).css || '#ffd75e'; if (PV.ring) PV.ring.material.color.set(ec);
+      if (PV.bgKey !== ec) { // navy wall with a soft glow in the element colour behind the hero
+        PV.bgKey = ec; const g = PV.bc.getContext('2d'), W = 64, H = 128;
+        const lin = g.createLinearGradient(0, 0, 0, H); lin.addColorStop(0, '#161b3a'); lin.addColorStop(0.7, '#1d2450'); lin.addColorStop(1, '#2c3670'); g.fillStyle = lin; g.fillRect(0, 0, W, H);
+        const rad = g.createRadialGradient(W / 2, H * 0.48, 2, W / 2, H * 0.48, W * 0.62); rad.addColorStop(0, ec + '66'); rad.addColorStop(1, ec + '00'); g.fillStyle = rad; g.fillRect(0, 0, W, H);
+        PV.bg.needsUpdate = true;
       }
-      add(sc1, el('div', 'col-h', 'Mounts'), ms);
     }
-    add(c1, por, sc1);
+    let pk = ''; const pet = petOut(); if (pet) pk = pet.kind + ':' + pet.stage;
+    if (pk !== PV.petKey) {
+      PV.petKey = pk; if (PV.pet) PV.spin.remove(PV.pet); PV.pet = null;
+      if (pet) { try { PV.pet = petModel(pet.kind, pet.stage); PV.pet.position.set(0.72, 0, 0.42); PV.pet.rotation.y = -0.4; PV.pet.scale.setScalar(0.62); PV.spin.add(PV.pet); } catch (e) { PV.pet = null; } }
+    }
+  }
+  const petOut = () => { let p = null; try { p = G.pet ? G.pet() : null; } catch (e) { p = null; } return p && p.out ? p : null; };
+  function pvFrame(now) {
+    PV.raf = 0;
+    const cv = PV.r && PV.r.domElement;
+    if (cur !== 'bag' || !cv || !cv.isConnected || document.hidden) return; // stops when the page closes
+    PV.raf = requestAnimationFrame(pvFrame);
+    const dt = Math.min(0.05, (now - (PV.last || now)) / 1000); PV.last = now;
+    const host = cv.parentElement, w = host.clientWidth, h = host.clientHeight;
+    if (w < 8 || h < 8) return;
+    const hgt = (q) => { const n = host.querySelector(q); return n ? n.offsetHeight : 0; }, wid = (q) => { const n = host.querySelector(q); return n ? n.offsetWidth : 0; };
+    const topH = hgt('.gear-top') + 4, botH = hgt('.gear-bot'), sideW = Math.max(wid('.gear-l'), wid('.gear-r'));
+    const fk = w + 'x' + h + ':' + topH + ':' + botH + ':' + sideW;
+    if (fk !== PV.w) {
+      PV.w = fk; PV.r.setSize(w, h, false); PV.cam.aspect = w / h;
+      // fit the hero and pedestal (about 2.7 units tall, 1.9 wide; the pedestal may tuck behind the slots) into the free middle of the stage, between the slots and the stat strip
+      const freeH = Math.max(60, h - topH - botH), freeW = Math.max(60, w - sideW * 2 * 0.7);
+      const wpp = Math.max(2.75 / freeH, 1.85 / freeW), viewH = wpp * h, dist = viewH / 2 / Math.tan(PV.cam.fov * Math.PI / 360);
+      const ty = 0.95 + ((topH + freeH / 2) - h / 2) * wpp;
+      PV.cam.position.set(0, ty + 0.4, dist); PV.cam.lookAt(0, ty, 0); PV.cam.updateProjectionMatrix();
+    }
+    if (!PV.drag) {
+      if (Math.abs(PV.vel) > 0.01) { PV.yaw += PV.vel * dt; PV.vel *= Math.pow(0.04, dt); }
+      if (now - PV.lastDrag > 2500) PV.yaw += dt * 0.4; // slow showcase turn while idle
+    }
+    PV.spin.rotation.y = PV.yaw;
+    if (PV.swing > 0) PV.swing = Math.max(0, PV.swing - dt * 1.8);
+    if (PV.hero) animateHumanoid(PV.hero, now / 1000, false, PV.swing, false, {});
+    if (PV.pet) PV.pet.position.y = Math.abs(Math.sin(now / 420)) * 0.05;
+    PV.r.render(PV.scene, PV.cam);
+  }
+  function pvStart(host, look) {
+    if (!pvInit()) { host.classList.add('nogl'); return; }
+    host.prepend(PV.r.domElement); pvLook(look);
+    if (!PV.raf) { PV.last = 0; PV.raf = requestAnimationFrame(pvFrame); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && cur === 'bag' && PV.r && !PV.raf) PV.raf = requestAnimationFrame(pvFrame); });
+
+  // trying on: stats and look as if the entry were equipped (a shallow copy of the player; nothing is changed)
+  function withItem(entry) {
+    const P = G.P, it = entry && D.ITEMS[entry.id], slot = rpg.slotOf(it);
+    if (!slot || !rpg.canEquip(P, entry.id)) return null;
+    const Q = Object.assign({}, P, { equip: Object.assign({}, P.equip, { [slot]: { id: entry.id, enh: entry.enh || 0 } }) });
+    try { return { slot, entry, stats: rpg.calcStats(Q) }; } catch (e) { return null; }
+  }
+  const GEAR_STATS = [['hp', 'maxHp', (v) => Math.round(v)], ['atk', 'atk', r1], ['def', 'def', r1], ['crit', 'crit', (v) => r1(v) + '%'], ['speed', 'speed', pct]];
+  function gearStats(box, base, tryS) {
+    box.textContent = ''; const L = D.STAT_LABEL;
+    for (const [lk, k, f] of GEAR_STATS) {
+      const a = base[k] || 0, b = tryS ? tryS[k] || 0 : a, d = b - a, s = el('div', 'gs');
+      add(s, el('span', null, L[lk] || cap(lk)), el('b', null, f(b)));
+      if (tryS && Math.abs(d) > 0.05) s.append(el('i', d > 0 ? 'up' : 'dn', (d > 0 ? '▲' : '▼') + (k === 'speed' ? pct(Math.abs(d)) : k === 'crit' ? r1(Math.abs(d)) + '%' : k === 'maxHp' ? Math.round(Math.abs(d)) : r1(Math.abs(d)))));
+      box.append(s);
+    }
+  }
+  // the gear stage: slots around the 3D hero, key stats along the bottom
+  function gearStage(P, S) {
+    const h = heroOf(), base = rpg.calcStats(P);
+    const stage = el('div', 'gear'); stage.dataset.elem = P.elem;
+    const tryOn = sel && sel.src === 'bag' ? withItem(P.bag[sel.key]) : null;
+    const topRow = add(el('div', 'gear-top'), elemBadge(P.elem, true), el('b', null, P.name && P.name !== h.name ? P.name : h.name), el('span', 'lv', 'Lv ' + P.level));
+    const tryTag = el('div', 'gear-try'), stats = el('div', 'gear-stats');
+    const setTry = (t) => {
+      if (pvInit()) pvLook(t ? t.stats.look : base.look);
+      gearStats(stats, base, t ? t.stats : null);
+      tryTag.textContent = t ? 'Trying on: ' + rpg.entryName(t.entry) : ''; tryTag.classList.toggle('on', !!t);
+      stage.querySelectorAll('.gslot').forEach((g) => g.classList.toggle('swap', !!t && g.dataset.slot === t.slot));
+    };
+    const slotEl = (slot, label, inner, name, on, o = {}) => {
+      const g = el('div', 'gslot' + (o.sel ? ' sel' : '') + (o.empty ? ' empty' : '')); g.dataset.slot = slot;
+      g.append(inner); add(g, el('span', 'gl', name || label)); g.title = name ? `${label}: ${name}` : `${label}: empty`;
+      g.addEventListener('click', on); return g;
+    };
+    const L = el('div', 'gear-l'), R = el('div', 'gear-r');
+    for (const slot of SLOTS) {
+      const e = P.equip[slot], label = cap(SLOT_NAME[slot]);
+      if (e) { const c = cell({ id: e.id, n: 1, enh: e.enh || 0 }, { sel: isSel('equip', slot) }); L.append(slotEl(slot, label, c, rpg.entryName(e), () => pick('equip', slot), { sel: isSel('equip', slot) })); }
+      else { const c = el('div', 'cell ghost'); c.append(icon(slot === 'weapon' ? `w_${P.hero}_0` : slot === 'armor' ? 'a_0_m' : 'acc_vigor')); L.append(slotEl(slot, label, c, '', () => { G.sfx('ui'); G.toast(`No ${SLOT_NAME[slot]} yet. Tap one in your bag, then Equip.`); }, { empty: true })); }
+    }
+    // mount
+    { const has = P.mounts && P.mounts.length, c = el('div', 'cell' + (has && P.mount ? ' has' : ' ghost')); c.append(icon(has && P.mount ? 'mount_' + P.mount : 'mount_strider'));
+      R.append(slotEl('mount', 'Mount', c, has && P.mount ? (MOUNT_NAME[P.mount] || cap(P.mount)) : '', () => { if (!has) { G.sfx('ui'); G.toast('No mount yet. Stables sell whistles and horns.'); return; } pick('mount', 'mount'); }, { sel: isSel('mount', 'mount'), empty: !has })); }
+    // companion
+    { let pet = null; try { pet = G.pet ? G.pet() : null; } catch (e) { pet = null; }
+      const c = el('div', 'cell' + (pet ? ' has' : ' ghost') + (pet && !pet.out ? ' dim' : '')); c.append(svgEl(IC.petIcon(pet ? pet.kind : null), 'pico'));
+      if (pet) c.style.setProperty('--rc', (D.ELEMENTS[pet.elem] || {}).css || '#9fe0ff');
+      R.append(slotEl('pet', 'Companion', c, pet ? pet.name + (pet.out ? '' : ' (resting)') : '', () => { if (!pet) { G.sfx('ui'); G.toast('No companion yet. Visit the Companion Grove.'); return; } pick('pet', 'pet'); }, { sel: isSel('pet', 'pet'), empty: !pet })); }
+    const hint = el('div', 'gear-hint', G.isTouch ? 'Drag to turn' : 'Drag to turn · point at gear to try it on');
+    add(stage, topRow, L, R, tryTag, add(el('div', 'gear-bot'), stats, hint));
+    setTry(tryOn);
+    return { stage, setTry, tryOn };
+  }
+
+  function pBag(body) {
+    const P = G.P, S = G.stats();
+    // hero column: the gear stage
+    const c1 = el('div', 'col gear-col'), gs = gearStage(P, S);
+    c1.append(gs.stage);
     // bag grid
     const c2 = el('div', 'col'), cells = el('div', 'cells scroll'); cells.dataset.sc = 'bag';
     add(c2, add(el('div', 'col-h'), el('span', null, `Bag ${bagCount(P)} / ${P.bag.length}`), btn('Sort', 'plain', () => { rpg.sortBag(P); sel = null; G.sfx('ui'); G.changed('bag'); render(); })), cells);
-    P.bag.forEach((e, i) => cells.append(cell(e, { sel: isSel('bag', i), isNew: !!e && newIds.has(e.id), on: e ? () => pick('bag', i) : null })));
+    P.bag.forEach((e, i) => {
+      const c = cell(e, { sel: isSel('bag', i), isNew: !!e && newIds.has(e.id), on: e ? () => pick('bag', i) : null });
+      if (e && rpg.slotOf(D.ITEMS[e.id])) { // desktop: pointing at gear tries it on
+        c.addEventListener('pointerenter', (ev) => { if (ev.pointerType === 'mouse') gs.setTry(withItem(e)); });
+        c.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') gs.setTry(gs.tryOn); });
+      }
+      cells.append(c);
+    });
     // right column: item details or the hero's stat sheet
-    const entry = selEntry(); let c3;
-    if (entry) {
+    const entry = sel && (sel.src === 'mount' || sel.src === 'pet') ? null : selEntry(); let c3;
+    if (sel && sel.src === 'mount') c3 = mountCol(P);
+    else if (sel && sel.src === 'pet') c3 = petCol();
+    else if (entry) {
       const it = D.ITEMS[entry.id], i = sel.key, acts = [];
       if (sel.src === 'equip') {
         if (i === 'weapon') acts.push(el('div', 'note', 'A hero always carries a weapon. Equip another one to swap.'));
@@ -319,6 +452,34 @@ export function initUI(G) {
       add(c3, el('div', 'col-h', 'Hero stats'), sc, el('div', 'note', 'Tap an item to see what it does.'));
     }
     add(body, c1, c2, c3);
+    pvStart(gs.stage, (gs.tryOn ? gs.tryOn.stats : rpg.calcStats(P)).look);
+  }
+  const backBtn = () => btn('Hero stats', 'plain', () => { sel = null; G.sfx('ui'); render(); });
+  function mountCol(P) {
+    const c = el('div', 'col'), sc = el('div', 'scroll'); sc.dataset.sc = 'det';
+    const ms = el('div', 'mounts');
+    for (const kind of P.mounts || []) {
+      const ch = el('div', 'chip' + (P.mount === kind ? ' sel' : '')); add(ch, icon('mount_' + kind), MOUNT_NAME[kind] || cap(kind));
+      ch.addEventListener('click', () => { if (P.mount === kind) return; P.mount = kind; G.sfx('equip'); G.changed('mount'); render(); });
+      ms.append(ch);
+    }
+    const it = D.ITEMS['mount_' + P.mount];
+    add(sc, el('div', 'note', 'Pick the mount you call when you ride.'), ms);
+    if (it && it.mspeed) sc.append(el('div', 'stl', `${MOUNT_NAME[P.mount] || cap(P.mount)} runs ${pct(it.mspeed - 1)} faster than walking`));
+    sc.append(el('div', 'note', G.isTouch ? 'Tap RIDE to hop on.' : 'Press H to ride.'));
+    add(c, add(el('div', 'col-h'), el('span', null, 'Mount'), backBtn()), sc);
+    return c;
+  }
+  function petCol() {
+    const c = el('div', 'col'), sc = el('div', 'scroll'); sc.dataset.sc = 'det'; let p = null; try { p = G.pet(); } catch (e) { p = null; }
+    if (!p) { sel = null; return el('div', 'col'); }
+    const card = el('div', 'card'); card.style.setProperty('--rc', (D.ELEMENTS[p.elem] || {}).css || '#9fe0ff');
+    add(card, add(el('div', 'ttl'), svgEl(IC.petIcon(p.kind), 'pico'), add(el('div'), el('div', 'nm', p.name), el('div', 'sub', `${p.kindName || ''} · level ${p.lvl} · ${p.stageName || ''}`))));
+    card.append(el('div', 'note', p.out ? `${p.name} is by your side.` : `${p.name} is resting at the Grove.`));
+    sc.append(card);
+    add(c, add(el('div', 'col-h'), el('span', null, 'Companion'), backBtn()), sc,
+      add(el('div', 'acts'), btn(p.out ? 'Send to rest' : 'Call to my side', 'alt', () => { G.sfx('ui'); if (G.petToggle) G.petToggle(); render(); }), btn('Companion page', 'plain', () => { G.sfx('ui'); open('pet'); })));
+    return c;
   }
 
   // ---------------------------------------------------------------- SKILLS
