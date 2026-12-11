@@ -14,7 +14,7 @@ export const SPEEDS = [['Slow', 0.6], ['Normal', 1], ['Fast', 1.5]];
 export function loadControls(isTouch) {
   let o = null;
   try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { o = null; }
-  const c = { scheme: 'classic', aim: !!isTouch, sens: 1, chosen: false };
+  const c = { scheme: 'easy', aim: true, sens: 1, chosen: false }; // default: Easy, auto-aim on (every device)
   if (o && typeof o === 'object') {
     if (SCHEMES.includes(o.scheme)) c.scheme = o.scheme;
     if (typeof o.aim === 'boolean') c.aim = o.aim;

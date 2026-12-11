@@ -177,7 +177,7 @@ await dp.evaluate(async () => { await AOD.G.auth.login('gamemaster', 'secret123'
 await dp.waitForFunction(() => AOD.mode === 'play', null, { timeout: 60000 }); await sleep(1000);
 await dp.evaluate(() => { for (let i = 0; i < 20 && AOD.modal === 'dialog'; i++) document.getElementById('dialog').click(); });
 st = await dp.evaluate(() => ({ aim: AOD.ctl.aim, scheme: AOD.ctl.scheme }));
-ok(st.aim === false && st.scheme === 'classic', 'desktop defaults: classic, auto-aim off: ' + JSON.stringify(st));
+ok(st.aim === true && st.scheme === 'easy', 'desktop defaults: easy, auto-aim on: ' + JSON.stringify(st));
 await dp.evaluate(() => AOD.openControls());
 await sleep(300);
 ok(await dp.evaluate(() => document.querySelectorAll('#ctlPick .ccard').length === 2), 'desktop chooser: 2 cards (no tap to go)');

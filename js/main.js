@@ -4378,15 +4378,16 @@ function coachShow() {
     toast(L.text, '#ffd75e'); return;
   }
   const p = coachPlace(L.show); if (!p) { toast(L.text, '#ffd75e'); return; }
-  coach.goal = { x: p[0], y: p[1], z: p[2], label: p[3] };
+  coach.goal = { id: L.id, x: p[0], y: p[1], z: p[2], label: p[3] };
   if (arGuide.style === 'off') toast(`${p[3]} is ${Math.round(Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z))} m away. Turn on Menu > Settings > Quest guide to see the arrow.`, '#ffd75e');
   else toast(`Follow the gold arrow to ${p[3]}.`, '#ffd75e');
 }
 // tips only in safe places (Valley City or a dimension's camp), never out in the wild where they get in the way
 const inSafePlace = () => world.inCity(P.pos.x, P.pos.z) || townAt(P.pos.x, P.pos.z, 4) >= 0;
 function coachTick() {
-  if (mode !== 'play' || !inSafePlace()) { show('coach', false); return; }
-  const r = coach.check(coachCtx(), Date.now());
+  if (mode !== 'play') { show('coach', false); return; }
+  const cx = coachCtx(); cx.busy = !!modal || UI.isOpen() || !!$('catchPop');
+  const r = coach.check(cx, Date.now(), inSafePlace());
   for (const L of r.fresh) { toast(`✔ Well done! ${L.title}: learned.`, '#7dff8a'); sfx.coin(); }
   const L = r.lesson, el = $('coach'); if (!el) return;
   show('coach', !!L);

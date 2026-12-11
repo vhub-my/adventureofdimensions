@@ -43,11 +43,20 @@ export const LESSONS = [
     ready: (c) => c.linkedWays >= 2, done: (c) => c.did('travel'), show: 'waystone' },
 ];
 
+// When the card shows (so it helps new heroes and stays out of the way of experienced ones):
+// - only in a safe place (Valley City or a camp), after standing there a moment, never while fighting or in a menu;
+// - once per visit: it hides by itself after a while (30 s for new heroes, 12 s for experienced ones) and comes back
+//   only on a later visit, at least 4 minutes on;
+// - a lesson shown on 5 visits (2 for experienced heroes) without being done retires quietly: the hero has seen it;
+// - "Later" retires the lesson for 30 minutes and counts as a visit;
+// - experienced heroes (level 15+, or 5 lessons already done) skip "Stronger gear" (the ▲ on the Bag says it already).
+const SETTLE = 2000, VISIT_GAP = 240000, SNOOZE = 1800000;
 export class Coach {
-  constructor() { this.cur = null; this.later = {}; this.goal = null; }
-  // returns { lesson, fresh: [lessons just finished after being shown] }
-  check(c, now) {
-    const P = c.P, tips = P.tips || (P.tips = {}), fresh = [];
+  constructor() { this.cur = null; this.later = {}; this.goal = null; this.safeT = 0; this.showT = 0; this.visitDone = false; this.lastShow = {}; }
+  expert(P) { const t = P.tips || {}; return P.level >= 15 || LESSONS.filter((L) => t['c_' + L.id]).length >= 5; }
+  // returns { lesson: the lesson to show now (or null), fresh: [lessons just finished after being shown] }
+  check(c, now, safe = true) {
+    const P = c.P, tips = P.tips || (P.tips = {}), fresh = [], ex = this.expert(P);
     let pick = null;
     for (const L of LESSONS) {
       if (tips['c_' + L.id]) continue;
@@ -55,14 +64,23 @@ export class Coach {
       let isDone = false; try { isDone = L.done(c, shown); } catch (e) { isDone = false; }
       if (isDone) { tips['c_' + L.id] = 1; if (shown) fresh.push(L); continue; }
       if (pick || (this.later[L.id] || 0) > now) continue;
+      if (ex && L.id === 'equip') continue;
+      if ((tips['n_' + L.id] || 0) >= (ex ? 2 : 5)) { tips['c_' + L.id] = 1; continue; } // seen enough: retire quietly
       let rd = false; try { rd = L.ready(c); } catch (e) { rd = false; }
       if (rd) pick = L;
     }
-    if (c.fighting || c.training) pick = null;
-    if (pick) tips['s_' + pick.id] = 1;
-    if (this.cur !== pick) this.goal = null;
+    // visits: the clock starts when the hero comes into a safe place
+    if (!safe) { if (this.safeT) { this.safeT = 0; this.visitDone = false; } pick = null; }
+    else if (!this.safeT) this.safeT = now;
+    if (pick && (c.fighting || c.training || c.busy || now - this.safeT < SETTLE || this.visitDone)) pick = null;
+    if (pick && this.cur !== pick && (now - (this.lastShow[pick.id] || 0)) < VISIT_GAP) pick = null;
+    if (pick && this.cur !== pick) { // a new showing
+      tips['s_' + pick.id] = 1; tips['n_' + pick.id] = (tips['n_' + pick.id] || 0) + 1; this.lastShow[pick.id] = now; this.showT = now;
+    }
+    if (pick && now - this.showT > (ex ? 12000 : 30000)) { this.visitDone = true; pick = null; } // shown long enough for this visit
+    if (this.goal && (tips['c_' + this.goal.id] || (pick && pick.id !== this.goal.id))) this.goal = null; // the arrow stays while the card hides
     this.cur = pick;
     return { lesson: pick, fresh };
   }
-  snooze(now) { if (this.cur) { this.later[this.cur.id] = now + 600000; this.cur = null; this.goal = null; } }
+  snooze(now) { if (this.cur) { this.later[this.cur.id] = now + SNOOZE; this.cur = null; this.visitDone = true; } }
 }

@@ -374,6 +374,7 @@ body.touch #elemBtn.switch::after { left: 50%; right: auto; bottom: calc(100% + 
 #coach .ct { flex: 1; min-width: 0; font-size: 12px; line-height: 1.2; } #coach .ct b { display: block; color: var(--gold); font-size: 13px; } #coach .ct small { display: block; font-size: 11.5px; color: #e8ecff; }
 #coach button { flex: none; min-height: 0; padding: 5px 8px; font-size: 12px; border-radius: 7px; pointer-events: auto; } #coachGo { background: #2f8a4a; } #coachX { background: #3a4060; padding: 5px 7px; }
 .coach-pulse { animation: ebPulse 0.8s ease-in-out infinite !important; outline: 3px solid var(--gold); outline-offset: 2px; }
+body.touch:has(#bLeaveCastle:not(.hidden)) #toasts { top: calc(160px + var(--st)); }
 body.touch #bLeaveCastle { top: calc(111px + var(--st)); width: auto; min-width: 84px; min-height: 42px; padding: 0 12px; font-size: 14px; }
 #bUnstuck { position: fixed; z-index: 85; left: 50%; top: 60%; transform: translateX(-50%); padding: 12px 22px; border-radius: 18px; border: 3px solid var(--gold); background: linear-gradient(#3aa25c, #24723f); color: #fff; font: 800 18px/1.1 inherit; font-family: inherit; text-shadow: 0 2px 0 rgba(0,0,0,.4); box-shadow: 0 0 0 2px #000, 0 6px 18px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; animation: unstuckPulse 1.6s ease-in-out infinite; } #bUnstuck.hidden { display: none; }
 @keyframes unstuckPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
