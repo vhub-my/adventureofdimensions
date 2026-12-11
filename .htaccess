@@ -1,12 +1,23 @@
-# Always check for a new version of the page itself; the scripts it loads carry a version in their URL
+# Always check for a new version of the page and the scripts. The scripts carry a version in their URL, but if a
+# deploy ever ships with ?v=dev, "no-cache" still makes phones revalidate them (a cheap 304) instead of mixing old and
+# new modules, which breaks the game until the cache expires.
 <IfModule mod_headers.c>
-  <FilesMatch "\.(html|php)$">
+  <FilesMatch "\.(html|php|js|webmanifest)$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+</IfModule>
+# Text compresses about 4x (three.js and the game scripts are ~2.6 MB raw). LiteSpeed usually does this already.
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml
 </IfModule>
 # Server-side data (accounts DB, realm files) and PHP includes are never served.
 # data/ and server/ also carry their own "Require all denied"; this is a second guard.
-RedirectMatch 404 (^|/)(data|server|rooms)/
+# Developer files (tools, docs, git metadata, notes) are not part of the game either.
+RedirectMatch 404 (^|/)(data|server|rooms|tools|docs|backups)(/|$)
+RedirectMatch 404 (^|/)\.(git|claude|env|gitignore)
+RedirectMatch 404 \.(md|mjs|cjs|sh|log|bak|sql|db|zip|tar|gz)$
 <FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|lock|hash)$">
   Require all denied
 </FilesMatch>
