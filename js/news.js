@@ -1,0 +1,102 @@
+// Adventure of Dimensions — game version, "What's new" popup after login, and the changelog (Menu → What's new).
+// To release an update: add a new entry at the TOP of CHANGELOG. Everyone sees it once, the next time they log in.
+
+export const CHANGELOG = [
+  {
+    v: '1.7', date: '11 Dec 2026', title: 'Fishing, cooking and smarter bosses',
+    items: [
+      'Fishing! Visit Angler Gilly by the moat outside the south gate for your first rod. 31 fish to catch, by day and by night — even through ice and in lava.',
+      'Cooking: ten tasty meals at Baker Suli\'s pot or at home. Each one heals and gives a boost.',
+      'The Adventurer\'s Journal (press L or open it from the Menu): 48 stickers to collect, each with a reward.',
+      'Daily Star Hunt: five lucky stars hide around the city every day. Little Pip has hints.',
+      'Every boss now has 3 or more special attacks with warnings to dodge, and transforms when its health runs low.',
+      'Quest hints for every step, an arrow to your goal, "Stuck?" tips and travel tips.',
+      'Fairer levels, prices and boss fights. Heroes who fall behind get bonus XP.',
+      'Bounties and the Storm Rift reward now reset once per real day.',
+    ],
+  },
+  {
+    v: '1.6', date: '11 Dec 2026', title: 'A fresh start for Christmas',
+    items: [
+      'Christmas login screen with snow, trees and fairy lights.',
+      'A new app icon for your home screen.',
+      'No more accidental zooming while you play (the map still zooms).',
+      'All accounts were reset for a fresh start.',
+    ],
+  },
+  {
+    v: '1.5', date: '11 Dec 2026', title: 'Potions galore and Christmas in the city',
+    items: [
+      'Five grades of healing potions and ten brew families (might, iron, swift, focus, lucky and more), plus the Thunder Flask and Phoenix Feather.',
+      'Active potions glow around your hero and blink when they are about to run out.',
+      'Valley City is decorated for Christmas and five carols play there until the end of the year.',
+    ],
+  },
+  {
+    v: '1.4', date: '11 Dec 2026', title: 'Potion-only places',
+    items: [
+      'Flying, water breathing and heat ward potions with timers.',
+      'Three secret places: the Sunken Abyss, the Sky Isles and the Magma Heart, each with its own monsters and a titan.',
+      'Wardrobe: change your hero\'s colours and style.',
+      'New players are approved by the game master.',
+    ],
+  },
+  {
+    v: '1.3', date: '11 Dec 2026', title: 'Training, maps and friends',
+    items: [
+      'Trainer Hale teaches your first skill in the city.',
+      'The world map reveals as you explore, with waystones, your own home and inns.',
+      'Accounts, realms, parties and chat to play with friends.',
+    ],
+  },
+  {
+    v: '1.2', date: '11 Dec 2026', title: 'Mini bosses and pets',
+    items: [
+      'Mini bosses, monster abilities and arena rituals.',
+      'Companion pets that grow up with you.',
+      'A brand new title screen with music.',
+    ],
+  },
+  {
+    v: '1.1', date: '10 Dec 2026', title: 'A bigger world',
+    items: ['A huge new map with camps, outposts, temples, lairs, farms and shops.'],
+  },
+  {
+    v: '1.0', date: '10 Dec 2026', title: 'The adventure begins',
+    items: ['Eight heroes, ten dimensions, the story of the Jewel, and a day and night cycle.'],
+  },
+];
+export const VERSION = CHANGELOG[0].v;
+
+const SEEN = 'aod_news_seen';
+const get = () => { try { return localStorage.getItem(SEEN); } catch (e) { return null; } };
+const set = (v) => { try { localStorage.setItem(SEEN, v); } catch (e) { /* storage blocked */ } };
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function entryHtml(e, open) {
+  return `<details class="news-v"${open ? ' open' : ''}><summary><b>Version ${esc(e.v)}</b> · ${esc(e.title)} <span>${esc(e.date)}</span></summary><ul>${e.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>`;
+}
+
+// the changelog panel (Menu → What's new); all versions, the newest open
+export function renderNews(body) {
+  body.innerHTML = `<div class="news">${CHANGELOG.map((e, i) => entryHtml(e, i === 0)).join('')}</div>`;
+}
+
+// popup the first time a player is in the world after an update. Returns true when shown.
+// A brand-new player (no version seen on this device and a fresh hero) just gets marked as seen.
+export function maybeShowNews(fresh) {
+  const seen = get();
+  if (seen === VERSION) return false;
+  set(VERSION);
+  if (fresh && !seen) return false;
+  const e = CHANGELOG[0], wrap = document.createElement('div');
+  wrap.id = 'newsPop';
+  wrap.innerHTML = `<div class="news-card frame"><div class="news-top">✨ What's new · Version ${esc(e.v)}</div><h2>${esc(e.title)}</h2><ul>${e.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul><button class="big">Let's go!</button></div>`;
+  const close = () => wrap.remove();
+  wrap.querySelector('button').addEventListener('click', close);
+  wrap.addEventListener('click', (ev) => { if (ev.target === wrap) close(); });
+  for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel', 'keydown']) wrap.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
+  document.body.append(wrap);
+  return true;
+}
+export const newsOpen = () => !!document.getElementById('newsPop');

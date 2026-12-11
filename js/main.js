@@ -15,6 +15,7 @@ import { Sky } from './sky.js';
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities } from './activities.js';
+import { VERSION, renderNews, maybeShowNews } from './news.js';
 import { applyHints, TravelTips, compass } from './hints.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
@@ -2979,6 +2980,7 @@ function openPause() {
     ...ACT.menuItems(),
     { label: 'Monster Book', desc: 'Every monster you have met: health, attacks and weaknesses', btn: 'Open', fn: () => openUI('book') },
     { label: 'Guide', desc: 'How to play: controls, levels, elements, gear, travel', btn: 'Guide', fn: () => openUI('guide') },
+    { label: 'What\'s new', desc: `Version ${VERSION}: see what changed in every update`, btn: 'News', fn: () => openUI('news') },
     { label: 'Save game', desc: 'Your progress also saves automatically every few seconds.', btn: 'Save', fn: () => { saveGame(); toast('Game saved'); closeModal(); } },
     { label: 'Players and party', desc: net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} heroes online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now', btn: 'Open', fn: () => openUI('social') },
     ...(account.test ? [{ label: 'Game master tools', desc: 'Approvals, switch hero, levels, skills, gear and shortcuts', btn: 'Open', cls: 'alt', fn: openGM }] : []),
@@ -3279,6 +3281,8 @@ const G = {
 };
 const UI = initUI(G);
 // fishing, cooking, the Journal and the Star Hunt (js/activities.js)
+UI.addPanel('news', (body) => renderNews(body), () => ['What\'s new', `Version ${VERSION}`]);
+{ const vt = document.getElementById('verTag'); if (vt) vt.textContent = `Version ${VERSION}`; }
 const ACT = new Activities({
   P, world, scene, fx, UI, isTouch, toast, say, openMenu, closeModal, openUI, nameSprite, addNpc, npcs, floatText, gainXp, dismount,
   sfx: G.sfx, stinger, grant: giveReward, changed: G.changed, zone: () => curZone, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
@@ -3473,6 +3477,13 @@ async function openApprovals() {
   openMenu(`New players waiting (${r.list.length})`, items, 'Only approve names you know. Players can only log in once approved.');
 }
 // tell the game master when someone new asks to join
+// "What's new" popup: once per update, when the hero is first standing in the world with nothing else open
+let newsDone = false, newsT = 0;
+function newsCheck() {
+  if (newsDone || mode !== 'play' || modal || P.down) { newsT = 0; return; }
+  if ((newsT += 1 / 60) < 1.5) return; // let the world settle first
+  newsDone = true; try { maybeShowNews(P.step === 0 && (P.playTime || 0) < 120); } catch (e) { /* no news */ }
+}
 async function gmPendingCheck() {
   if (!account.test || mode !== 'play' || time - gmPendT < 60) return; gmPendT = time;
   const r = await account.pendingList(); if (!r.ok) return;
@@ -3552,7 +3563,7 @@ function frame(now) {
   }
 
   // ---- play
-  updatePlayer(dt); updateGate(); updateArena(); gmPendingCheck();
+  updatePlayer(dt); updateGate(); updateArena(); gmPendingCheck(); newsCheck();
   spawnMobs(dt); updateArenas(); updateRift(dt); updateVaults(dt);
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
