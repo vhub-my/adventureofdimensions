@@ -111,7 +111,7 @@ function horizonView(dt) {
 { const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
 const room = new Room();
 const fx = new Fx(scene, camera, { low: isTouch });
-const arGuide = new ArGuide(scene, camera, { hud: document.getElementById('hud') }); arGuide.setStyle(localStorage.getItem('aod_ar') || 'off');
+const arGuide = new ArGuide(scene, camera, { hud: document.getElementById('hud') }); arGuide.setStyle(store.get('aod_ar') || 'arrow');
 const levelAura = new LevelAura(scene, { low: isTouch }); // the hero's soft light aura that grows with level (js/levelaura.js)
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -230,12 +230,18 @@ const dayKey = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFul
 // collected stay in your pocket); editDay is the day the current edits belong to
 let editDay = dayKey(), landHealed = false;
 // AR way-finding (js/arguide.js): the guide to the quest goal and markers for party members
+let arFightT = -99;
+const AR_STYLES = ['arrow', 'ring', 'off'], AR_NAMES = { arrow: 'Arrow', ring: 'Ring', off: 'Off' };
+function setArStyle(s) { arGuide.setStyle(s); store.set('aod_ar', arGuide.style); }
 function updateArGuide(dt) {
   if (mode !== 'play') { arGuide.update(dt, P.pos, null, () => 0); arGuide.updateMates([], P.pos, innerWidth, innerHeight); return; }
-  const h = helpMate(), g = arGuide.style !== 'off' ? questWay(h ? h.q : P.step) : null;
+  // the guide steps aside while you fight (a monster hunting you or one you hit lately) and comes back 2.5 s after
+  if (mobs.some((m) => !m.dead && m.hp > 0 && ((m.aggro && m.pos.distanceTo(P.pos) < 16) || (time - (m.hitT || -99) < 4 && m.pos.distanceTo(P.pos) < 22))) || document.body.classList.contains('boss-on')) arFightT = time;
+  const fighting = time - arFightT < 2.5;
+  const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down ? questWay(h ? h.q : P.step) : null;
   arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z));
   const list = [];
-  if (localStorage.getItem('aod_armates') === '1') for (const o of others.values()) if (isMate(o) && o.pos) list.push({ id: o.pid, name: o.name, pos: o.pos, img: portraits[o.hero] || '', down: o.down });
+  if (store.get('aod_armates') !== '0') for (const o of others.values()) if (isMate(o) && o.pos) list.push({ id: o.pid, name: o.name, pos: o.pos, img: portraits[o.hero] || '', down: o.down });
   arGuide.updateMates(list, P.pos, innerWidth, innerHeight);
 }
 function healLandIfNewDay() {
@@ -1042,6 +1048,63 @@ function teleport(x, y, z) {
   while (boxHits(x, g, z, P.hw, P.h) && g < WH - 3) g++;
   P.pos.y = g; fx.clear();
 }
+// Dug too deep: a hole you cannot walk or jump out of. While standing still on the ground, search the spots you
+// can reach on foot (step up one block when there is head room, drop down up to 4); if none of them is 4 blocks
+// higher or 10 steps away and the hole was dug (player edits around you), you are trapped: after 3 s a "Go home"
+// button shows. It goes away by itself once you are out.
+let stuck = false, stuckT = 0, stuckChk = 0;
+function dugNear(x, y, z) { // removed blocks within 3 across and from your feet up to 8 above
+  let n = 0;
+  for (let cx = (x - 3) >> 4; cx <= (x + 3) >> 4; cx++) for (let cz = (z - 3) >> 4; cz <= (z + 3) >> 4; cz++) {
+    const m = world.edits.get(cx * 4096 + cz); if (!m) continue;
+    for (const [i, id] of m) {
+      if (id !== B.AIR) continue;
+      const bx = cx * 16 + (i & 15), bz = cz * 16 + ((i >> 4) & 15), by = i >> 8;
+      if (Math.abs(bx - x) <= 3 && Math.abs(bz - z) <= 3 && by >= y - 1 && by <= y + 8 && ++n >= 2) return true;
+    }
+  }
+  return false;
+}
+function trapped() {
+  const sx = Math.floor(P.pos.x), sy = Math.floor(P.pos.y + 0.05), sz = Math.floor(P.pos.z);
+  const air = (x, y, z) => !world.solid(x, y, z);
+  const stand = (x, y, z) => air(x, y, z) && air(x, y + 1, z) && world.solid(x, y - 1, z);
+  if (wingMax() >= 0 || !stand(sx, sy, sz) || !dugNear(sx, sy, sz)) return false; // wings that fly lift you out
+  const up = ST.wing && ST.wing.t >= 1 ? 2 : 1; // a double jump (wings) climbs two blocks
+  const seen = new Set([sx + ',' + sy + ',' + sz]), q = [[sx, sy, sz]];
+  for (let i = 0; i < q.length; i++) {
+    if (q.length > 600) return false; // a big space: not a pit
+    const [x, y, z] = q[i];
+    if (y >= sy + 4 || Math.abs(x - sx) + Math.abs(z - sz) >= 10) return false;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, nz = z + dz; let ny = null;
+      if (stand(nx, y, nz)) ny = y; // walk
+      for (let k = 1; k <= up && ny === null; k++) { if (!air(x, y + k + 1, z)) break; if (stand(nx, y + k, nz)) ny = y + k; } // jump up
+      if (ny === null && air(nx, y, nz) && air(nx, y + 1, nz)) for (let k = 1; k <= 4; k++) if (stand(nx, y - k, nz)) { ny = y - k; break; } // drop
+      if (ny === null) continue;
+      const kk = nx + ',' + ny + ',' + nz; if (!seen.has(kk)) { seen.add(kk); q.push([nx, ny, nz]); }
+    }
+  }
+  return true;
+}
+function setStuck(on) {
+  if (stuck === on) return; stuck = on; show('bUnstuck', on);
+  if (on) toast('Dug too deep? Tap "Go home" to get out of the hole.');
+}
+function stuckCheck(dt) {
+  if (mode !== 'play' || P.down || P.riding || P.inFluid || flyingNow()) { stuckT = 0; if (mode !== 'play' || P.down) setStuck(false); return; }
+  if ((stuckChk -= dt) > 0) return;
+  stuckChk = 0.5;
+  if (!P.onGround) return;
+  if (trapped()) { stuckT += 0.5; if (stuckT >= 3) setStuck(true); } else { stuckT = 0; setStuck(false); }
+}
+function goHomeUnstuck() {
+  if (mode !== 'play' || P.down) return;
+  const w = homeSpot(); if (UI.isOpen()) UI.close(); flash(); teleport(w.x, w.y, w.z);
+  fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); P.safeT = 2; stuckT = 0; setStuck(false);
+  toast(`Back at ${w.name}. Tip: dig stairs, not a straight hole, so you can walk back up.`); saveGame();
+}
+onTap('bUnstuck', goHomeUnstuck);
 function switchElem() {
   if (mode !== 'play' || modal || P.down) return;
   if (P.elems.length < 2) { toast('You know only one element. Pass a temple trial to learn another.'); return; }
@@ -4056,7 +4119,9 @@ const GMENU = initGameMenu({
   netInfo: () => (net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now'),
   actItems: () => ACT.menuItems(),
   openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), skipTraining: () => skipTraining(), openControls: () => openControls(),
-  musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n], quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
+  musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n],
+  arStyle: () => arGuide.style, arStyleName: (s) => AR_NAMES[s] || 'Off', setArStyle: (s) => setArStyle(s), nextArStyle: () => AR_STYLES[(AR_STYLES.indexOf(arGuide.style) + 1) % AR_STYLES.length],
+  arMates: () => store.get('aod_armates') !== '0', setArMates: (on) => store.set('aod_armates', on ? '1' : '0'), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
   fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
   save: () => { saveGame(); toast('Game saved'); }, quit: () => { saveGame(true); net.stop(); voice.stop(); account.flush().finally(() => location.reload()); },
   whatsNew: { desc: () => `Version ${VERSION}: what changed in every update`, open: () => openUI('news') },
@@ -4862,7 +4927,7 @@ function frame(now) {
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
   updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
-  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateArGuide(dt); if (holiday) holiday.update(dt, time, camera.position);
+  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateArGuide(dt); stuckCheck(dt); if (holiday) holiday.update(dt, time, camera.position);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
@@ -5358,7 +5423,7 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { arGuide, helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { arGuide, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)

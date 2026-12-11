@@ -1,7 +1,7 @@
 // AR way-finding: a 3D guide that points to the next quest goal, a light beacon over the goal, and on-screen
 // markers for party members (at the screen edge when they are out of view, over their heads when far away).
-// Styles (players can pick in Settings once chosen): 'arrow' a floating arrow ahead of the hero, 'trail' glowing
-// chevrons on the ground leading the way, 'ring' a compass ring around the hero's feet, 'off'.
+// Styles (Menu > Settings > Quest guide): 'arrow' (default) a floating arrow over the hero's head, 'ring' a compass
+// ring around the hero's feet, 'off'. 'trail' (glowing chevrons on the ground) is kept but not offered.
 import * as THREE from 'three';
 
 const GOLD = 0xffd75e;
@@ -75,7 +75,7 @@ export class ArGuide {
       const p = 1 + Math.sin(this.t * 2.2) * 0.08; this.beaconRing.scale.set(p, 1, p);
     }
     if (this.style === 'arrow') {
-      this.arrow.visible = show;
+      this.arrow.visible = !!show;
       if (show) { // 2.2 m ahead of the hero towards the goal, at chest height, bobbing, tilted a little up so it reads from behind
         // floats over the hero's head, a little ahead, tipped up toward the camera so its face (not its edge) shows
         const a = this.arrow; a.position.set(hero.x + dx / d * 1.4, hero.y + 3.0 + Math.sin(this.t * 3) * 0.1, hero.z + dz / d * 1.4);
@@ -84,7 +84,7 @@ export class ArGuide {
       }
     } else if (this.style === 'trail') {
       this.chev.forEach((c, i) => {
-        c.visible = show; if (!show) return;
+        c.visible = !!show; if (!show) return;
         const f = ((this.t * 1.1 + i / this.chev.length) % 1), r = 3 + f * 8; // marching away from the hero
         const x = hero.x + dx / d * r, z = hero.z + dz / d * r;
         c.position.set(x, ground(x, hero.y + 2, z) + 0.35, z); c.rotation.set(0, yaw + Math.PI, 0); c.rotateX(this.chevTilt);
@@ -118,6 +118,10 @@ export class ArGuide {
         const k = Math.max(Math.abs(vx) / 0.92, Math.abs(vy) / 0.88, 1e-3);
         vx /= k; vy /= k; sx = (vx + 1) / 2 * W; sy = (1 - vy) / 2 * H;
         sx = Math.min(W - pad, Math.max(pad, sx)); sy = Math.min(H - pad, Math.max(pad, sy));
+        if (document.body.classList.contains('touch')) { // keep clear of the touch buttons and the quest box
+          sy = Math.min(sy, H * (sx > W - 130 ? 0.45 : 0.6));
+          if (sx < 230 && sy < H * 0.62) sx = 230;
+        }
         const ang = Math.atan2(sx - W / 2, -(sy - H / 2)); m.querySelector('.aa').style.transform = `rotate(${ang}rad)`;
       }
       m.classList.toggle('edge', edge); m.classList.toggle('down', !!o.down);

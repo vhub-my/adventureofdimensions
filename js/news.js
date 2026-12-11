@@ -12,6 +12,9 @@ export const CHANGELOG = [
       'A tidier Bag: your gear stays on your hero, and the bag is sorted into Potions, Food, Materials, Spare gear and Mount & pet. Tap a gear slot on your hero to see only the gear that fits it (▲ stronger, ▼ weaker), or tap ★ Equip best to put on your strongest weapon, armour, charm and wings in one go.',
       'The land heals every night: holes you dig and blocks you place go back to how they were the next day. The blocks you collected stay in your pocket.',
       'A bigger bag as you grow: 10 more bag slots at every 10 levels (40 at level 10, up to 130 at level 100). Heroes who are already past level 10 get theirs right away.',
+      'A quest guide: a golden arrow floats over your hero and points the way to your next quest, and a beam of light shines over the place you are heading for. It steps aside while you fight. Prefer a ring around your feet, or none? Menu > Settings > Quest guide.',
+      'Friend markers: party friends who are far away or off screen show at the edge of your screen with their face, name and distance, so you can always find each other (Menu > Settings > Friend markers).',
+      'Dug too deep? If you dig a hole you cannot climb out of, a "Go home" button pops up to take you home.',
     ],
   },
   {

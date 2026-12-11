@@ -356,6 +356,8 @@ body.ui-open #toasts { top: calc(54px + var(--st)); } body.ui-open #toasts .toas
 .armk.edge { background: rgba(10,13,28,.7); border-radius: 12px; padding: 4px 4px 3px; border: 2px solid rgba(159,232,160,.5); }
 .armk.edge .aa { display: block; }
 .armk.down .ap { border-color: #ff8080; filter: grayscale(.7); }
+#bUnstuck { position: fixed; z-index: 85; left: 50%; top: 60%; transform: translateX(-50%); padding: 12px 22px; border-radius: 18px; border: 3px solid var(--gold); background: linear-gradient(#3aa25c, #24723f); color: #fff; font: 800 18px/1.1 inherit; font-family: inherit; text-shadow: 0 2px 0 rgba(0,0,0,.4); box-shadow: 0 0 0 2px #000, 0 6px 18px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; animation: unstuckPulse 1.6s ease-in-out infinite; } #bUnstuck.hidden { display: none; }
+@keyframes unstuckPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
 #updBtn { position: fixed; z-index: 90; left: 50%; bottom: calc(var(--sb) + 112px); transform: translateX(-50%); padding: 8px 16px; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.94); color: #fff; font: 700 14px/1.2 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); animation: tipIn .3s; cursor: pointer; } #updBtn b { color: var(--gold); margin-right: 4px; }
 .ftext { position: absolute; font-weight: 900; font-size: 19px; line-height: 1; text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 3px 0 #000, 0 0 6px rgba(0,0,0,.7); pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap; animation: fpop .22s cubic-bezier(.2,1.5,.4,1); }
 .ftext.big { font-size: 24px; z-index: 1; }
@@ -992,6 +994,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
       <div id="petChip" class="hidden" role="button" aria-label="Companion"></div>
     </div>
     <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training</button><button id="bHelp" class="hidden"></button></div>
+    <button id="bUnstuck" class="hidden">⤴ Go home</button>
     <div id="party"></div>
   </div>
   <div id="mini"><canvas id="miniC" width="116" height="116"></canvas><span id="miniTag">Map<kbd>M</kbd></span></div>
