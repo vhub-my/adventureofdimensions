@@ -70,7 +70,9 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
   vents on the Mountains, a real underground Caves dimension, slippery ice, warp prisms, lava
   geysers and low gravity in the Shadow.
 - Quest book with story quests (one chapter per dimension), side quests, party quests and
-  bounties; track one quest on the HUD.
+  bounties; track one quest on the HUD. The quest box shows an arrow and the distance to the goal, a
+  hint for every step and "Stuck?" hints after a while; short travel tips warn about strong lands and
+  potion-only places (see `docs/STORY.md`; `node tools/questcheck.mjs` checks the whole story).
 - Party-only activities: Storm Rifts (waves, then a Rift Horror, rewards for everyone), Twin Seal
   vaults (two heroes on two rune plates), element combos and reviving friends.
 - Coins, merchants in every dimension, a bag and a shared storage chest, farm plots, bounty
@@ -108,4 +110,6 @@ state in `rooms/`.
 - `js/icons.js` – icons for skills, weapons, controls, elements, companions and monsters
 - `js/net.js`, `api.php` – co-op networking
 - `js/vendor/` – three.js (MIT)
-- `docs/DESIGN.md` – design notes and module contracts
+- `js/hints.js` – quest hints, stuck hints and travel tips
+- `tools/questcheck.mjs`, `tools/questplay.mjs` – story chain checks (static + headless play-test)
+- `docs/DESIGN.md` – design notes and module contracts; `docs/STORY.md` – the story chain

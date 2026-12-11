@@ -241,6 +241,10 @@ body.touch #leftCol:has(#party:not(:empty)) #questText { -webkit-line-clamp: 2; 
 #quest b { color: var(--gold); display: block; font-size: 11px; letter-spacing: 1px; }
 #quest b::after { content: ' ▸'; opacity: .7; }
 #questText { display: block; }
+#questDir { display: block; color: #ffe9a0; font-size: 11px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #questDir:empty { display: none; }
+.qarrow { display: inline-block; font-style: normal; color: var(--gold); margin-right: 5px; transition: transform .25s; }
+#questHint { display: block; color: #cfe8ff; font-size: 11px; margin-top: 3px; line-height: 1.25; } #questHint:empty { display: none; }
+body.touch #questHint { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } body.touch #questHint:empty { display: none; }
 #bSkipTut { margin-top: 5px; font-size: 11px; padding: 3px 8px; min-height: 0; background: #6a4bb8; border-radius: 5px; }
 #questSub { display: block; color: #a9d8ff; font-size: 11px; margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255,255,255,.18); font-weight: 600; } #questSub:empty { display: none; }
 body:not(.touch) #quest { position: fixed; right: calc(8px + var(--sr)); top: calc(150px + var(--st)); width: min(250px, 26vw); }
@@ -611,6 +615,7 @@ button.armed { animation: armed .5s ease-in-out infinite; } @keyframes armed { 5
 .step.done { opacity: .55; } .step.done::before { content: '✓'; color: var(--good); } .step.next { opacity: .7; }
 .step.cur { background: rgba(255,215,94,.13); border: 2px solid var(--gold2); padding: 6px 7px; font-weight: 800; flex-direction: column; gap: 4px; } .step.cur::before { content: none; }
 .step.cur .lbl { color: var(--gold); font-size: 11px; letter-spacing: .08em; font-weight: 900; }
+.step.cur .qhint { color: #cfe8ff; font-weight: 600; }
 .pbar { position: relative; height: 16px; background: var(--line); border: 2px solid #000; border-radius: 4px; overflow: hidden; } .pbar i { display: block; height: 100%; background: linear-gradient(#ffe07a, #dc9c22); transition: width .2s; } .pbar span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 12px; font-weight: 900; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
 .pbar.full i { background: linear-gradient(#9af58a, #3fae3c); }
 .rew { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; } .rew .chip canvas { width: 16px; height: 16px; image-rendering: pixelated; } .rew .chip.c { color: #ffe9a0; } .rew .chip.x { color: #b8f5a8; } .rew .chip.s { color: var(--gold); }
@@ -783,7 +788,7 @@ body.touch #potBelt button { width: 38px; height: 38px; } body.touch #potBelt bu
 body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp: 2; }
 </style>
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
-<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev" } }</script>
+<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -802,7 +807,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
       <div id="shards"></div>
       <div id="petChip" class="hidden" role="button" aria-label="Companion"></div>
     </div>
-    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training</button></div>
+    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training</button></div>
     <div id="party"></div>
   </div>
   <div id="mini"><canvas id="miniC" width="116" height="116"></canvas></div>

@@ -2547,6 +2547,7 @@ export class World {
   // cave mouth: lantern posts, banners and a signpost at the surface end of an entrance tunnel
   buildMouth(s, y, add) {
     const { x: cx, z: cz } = s;
+    (this.caveMouths || (this.caveMouths = [])).push({ x: cx + 0.5, y, z: cz + 0.5, zone: s.zone }); // for quest routing into the caves
     add(cx - 6, cz - 6, cx + 6, cz + 6, y, (set, x0, z0, x1, z1) => {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (Math.hypot(x - cx, z - cz) < 6.6) set(x, y - 1, z, hash2(x, z, 132) < 0.35 ? B.GRAVEL : B.COBBLE);
       for (const [i, j] of [[5, 5], [-5, 5], [5, -5], [-5, -5]]) {
