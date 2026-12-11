@@ -6,8 +6,9 @@ import {
   CHAPTER, STORY, spForLevel, rankLevel, MASTERY_PER, PARTY_QUESTS, TIER_COUNT,
   COMPANIONS, HERO_PET, PET_NAMES, PET_MAX, petNeed, petStage, GRADES, gradeFor, healId, BREWS,
   PERK_STEPS, WPERK, WEAPON_PERKS_BY_STYLE, WEAPON_FINISHER, CHARGE, CHARGE_MOVE,
-  GEAR_SLOTS, GEAR_FN, WING_TIERS, WING_LVL,
+  GEAR_SLOTS, GEAR_FN, WING_TIERS, WING_LVL, PET_GEAR_SLOTS, PET_SLOT_NAME,
 } from './data.js';
+import { fixPet, petGearItem, petEnhCost, rankBlock, rankCost as petRankCost, rankOf, respecCost, bondStats, RANK, PET_AURA } from './petsyn.js';
 
 const ok = (msg = '') => ({ ok: true, msg });
 const no = (msg) => ({ ok: false, msg });
@@ -59,7 +60,7 @@ export function newState(hero) {
     counts: { kills: 0, chests: 0, harvests: 0, elites: 0, bounties: 0, deaths: 0, helps: 0 },
     buffs: [],                            // { k: 'atk'|'guard'|'speed'|'regen'|'xp', v, t } seconds left
     tips: {},
-    pet: null,                            // { kind, name, lvl, xp, out, trainAt (ms), trains }
+    pet: null,                            // { kind, name, lvl, xp, out, trainAt (ms), trains, syn, sp, ranks, gear, synT } (js/petsyn.js fixPet)
     book: {},                             // 'zone:code' -> kills (0 = seen)
     styles: {},                           // hero key -> Wardrobe style { skin, hair, hairStyle, outfit, trim, eyes } (indexes, see models.js HERO_STYLE)
     // activities (js/activities.js keeps the inner fields valid: fixActs)
@@ -92,6 +93,7 @@ export function fixState(P) {
   while (P.farm.length < 8) P.farm.push(null);
   if (!P.elems.includes(P.elem)) P.elem = P.elems[0];
   if (typeof P.styles !== 'object' || Array.isArray(P.styles)) P.styles = {};
+  if (P.pet && typeof P.pet === 'object' && COMPANIONS[P.pet.kind]) fixPet(P.pet); else P.pet = null;
   P.quick = [0, 1].map((i) => { const id = Array.isArray(P.quick) ? P.quick[i] : ''; return typeof id === 'string' && ITEMS[id] && ITEMS[id].type === 'consumable' ? id : ''; });
   return P;
 }
@@ -155,7 +157,7 @@ export function removeItem(P, id, n = 1) {
 }
 function takeFrom(list, i, n) { const e = list[i]; if (!e) return null; n = Math.min(n, e.n); e.n -= n; if (e.n <= 0) list[i] = null; return { ...e, n }; }
 export function sortBag(P, list = P.bag) {
-  const order = { weapon: 0, armor: 1, wings: 2, helmet: 3, mask: 4, boots: 5, accessory: 6, mount: 7, consumable: 8, seed: 9, material: 10 };
+  const order = { weapon: 0, armor: 1, wings: 2, helmet: 3, mask: 4, boots: 5, accessory: 6, petgear: 7, mount: 8, consumable: 9, seed: 10, material: 11 };
   const es = list.filter(Boolean).sort((a, b) => order[ITEMS[a.id].type] - order[ITEMS[b.id].type] || (ITEMS[b.id].tier || 0) - (ITEMS[a.id].tier || 0) || a.id.localeCompare(b.id));
   for (let i = 0; i < list.length; i++) list[i] = es[i] || null;
 }
@@ -354,6 +356,7 @@ export function calcStats(P) {
   }
   g.crit += buffValue(P, 'crit'); g.cdr += buffValue(P, 'cdr') * 100; g.lifesteal += buffValue(P, 'lifesteal') * 100;
   const pa = petAura(P); for (const k in pa) if (k in g) g[k] += pa[k];
+  if (P.pet && P.pet.out) { const bd = bondStats(P.pet); for (const k in bd) if (k in g) g[k] += bd[k]; } // Companion gear: the Bond bonus
   const aw = isAwakened(P), awM = aw ? 1.1 : 1;
   const be = buffValue(P, 'elem');
   for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * MASTERY_PER + (aw ? 0.1 : 0) + be; res[e] = Math.min(0.6, res[e]); }
@@ -659,6 +662,9 @@ export function sideProgress(P, q) {
     case 'rescue': return [st.f ? 1 : 0, 1];
     case 'pettrain': return [Math.min(q.n, ((P.pet && P.pet.trains) || 0) - (st.base || 0)), q.n];
     case 'petlvl': return [Math.min(q.n, P.pet ? P.pet.lvl : 0), q.n];
+    case 'petgear': return [P.pet && P.pet.gear && PET_GEAR_SLOTS.some((sl) => P.pet.gear[sl]) ? 1 : 0, 1];
+    case 'petsp': return [P.pet && P.pet.ranks && Object.keys(P.pet.ranks).length ? 1 : 0, 1];
+    case 'petsyn': return [P.pet && P.pet.synT ? 1 : 0, 1];
   }
   return [0, 1];
 }
@@ -743,7 +749,7 @@ export const petKindOf = (hero) => HERO_PET[hero];
 export function adoptPet(P) {
   if (P.pet) return no('You already have a Companion.');
   const kind = HERO_PET[P.hero];
-  P.pet = { kind, name: PET_NAMES[kind], lvl: 1, xp: 0, out: true, trainAt: 0, trains: 0 };
+  P.pet = fixPet({ kind, name: PET_NAMES[kind], lvl: 1, xp: 0, out: true, trainAt: 0, trains: 0, syn: 0, ranks: {}, gear: {} });
   return ok(`${PET_NAMES[kind]} the ${COMPANIONS[kind].name} has chosen you!`);
 }
 // returns the number of levels gained
@@ -752,14 +758,55 @@ export function petGainXp(P, n) {
   let lv = 0; p.xp += Math.round(n);
   while (p.lvl < PET_MAX && p.xp >= petNeed(p.lvl)) { p.xp -= petNeed(p.lvl); p.lvl++; lv++; }
   if (p.lvl >= PET_MAX) p.xp = 0;
+  if (lv) fixPet(p); // new Pet SP
   return lv;
 }
-export const petAbilities = (P) => (P.pet ? COMPANIONS[P.pet.kind].abilities.map((a) => ({ ...a, unlocked: P.pet.lvl >= a.lvl })) : []);
-// stat bonus while the companion is out: the kind's aura, growing every 10 levels
+// the four abilities, with their Pet SP ranks: +12% power and 5% shorter cooldown per rank
+export const petAbilities = (P) => (P.pet ? COMPANIONS[P.pet.kind].abilities.map((a, i) => {
+  const r = rankOf(P.pet, 'a' + i), k = 1 + RANK.ability * r, o = { ...a, rank: r, unlocked: P.pet.lvl >= a.lvl, cd: +(a.cd * (1 - RANK.abilityCd * r)).toFixed(2) };
+  if (a.mul) o.mul = a.mul * k; if (a.amt) o.amt = a.kind === 'guard' ? Math.min(0.6, a.amt * k) : a.amt * k;
+  return o;
+}) : []);
+// stat bonus while the companion is out: the kind's aura, growing every 10 levels, +25% per Kindred Aura rank
 export function petAura(P) {
   const p = P.pet; if (!p || !p.out) return {};
-  const c = COMPANIONS[p.kind], k = 1 + Math.floor(p.lvl / 10), out = {};
-  for (const s in c.aura) out[s] = c.aura[s] * k;
+  const c = COMPANIONS[p.kind], k = (1 + Math.floor(p.lvl / 10)) * (1 + RANK.kin * rankOf(p, 'kin')), out = {};
+  for (const s in c.aura) out[s] = Math.round(c.aura[s] * k * 10) / 10;
   return out;
 }
+// ---- Companion gear, Pet SP (js/petsyn.js has the numbers)
+export function petEquip(P, bagIdx) {
+  const p = P.pet; if (!p) return no('You have no Companion yet.');
+  const e = P.bag[bagIdx], it = petGearItem(e); if (!it) return no('That is not Companion gear.');
+  if (p.lvl < (it.plvl || 1)) return no(`Your Companion needs level ${it.plvl} for that.`);
+  const old = p.gear[it.slot]; p.gear[it.slot] = { id: e.id, enh: e.enh || 0 };
+  P.bag[bagIdx] = old ? { id: old.id, n: 1, ...(old.enh ? { enh: old.enh } : {}) } : null;
+  return ok(`${p.name} is wearing the ${entryName(e)}!`);
+}
+export function petUnequip(P, slot) {
+  const p = P.pet, e = p && p.gear && p.gear[slot]; if (!e) return no('Nothing worn there.');
+  if (addItem(P, e.id, 1, e.enh || 0)) return no('Your bag is full.');
+  p.gear[slot] = null; return ok(`Took off the ${entryName(e)}.`);
+}
+export function petEnhance(P, slot) {
+  const e = P.pet && P.pet.gear && P.pet.gear[slot]; if (!e) return no(`Your Companion wears no ${PET_SLOT_NAME[slot] || 'gear'} there.`);
+  const c = petEnhCost(e); if (!c) return no('Already at +10, the finest there is.');
+  if (P.coins < c.coins) return no('Not enough coins.');
+  if (countItem(P, c.ore) < c.n) return no(`You need ${c.n} ${ITEMS[c.ore].name}. Dig ore veins with your dig tool.`);
+  P.coins -= c.coins; removeItem(P, c.ore, c.n); e.enh = (e.enh || 0) + 1;
+  return ok(`${entryName(e)}!`);
+}
+export function petRankUp(P, id) {
+  const p = P.pet; if (!p) return no('You have no Companion yet.');
+  const why = rankBlock(p, id); if (why) return no(why === 'Not enough Pet SP' ? 'Not enough Pet Skill Points. Your Companion earns one every level.' : why);
+  p.ranks[id] = rankOf(p, id) + 1; fixPet(p);
+  return ok(`Rank ${p.ranks[id]}!`);
+}
+export function petRespec(P) {
+  const p = P.pet; if (!p) return no('You have no Companion yet.');
+  if (!Object.keys(p.ranks || {}).length) return no('Nothing to reset: no Pet Skill Points are spent.');
+  const c = respecCost(p); if (P.coins < c) return no(`You need ${c} coins.`);
+  P.coins -= c; p.ranks = {}; fixPet(p); return ok(`All ${p.sp} Pet Skill Points are back to spend.`);
+}
+export { PET_AURA, petRankCost };
 export const petStageOf = (P) => (P.pet ? petStage(P.pet.lvl) : 0);

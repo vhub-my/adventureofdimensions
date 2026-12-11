@@ -175,7 +175,7 @@ export const BAG_SIZE = 30, STASH_SIZE = 60, MAX_ENH = 10, ENH_STEP = 0.08, SELL
 export const STAT_LABEL = { atk: 'Attack', hp: 'Health', def: 'Armour', crit: 'Crit chance', speed: 'Move speed', cdr: 'Cooldowns', lifesteal: 'Lifesteal', xp: 'Bonus XP', coin: 'Bonus coins', regen: 'Health regen' };
 export const STAT_UNIT = { crit: '%', speed: '%', cdr: '%', lifesteal: '%', xp: '%', coin: '%', regen: '/s' };
 export const ITEMS = {};
-const item = (id, o) => { ITEMS[id] = { id, rarity: 0, price: 0, stack: ['weapon', 'armor', 'accessory', 'mount', 'wings', 'helmet', 'mask', 'boots'].includes(o.type) ? 1 : 99, ...o }; };
+const item = (id, o) => { ITEMS[id] = { id, rarity: 0, price: 0, stack: ['weapon', 'armor', 'accessory', 'mount', 'wings', 'helmet', 'mask', 'boots', 'petgear'].includes(o.type) ? 1 : 99, ...o }; };
 
 // --- weapons: every hero has one line of 10 tiers, plus an epic "guardian" version dropped by each guardian
 const WEAPON_PERKS = [
@@ -908,6 +908,8 @@ export const TIPS = {
   wings: ['Wings!', 'Press JUMP again in the air to double jump, and hold JUMP to float down. Aeris the Wingwright in Valley City makes your wings grow.'],
   wingfly: ['Flying!', 'Hold JUMP to rise and DOWN to sink. The wing meter fills up again while you stand on the ground.'],
   gear: ['Gear powers', 'Helmets, masks, boots and wings show on your hero and give powers. Tap one in your Bag to read what it does.'],
+  syn50: ['Synergy!', 'The bar under your health is the Synergy bar. It fills when monsters hit you, and a little when you hit them. It never empties by itself.'],
+  syn100: ['Synergy is full!', 'Tap your Companion\'s glowing portrait to transform it into a hero for a short time. You can also save it for a boss.'],
   burrow: ['It burrowed!', 'When the ground shakes under you, move — it is coming up beneath your feet.'],
 };
 
@@ -1023,10 +1025,37 @@ item('pet_feast', { type: 'consumable', name: 'Grove Feast', price: 160, rarity:
 acc('acc_locket', 'Queen\'s Locket', 2, 600, { hp: 60, regen: 2 }, 'Queen Maren\'s silver locket. It holds a tiny portrait of the princess.', 8);
 acc('acc_signet', 'Royal Signet', 2, 900, { atk: 10, crit: 5, coin: 10 }, 'The King\'s own seal. Merchants bow when they see it.', 15);
 acc('acc_ribbon', 'Elara\'s Ribbon', 3, 2500, { atk: 18, crit: 8, speed: 6, xp: 10 }, 'The princess tied it to your Companion\'s collar. It glows when you are brave.', 45);
-SHOP_EXTRA.push(['pet_treat', 'pet_feast', 'potion_s', 'potion_m', 'antidote']); // index 10: Keeper Fen in the Grove
+// --- companion gear (docs/PET_SYNERGY.md): three slots worn by the Companion. pst = companion stats: atk, crit (Collar);
+// hp, def (Vest); fill (% faster Synergy), time (s longer form), pow (% stronger form skills) (Charm). plvl = companion
+// level needed. 25% of a Collar's and Vest's atk / crit / hp / def is added to the hero too ("Bond bonus"). The smith
+// enhances them like hero gear (+8% per +1 to every number). Fen sells Common to Rare; bosses drop Rare and Epic; the
+// Arena Medal shop sells Epic and Legendary.
+export const PET_GEAR_SLOTS = ['collar', 'vest', 'charm'];
+export const PET_SLOT_NAME = { collar: 'Collar', vest: 'Vest', charm: 'Charm' };
+export const PET_STAT_LABEL = { atk: 'Companion attack', crit: 'Companion crit', hp: 'Companion health', def: 'Companion defence', fill: 'Synergy fills faster', time: 'Synergy form lasts longer', pow: 'Form skills stronger' };
+export const PET_STAT_UNIT = { crit: '%', fill: '%', time: ' s', pow: '%' };
+const PG_SPR = { collar: 'ring', vest: 'garb', charm: 'charm' };
+const pgear = (id, slot, name, rarity, price, plvl, pst, col, desc) => item(id, { type: 'petgear', slot, name, rarity, price, plvl, pst, desc, icon: [PG_SPR[slot], col, '#ffd75e'] });
+pgear('pc_sprout', 'collar', 'Sprout Collar', 0, 40, 1, { atk: 4 }, '#7ccf5a', 'A soft collar of woven grass with a tiny leaf. Every Companion\'s first.');
+pgear('pc_brave', 'collar', 'Brave Ribbon', 1, 260, 8, { atk: 10, crit: 2 }, '#ff7a6a', 'A bright red ribbon. Companions wearing it puff out their chest.');
+pgear('pc_hunter', 'collar', 'Hunter\'s Collar', 2, 900, 18, { atk: 18, crit: 4 }, '#5aa8ff', 'Blue leather with a silver buckle, made for brave little hunters.');
+pgear('pc_thunder', 'collar', 'Thunderfang Collar', 3, 3000, 28, { atk: 30, crit: 6 }, '#c77dff', 'A collar of storm-bright fangs. Dropped by guardians, or sold for Arena Medals.');
+pgear('pc_royal', 'collar', 'Royal Star Collar', 4, 9000, 40, { atk: 46, crit: 9 }, '#ffb347', 'A golden collar with a star that never stops shining. Arena Medals only.');
+pgear('pv_padded', 'vest', 'Padded Vest', 0, 50, 1, { hp: 40, def: 1 }, '#c8b48a', 'A warm, soft vest. Keeps little ones cosy in a scrap.');
+pgear('pv_leaf', 'vest', 'Leafweave Vest', 1, 280, 8, { hp: 90, def: 3 }, '#6fdc6f', 'Leaves stitched so tight that arrows bounce off.');
+pgear('pv_stone', 'vest', 'Stoneplate Vest', 2, 950, 18, { hp: 160, def: 6 }, '#5aa8ff', 'Thin plates of river stone. Heavier than it looks.');
+pgear('pv_guard', 'vest', 'Guardian Vest', 3, 3200, 28, { hp: 260, def: 10 }, '#c77dff', 'Woven from a guardian\'s mane. Dropped by guardians, or sold for Arena Medals.');
+pgear('pv_aegis', 'vest', 'Starlight Aegis', 4, 9500, 40, { hp: 400, def: 15 }, '#ffb347', 'Armour of starlight, as light as a feather. Arena Medals only.');
+pgear('pm_acorn', 'charm', 'Lucky Acorn', 0, 60, 1, { fill: 6 }, '#c8903c', 'A shiny acorn on a string. The Synergy bar fills 6% faster.');
+pgear('pm_bell', 'charm', 'Friendship Bell', 1, 300, 8, { fill: 10, time: 1 }, '#6fdc6f', 'It jingles when you are close. Synergy fills faster and the form lasts longer.');
+pgear('pm_swift', 'charm', 'Swiftheart Charm', 2, 1000, 18, { fill: 15, time: 2 }, '#5aa8ff', 'A tiny heart that beats with yours.');
+pgear('pm_starbond', 'charm', 'Starbond Charm', 3, 3400, 28, { fill: 15, time: 4, pow: 10 }, '#c77dff', 'Two stars tied together. Dropped by guardians, or sold for Arena Medals.');
+pgear('pm_grove', 'charm', 'Heart of the Grove', 4, 10000, 40, { fill: 25, time: 6, pow: 18 }, '#ffb347', 'The oldest seed in the Grove, still glowing. Arena Medals only.');
+export const PET_GEAR_DROPS = { rare: ['pc_hunter', 'pv_stone', 'pm_swift'], epic: ['pc_thunder', 'pv_guard', 'pm_starbond'] };
+SHOP_EXTRA.push(['pet_treat', 'pet_feast', 'pc_sprout', 'pv_padded', 'pm_acorn', 'pc_brave', 'pv_leaf', 'pm_bell', 'pc_hunter', 'pv_stone', 'pm_swift', 'potion_s', 'potion_m', 'antidote']); // index 10: Keeper Fen in the Grove
 
 // ------------------------------------------------------------------ the castle: the lost princess and royal errands
-// extra side quest types: search {spot} (inspect a place) | talk {npc} (speak to someone) | rescue (free the princess) | pettrain {n} | petlvl {n}
+// extra side quest types: search {spot} (inspect a place) | talk {npc} (speak to someone) | rescue (free the princess) | pettrain {n} | petlvl {n} | petgear (Companion wears gear) | petsp (a Pet SP spent) | petsyn (Synergy training done)
 SIDE.push(
   { id: 'abyss1', giver: 'keeper3', lvl: 36, name: 'The Sunken Abyss', type: 'mini', zone: 3, i: 't', text: 'Dive into the Sunken Abyss with Bubble Brew and defeat Mawdeep, the Trench Leviathan (bring a party!)', reward: { xp: 9000, coins: 900, sp: 3, items: ['potion_breath*3'] }, give: ['potion_breath*3'],
     lines: ['See that dark water past the reef? That is the Sunken Abyss. Something enormous lives at the bottom.', 'You cannot hold your breath long enough to reach it. Drink a Bubble Brew and you will breathe like a fish for two minutes.', 'Watch your air bubbles! If they run out, swim up fast, or find the bubble vents on the sea floor.', 'Take these three brews. More are sold at my stall, and so are Diving Goggles: wear them and you never need a brew again. And take friends: Mawdeep is far stronger than any guardian.'],
@@ -1064,7 +1093,17 @@ SIDE.push(
   { id: 'captain2', giver: 'captain', req: 'royal2', name: 'Bounties of the Crown', type: 'bounties', n: 3, text: 'Complete 3 bounties from any bounty board', reward: { xp: 900, sp: 1, items: ['acc_signet'] },
     lines: ['With the princess gone, monsters grow bold on every road. The Crown pays for every hunt on the bounty boards.', 'Finish three and I will give you the King\'s own signet.'],
     done: ['Three hunts, three fewer worries. The King wanted you to have this.'] },
-  { id: 'pet1', giver: 'petkeeper', name: 'First Lessons', type: 'pettrain', n: 2, text: 'Finish 2 training sessions with your Companion at the Grove\'s training ring', reward: { xp: 300, items: ['pet_treat*5'] }, pet: true,
+  // the Companion's first lessons (Pet Synergy): dress it, spend its first Pet SP, then Synergy training in the ring
+  { id: 'petgear', giver: 'petkeeper', name: 'Dress Your Companion', type: 'petgear', n: 1, text: 'Open Companion > Gear and put the Sprout Collar on your Companion', reward: { xp: 120, coins: 60, items: ['pv_padded'] }, pet: true, give: ['pc_sprout'],
+    lines: ['Every Companion needs a collar! Here, a Sprout Collar. I wove it myself.', 'Companions wear three things: a Collar, a Vest and a Charm. Open the Companion page, tap Gear, and put it on.', 'What your Companion wears makes it stronger, and a little of it makes YOU stronger too. We call that the Bond bonus.'],
+    done: ['Oh, it suits it perfectly! Take this Padded Vest too. You can buy more gear in my shop.'] },
+  { id: 'petsp', giver: 'petkeeper', req: 'petgear', name: 'Pet Skill Points', type: 'petsp', n: 1, text: 'Open Companion > Skills and spend a Pet Skill Point', reward: { xp: 150, items: ['pet_treat*3'] }, pet: true,
+    lines: ['Your Companion has its own Skill Points: one every time it levels up, separate from yours.', 'Open the Companion page, tap Skills, and make one of its abilities stronger.', 'If you ever want to choose again, I can reset them for a few coins.'],
+    done: ['Good choice! It is already showing off.'] },
+  { id: 'petsyn', giver: 'petkeeper', req: 'petsp', name: 'Synergy Training', type: 'petsyn', n: 1, text: 'In the Grove\'s training ring: fill the Synergy bar, transform your Companion, and use both of its form skills', reward: { xp: 400, coins: 120, items: ['pet_treat*5'] }, pet: true,
+    lines: ['Now the most wonderful secret of the Grove. Fight side by side, and your bond grows. That is the Synergy bar, under your health.', 'When it is full, tap your Companion\'s glowing portrait and it grows into a hero for a little while! It fights by your side and cannot be hurt.', 'Step into the training ring and start Synergy training. My practice dummy hits back softly, so the bar fills fast. Transform, then try both of its new skills!'],
+    done: ['Did you see that?! I have goose bumps. Save the bar for a big fight: it stays full until you use it.'] },
+  { id: 'pet1', giver: 'petkeeper', req: 'petsyn', name: 'First Lessons', type: 'pettrain', n: 2, text: 'Finish 2 training sessions with your Companion at the Grove\'s training ring', reward: { xp: 300, items: ['pet_treat*5'] }, pet: true,
     lines: ['Companions grow from battle, from treats — and most of all from training together.', 'Step into the training ring and start a session from the Companion page. Strike the glowing targets with your Companion!'],
     done: ['Look how proud it is! Training is good for both of you.'] },
   { id: 'pet2', giver: 'petkeeper', req: 'pet1', name: 'All Grown Up', type: 'petlvl', n: 10, text: 'Raise your Companion to level 10', reward: { xp: 2500, sp: 2, items: ['pet_feast*2'] }, pet: true,
