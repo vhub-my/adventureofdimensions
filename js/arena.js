@@ -206,5 +206,7 @@ export const MILESTONES = [
 export const MEDAL_SHOP = [
   ['ore_copper', 5, 2], ['ore_iron', 5, 3], ['ore_silver', 5, 5], ['ore_gold', 5, 8], ['ore_void', 5, 12],
   ['elixir_atk', 2, 3], ['elixir_guard', 2, 3], ['phoenix', 1, 15],
+  // Companion gear (docs/PET_SYNERGY.md): Epic and Legendary
+  ['pc_thunder', 1, 40], ['pv_guard', 1, 40], ['pm_starbond', 1, 40], ['pc_royal', 1, 90], ['pv_aegis', 1, 90], ['pm_grove', 1, 90],
 ];
 export const MILESTONE_PRICE = (s) => 10 + Math.round(s / 5);

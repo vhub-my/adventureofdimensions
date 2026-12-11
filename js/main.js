@@ -30,6 +30,10 @@ import * as AR from './arena.js';
 import './arenabeasts.js'; import './arenatech.js'; import './arenamyth.js'; // the arena bosses' own models (register with models.js)
 import { createCityMap } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
+import * as PS from './petsyn.js';
+import { PetAura } from './petaura.js';
+import { formModel, FORM_INFO } from './petforms.js';
+import * as IC from './icons.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -438,6 +442,7 @@ window.addEventListener('keydown', (e) => {
     case 'Tab': case 'KeyZ': switchElem(); break;
     case 'KeyC': case 'ControlLeft': case 'ControlRight': doRoll(); break;
     case 'KeyH': toggleMount(); break;
+    case 'KeyT': synTap(); break; case 'KeyY': synSkill(1); break; case 'KeyU': synSkill(2); break;
     case 'KeyB': openUI('bag'); break; case 'KeyK': openUI('skills'); break; case 'KeyJ': openUI('quests'); break; case 'KeyG': openUI('guide'); break; case 'KeyN': openUI('book'); break; case 'KeyO': openUI('pet'); break;
     case 'KeyM': openMap(); break;
     case 'Enter': case 'NumpadEnter': e.preventDefault(); exitLock(); UI.chatOpen(); break;
@@ -528,6 +533,7 @@ holdBtn('tUse', () => doInteract());
 holdBtn('tMount', () => toggleMount());
 holdBtn('elemBtn', () => switchElem());
 for (let i = 0; i < 4; i++) holdBtn('sk' + i, () => skillKey(i));
+holdBtn('tSyn', () => synTap()); holdBtn('tFs1', () => synSkill(1)); holdBtn('tFs2', () => synSkill(2));
 onTap('prompt', () => doInteract());
 onTap('bMap', () => openMap()); onTap('mini', () => openMap());
 onTap('bBag', () => openUI('bag')); onTap('bSkills', () => openUI('skills'));
@@ -1130,6 +1136,8 @@ function hurtPlayer(d, src, me, st) {
   else if (src && st === 'pull') { const dx = src.x - P.pos.x, dz = src.z - P.pos.z, l = Math.hypot(dx, dz) || 1, f = Math.min(16, l * 2.2); P.vel.x += dx / l * f; P.vel.z += dz / l * f; P.vel.y = Math.max(P.vel.y, 4); UI.tip('pull'); }
   else if (src) { const dx = P.pos.x - src.x, dz = P.pos.z - src.z, l = Math.hypot(dx, dz) || 1; P.vel.x += dx / l * 5; P.vel.z += dz / l * 5; P.vel.y = Math.max(P.vel.y, 3); }
   if (st && st !== 'pull') applyStatus(st, d);
+  synAdd(PS.SYN.hurt * d / P.maxHp);
+  if (synTrain && P.hp < 1) P.hp = 1; // Synergy training never knocks you down
   if (P.hp <= 0) downPlayer();
 }
 function downPlayer() {
@@ -1839,7 +1847,7 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + (m.big ? m.h * 0.72 : m.h + 0.4), m.pos.z);
   if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.block(); UI.tip('immune'); } return; }
   const crit = Math.random() * 100 < ST.crit;
-  let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1) * (dizzyOf(m) ? 1.5 : 1) * (m.zone === AR.ARENA_Z && arena.run ? 1 + AR.fervor(arena.run.cleared) : 1))), brk = 0;
+  let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1) * (dizzyOf(m) ? 1.5 : 1) * (m.blazeT > time ? m.blazeK || 1.25 : 1) * (m.zone === AR.ARENA_Z && arena.run ? 1 + AR.fervor(arena.run.cleared) : 1))), brk = 0;
   if (m.shieldT > 0 || (m.anim & 128)) {
     if (em.tag === 'weak') { brk = 1; floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), 'Shield broken!', '#ffd75e', true); }
     else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.block(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; hitFeel(m, o, false, 'shield', kx, kz); send(); return; }
@@ -1854,6 +1862,7 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   else { if (calm) bossNum(m, d, crit, '#fff'); else floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit, pop); sfx.hit(m, crit); }
   fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15; hitFeel(m, o, crit, em.tag || '', kx, kz);
   if (ST.lifesteal > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + Math.max(1, d * ST.lifesteal));
+  if (!o.pet) synHit(o.skill);
   send();
 }
 
@@ -2198,6 +2207,10 @@ function creditKill(ev, hit = false) {
   if (kind === 'boss' && mates > 0 && P.step > questIdx((q) => q.type === 'boss' && q.zone === ev.z)) drops.push(...R.rollDrops(P, def, ev.z, 'mini')); // party rematch bonus
   for (const dr of drops) { const it = ITEMS[dr.id]; if (it) dropLoot(pos, it.stack === 1 ? 'gear' : 'item', { id: dr.id, n: dr.n, rarity: it.rarity || 0 }); }
   if (kind === 'mob' && P.pet && Math.random() < 0.04) dropLoot(pos, 'item', { id: 'pet_treat', n: 1 });
+  if (P.pet && (kind === 'boss' || kind === 'mini' || kind === 'titan') && Math.random() < (kind === 'boss' ? 0.25 : kind === 'titan' ? 0.3 : 0.1)) { // Companion gear: Rare, Epic from the later lands and titans
+    const pool = D.PET_GEAR_DROPS[kind === 'titan' || ev.z >= 5 && Math.random() < 0.4 ? 'epic' : 'rare'], id = pool[Math.random() * pool.length | 0];
+    if (ITEMS[id]) dropLoot(pos, 'gear', { id, n: 1, rarity: ITEMS[id].rarity || 2 });
+  }
   const ml = R.addMastery(P, P.elem);
   if (ml) { toast(`${ELEMENTS[P.elem].name} mastery ${ml}: +${Math.round(D.MASTERY_PER * 100)}% ${ELEMENTS[P.elem].name} damage`, elemCss(P.elem)); recalc(); }
   if (kind === 'mob' && R.bountyKill(P, ev.z, ev.k)) { toast('Bounty complete! Claim your reward at any bounty board.', '#ffd75e'); stinger('quest'); }
@@ -3689,7 +3702,7 @@ function syncPeers() {
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
     { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
-    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.gm = !!s.gm; o.pf = typeof s.pf === 'string' || typeof s.pf === 'number' ? String(s.pf).slice(0, 40) : ''; o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
+    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.gm = !!s.gm; o.pf = typeof s.pf === 'string' || typeof s.pf === 'number' ? String(s.pf).slice(0, 40) : ''; o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0; o.petF = Array.isArray(s.pt) && s.pt[2] === 1 && !!FORM_INFO[o.petK]; o.petA = Array.isArray(s.pt) ? clamp(num(s.pt[3]) | 0, 0, 6) : 0;
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; peerSwing(o, s); }
     // shared quest progress
@@ -3737,7 +3750,7 @@ function netState() {
   for (const x of mobs) if (x.mine) m.push([x.id, x.zone, x.code, r2(x.pos.x), r2(x.pos.y), r2(x.pos.z), r2(x.yaw), Math.max(0, Math.round(x.hp)), x.maxHp, x.anim, x.lvl, ELEM_ORDER.indexOf(x.elem)]);
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
-    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, gm: account.test ? 1 : 0, pf: net.party && String(net.party.leader) === String(net.id) && focusSet != null ? focusSet : '', zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
+    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, gm: account.test ? 1 : 0, pf: net.party && String(net.party.leader) === String(net.id) && focusSet != null ? focusSet : '', zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P), syn.on ? 1 : 0, PS.petAuraTier(P.pet.lvl), ...['collar', 'charm'].map((k) => (P.pet.gear && P.pet.gear[k] && ITEMS[P.pet.gear[k].id] ? (ITEMS[P.pet.gear[k].id].rarity | 0) + 1 : 0))] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
     lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style), gearNet()], wb: wingBits(), fx: auraCode(myAuras()), m };
 }
 function onNetEvents(list) {
@@ -3800,7 +3813,8 @@ function netEvent(d, from) {
     case 'kill': if (isMatePid(from) || helped.has(d.id) || storyKillNearby(d)) creditKill(d, helped.has(d.id)); helped.delete(d.id); break;
     case 'rtc': voice.onSignal(from, d); break;
     case 'arena': arenaNet(d, from); break;
-    case 'pa': { const o = others.get(from); if (o && o.pet) o.pet.act = 1; break; }
+    case 'pa': { const o = others.get(from); if (o && o.pet) o.pet.act = o.pet.form ? 0.01 : 1; break; }
+    case 'syn': case 'sfs': case 'psh': synNet(d, from); break;
     case 'blk': if (!inCity(d.x, d.z)) world.set(d.x, d.y, d.z, d.id); break;
     case 'heal': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 10), 1, 20) && !P.down) { heal(P.maxHp * clamp(num(d.p, 0.3), 0, 1)); fx.aura(P.model, 'heal', 0x7dffc8, 1.2); } break;
     case 'buff': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 8), 1, 20) && d.b) {
@@ -4464,6 +4478,7 @@ function hudHp() {
   if (big && fr) { fr.classList.remove('hit'); void fr.offsetWidth; fr.classList.add('hit'); }
 }
 function updateHud() {
+  synHud();
   show('bSkipTut', !!account.test && !trainingDone());
   hudHp(); setText('hpText', `${Math.ceil(P.hp)} / ${P.maxHp}`);
   { const w = clamp(P.xp / xpNeed(P.level) * 100, 0, 100).toFixed(1) + '%'; if (hudCache.xpW !== w) { hudCache.xpW = w; $('xpFill').style.width = w; $('xpBar').title = `XP ${P.xp | 0} / ${xpNeed(P.level)}`; } }
@@ -4641,6 +4656,8 @@ function tourTick() {
     busy: (!!modal && modal !== 'map' && modal !== 'ui' && !gm) || !!$('catchPop') || P.down,
     fighting: time - arFightT < 2.5, charm: !!P.equip.accessory, enhanced: ['weapon', 'armor'].some((sl) => P.equip[sl] && P.equip[sl].enh > 0),
     shopReady: shopReady(), smithReady: trainingDone() && coachCtx().canEnhance,
+    side: (id) => { const q = R.sideById(id); return q ? R.sideState(P, q) : 0; }, petTab: () => { const b = document.querySelector('#panel .ptabs button.on'); return b ? b.dataset.tab : ''; },
+    syn: { on: syn.on, used: syn.used, train: !!synTrain, done: !!(P.pet && P.pet.synT), full: !!(P.pet && P.pet.syn >= PS.SYN.max), near: (() => { const r = world.city && world.city.petRing; return !!r && Math.hypot(P.pos.x - r[0], P.pos.z - r[2]) < 6; })() },
     selKind: () => { const e = document.querySelector('#panel .pcell .cell.sel[title]'), it = e && ITEM_BY_NAME[e.title]; return !it ? '' : it.potion ? 'potion' : it.type === 'accessory' ? 'charm' : 'other'; },
     cellOf: (k) => [...document.querySelectorAll('#panel .pcell .cell[title]')].find((e) => { const it = ITEM_BY_NAME[e.title]; return it && (k === 'potion' ? it.potion : it.type === 'accessory') && !e.closest('.pcell').classList.contains('poor'); }) || null,
   }, Date.now());
@@ -4949,6 +4966,13 @@ const G = {
   book: () => { const seen = {}, kills = {}; for (const k in P.book) { seen[k] = 1; kills[k] = P.book[k]; } return { seen, kills }; },
   mobInfo, pet: petPublic, petTrain() { startTraining(); }, petFeed() { const i = P.bag.findIndex((e) => e && (e.id === 'pet_treat' || e.id === 'pet_feast')); if (i < 0) return { ok: false, msg: 'No treats. Keeper Fen sells them in the Companion Grove.' }; const r = useItem(i); UI.badges(); saveGame(); return r; },
   petRename(name) { if (!P.pet) return; const n = String(name || '').replace(/[<>]/g, '').trim().slice(0, 14); if (n) { P.pet.name = n; buildPet(); saveGame(); } },
+  petEquip(i) { const r = R.petEquip(P, i); if (r.ok) did('petgear'); return r; },
+  petUnequip(slot) { return R.petUnequip(P, slot); },
+  petEnhance(slot) { const r = R.petEnhance(P, slot); if (r.ok) { sfx.level(); if (pet) fx.levelUp(pet.pos); } return r; },
+  petRank(id) { const r = R.petRankUp(P, id); if (r.ok) did('petsp'); return r; },
+  petRespec() { const r = R.petRespec(P); if (modal === 'ui') return r; toast(r.msg, r.ok ? '#9fe0ff' : '#ff9a9a'); if (!r.ok) { sfx.error(); return r; } sfx.level(); recalc(); UI.badges(); saveGame(); if (modal === 'menu') closeModal(); return r; },
+  synInfo: () => (P.pet ? { on: syn.on, left: syn.t, dur: PS.synDuration(P.pet), training: !!synTrain, why: synBlock() } : null),
+  synTrain() { startSynTraining(); },
   petToggle() { if (!P.pet) return; P.pet.out = !P.pet.out; buildPet(); recalc(); saveGame(); toast(P.pet.out ? `${P.pet.name} is by your side` : `${P.pet.name} is resting at the Grove`, '#9fe0ff'); },
   wardrobeAway,
   onOpen() { modal = 'ui'; exitLock(); }, onClose() { if (modal === 'ui') modal = null; P.safeT = Math.max(P.safeT, 0.5); },
@@ -5335,6 +5359,7 @@ function openGM() {
     { label: 'Pass all four temple trials', desc: 'Learn every element and Awaken', btn: 'Pass', fn: () => { for (const e of ELEM_ORDER) R.passTrial(P, e); done('All elements learned'); } },
     { label: `Wings tier: ${ST.wing && ST.wing.t ? ST.wing.t : 'none'}`, desc: 'Wear the next wings (1 double jump, 2 glide, 3 fly, 4 fly forever)', btn: 'Next', fn: () => { const t = ((ST.wing && ST.wing.t) || 0) % 4 + 1; P.equip.wings = { id: D.WING_TIERS[t].id, enh: 0 }; done('Wings tier ' + t); } },
     { label: 'Companion +5 levels', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one first', btn: '+5', enabled: !!P.pet, fn: () => { for (let i = 0; i < 5; i++) R.petGainXp(P, D.petNeed(P.pet.lvl)); buildPet(); done('Companion level ' + P.pet.lvl); } },
+    { label: 'Fill the Synergy bar', desc: P.pet ? `${P.pet.name}: ${Math.floor(P.pet.syn || 0)}%` : 'Adopt a Companion first', btn: 'Fill', enabled: !!P.pet, fn: () => { if (!P.pet.out) { P.pet.out = true; buildPet(); } P.pet.syn = 0; synAdd(PS.SYN.max * 2); P.pet.syn = PS.SYN.max; done('Synergy is full'); } },
     { label: 'Reset my hero to level 1', desc: 'A brand-new start for this hero (same hero, name and look). A backup is kept.', btn: 'Reset', cls: 'warn', fn: () => gmResetMine(0) },
     sec('Story'),
     ...(trainingDone() ? [] : [{ label: 'Skip the training', desc: 'Jump to the first hunt outside the city walls', btn: 'Skip', fn: () => skipTraining() }]),
@@ -5504,7 +5529,7 @@ function frame(now) {
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
-  fogReveal(dt); ACT.update(dt); updateGuide(dt); updatePet(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
+  fogReveal(dt); ACT.update(dt); updateGuide(dt); updatePet(dt); synShrinkTick(dt); petAuraTick(dt); updateSynTrain(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) {
@@ -5710,14 +5735,19 @@ function petMesh(kind, stage) {
   const g = new THREE.Group(); g.add(m); return g;
 }
 function buildPet() {
+  const was = pet && { kind: pet.kind, x: pet.pos.x, y: pet.pos.y, z: pet.pos.z, yaw: pet.yaw };
   if (pet) { scene.remove(pet.model); skyFx.removeBlob(pet.model); }
   pet = null;
+  if (syn.on && (!P.pet || !P.pet.out || mode !== 'play' || !was || was.kind !== P.pet.kind)) endSynergy(true);
   if (!P.pet || !P.pet.out || mode !== 'play') return;
   const stage = R.petStageOf(P), model = petMesh(P.pet.kind, stage);
+  petGearLook(model);
   skyFx.prepare(model); skyFx.addBlob(model, 0.3 + stage * 0.1); scene.add(model);
   const tag = nameSprite(P.pet.name, '#9fe0ff'); tag.position.y = (model.userData.h || 0.7 + stage * 0.3) + 0.45; tag.scale.multiplyScalar(0.8); model.add(tag);
   pet = { kind: P.pet.kind, stage, model, tag, pos: model.position, yaw: P.yaw, t: 0, act: 0, cds: {}, target: null, moving: false, thinkT: 0, fly: !!model.userData.fly };
   pet.pos.set(P.pos.x - 1.2, P.pos.y, P.pos.z - 1.2);
+  if (was && was.kind === pet.kind) { pet.pos.set(was.x, was.y, was.z); pet.yaw = was.yaw; }
+  if (syn.on) { pet.model.visible = false; if (syn.form) syn.form.position.copy(pet.pos); }
 }
 const petLevelName = () => (P.pet ? `${P.pet.name} (Lv ${P.pet.lvl})` : '');
 function petXp(n) {
@@ -5752,7 +5782,7 @@ function petFindTarget() {
   return best;
 }
 let lastHitMob = null;
-function petDamage(mul) { return D.petAtk(P.pet.lvl) * mul * (ST.awakened ? 1.1 : 1); }
+function petDamage(mul) { return (D.petAtk(P.pet.lvl) + PS.petGearStats(P.pet).atk) * mul * (ST.awakened ? 1.1 : 1); }
 function petHit(m, mul, o = {}) {
   if (!m || m.hp <= 0) return;
   const c = petDef(), dx = m.pos.x - pet.pos.x, dz = m.pos.z - pet.pos.z, l = Math.hypot(dx, dz) || 1, k = o.st === 'knock' ? 2.2 : 0.4;
@@ -5818,6 +5848,7 @@ function updatePet(dt) {
   if (!want) { if (pet) buildPet(); return; }
   if (!pet || pet.kind !== P.pet.kind) buildPet();
   if (!pet) return;
+  if (syn.on) { synTick(dt); return; }
   pet.t += dt; pet.act = Math.max(0, pet.act - dt * 3);
   for (const k in pet.cds) pet.cds[k] -= dt;
   pet.thinkT -= dt;
@@ -5945,29 +5976,308 @@ function petPublic() {
   const p = P.pet; if (!p) return null;
   const c = COMP[p.kind], stage = R.petStageOf(P), left = Math.max(0, Math.ceil(((p.trainAt || 0) + D.PET_TRAIN_CD * 1000 - Date.now()) / 1000));
   return { kind: p.kind, kindName: c.name, name: p.name, lvl: p.lvl, maxLvl: D.PET_MAX, xp: p.xp, need: D.petNeed(p.lvl), stage, stageName: D.PET_STAGES[stage], elem: c.elem, desc: c.desc,
-    stats: { atk: Math.round(D.petAtk(p.lvl)), ...R.petAura({ pet: { ...p, out: true } }) }, abilities: R.petAbilities(P).map((a) => ({ name: a.name, desc: a.desc, lvl: a.lvl, unlocked: a.unlocked, kind: a.kind })),
+    stats: { atk: Math.round(D.petAtk(p.lvl) + PS.petGearStats(p).atk), ...R.petAura({ pet: { ...p, out: true } }) }, abilities: R.petAbilities(P).map((a) => ({ name: a.name, desc: a.desc, lvl: a.lvl, unlocked: a.unlocked, kind: a.kind })),
     out: !!p.out, treats: R.countItem(P, 'pet_treat') + R.countItem(P, 'pet_feast'), trainReady: left === 0, trainLeft: left, training: !!training };
 }
 // companions of other heroes in the party (they just follow their hero)
 function updatePeerPets(dt) {
   for (const o of others.values()) {
-    const want = o.petK && COMP[o.petK] ? o.petK + o.petS : '';
+    const want = o.petK && COMP[o.petK] ? o.petK + o.petS + (o.petF ? 'F' : '') : '';
     if ((o.petKey || '') !== want) {
+      const at = o.pet ? o.pet.model.position.clone() : null, aura = o.pet && o.pet.aura, was = o.pet && o.pet.form;
       if (o.pet) { scene.remove(o.pet.model); skyFx.removeBlob(o.pet.model); o.pet = null; }
       o.petKey = want;
-      if (want) { const mdl = petMesh(o.petK, o.petS); skyFx.prepare(mdl); skyFx.addBlob(mdl, 0.3); scene.add(mdl); mdl.position.copy(o.pos); o.pet = { model: mdl, t: 0, act: 0, fly: !!mdl.userData.fly, yaw: 0 }; }
+      if (want) {
+        const form = !!o.petF, mdl = form ? formModel(o.petK) : petMesh(o.petK, o.petS); skyFx.prepare(mdl); skyFx.addBlob(mdl, form ? 0.6 : 0.3); scene.add(mdl); mdl.position.copy(at || o.pos);
+        o.pet = { model: mdl, t: 0, act: 0, fly: !!mdl.userData.fly, yaw: 0, form, base: mdl.scale.x, grow: form ? 0 : 1, pose: 0, poseT: 0, aura: aura || new PetAura(scene, fx.low) };
+        if (form) { const c = elemColor(COMP[o.petK].elem); fx.pillar(mdl.position.x, mdl.position.y, mdl.position.z, 1.4, c, 18); o.pet.aura.flare(1.4); }
+        else if (was) fx.burst(_a.copy(mdl.position).setY(mdl.position.y + 0.6), elemColor(COMP[o.petK].elem), 12, 4);
+      } else if (aura) aura.dispose();
     }
     const p = o.pet; if (!p) continue;
-    p.t += dt; p.act = Math.max(0, p.act - dt * 3);
-    const s = Math.sin(o.yaw), c = Math.cos(o.yaw), gx = o.pos.x + s * 1.4 + c * 1.1, gz = o.pos.z + c * 1.4 - s * 1.1, pp = p.model.position;
+    p.t += dt; p.act = p.form ? (p.act > 0 ? (p.act + dt / 0.6 >= 1 ? 0 : p.act + dt / 0.6) : 0) : Math.max(0, p.act - dt * 3);
+    const near = p.form ? 2.6 : 1.4, s = Math.sin(o.yaw), c = Math.cos(o.yaw), gx = o.pos.x + s * near + c * (near - 0.3), gz = o.pos.z + c * near - s * (near - 0.3), pp = p.model.position;
     const dx = gx - pp.x, dz = gz - pp.z, d = Math.hypot(dx, dz);
     if (d > 20) pp.set(gx, o.pos.y, gz); else if (d > 0.3) { const sp = Math.min(d * 3.5, 9); pp.x += dx / d * sp * dt; pp.z += dz / d * sp * dt; p.yaw = Math.atan2(dx, dz); }
-    const g = world.groundBelow(pp.x, o.pos.y + 2.5, pp.z), ty = p.fly ? Math.max(g, o.pos.y) + 0.4 : g > 0 ? g : o.pos.y;
+    const g = world.groundBelow(pp.x, o.pos.y + 2.5, pp.z), ty = p.fly ? Math.max(g, o.pos.y) + (p.form ? 0.25 : 0.4) : g > 0 ? g : o.pos.y;
     pp.y += (ty - pp.y) * Math.min(1, dt * 8); p.model.rotation.y = p.yaw;
-    if (MD.animatePet) MD.animatePet(p.model, p.t, d > 0.5, p.act, { time });
+    if (p.form) {
+      p.grow = Math.min(1, p.grow + dt / 0.6); p.model.scale.setScalar(p.base * (0.25 + 0.75 * (1 - Math.pow(1 - p.grow, 3))));
+      p.poseT = Math.max(0, (p.poseT || 0) - dt / 1.1); const pk = p.poseT > 0 ? Math.min(1, p.poseT * 5, (1 - p.poseT) * 8 + 0.2) : 0;
+      if (p.model.userData.anim) p.model.userData.anim(p.t, d > 0.5, p.act, pk > 0 ? { skill: p.pose, k: pk } : null);
+    } else if (MD.animatePet) MD.animatePet(p.model, p.t, d > 0.5, p.act, { time });
+    if (p.aura) { const e = COMP[o.petK].elem; p.aura.set(p.form ? Math.max(3, o.petA) : o.petA, elemColor(e), e, p.model.userData.h || 0.8); p.aura.scale(p.form ? 2.2 : 1); p.aura.update(dt, p.model, p.model.userData.h || 0.8, !o.mk || p.form); }
   }
 }
-function removePeerPet(o) { if (o && o.pet) { scene.remove(o.pet.model); skyFx.removeBlob(o.pet.model); o.pet = null; o.petKey = ''; } }
+function removePeerPet(o) { if (o && o.pet) { scene.remove(o.pet.model); skyFx.removeBlob(o.pet.model); if (o.pet.aura) o.pet.aura.dispose(); o.pet = null; o.petKey = ''; } }
+
+// ------------------------------------------------------------ Pet Synergy (docs/PET_SYNERGY.md)
+// The Synergy bar (P.pet.syn) fills from hits taken and given and is only emptied by a transformation. One tap on the
+// Companion portrait (tSyn, key X) turns the Companion into its hero form (js/petforms.js) for PS.synDuration seconds:
+// it fights by itself about once a second for 80% of the hero's hit, can't be hurt, and gives two skills (tFs1 / tFs2,
+// keys T / Y). Numbers: js/petsyn.js. Other players see the form (netState pt[2]) and its skills ('sfs' events).
+const syn = { on: false, t: 0, dur: 0, cd: [0, 0], form: null, base: 1, grow: 0, act: 0, hitDone: false, atkT: 0, thinkT: 0, target: null, pose: 0, poseT: 0, used: 0, shrink: null, hitT: -9, lastPct: 0 };
+let synTrain = null; // Synergy training in the Grove ring: { mob, done }
+const SYN_RANGED = new Set(['cinder', 'nimbus', 'glint']); // these forms fight from a few steps away
+const petAuraL = new PetAura(scene, fx.low);
+const synSkills = () => (P.pet ? PS.formSkills(P.pet.kind) : []);
+function synAdd(n) {
+  if (!P.pet || !P.pet.out || syn.on || !(n > 0)) return;
+  const a = P.pet.syn || 0; if (a >= PS.SYN.max) return;
+  const b = Math.min(PS.SYN.max, a + n * PS.synFillMul(P.pet) * (synTrain ? PS.SYN.train : 1)); P.pet.syn = b;
+  if (a < 50 && b >= 50) UI.tip('syn50');
+  if (b >= PS.SYN.max) { UI.tip('syn100'); sfx.level(); floatText(_a.set(P.pos.x, P.pos.y + 2.6, P.pos.z), 'Synergy ready!', '#ffd75e', true); const e = $('tSyn'); if (e) { e.classList.remove('on'); void e.offsetWidth; } }
+}
+// one of my hits landed (several targets of one skill count once)
+function synHit(skill) { if (time - syn.hitT < PS.SYN.hitGap) return; syn.hitT = time; synAdd(skill ? PS.SYN.skill : PS.SYN.hit); }
+const synPlaceBlocked = () => !synTrain && (inCity(P.pos.x, P.pos.z) || townAt(P.pos.x, P.pos.z, 2) >= 0);
+// why the portrait can't be tapped now ('' = it can)
+function synBlock() {
+  if (!P.pet) return 'no pet';
+  if (syn.on) return 'on';
+  if (!P.pet.out) return `Call ${P.pet.name} to your side first (Companion page).`;
+  if ((P.pet.syn || 0) < PS.SYN.max) return `Synergy ${Math.floor(P.pet.syn || 0)}%. It fills when monsters hit you and when you hit them.`;
+  if (P.riding) return 'Hop off your mount first.';
+  if (synPlaceBlocked()) return 'Nothing to fight here! Synergy works out in the world, in the arena and in the training ring.';
+  if (!pet || P.down || mode !== 'play' || modal) return 'Not now.';
+  return '';
+}
+function synTap() {
+  if (syn.on) return;
+  const why = synBlock(); if (why) { if (why !== 'no pet') { toast(why, '#ffe9a0'); sfx.error(); } return; }
+  startSynergy();
+}
+function startSynergy() {
+  const c = petDef(), col = elemColor(c.elem), x = pet.pos.x, y = pet.pos.y, z = pet.pos.z;
+  P.pet.syn = 0; did('syn');
+  Object.assign(syn, { on: true, dur: PS.synDuration(P.pet), cd: [0, 0], grow: 0, act: 0, hitDone: true, atkT: 0.7, thinkT: 0, target: null, pose: 0, poseT: 0, used: 0 });
+  syn.t = syn.dur;
+  if (syn.shrink) dropForm(syn.shrink);
+  const f = formModel(P.pet.kind); syn.form = f; syn.base = f.scale.x; f.scale.setScalar(syn.base * 0.25); f.position.set(x, y, z); f.rotation.y = pet.yaw;
+  skyFx.prepare(f); skyFx.addBlob(f, 0.6); scene.add(f);
+  pet.model.visible = false;
+  fx.pillar(x, y, z, 1.5, col, 22); fx.ring(x, y + 0.1, z, 4, col); fx.ring(x, y + 0.1, z, 2.4, 0xffffff); fx.flash(col, 0.18, 0.5); fx.levelUp(_a.set(x, y, z));
+  petAuraL.flare(1.6); sfx.ult(c.elem); shake = Math.max(shake, 0.35);
+  const short = FORM_INFO[P.pet.kind] ? FORM_INFO[P.pet.kind].name.split(',')[0] : P.pet.name;
+  banner(`${short} awakens!`, `${P.pet.name} fights for ${Math.round(syn.dur)} s`);
+  net.send({ t: 'syn', x: r2(x), y: r2(y), z: r2(z), c: col });
+  synButtons(true);
+}
+function dropForm(o) { scene.remove(o.f); skyFx.removeBlob(o.f); syn.shrink = null; }
+function endSynergy(quiet) {
+  if (!syn.on) return;
+  syn.on = false; syn.target = null;
+  const f = syn.form; syn.form = null;
+  if (f) syn.shrink = { f, t: 0.45, base: f.scale.x };
+  if (pet) { pet.model.visible = true; pet.act = 1; if (!quiet) { fx.burst(_a.set(pet.pos.x, pet.pos.y + 0.6, pet.pos.z), elemColor(petDef().elem), 14, 4); toast(`${P.pet.name} is back to normal size. The Synergy bar fills again.`, '#9fe0ff'); } }
+  synButtons(false);
+}
+function synFindTarget() {
+  if (synTrain && synTrain.mob && synTrain.mob.hp > 0) return synTrain.mob;
+  const p = pet.pos; let best = null, bd = 1e9;
+  const lh = lastHitMob && lastHitMob.hp > 0 && !lastHitMob.rival && lastHitMob.pos.distanceTo(P.pos) < 18 ? lastHitMob : null;
+  if (lh) return lh;
+  for (const m of mobs) {
+    if (m.hp <= 0 || m.burrow || m.stealth || m.rival || (m.anim & 32) || m.kind === 'totem' && !m.aggro) continue;
+    const d = m.pos.distanceTo(P.pos); if (d > 16 || Math.abs(m.pos.y - P.pos.y) > 7) continue;
+    if (!(m.aggro || time - (m.hitT || -99) < 6 || d < 9)) continue;
+    const s = d + m.pos.distanceTo(p) * 0.3; if (s < bd) { bd = s; best = m; }
+  }
+  return best;
+}
+// ---- what the form does (local: damage + visuals; formSkillFx draws the same visuals for everyone)
+const synDmg = (mul) => ST.atk * PS.formAtkMul(P.pet) * mul;
+function synHitMob(m, mul, kx = 0, kz = 0, o = {}) { if (m && m.hp > 0) hitMob(m, synDmg(mul), kx, kz, { elem: petDef().elem, pet: true, form: true, skill: !!o.skill }); }
+function synAttack(tgt) {
+  const c = petDef(), col = elemColor(c.elem), from = _a.set(pet.pos.x, pet.pos.y + 1.4, pet.pos.z), to = _b.set(tgt.pos.x, tgt.pos.y + tgt.h * 0.5, tgt.pos.z);
+  const dx = tgt.pos.x - pet.pos.x, dz = tgt.pos.z - pet.pos.z, l = Math.hypot(dx, dz) || 1;
+  if (SYN_RANGED.has(P.pet.kind)) { fx.beam(from, to, col, 0.22); fx.elemHit(to, c.elem, 0.8); }
+  else fx.elemHit(to, c.elem, 1.2);
+  synHitMob(tgt, 1, dx / l * 0.6, dz / l * 0.6);
+  sfx.swing();
+}
+const v3a = (v) => [r2(v.x), r2(v.y), r2(v.z)];
+function formSkillFx(k, a, b, elem, R = 3) {
+  const col = elemColor(elem), A = { x: a[0], y: a[1], z: a[2] }, B = { x: b[0], y: b[1], z: b[2] };
+  switch (k) {
+    case 'quake': fx.mobFx('spikes', { a, b, elem: 'earth', h: 1.4 }); later(0.3, () => { fx.skill('nova', { pos: b, r: 4.5, elem, rank: R }); fx.mobFx('slam', { pos: b, r: 4.5, color: col }); }); break;
+    case 'wall': fx.skill('buff', { pos: a, r: 8, dur: 5, elem, rank: R }); fx.ring(A.x, A.y, A.z, 8, col); fx.pillar(A.x, A.y, A.z, 1.2, col, 6); break;
+    case 'lance': fx.skill('dash', { pos: [a[0], a[1] + 1, a[2]], to: [b[0], b[1] + 1, b[2]], elem, rank: R }); fx.burst(B, col, 16, 6); fx.ring(B.x, B.y, B.z, 3, 0xffffff); break;
+    case 'dawn': fx.skill('heal', { pos: a, r: 10, dur: 1.6, elem, rank: R }); fx.pillar(A.x, A.y, A.z, 1.6, 0xfff0a0, 16); fx.ring(A.x, A.y, A.z, 10, 0xfff0a0); break;
+    case 'volley': fx.skill('volley', { pos: [a[0], a[1] + 1.4, a[2]], dir: [b[0] - a[0], 0.15, b[2] - a[2]], elem, rank: R }); break;
+    case 'blaze': fx.skill('cast', { pos: a, elem, rank: 5 }); fx.mobFx('strike', { pos: b, r: 2, color: col }); fx.ring(B.x, B.y, B.z, 2.4, col); break;
+    case 'fists': fx.skill('spin', { pos: a, r: 2.2, dur: 0.9, elem, rank: R }); fx.burst(B, col, 18, 5); break;
+    case 'erupt': fx.skill('nova', { pos: a, r: 6, elem, rank: 5 }); fx.mobFx('nova', { pos: a, r: 6, elem }); break;
+    case 'thunder': fx.skill('chain', { pts: [[a[0], a[1] + 2.6, a[2]], ...(Array.isArray(b[3]) ? b[3] : [b.slice(0, 3)])], elem, rank: 5 }); fx.mobFx('strike', { pos: b, r: 2, color: 0xfff6a0 }); break;
+    case 'gale': fx.skill('nova', { pos: a, r: 6, elem, rank: R }); fx.mobFx('whirl', { pos: a, dir: [0, 0, 1], sp: 0, dur: 1.2, r: 3, elem }); fx.skill('heal', { pos: a, r: 10, dur: 5, elem, rank: 2 }); break;
+    case 'tidal': fx.skill('nova', { pos: a, r: 6, elem, rank: 5 }); fx.mobFx('shockwave', { pos: a, r: 6, sp: 10, elem }); break;
+    case 'fortress': fx.skill('buff', { pos: a, r: 10, dur: 2, elem, rank: R }); fx.ring(A.x, A.y, A.z, 10, col); fx.mobFx('heal', { pos: a, color: col }); break;
+    case 'prism': fx.skill('beam', { pos: [a[0], a[1] + 1.5, a[2]], dir: [b[0] - a[0], b[1] + 0.8 - a[1] - 1.5, b[2] - a[2]], len: Math.min(16, Math.hypot(b[0] - a[0], b[2] - a[2]) + 1.5), w: 1, elem, rank: 5 }); break;
+    case 'dazzle': fx.skill('nova', { pos: a, r: 6, elem, rank: 5 }); fx.flash(0xffffff, 0.22, 0.4); fx.pillar(A.x, A.y, A.z, 1, 0xe8d8ff, 12); break;
+    case 'fangs': fx.skill('dash', { pos: [a[0], a[1] + 1, a[2]], to: [b[0], b[1] + 1, b[2]], elem, rank: R }); fx.mobFx('freeze', { pos: b }); break;
+    case 'howl': fx.mobFx('howl', { pos: [a[0], a[1] + 2, a[2]], r: 6.5 }); fx.mobFx('spikes', { a, b: [a[0] + (b[0] - a[0]) * 1.4, a[1], a[2] + (b[2] - a[2]) * 1.4], elem: 'water', h: 1.2 }); fx.skill('nova', { pos: a, r: 6.5, elem, rank: R }); break;
+  }
+}
+function foesNear(p, r) { const out = []; for (const m of mobs) if (m.hp > 0 && !m.rival && !(m.anim & 32) && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < r + m.r && Math.abs(m.pos.y - p.y) < 5) out.push(m); return out; }
+function synSkill(n) {
+  if (!syn.on || !pet || P.down) return;
+  const sk = synSkills()[n - 1]; if (!sk || syn.cd[n - 1] > 0) return;
+  const c = petDef(), e = c.elem, mul = PS.formSkillMul(P.pet, n), here = pet.pos;
+  let tgt = syn.target && syn.target.hp > 0 ? syn.target : synFindTarget();
+  if (!tgt && (sk.mul && !['erupt', 'gale', 'tidal', 'howl', 'dazzle'].includes(sk.k))) { toast('No monster to hit!', '#ffe9a0'); return; }
+  syn.cd[n - 1] = sk.cd; syn.pose = sk.pose; syn.poseT = 1; syn.used |= n; syn.act = 0;
+  if (tgt) pet.yaw = Math.atan2(tgt.pos.x - here.x, tgt.pos.z - here.z);
+  const a = v3a(here), b = tgt ? v3a(tgt.pos) : [a[0] + Math.sin(pet.yaw) * 4, a[1], a[2] + Math.cos(pet.yaw) * 4];
+  floatText(_a.set(here.x, here.y + 3.2, here.z), sk.name + '!', elemCss(e), true); sfx.skill(e, 'nova');
+  const away = (m, k) => { const dx = m.pos.x - here.x, dz = m.pos.z - here.z, l = Math.hypot(dx, dz) || 1; return [dx / l * k, dz / l * k]; };
+  const stun = (m, s) => { if (m.mine && !m.still) m.stunT = Math.max(m.stunT || 0, m.big ? s * 0.35 : s); };
+  const party = (r) => [...others.values()].some((o) => isMate(o) && o.pos.distanceTo(P.pos) < r);
+  switch (sk.k) {
+    case 'quake': later(0.3, () => { for (const m of foesNear(tgt.pos, sk.r)) { synHitMob(m, sk.mul * mul, ...away(m, 1.2), { skill: true }); stun(m, sk.stun); } shake = Math.max(shake, 0.4); sfx.slam(tgt.pos.x, tgt.pos.z); }); break;
+    case 'wall': { const g = Math.min(0.75, sk.guard * mul); R.addBuff(P, 'guard', g, sk.dur); recalc(); fx.aura(P.model, 'guard', elemColor(e), sk.dur); net.send({ t: 'buff', x: a[0], y: a[1], z: a[2], r: 10, d: sk.dur, b: { guard: g } }); floatText(_b.set(P.pos.x, P.pos.y + 2.4, P.pos.z), 'Stone Wall!', '#cfe8ff'); break; }
+    case 'lance': { const d0 = tgt.pos.clone(); pet.pos.lerp(d0, 0.75); for (const m of foesNear(d0, 3)) synHitMob(m, sk.mul * mul, ...away(m, sk.knock), { skill: true }); sfx.boom(); break; }
+    case 'dawn': { const h = sk.heal * mul; heal(P.maxHp * h); fx.aura(P.model, 'heal', 0xfff0a0, 1.4); net.send({ t: 'heal', x: a[0], z: a[2], r: 10, p: r2(Math.min(0.6, h)) }); break; }
+    case 'volley': for (let i = 0; i < sk.n; i++) later(i * 0.07, () => {
+      if (!tgt || tgt.hp <= 0) return; const fr = _a.set(pet.pos.x + rand(-0.6, 0.6), pet.pos.y + 1.6 + rand(0, 0.8), pet.pos.z + rand(-0.6, 0.6)), to = _b.set(tgt.pos.x + rand(-0.5, 0.5), tgt.pos.y + tgt.h * 0.5, tgt.pos.z + rand(-0.5, 0.5)), dir = to.clone().sub(fr), dist = dir.length(); dir.normalize();
+      spawnProj({ x: fr.x, y: fr.y, z: fr.z, vx: dir.x * 30, vy: dir.y * 30, vz: dir.z * 30, c: elemColor(e), st: 'arrow', life: dist / 30 }); net.send({ t: 'proj', p: [r2(fr.x), r2(fr.y), r2(fr.z), r2(dir.x * 30), r2(dir.y * 30), r2(dir.z * 30)], c: elemColor(e), g: 0, r: 0, s: 1, l: r2(dist / 30) });
+      const m = tgt; later(dist / 30, () => { synHitMob(m, sk.mul * mul, 0, 0, { skill: true }); if (m.mine && m.hp > 0) { m.burnT = 3.2; m.burnD = Math.max(m.burnD || 0, synDmg(0.08)); } });
+    }); break;
+    case 'blaze': synHitMob(tgt, sk.mul * mul, 0, 0, { skill: true }); tgt.blazeT = time + sk.dur; tgt.blazeK = 1 + sk.amp * mul; floatText(_b.set(tgt.pos.x, tgt.pos.y + tgt.h + 1, tgt.pos.z), 'Blazing!', '#ff9a3c', true); if (tgt.mine) { tgt.burnT = sk.dur; tgt.burnD = Math.max(tgt.burnD || 0, synDmg(0.1)); } fx.aura(tgt.model, 'burn', 0xff7a2c, sk.dur); break;
+    case 'fists': { pet.pos.lerp(tgt.pos, 0.4); for (let i = 0; i < sk.n; i++) later(i * 0.11, () => { if (tgt.hp > 0) { synHitMob(tgt, sk.mul * mul, 0, 0, { skill: true }); fx.elemHit(_a.set(tgt.pos.x, tgt.pos.y + tgt.h * 0.5, tgt.pos.z), e, 0.8); } }); if (tgt.mine) { tgt.burnT = 3.2; tgt.burnD = Math.max(tgt.burnD || 0, synDmg(0.1)); } break; }
+    case 'erupt': for (const m of foesNear(here, sk.r)) { synHitMob(m, sk.mul * mul, ...away(m, 1), { skill: true }); if (m.mine) { m.burnT = 4; m.burnD = Math.max(m.burnD || 0, synDmg(0.12)); } } shake = Math.max(shake, 0.4); sfx.boom(); break;
+    case 'thunder': { const pts = [], hit = new Set(); let cur = tgt; for (let i = 0; i < sk.n && cur; i++) { hit.add(cur); synHitMob(cur, sk.mul * mul, 0, 0, { skill: true }); pts.push(v3a(_c.set(cur.pos.x, cur.pos.y + cur.h * 0.5, cur.pos.z))); let nx = null, nd = 8; for (const m of mobs) if (!hit.has(m) && m.hp > 0 && !m.rival) { const d = m.pos.distanceTo(cur.pos); if (d < nd) { nd = d; nx = m; } } cur = nx; } b[3] = pts; sfx.strike(tgt.pos.x, tgt.pos.z); break; }
+    case 'gale': { for (const m of foesNear(here, sk.r)) synHitMob(m, 0.6 * mul, ...away(m, 3.5), { skill: true }); const rg = sk.heal * mul / sk.dur; R.addBuff(P, 'regen', rg, sk.dur); recalc(); fx.aura(P.model, 'heal', 0x9fffd8, sk.dur); net.send({ t: 'buff', x: a[0], y: a[1], z: a[2], r: 10, d: sk.dur, b: { regen: r2(rg) } }); break; }
+    case 'tidal': for (const m of foesNear(here, sk.r)) { synHitMob(m, sk.mul * mul, ...away(m, 1.5), { skill: true }); if (m.mine) m.chillT = Math.max(m.chillT || 0, 4); } sfx.boom(); break;
+    case 'fortress': { const s = P.maxHp * sk.shield * mul; P.barrier = Math.max(P.barrier || 0, s); P.barrierT = 8; fx.aura(P.model, 'shield', elemColor(e), 8); floatText(_b.set(P.pos.x, P.pos.y + 2.4, P.pos.z), 'Shell Fortress!', '#cfe8ff'); net.send({ t: 'psh', x: a[0], z: a[2], r: 10, p: r2(Math.min(0.6, sk.shield * mul)) }); break; }
+    case 'prism': for (let i = 0; i < sk.n; i++) later(0.15 + i * 0.16, () => { if (!pet) return; const o = _c.set(pet.pos.x, pet.pos.y + 1.5, pet.pos.z), d = _d.set(tgt.pos.x - o.x, tgt.pos.y + tgt.h * 0.5 - o.y, tgt.pos.z - o.z).normalize(); for (const m of mobs) { if (m.hp <= 0 || m.rival) continue; _b.set(m.pos.x - o.x, m.pos.y + m.h / 2 - o.y, m.pos.z - o.z); const t = _b.dot(d); if (t < 0 || t > sk.len) continue; if (_b.addScaledVector(d, -t).length() < m.r + 0.7) synHitMob(m, sk.mul * mul, d.x * 0.4, d.z * 0.4, { skill: true }); } }); break;
+    case 'dazzle': for (const m of foesNear(here, sk.r)) { synHitMob(m, sk.mul * mul, 0, 0, { skill: true }); stun(m, sk.stun); } for (let i = 0; i < 4; i++) P.cds[i] = 0; floatText(_b.set(P.pos.x, P.pos.y + 2.4, P.pos.z), 'Cooldowns ready!', '#e0c8ff', true); break;
+    case 'fangs': pet.pos.lerp(tgt.pos, 0.5); for (let i = 0; i < sk.n; i++) later(i * 0.14, () => { if (tgt.hp > 0) synHitMob(tgt, sk.mul * mul, 0, 0, { skill: true }); }); later(sk.n * 0.14, () => { if (tgt.hp > 0 && tgt.mine) { stun(tgt, sk.freeze); tgt.chillT = Math.max(tgt.chillT || 0, 4); } floatText(_b.set(tgt.pos.x, tgt.pos.y + tgt.h + 1, tgt.pos.z), 'Frozen!', '#bfe8ff', true); }); break;
+    case 'howl': later(0.25, () => { for (const m of foesNear(here, sk.r)) { synHitMob(m, sk.mul * mul, 0, 0, { skill: true }); if (m.mine) m.chillT = Math.max(m.chillT || 0, 5); } }); break;
+  }
+  formSkillFx(sk.k, a, b, e); net.send({ t: 'sfs', k: sk.k, n, a, b, e });
+  if (party(12) && (sk.k === 'wall' || sk.k === 'dawn' || sk.k === 'gale' || sk.k === 'fortress')) toast('Your friends nearby get it too!', '#9fe8a0');
+  if (syn.used === 3 && P.pet && !P.pet.synT) { P.pet.synT = 1; toast('Both Synergy skills used!', '#7dff8a'); sfx.coin(); if (synTrain) synTrain.done = true; UI.badges(); saveGame(); }
+  synHud(true);
+}
+// the form, every frame while it lasts (called from updatePet instead of the Companion's own fighting)
+function synTick(dt) {
+  const f = syn.form; if (!f) { endSynergy(true); return; }
+  syn.t -= dt; syn.cd[0] = Math.max(0, syn.cd[0] - dt); syn.cd[1] = Math.max(0, syn.cd[1] - dt);
+  if (syn.t <= 0 || P.down || !P.pet || !P.pet.out || P.riding || synPlaceBlocked()) { endSynergy(); return; }
+  pet.t += dt; syn.grow = Math.min(1, syn.grow + dt / 0.6);
+  syn.thinkT -= dt; if (syn.thinkT <= 0) { syn.thinkT = 0.25; syn.target = synFindTarget(); }
+  const tgt = syn.target && syn.target.hp > 0 ? syn.target : null, fr = f.userData.r || 0.7, ranged = SYN_RANGED.has(P.pet.kind);
+  let gx, gz;
+  if (tgt) { const dx = pet.pos.x - tgt.pos.x, dz = pet.pos.z - tgt.pos.z, l = Math.hypot(dx, dz) || 1, keep = ranged ? 5.5 : (tgt.r || 0.5) + fr + 0.5; gx = tgt.pos.x + dx / l * keep; gz = tgt.pos.z + dz / l * keep; }
+  else { const s = Math.sin(P.yaw), c = Math.cos(P.yaw); gx = P.pos.x + s * 1.2 + c * 2; gz = P.pos.z + c * 1.2 - s * 2; }
+  const dx = gx - pet.pos.x, dz = gz - pet.pos.z, dist = Math.hypot(dx, dz);
+  let moving = false;
+  if (Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) > 24) pet.pos.set(P.pos.x - Math.sin(P.yaw) * 2, P.pos.y, P.pos.z - Math.cos(P.yaw) * 2);
+  else if (dist > 0.4) { const sp = Math.min(dist * 3.5, 9.5 * (ST.speed || 1)); pet.pos.x += dx / dist * sp * dt; pet.pos.z += dz / dist * sp * dt; moving = sp > 0.8; if (!syn.poseT) pet.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - pet.yaw), Math.cos(Math.atan2(dx, dz) - pet.yaw)) * Math.min(1, dt * 9); }
+  if (tgt && (!moving || syn.act > 0)) pet.yaw += Math.atan2(Math.sin(Math.atan2(tgt.pos.x - pet.pos.x, tgt.pos.z - pet.pos.z) - pet.yaw), Math.cos(Math.atan2(tgt.pos.x - pet.pos.x, tgt.pos.z - pet.pos.z) - pet.yaw)) * Math.min(1, dt * 12);
+  const ground = world.groundBelow(pet.pos.x, Math.max(pet.pos.y, P.pos.y) + 2.5, pet.pos.z), ty = (ground > 0 ? ground : P.pos.y) + (f.userData.fly ? 0.25 : 0);
+  pet.pos.y += (ty - pet.pos.y) * Math.min(1, dt * 10);
+  // basic attack about once a second; it lands at the strike frame of the pose
+  syn.atkT -= dt;
+  if (syn.act > 0) { syn.act += dt / 0.6; if (!syn.hitDone && syn.act >= 0.55) { syn.hitDone = true; if (tgt) synAttack(tgt); } if (syn.act >= 1) syn.act = 0; }
+  if (tgt && syn.atkT <= 0 && syn.poseT <= 0 && !modal) { const reach = ranged ? 10 : (tgt.r || 0.5) + fr + 1.4; if (Math.hypot(tgt.pos.x - pet.pos.x, tgt.pos.z - pet.pos.z) < reach) { syn.atkT = PS.SYN.atkEvery; syn.act = 0.01; syn.hitDone = false; net.send({ t: 'pa', k: 2 }); } }
+  syn.poseT = Math.max(0, syn.poseT - dt / 1.1);
+  const pk = syn.poseT > 0 ? Math.min(1, syn.poseT * 5, (1 - syn.poseT) * 8 + 0.2) : 0;
+  f.position.copy(pet.pos); f.rotation.y = pet.yaw;
+  const g = syn.grow < 1 ? 0.25 + 0.75 * (1 - Math.pow(1 - syn.grow, 3)) + Math.sin(syn.grow * Math.PI) * 0.12 : 1; f.scale.setScalar(syn.base * g);
+  if (f.userData.anim) f.userData.anim(pet.t, moving, syn.act, pk > 0 ? { skill: syn.pose, k: pk } : null);
+}
+function synShrinkTick(dt) {
+  const s = syn.shrink; if (!s) return;
+  s.t -= dt; const k = Math.max(0, s.t / 0.45); s.f.scale.setScalar(s.base * (0.2 + 0.8 * k));
+  if (pet) s.f.position.copy(pet.pos);
+  if (s.t <= 0) dropForm(s);
+}
+// HUD: the bar, the portrait button and the two skill buttons
+let synKey = '';
+function synButtons(on) {
+  for (const n of [1, 2]) {
+    const el = $('tFs' + n), sk = synSkills()[n - 1]; if (!el) continue;
+    show('tFs' + n, on && !!sk);
+    if (on && sk) { el.querySelector('b').textContent = sk.name; el.querySelector('.ic').innerHTML = `<span class="svi">${IC.elemIcon(petDef().elem)}</span>`; el.style.setProperty('--sc', elemCss(petDef().elem)); el.title = sk.desc; }
+  }
+}
+function synHud(force) {
+  const p = P.pet, has = !!p && mode === 'play';
+  const bar = $('synBar'), btn = $('tSyn'); if (!bar || !btn) return;
+  const pct = !has ? 0 : syn.on ? syn.t / (syn.dur || 1) * 100 : p.syn || 0, full = has && !syn.on && (p.syn || 0) >= PS.SYN.max;
+  const blocked = has && !syn.on && full && !!synBlock();
+  const key = [has, p && p.out, p && p.kind, Math.round(pct * 2), full, syn.on, blocked, syn.on ? Math.ceil(syn.t) : 0, syn.cd.map((c) => Math.ceil(c * 4)).join()].join('|');
+  if (!force && key === synKey) return; synKey = key;
+  show('synBar', has); show('tSyn', has && !!p.out && !P.riding);
+  if (!has) { show('tFs1', false); show('tFs2', false); return; }
+  const col = elemCss(COMP[p.kind].elem);
+  if (bar.dataset.k !== p.kind) { bar.dataset.k = btn.dataset.k = p.kind; bar.style.setProperty('--sc', col); btn.style.setProperty('--sc', col); btn.querySelector('.face').innerHTML = `<span class="svi">${IC.petIcon(p.kind)}</span>`; }
+  $('synFill').style.width = (syn.on ? pct : p.syn || 0).toFixed(1) + '%';
+  setText('synTxt', syn.on ? `SYNERGY ${Math.ceil(syn.t)}s` : `SYNERGY ${Math.floor(p.syn || 0)}%`);
+  setCls(bar, 'full', full); setCls(bar, 'on', syn.on);
+  btn.style.setProperty('--p', pct.toFixed(1));
+  setCls(btn, 'full', full && !blocked); setCls(btn, 'timer', syn.on); setCls(btn, 'no', blocked);
+  btn.querySelector('b').textContent = syn.on ? Math.ceil(syn.t) + 's' : full ? (blocked ? 'FULL' : 'TAP!') : Math.floor(p.syn || 0) + '%';
+  btn.title = syn.on ? `${p.name}'s Synergy form: ${Math.ceil(syn.t)} s left` : full ? 'Synergy is full! Tap to transform' : `Synergy ${Math.floor(p.syn || 0)}%`;
+  if (syn.on) synSkills().forEach((sk, i) => { const el = $('tFs' + (i + 1)); if (!el) return; el.style.setProperty('--cd', (syn.cd[i] / sk.cd).toFixed(3)); setCls(el, 'ready', syn.cd[i] <= 0); });
+}
+// ---- Synergy training: a practice dummy in the Grove ring that hits back softly; the bar fills five times faster
+function synTrainOn() { const q = R.sideById('petsyn'); return !!q && R.sideState(P, q) === 1; }
+function startSynTraining() {
+  if (!P.pet) { toast('You have no Companion yet.'); return; }
+  const ring = world.city && world.city.petRing; if (!ring) { toast('The training ring is in the Companion Grove.'); return; }
+  if (Math.hypot(P.pos.x - ring[0], P.pos.z - ring[2]) > 12) { toast('Go to the training ring in the Companion Grove first.', '#9fe0ff'); return; }
+  if (training || synTrain) { toast('Finish this training first!', '#9fe0ff'); return; }
+  if (!P.pet.out) { P.pet.out = true; buildPet(); }
+  if (UI.isOpen()) UI.close(); if (modal === 'menu') closeModal();
+  synTrain = { mob: null, done: false }; synDummy();
+  banner('Synergy training!', 'Fight the dummy: the Synergy bar fills fast'); stinger('quest');
+}
+function synDummy() {
+  const ring = world.city.petRing, x = ring[0] + rand(-1.5, 1.5), z = ring[2] + rand(-1.5, 1.5);
+  const m = makeMob(0, 1, x, groundAt(x, ring[1] + 4, z), z, true, net.id + ':sd' + (++mobSeq), null, { lvl: Math.max(1, P.level), bound: true });
+  m.synDummy = true; m.aggro = true; m.home.set(x, ring[1], z); m.atkCd = 2; m.xp = 0; m.coins = 0;
+  m.dmg = Math.max(1, Math.round(P.maxHp * 0.03)); m.maxHp = m.hp = Math.max(m.maxHp, Math.round(ST.atk * 300));
+  fx.pillar(x, ring[1], z, 1, 0x9fe0ff, 12); synTrain.mob = m;
+}
+function updateSynTrain(dt) {
+  if (!synTrain) return;
+  const ring = world.city && world.city.petRing, m = synTrain.mob;
+  if (!ring || mode !== 'play' || P.down || Math.hypot(P.pos.x - ring[0], P.pos.z - ring[2]) > 18) { endSynTrain(false); return; }
+  if (synTrain.done && !syn.on) { endSynTrain(true); return; }
+  if (!m || m.hp <= 0 || !mobs.includes(m)) { synDummy(); return; }
+  if (m.hp < m.maxHp * 0.4) m.hp = m.maxHp;
+  const dx = m.pos.x - ring[0], dz = m.pos.z - ring[2], l = Math.hypot(dx, dz); if (l > 5.5) { m.pos.x = ring[0] + dx / l * 5.5; m.pos.z = ring[2] + dz / l * 5.5; }
+}
+function endSynTrain(won) {
+  const t = synTrain; if (!t) return; synTrain = null;
+  if (t.mob && mobs.includes(t.mob)) { fx.burst(t.mob.pos, 0x9fe0ff, 10, 3); removeMob(t.mob); }
+  if (won) { banner('Synergy training complete!', `Tell Keeper Fen what ${P.pet ? P.pet.name : 'your Companion'} can do`); stinger('quest'); sfx.level(); UI.badges(); saveGame(); }
+  else toast('Synergy training stopped.', '#9fe0ff');
+}
+// the Companion's collar and charm show on the pet model (cheap: a ring and a gem on its head pivot)
+function petGearLook(model) {
+  const parts = model && model.userData.parts, g = P.pet && P.pet.gear; if (!parts || !parts.head || !g) return;
+  const col = (e) => { const it = e && ITEMS[e.id]; return it ? parseInt(((D.RARITY[it.rarity] || {}).css || '#d8d8d8').slice(1), 16) : 0; };
+  if (g.collar) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 5, 14).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: col(g.collar) })); c.position.set(0, -0.06, 0); parts.head.add(c); }
+  if (g.charm) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), new THREE.MeshBasicMaterial({ color: col(g.charm) })); c.position.set(0, -0.12, 0.13); parts.head.add(c); }
+}
+function petAuraTick(dt) {
+  const h = (o) => (o && o.userData.h) || 0.8;
+  if (!pet || !P.pet) { petAuraL.update(dt, null); return; }
+  const c = petDef(), tier = PS.petAuraTier(P.pet.lvl), f = syn.on ? syn.form : syn.shrink ? syn.shrink.f : null;
+  petAuraL.set(syn.on ? Math.max(3, tier) : tier, elemColor(c.elem), c.elem, h(pet.model));
+  petAuraL.scale(f ? 2.2 : 1);
+  petAuraL.update(dt, f || pet.model, f ? (f.userData.h || 2.6) : h(pet.model), !P.riding || !!f);
+}
+// other players' Synergy: the transformation flash ('syn'), form skill visuals ('sfs'), Shell Fortress shield for friends ('psh')
+function synNet(d, from) {
+  const o = others.get(from), ok = (v) => Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => Number.isFinite(+n));
+  if (d.t === 'syn') { const x = num(d.x), y = num(d.y), z = num(d.z), c = num(d.c, 0x9fe0ff); fx.pillar(x, y, z, 1.5, c, 22); fx.ring(x, y + 0.1, z, 4, c); if (Math.hypot(P.pos.x - x, P.pos.z - z) < 30) sfx.level(); return; }
+  if (d.t === 'sfs') { if (!ok(d.a) || !ok(d.b) || typeof d.k !== 'string') return; const b = d.b.slice(0, 3).map(num); if (Array.isArray(d.b[3])) b[3] = d.b[3].filter(ok).slice(0, 8).map((p) => p.slice(0, 3).map(num)); formSkillFx(d.k, d.a.slice(0, 3).map(num), b, ELEMENTS[d.e] ? d.e : 'none', 3); if (o && o.pet) { o.pet.pose = clamp(num(d.n, 1) | 0, 1, 2); o.pet.poseT = 1; } return; }
+  if (d.t === 'psh') { if (P.down || Math.hypot(P.pos.x - num(d.x), P.pos.z - num(d.z)) > clamp(num(d.r, 10), 1, 20)) return; P.barrier = Math.max(P.barrier || 0, P.maxHp * clamp(num(d.p, 0.25), 0, 0.6)); P.barrierT = 8; fx.aura(P.model, 'shield', 0x7fd0ff, 8); toast('A friend\'s Companion shields you', '#9fc0ff'); }
+}
 
 // ---- the castle: royal quests
 const ROYAL_LINES = {
@@ -5999,7 +6309,9 @@ function royalTalk(n) {
       openMenu(n.name + ' — Companion Grove', [
         { label: `${P.pet.name} the ${petDef().name}`, desc: `Level ${P.pet.lvl} ${D.PET_STAGES[R.petStageOf(P)]}`, btn: 'Companion', fn: () => openUI('pet') },
         { label: 'Training ring', desc: 'Chase the glowing targets together for a big burst of companion XP (every 10 minutes)', btn: 'Train', fn: () => { closeModal(); startTraining(); } },
-        { label: 'Grove treats', desc: 'Companion treats and feasts', btn: 'Shop', fn: () => openUI('shop', { zone: 10, npc: n.name }) },
+        { label: 'Synergy training', desc: synTrain ? 'Training now: fight the dummy in the ring' : 'Fight a practice dummy in the ring: the Synergy bar fills 5 times faster', btn: 'Train', enabled: !synTrain, fn: () => { closeModal(); startSynTraining(); } },
+        { label: 'Grove shop', desc: 'Treats, feasts and Companion gear', btn: 'Shop', fn: () => openUI('shop', { zone: 10, npc: n.name }) },
+        { label: 'Reset Pet Skill Points', desc: `Get back every Pet SP so you can choose again · ${PS.respecCost(P.pet)} coins`, btn: 'Reset', enabled: PS.petSpSpent(P.pet) > 0, fn: () => G.petRespec() },
       ], `You have ${P.coins} coins.`);
       return true;
     }
@@ -6016,7 +6328,7 @@ function royalInteract(add) {
   const q = R.sideById('royal1'), st = P.side.royal1, rm = world.city && world.city.rooms && world.city.rooms.princessRoom;
   if (q && st && !st.f && rm) add(rm[0], rm[1], rm[2], 3, 'Search the princess\'s room', 'SEARCH', () => say('Princess Elara\'s room', q.found, () => { st.f = 1; stinger('quest'); toast(`${q.name}: return to ${NPC_NAMES[q.giver]}`, '#ffd75e'); UI.badges(); saveGame(); }));
   const ring = world.city && world.city.petRing;
-  if (ring && P.pet && !training) add(ring[0], ring[1], ring[2], 5, `Train with ${P.pet.name}`, 'TRAIN', startTraining);
+  if (ring && P.pet && !training && !synTrain) { if (synTrainOn() && !P.pet.synT) add(ring[0], ring[1], ring[2], 5, 'Synergy training', 'TRAIN', startSynTraining); else add(ring[0], ring[1], ring[2], 5, `Train with ${P.pet.name}`, 'TRAIN', startTraining); }
 }
 
 // network runs on a timer so the party stays alive even while the tab is in the background
@@ -6024,7 +6336,7 @@ setInterval(() => { if (mode === 'play') net.tick(0.2, netState, onNetEvents); }
 buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
 window.AOD = { arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeModal, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
-  stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
+  stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
 Object.assign(window.AOD, { tour, huntOn: () => huntOn(), tourTick: () => tourTick(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });

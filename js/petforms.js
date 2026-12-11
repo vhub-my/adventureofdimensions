@@ -1,5 +1,5 @@
 // Synergy forms: for a short time a Companion pet grows into a heroic, humanoid version of itself.
-// Design-mockup models only (not wired into the game yet).  Preview them with tools/petview.html?forms=...
+// Used by the Pet Synergy form (js/main.js, docs/PET_SYNERGY.md).  Preview them with tools/petview.html?forms=...
 //   formModel(kind) -> THREE.Group facing +Z, feet at y = 0, about 1.3x a hero's height (2.4 - 2.8 units).
 //   userData.{ kind, form, h, r, fly, parts, anim(t, moving, act, st) }
 //     act 0..1  basic attack (wind-up to 0.45, strike to 0.7, recover after)

@@ -38,7 +38,7 @@ const CSS = `
 `;
 
 // the kinds shown as filter buttons: [key, label, test(item)]
-const isPet = (it) => it.type === 'consumable' && it.use && it.use.pet;
+const isPet = (it) => it.type === 'petgear' || (it.type === 'consumable' && it.use && it.use.pet);
 const isFood = (it) => it.type === 'consumable' && !isPet(it) && !it.potion && !it.lvl && it.use && !it.use.cure && !it.use.effect && !it.use.home && !it.use.blast && (it.use.heal || it.use.buff);
 const CATS = [
   ['all', 'All', () => true],
@@ -57,7 +57,7 @@ const CATS = [
   ['seed', 'Seeds', (it) => it.type === 'seed'],
   ['block', 'Blocks', null],
 ];
-const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Charm', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', wings: 'Wings', consumable: 'Use item', material: 'Material', mount: 'Mount', seed: 'Seed' };
+const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Charm', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', wings: 'Wings', consumable: 'Use item', material: 'Material', mount: 'Mount', seed: 'Seed', petgear: 'Companion gear' };
 
 export function initGMTools(H) {
   const { UI, D, rpg } = H;

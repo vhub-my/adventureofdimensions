@@ -510,6 +510,40 @@ body.touch #hud .tc, body.touch #touch .tc { position: absolute; width: calc(var
 #tUse { --x: 120; --y: 114; --s: 56; border-color: var(--gold); background: rgba(140,100,10,.8); color: #fff6d0; box-shadow: 0 0 12px rgba(255,215,94,.6); animation: usePulse 1.2s ease-in-out infinite; }
 /* skills: one row along the bottom, between the joystick and JUMP; the Ultimate sits nearest the thumb */
 #sk3 { --x: 154; --y: -13; --s: 62; } #sk2 { --x: 220; --y: -17; --s: 54; } #sk1 { --x: 282; --y: -17; --s: 54; } #sk0 { --x: 344; --y: -17; --s: 54; }
+/* Pet Synergy (docs/PET_SYNERGY.md): the bar under the health bar, the Companion portrait button beside ATTACK (its ring
+   fills with the bar, glows when full, then counts the form down) and the two form skill buttons above the skills */
+#synBar { height: 10px; margin: 0; border: 2px solid var(--line); border-radius: 3px; background: #14183a; box-shadow: 0 0 0 1px rgba(255,215,94,.35); --sc: #d8b060; }
+#synBar > i { background: linear-gradient(90deg, var(--sc), #fff6c8); transition: width .25s; }
+#synBar > span { font-size: 9px; line-height: 7px; letter-spacing: .03em; }
+#synBar.full { animation: synGlow 1s ease-in-out infinite alternate; }
+#synBar.on > i { background: linear-gradient(90deg, #fff, var(--sc)); transition: none; }
+@keyframes synGlow { from { box-shadow: 0 0 0 1px #ffd75e, 0 0 4px #ffd75e; } to { box-shadow: 0 0 0 2px #fff, 0 0 12px #ffd75e; } }
+#synGroup { display: flex; gap: 8px; align-items: flex-end; }
+#tSyn { --sc: #d8b060; position: relative; width: 66px; height: 66px; border-radius: 50%; border: 3px solid #000; padding: 4px; background: conic-gradient(var(--sc) calc(var(--p, 0) * 1%), #2a2f55 0); cursor: pointer; touch-action: none; box-shadow: 0 3px 0 rgba(0,0,0,.45); }
+#tSyn .face { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle at 50% 40%, var(--sc), #1a2040 78%); border: 2px solid #000; overflow: hidden; pointer-events: none; }
+#tSyn .face .svi { position: absolute; inset: 4% 8% 14%; }
+#tSyn > b { position: absolute; left: 14%; right: 14%; bottom: 2px; text-align: center; font-size: 11px; font-weight: 900; line-height: 14px; border-radius: 8px; background: rgba(4,6,14,.78); color: #fff; text-shadow: 0 1px 0 #000; pointer-events: none; }
+#tSyn kbd, .fsk kbd { position: absolute; right: -4px; top: -4px; font: 800 10px/14px inherit; padding: 0 4px; border-radius: 3px; background: var(--line); border: 1px solid #5a648f; color: #dfe5ff; pointer-events: none; }
+#tSyn.full { animation: synPulse 0.9s ease-in-out infinite alternate; } #tSyn.full > b { background: #ffd75e; color: #2a1800; text-shadow: none; }
+#tSyn.timer { background: conic-gradient(#fff calc(var(--p, 0) * 1%), #2a2f55 0); } #tSyn.timer > b { background: var(--sc); color: #10131f; text-shadow: none; }
+#tSyn.no { filter: grayscale(.5) brightness(.85); }
+#tSyn.on { transform: scale(.92); }
+@keyframes synPulse { from { box-shadow: 0 0 0 2px #ffd75e, 0 0 8px #ffd75e; } to { box-shadow: 0 0 0 4px #fff, 0 0 24px #ffd75e; } }
+.fsk { --sc: #d8b060; position: relative; width: 62px; height: 62px; border-radius: 16px; border: 3px solid #000; background: linear-gradient(160deg, #3a4688, #1b2348); box-shadow: inset 0 0 0 2px var(--sc), 0 3px 0 rgba(0,0,0,.45); cursor: pointer; touch-action: none; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; text-align: center; animation: fskIn .3s; }
+.fsk::before { content: ''; position: absolute; inset: 0; z-index: 2; background: conic-gradient(transparent calc((1 - var(--cd, 0)) * 360deg), rgba(4,6,14,.78) 0); pointer-events: none; }
+.fsk .ic { position: absolute; left: 50%; top: 5px; width: 30px; height: 30px; margin-left: -15px; z-index: 1; pointer-events: none; }
+.fsk .ic .svi { width: 100%; height: 100%; display: block; }
+.fsk > b { position: relative; z-index: 3; font-size: 9.5px; line-height: 1.02; font-weight: 900; padding: 0 2px 3px; text-shadow: 0 1px 0 #000, 0 0 3px #000; pointer-events: none; }
+.fsk.ready { box-shadow: inset 0 0 0 2px var(--sc), inset 0 0 14px var(--sc), 0 0 10px var(--sc), 0 3px 0 rgba(0,0,0,.45); }
+.fsk.on { transform: scale(.9); filter: brightness(1.4); }
+@keyframes fskIn { from { transform: scale(.3); } }
+body.touch #synGroup { display: contents; }
+body.touch #tSyn { --x: 168; --y: 78; --s: 58; padding: 3px; }
+body.touch #tFs1 { --x: 284; --y: 52; --s: 50; border-radius: 50%; } body.touch #tFs2 { --x: 226; --y: 52; --s: 50; border-radius: 50%; }
+body.touch #tSyn kbd, body.touch .fsk kbd { display: none; }
+body.touch .fsk .ic { top: 50%; width: 56%; height: 56%; margin: 0; left: 50%; transform: translate(-50%, -62%); }
+body.touch .fsk > b { font-size: 8px; padding-bottom: 2px; }
+body.touch #synBar { height: 7px; border-width: 1px; } body.touch #synBar > span { display: none; }
 @keyframes usePulse { 0%, 100% { box-shadow: 0 0 8px rgba(255,215,94,.5); } 50% { box-shadow: 0 0 18px 3px rgba(255,215,94,.85); } }
 
 /* phone / touch layout */
@@ -833,6 +867,16 @@ button.armed { animation: armed .5s ease-in-out infinite; } @keyframes armed { 5
 .rng.near { background: #e8845a; color: #2a1004; } .rng.far { background: #7cc4ee; color: #08202e; }
 /* companion */
 .pn-pet { grid-template-columns: minmax(190px, .85fr) minmax(220px, 1.15fr); } .pn-pet.one { grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center; }
+/* Companion page tabs (Gear / Skills / Aura / Synergy) and the smith's Companion gear card */
+.ptabs { margin-bottom: 4px; } .ptabs button { padding: 0 6px; font-size: 12px; min-height: 40px; position: relative; } .ptabs button .dot { position: absolute; top: 4px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #ff5a4a; box-shadow: 0 0 0 2px #1d2444; }
+.lrow.pgear, .lrow.prank, .lrow.ptier { gap: 8px; min-height: 50px; padding: 4px 6px; border-left: 4px solid var(--rc, #4b58a8); } .lrow.pgear .cell, .lrow.pgear .ico { flex: none; width: 40px; height: 40px; }
+.lrow.pgear .mid .sub, .lrow.prank .mid .sub, .lrow.ptier .mid .sub { display: block; white-space: normal; line-height: 1.15; } .lrow .sub.bad { color: #ff9a8a; }
+.lrow.pgear button, .lrow.prank button { flex: none; min-height: 44px; min-width: 64px; padding: 0 10px; font-size: 13px; }
+.lrow.prank .pips { flex: none; } .lrow.prank.locked { opacity: .6; } .lrow.ptier { border-left-color: #6a76b8; } .lrow.ptier.cur { border-left-color: #ffd75e; background: rgba(255, 215, 94, .1); } .lrow.ptier.locked { opacity: .55; }
+.pslot { display: grid; place-items: center; width: 40px; height: 40px; font-weight: 900; color: #8a93b8; border: 2px dashed #4b58a8; border-radius: 8px; flex: none; }
+.spbox { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; margin: 2px 0 4px; border-radius: 10px; background: rgba(159, 224, 255, .12); } .spbox b { font-size: 26px; color: #9fe0ff; }
+.pn-smith.petg { grid-template-columns: 1fr 1fr 1.25fr; } .pforge { gap: 4px; } .pforge .lrow.pgear { flex-wrap: wrap; } .pforge .lrow.pgear .mid { flex: 1 1 120px; }
+.pforge .scroll { min-height: 0; } .pforge .lrow.pgear .mid .sub + .sub { margin-top: 1px; }
 .petpor { flex: 1 1 auto; min-height: 84px; max-height: 220px; height: auto; }
 .petpor .pbig { position: absolute; left: 50%; top: 46%; height: 82%; aspect-ratio: 1; transform: translate(-50%, -50%); filter: drop-shadow(0 3px 0 rgba(0,0,0,.45)); animation: petBob 2.4s ease-in-out infinite; }
 .petpor .pbig.away { filter: grayscale(.6) brightness(.75) drop-shadow(0 3px 0 rgba(0,0,0,.45)); animation: none; }
@@ -1048,7 +1092,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
       "./js/levelaura.js": "./js/levelaura.js?v=dev", "./js/arguide.js": "./js/arguide.js?v=dev",
       "./js/coach.js": "./js/coach.js?v=dev",
       "./js/tour.js": "./js/tour.js?v=dev", "./js/arena.js": "./js/arena.js?v=dev", "./js/arenabeasts.js": "./js/arenabeasts.js?v=dev", "./js/arenatech.js": "./js/arenatech.js?v=dev", "./js/arenamyth.js": "./js/arenamyth.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
-      "./js/wings.js": "./js/wings.js?v=dev", "./js/sfx.js": "./js/sfx.js?v=dev" } }</script>
+      "./js/wings.js": "./js/wings.js?v=dev", "./js/petsyn.js": "./js/petsyn.js?v=dev", "./js/petaura.js": "./js/petaura.js?v=dev", "./js/petforms.js": "./js/petforms.js?v=dev", "./js/sfx.js": "./js/sfx.js?v=dev" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -1062,6 +1106,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
         <div id="heroMain">
           <div id="nameRow"><span id="pName">Hero</span><span id="pTitle"></span></div>
           <div class="bar" id="hpBar"><i id="hpLag"></i><i id="hpFill"></i><span id="hpText"></span></div>
+          <div class="bar hidden" id="synBar" title="Synergy"><i id="synFill"></i><span id="synTxt"></span></div>
           <div class="bar" id="xpBar"><i id="xpFill"></i></div>
           <div id="shards" title="Guardian shards"></div>
         </div>
@@ -1101,6 +1146,11 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
     </div>
     <div id="hotbar"></div>
     <div id="potBelt" class="hidden"></div>
+    <div id="synGroup">
+      <div id="tFs1" class="fsk tc hidden" role="button" aria-label="Synergy skill 1"><span class="ic"></span><b></b><kbd>Y</kbd></div>
+      <div id="tFs2" class="fsk tc hidden" role="button" aria-label="Synergy skill 2"><span class="ic"></span><b></b><kbd>U</kbd></div>
+      <div id="tSyn" class="tc hidden" role="button" aria-label="Synergy: transform your Companion"><span class="face"></span><b></b><kbd>T</kbd></div>
+    </div>
   </div>
   <div id="deskInfo"></div>
   <div id="floats"></div>
