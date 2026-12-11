@@ -67,7 +67,7 @@ try {
             }
             aod_hit('reg:ip:' . aod_ip());
             $uid = (int)$db->lastInsertId();
-            aod_out(['ok' => 1, 'token' => aod_new_session($uid), 'user' => $u, 'pid' => aod_pid($uid)]);
+            aod_out(['ok' => 1, 'token' => aod_new_session($uid), 'user' => $u, 'pid' => aod_pid($uid), 'test' => AOD_TEST_MODE]);
         }
         case 'login': {
             $u = $in['user'] ?? null; $p = $in['pass'] ?? null;
@@ -79,14 +79,14 @@ try {
             $r = $q->fetch() ?: null;
             if (!check_pass($r['pass'] ?? null, $p)) { failed($lname); aod_out(['err' => 'wrong']); }
             rehash_if_needed((int)$r['id'], $r['pass'], $p);
-            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save']]);
+            aod_out(['ok' => 1, 'token' => aod_new_session((int)$r['id']), 'user' => $r['name'], 'pid' => aod_pid((int)$r['id']), 'save' => $r['save'], 'test' => AOD_TEST_MODE]);
         }
         case 'session': {
             $s = aod_session($in['token'] ?? null);
             if (!$s) aod_out(['err' => 'expired']);
             $q = $db->prepare('SELECT save FROM users WHERE id = ?');
             $q->execute([$s['id']]);
-            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null]);
+            aod_out(['ok' => 1, 'user' => $s['name'], 'pid' => aod_pid((int)$s['id']), 'save' => $q->fetchColumn() ?: null, 'test' => AOD_TEST_MODE]);
         }
         case 'save': {
             $s = aod_session($in['token'] ?? null);

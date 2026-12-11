@@ -489,7 +489,7 @@ export const AVATARS = {
 export const TEMPLE_NAME = { earth: 'Temple of Earth', fire: 'Temple of Fire', water: 'Temple of Water', wind: 'Temple of Wind' };
 
 // ------------------------------------------------------------------ main quest (10 chapters, one per dimension in STORY order)
-// step types: talk {npc} | kill {zone, n} | do {what: 'equip'|'skill'} | trial {elem} | mini {zone, i} | boss {zone} | portal | jewel
+// step types: talk {npc} | kill {zone, n} | practice {n} | do {what: 'equip'|'skill'|'roll'|'map'} | trial {elem} | mini {zone, i} | boss {zone} | portal | jewel
 // reward tokens: 'W:k' hero weapon tier k, 'WG:k' guardian weapon, 'A:k' armour (hero's style) tier k, or an item id (optionally 'id*n')
 // step.unlock = skill slot (0..3) every hero gains when the step completes; step.ch = chapter index
 export function buildQuest() {
@@ -501,11 +501,8 @@ export function buildQuest() {
     lines: ['By the old stars... heroes, answering the call! And children of the Waking World among you.',
       'Long ago our world was one. Then Malgrath, the Void King, shattered it into ten dimensions and hid the Jewel of Dimension upon his throne.',
       'While he holds the Jewel the dimensions drift apart, the guardians rage, and no door leads home.',
-      'First, show me you can fight. Slimes and boars are trampling our fields — deal with a few outside the village.'] });
-  add({ type: 'kill', zone: 0, n: 4, text: 'Defeat monsters in the meadows outside the village', xp: 25 });
-  add({ type: 'talk', npc: 'elder', text: 'Return to Elder Rowan', xp: 30, coins: 50, items: ['A:0', 'potion_s*3'],
-    lines: ['Well done! You have a hero\'s heart.', 'Take this armour — open your Bag and put it on. A hero is only as good as their gear.'] });
-  add({ type: 'do', what: 'equip', text: 'Open your Bag and equip your new armour', xp: 10 });
+      'But the wilds are dangerous. The city guards will not open the gates for a new hero until you have learned to fight.',
+      'Go to Trainer Hale at the training yard in the north-east quarter. Come back to me when he says you are ready.'] });
   add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 0, text: 'Visit Trainer Hale at the training yard in the north-east quarter of the city', xp: 25,
     lines: ['So you are the new heroes. Listen well.', 'Every creature belongs to an element. Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water. Strike a weakness and you hit half again as hard.',
       'You begin with one element. Four temples hide in the world — each trial you pass teaches you a new one. Pass all four and you will Awaken.',
@@ -514,9 +511,18 @@ export function buildQuest() {
       'Words are cheap, so let us see it in action! I will call up some practice monsters in the yard. Hit them with your new skill.'] });
   add({ type: 'practice', npc: 'trainer', id: 'practice', n: 3, text: 'Defeat Trainer Hale\'s practice monsters with help from your new skill', xp: 20, sp: 2,
     lines: ['Ha! That is how it is done.', 'Fights earn XP for levels, and SP for skills. I have given you two skill points — open Skills and spend one to make your skill stronger.',
+      'One more thing: when you see red marks on the ground, a big attack is coming. Roll out of the way! Practise your roll now.',
       'Come back any time you want a practice fight. My monsters do not bite very hard.'] });
   add({ type: 'do', what: 'skill', text: 'Open Skills and spend a skill point', xp: 10 });
-  add({ type: 'talk', npc: 'elder', text: 'Speak with Elder Rowan about the guardians', xp: 30, items: ['scroll_home'],
+  add({ type: 'do', what: 'roll', n: 3, text: 'Practise your dodge roll three times (the ROLL button, or C)', xp: 10 });
+  add({ type: 'talk', npc: 'elder', id: 'armour', text: 'Return to Elder Rowan in his hall', xp: 30, items: ['A:0', 'potion_s*3'],
+    lines: ['Trainer Hale tells me you are a quick learner!', 'Take this armour. Open your Bag and put it on. A hero is only as good as their gear.', 'And these potions: drink one when you are hurt (the POTION button, or Q).'] });
+  add({ type: 'do', what: 'equip', text: 'Open your Bag and equip your new armour', xp: 10 });
+  add({ type: 'do', what: 'map', text: 'Open your map (the Map button, or M) to see where you have been', xp: 10 });
+  add({ type: 'kill', zone: 0, n: 4, id: 'firstHunt', text: 'The city gates are open for you! Defeat monsters in the meadows outside the walls', xp: 25 });
+  add({ type: 'talk', npc: 'elder', text: 'Return to Elder Rowan', xp: 30, coins: 50,
+    lines: ['Well done! You have a hero\'s heart.', 'You are ready for the real danger now.'] });
+  add({ type: 'talk', npc: 'elder', id: 'guardians', text: 'Speak with Elder Rowan about the guardians', xp: 30, items: ['scroll_home'],
     lines: ['Every dimension has a guardian, twisted by Malgrath\'s shadow. Even ours: King Gloop, the Great Slime, has woken in Slime Hollow.',
       'Each guardian is called in its own way. Ours wakes when the Old Bell in the Hollow rings.',
       'And every land has fierce mini bosses too — Big Bertha the giant boar has been flattening our farms!',
@@ -620,6 +626,7 @@ export const PARTY_QUESTS = [
 ];
 
 export const NPC_NAMES = {
+  arenamaster: 'Arena Master Brutus',
   inn1: 'Hazel the Innkeeper', inn2: 'Omar the Innkeeper', inn3: 'Marlo the Innkeeper', inn4: 'Greta the Innkeeper', inn5: 'Pip the Innkeeper', inn6: 'Ingrid the Innkeeper', inn7: 'Opal the Innkeeper', inn8: 'Cinder the Innkeeper', inn9: 'Nell the Innkeeper',
   elder: 'Elder Rowan', smith: 'Brenna the Smith', inn: 'Mira the Innkeeper', merchant0: 'Tilly the Trader', stable: 'Stablemaster Jory', trainer: 'Trainer Hale',
   v1: 'Farmer Tobin', v2: 'Little Pip', v3: 'Old Wren', v4: 'Guard Dunn', v5: 'Baker Suli',

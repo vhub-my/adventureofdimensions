@@ -44,7 +44,7 @@ export class Account {
     } catch (e) { return { err: 'offline' }; }
   }
   _signedIn(j) {
-    this.token = j.token || this.token; this.user = j.user || this.user; this.pid = j.pid || this.pid;
+    this.token = j.token || this.token; this.user = j.user || this.user; this.pid = j.pid || this.pid; this.test = !!j.test;
     store(KEY, this.token);
   }
   _signedOut() {
@@ -82,7 +82,7 @@ export class Account {
       if (j.err === 'expired') this._signedOut(); // keep the token when merely offline
       return { ok: false, err: j.err, msg: msg(j.err) };
     }
-    this.token = t; this.user = j.user; this.pid = j.pid;
+    this.token = t; this.user = j.user; this.pid = j.pid; this.test = !!j.test;
     this._lastSent = j.save || null;
     return { ok: true, msg: `Welcome back, ${j.user}!`, user: j.user, token: t, pid: j.pid, save: j.save || null };
   }

@@ -135,7 +135,7 @@ const dayKey = () => Math.floor((Date.now() / 1000 + dayOffset) / DAY_LEN);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 5, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
+    qv: 6, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -157,9 +157,12 @@ function pickSave(cloud) {
 }
 // saves from before v4: two story steps were added after King Gloop (the King, the Companion), and skills unlock earlier
 function migrateSave(s) {
-  if (!s.qv) { const gi = quest.findIndex((q) => q.type === 'boss' && q.zone === 0) - 1; if (P.step > gi + 1) P.step += 2; }
-  // v5: Trainer Hale's practice fight was added right after his lesson
-  if ((s.qv || 0) < 5) { const ti = quest.findIndex((q) => q.id === 'trainer'); if (P.step > ti) P.step += 1; }
+  // step numbers below are in the layout each old save was written with
+  if (!s.qv) { const gi = quest.findIndex((q) => q.type === 'boss' && q.zone === 0) - 4; if (P.step > gi + 1) P.step += 2; }
+  // v5: Trainer Hale's practice fight was added right after his lesson (step 4)
+  if ((s.qv || 0) < 5 && P.step > 4) P.step += 1;
+  // v6: the beginner training moved inside the city walls, before the first hunt
+  if ((s.qv || 0) < 6) { const o = P.step; P.step = o <= 0 ? 0 : o <= 4 ? 1 : o === 5 ? 2 : o === 6 ? 3 : o + 3; }
   for (let i = 0; i < Math.min(P.step, quest.length); i++) { const q = quest[i]; if (q.unlock !== undefined) R.unlockSkill(P, q.unlock); }
   // old digging inside what is now the walled city would cut holes in the walls: drop it (chunk key = cx * 4096 + cz)
   if (s.edits && world.inCity) for (const k in s.edits) { const cx = Math.floor(+k / 4096), cz = +k - cx * 4096, a = s.edits[k], keep = []; for (let i = 0; i < a.length; i += 2) { if (!inCity(cx * 16 + (a[i] & 15), cz * 16 + ((a[i] >> 4) & 15))) keep.push(a[i], a[i + 1]); } s.edits[k] = keep; }
@@ -170,6 +173,7 @@ function applySave(s) {
   Object.assign(P, { hp: s.hp, blocks: s.blocks || {}, slot: s.slot || 0, home: s.home || 'village', ways: s.ways || ['village'], chests: s.chests || {}, step: s.step || 0, kc: s.kc || 0,
     ended: !!s.ended, playTime: s.playTime || 0, yaw: s.yaw || 0 });
   P.pos.set(s.x, s.y, s.z);
+  P.arena = s.arena && typeof s.arena === 'object' ? { w: s.arena.w | 0, l: s.arena.l | 0 } : { w: 0, l: 0 };
   migrateSave(s); fogReset(s.fog);
   world.importEdits(s.edits);
 }
@@ -389,7 +393,7 @@ let shake = 0;
 // the monster under the crosshair (with a little aim assist), or null
 function aimMob(maxDist = 34) {
   let best = null, bd = isTouch ? 0.9 : 0.97;
-  for (const m of mobs) {
+  for (const m of foes()) {
     _b.set(m.pos.x - camT.x, m.pos.y + m.h * 0.5 - camT.y, m.pos.z - camT.z);
     const l = _b.length(); if (l > maxDist || l < 0.5) continue;
     const dot = _b.dot(fwd) / l; if (dot > bd) { bd = dot; best = m; }
@@ -460,9 +464,11 @@ function homeSpot() {
 }
 const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
 // waystones wake only once the dimension's guardian has fallen (the city's is always awake)
-const wayOpen = (w) => w.id === 'village' || bossBeaten(w.zone);
+let gmWays = false, gmGod = false; // game master switches (test mode, this session only)
+const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone);
 const isMate = (o) => isMatePid(o.pid);
 function hurtPlayer(d, src, me, st) {
+  if (gmGod) return;
   if (mode !== 'play' || P.down || P.safeT > 0 || modal === 'dialog' || modal === 'menu' || modal === 'ui') return;
   if (P.rollT > 0 && st !== 'burn') { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Dodged!', '#cfe8ff'); return; }
   d *= R.elemDefMult(ST, P.elem, me) * (1 - ST.guard);
@@ -478,6 +484,7 @@ function hurtPlayer(d, src, me, st) {
   if (P.hp <= 0) downPlayer();
 }
 function downPlayer() {
+  if (arenaFight()) { arenaKO(); return; }
   P.hp = 0; P.down = true; P.revive = 0; P.spin = null; closeModal(); P.counts.deaths++; stinger('death');
   P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
   const friends = [...others.values()].some((o) => !o.down && isMate(o));
@@ -509,6 +516,7 @@ function switchElem() {
 }
 function doRoll() {
   if (mode !== 'play' || modal || P.down || P.rollCd > 0 || P.inFluid) return;
+  { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'roll') { P.kc++; if (P.kc >= (s.n || 1)) later(0.5, () => { if (quest[P.step] === s) advance(); }); } }
   if (P.riding) dismount();
   let dx = wish.x, dz = wish.z; const l = Math.hypot(dx, dz);
   if (l < 0.2) { dx = -Math.sin(P.yaw); dz = -Math.cos(P.yaw); } else { dx /= l; dz /= l; }
@@ -592,7 +600,7 @@ function updatePlayer(dt) {
   // whirl skills keep hitting while they last
   if (P.spin) {
     const s = P.spin; s.t -= dt; s.acc += dt;
-    if (s.acc >= 0.33) { s.acc -= 0.33; for (const m of mobs.slice()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < s.r + m.r && Math.abs(m.pos.y - P.pos.y) < 4) hitMob(m, s.dmg, dx / (d || 1) * 0.4, dz / (d || 1) * 0.4, { elem: s.elem, skill: true }); } }
+    if (s.acc >= 0.33) { s.acc -= 0.33; for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < s.r + m.r && Math.abs(m.pos.y - P.pos.y) < 4) hitMob(m, s.dmg, dx / (d || 1) * 0.4, dz / (d || 1) * 0.4, { elem: s.elem, skill: true }); } }
     P.atkT = 1; if (s.t <= 0) P.spin = null;
   }
   // actions
@@ -668,7 +676,7 @@ function fire(dir, o) {
 function explode(pos, rad, dmg, mineOwned, color, elem, skill) {
   fx.burst(pos, color, 16, 6); fx.ring(pos.x, pos.y - 0.3, pos.z, rad, color); sfx.boom();
   if (pos.distanceTo(P.pos) < 14) shake = Math.max(shake, 0.2);
-  if (mineOwned) for (const m of mobs.slice()) { const d = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z); if (d < rad + m.r && Math.abs(m.pos.y - pos.y) < 4) hitMob(m, dmg, (m.pos.x - pos.x) / (d || 1), (m.pos.z - pos.z) / (d || 1), { elem, skill }); }
+  if (mineOwned) for (const m of foes()) { const d = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z); if (d < rad + m.r && Math.abs(m.pos.y - pos.y) < 4) hitMob(m, dmg, (m.pos.x - pos.x) / (d || 1), (m.pos.z - pos.z) / (d || 1), { elem, skill }); }
 }
 function updateProjs(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
@@ -679,7 +687,7 @@ function updateProjs(dt) {
       const q = p.m.position;
       if (world.solid(Math.floor(q.x), Math.floor(q.y), Math.floor(q.z))) { dead = true; if (p.rad) explode(q, p.rad, p.dmg, p.mine, p.c, p.e, p.sk); else fx.burst(q, p.c, 4, 2); break; }
       if (!p.enemy) {
-        for (const m of mobs) {
+        for (const m of foes()) {
           if (p.hitSet && p.hitSet.has(m)) continue;
           if (Math.hypot(m.pos.x - q.x, m.pos.z - q.z) < m.r + 0.45 && q.y > m.pos.y - 0.4 && q.y < m.pos.y + m.h + 0.4) {
             if (p.rad) { explode(q, p.rad, p.dmg, p.mine, p.c, p.e, p.sk); dead = true; }
@@ -700,7 +708,7 @@ function updateProjs(dt) {
 const _d = new V3();
 function meleeHit(range, dmg, minDot) {
   const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); let n = 0;
-  for (const m of mobs.slice()) {
+  for (const m of foes()) {
     const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz);
     if (d - m.r > range || Math.abs(m.pos.y + m.h / 2 - P.pos.y - 0.9) > 2.6 + m.h / 2) continue;
     if (d > 1.3 + m.r && (dx * fx_ + dz * fz) / d < minDot) continue;
@@ -722,6 +730,7 @@ function doAttack() {
 }
 // One of my attacks lands on a monster: element, crit and status are worked out here, then the owner applies the damage.
 function hitMob(m, dmg, kx, kz, o = {}) {
+  if (m.rival) { if (!o.pet) pvpHit(m, dmg, kx, kz, o); return; }
   if (m.burrow || (m.anim & 32) || m.hp <= 0) return;
   m.hitT = time; if (!o.pet) lastHitMob = m;
   const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + m.h + 0.4, m.pos.z);
@@ -768,7 +777,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
   switch (ef.kind) {
     case 'nova': {
       castFx('nova', { ...base, pos: here, r: ef.r }); sfx.boom(); shake = Math.max(shake, 0.35);
-      for (const m of mobs.slice()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - P.pos.y) < 4.5) { const k = 1 + (ef.knock || 0); hitMob(m, dmg, dx / (d || 1) * k, dz / (d || 1) * k, { elem, skill: true }); } }
+      for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - P.pos.y) < 4.5) { const k = 1 + (ef.knock || 0); hitMob(m, dmg, dx / (d || 1) * k, dz / (d || 1) * k, { elem, skill: true }); } }
       break;
     }
     case 'volley': {
@@ -786,7 +795,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
     case 'beam': {
       const d = aimDir(_d).clone(), o = new V3(P.pos.x, muzzleY(), P.pos.z);
       castFx('beam', { ...base, pos: arr3(o), dir: arr3(d), len: ef.len, w: ef.w }); shake = Math.max(shake, 0.2);
-      for (const m of mobs.slice()) {
+      for (const m of foes()) {
         _b.set(m.pos.x - o.x, m.pos.y + m.h / 2 - o.y, m.pos.z - o.z); const t = _b.dot(d);
         if (t < 0 || t > ef.len) continue;
         if (_b.addScaledVector(d, -t).length() < m.r + ef.w * 0.5 + m.h * 0.25) hitMob(m, dmg, d.x, d.z, { elem, skill: true });
@@ -798,7 +807,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
       for (let j = 0; j < ef.dist * 2; j++) { const nx = P.pos.x + fx_ * 0.5, nz = P.pos.z + fz * 0.5; if (boxHits(nx, P.pos.y + 0.1, nz, P.hw, P.h)) { if (boxHits(nx, P.pos.y + 1.1, nz, P.hw, P.h)) break; P.pos.y += 1; } P.pos.x = nx; P.pos.z = nz; }
       const len = Math.hypot(P.pos.x - sx, P.pos.z - sz) || 1;
       castFx('dash', { ...base, pos: [r2(sx), r2(sy + 1), r2(sz)], to: [r2(P.pos.x), r2(P.pos.y + 1), r2(P.pos.z)] });
-      for (const m of mobs.slice()) {
+      for (const m of foes()) {
         const t = clamp(((m.pos.x - sx) * fx_ + (m.pos.z - sz) * fz), 0, len);
         if (Math.hypot(m.pos.x - sx - fx_ * t, m.pos.z - sz - fz * t) < m.r + 1.8 && Math.abs(m.pos.y - P.pos.y) < 4) hitMob(m, dmg, fx_, fz, { elem, skill: true });
       }
@@ -807,7 +816,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
     }
     case 'meteor': {
       const c = ef.self ? P.pos.clone() : aimPoint(_c, 30).clone(), n = ef.n, dur = Math.min(2.4, 0.9 + n * 0.07), pts = [];
-      const near = mobs.filter((m) => Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < ef.area + 4);
+      const near = foes().filter((m) => Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < ef.area + 4);
       for (let j = 0; j < n; j++) {
         let x, z;
         if (near.length && (j === 0 || Math.random() < 0.55)) { const m = near[j % near.length]; x = m.pos.x + rand(-0.8, 0.8); z = m.pos.z + rand(-0.8, 0.8); }
@@ -818,7 +827,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
       castFx('meteor', { ...base, pts, r: ef.r, dur });
       pts.forEach((p, j) => later(fx.meteorDelay(j, n, dur), () => {
         sfx.boom(); if (Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z) < 20) shake = Math.max(shake, ult ? 0.45 : 0.25);
-        for (const m of mobs.slice()) { const dx = m.pos.x - p[0], dz = m.pos.z - p[2], d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - p[1]) < 5) hitMob(m, dmg, dx / (d || 1), dz / (d || 1), { elem, skill: true }); }
+        for (const m of foes()) { const dx = m.pos.x - p[0], dz = m.pos.z - p[2], d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - p[1]) < 5) hitMob(m, dmg, dx / (d || 1), dz / (d || 1), { elem, skill: true }); }
       }));
       break;
     }
@@ -840,13 +849,13 @@ function runEffect(ef, { rank, ult, elem, mul }) {
     }
     case 'chain': {
       let cur = aimMob(22);
-      if (!cur) { let bd = 14; for (const m of mobs) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; cur = m; } } }
+      if (!cur) { let bd = 14; for (const m of foes()) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; cur = m; } } }
       const pts = [[here[0], r2(muzzleY()), here[2]]], done = new Set();
       if (!cur) { const d = aimDir(_d); pts.push([r2(P.pos.x + d.x * 8), r2(muzzleY() + d.y * 8), r2(P.pos.z + d.z * 8)]); }
       for (let j = 0; cur && j < ef.jumps; j++) {
         done.add(cur); pts.push([r2(cur.pos.x), r2(cur.pos.y + cur.h * 0.5), r2(cur.pos.z)]);
         const from = cur; hitMob(cur, dmg, 0, 0, { elem, skill: true });
-        let next = null, bd = ef.range; for (const m of mobs) { if (done.has(m)) continue; const d = m.pos.distanceTo(from.pos); if (d < bd) { bd = d; next = m; } }
+        let next = null, bd = ef.range; for (const m of foes()) { if (done.has(m)) continue; const d = m.pos.distanceTo(from.pos); if (d < bd) { bd = d; next = m; } }
         cur = next;
       }
       castFx('chain', { ...base, pts }); sfx.shoot();
@@ -1454,7 +1463,10 @@ function updateMob(m, dt) {
       else if (m.flyer) hover(m, dt, sx, sz);
       else {
         if (m.blob) { if (m.onGround) { m.vel.x *= 0.6; m.vel.z *= 0.6; if (moving && m.atkCd < 0.6) { m.vel.x = sx * 1.5; m.vel.z = sz * 1.5; m.vel.y = 6.5; } } }
-        else { const acc = Math.min(1, dt * 8); m.vel.x += (sx - m.vel.x) * acc; m.vel.z += (sz - m.vel.z) * acc; }
+        else {
+          if (m.sideT > 0) { m.sideT -= dt; const t0 = sx; sx = -sz * m.sideA; sz = t0 * m.sideA; } // stepping around something that blocks the way
+          const acc = Math.min(1, dt * 8); m.vel.x += (sx - m.vel.x) * acc; m.vel.z += (sz - m.vel.z) * acc;
+        }
         groundMove(m, dt, moving);
         if (!mobById.has(m.id)) return;
       }
@@ -1497,7 +1509,30 @@ function groundMove(m, dt, moving) {
   if (fluidAt(m.pos.x, m.pos.y + 0.4, m.pos.z)) m.vel.y = 2.6; else m.vel.y = Math.max(-30, m.vel.y - gravity() * dt);
   const hit = moveBody(m, dt);
   if (hit && m.onGround && moving && !m.burrow) m.vel.y = 8.6;
+  if (moving && !m.burrow) unstickCheck(m, dt); else if (m.stk) m.stk.n = 0;
   if (m.pos.y < -5) { if (m.big) { m.pos.copy(m.home); m.pos.y += 2; m.vel.set(0, 0, 0); } else { m.hp = 0; removeMob(m); } }
+}
+
+// monsters that make no progress (under a bridge, against a slope too steep to hop) first jump and step
+// sideways, then climb out to the surface above them, and finally give up (small ones fade, big ones go home)
+function unstickCheck(m, dt) {
+  const k = m.stk || (m.stk = { t: 0, x: m.pos.x, z: m.pos.z, n: 0 });
+  k.t += dt; if (k.t < 1.2) return;
+  const moved = Math.hypot(m.pos.x - k.x, m.pos.z - k.z);
+  k.t = 0; k.x = m.pos.x; k.z = m.pos.z;
+  if (moved > 0.6) { k.n = 0; return; }
+  k.n++;
+  if (k.n <= 2) { if (m.onGround) m.vel.y = 8.6; m.sideT = 1.1; m.sideA = Math.random() < 0.5 ? -1 : 1; return; }
+  const top = world.groundBelow(m.pos.x, WH - 3, m.pos.z);
+  if (k.n === 3 && top > m.pos.y + 1.5) { // something solid overhead: come out on top of it
+    fx.burst(_b.set(m.pos.x, m.pos.y + 0.5, m.pos.z), m.def.color, 8, 3); m.pos.y = top + 0.05; m.vel.set(0, 0, 0); k.n = 0; return;
+  }
+  if (k.n >= 5) {
+    fx.burst(_b.set(m.pos.x, m.pos.y + 0.5, m.pos.z), m.def.color, 10, 3);
+    if (m.big) { m.pos.set(m.home.x, groundAt(m.home.x, m.home.y + 6, m.home.z) + 0.05, m.home.z); m.vel.set(0, 0, 0); k.n = 0; }
+    else if (!m.bound) removeMob(m);
+    else { m.pos.y = Math.max(m.pos.y, top + 0.05); k.n = 0; }
+  }
 }
 
 // ---- spawning
@@ -1869,6 +1904,9 @@ function netEvent(d, from) {
     case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); break; }
     case 'kill': if (isMatePid(from) || helped.has(d.id)) creditKill(d); helped.delete(d.id); break;
     case 'rtc': voice.onSignal(from, d); break;
+    case 'pvp': pvpReceive(d, from); break;
+    case 'pvpko': arenaWin(d); break;
+    case 'arena': arenaNews({ w: String(d.w || '').slice(0, 16), l: String(d.l || '').slice(0, 16) }); break;
     case 'pa': { const o = others.get(from); if (o && o.pet) o.pet.act = 1; break; }
     case 'blk': if (!inCity(d.x, d.z)) world.set(d.x, d.y, d.z, d.id); break;
     case 'heal': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 10), 1, 20) && !P.down) { heal(P.maxHp * clamp(num(d.p, 0.3), 0, 1)); fx.aura(P.model, 'heal', 0x7dffc8, 1.2); } break;
@@ -2027,6 +2065,7 @@ function talk(n) {
   else if (/^inn\d+$/.test(k)) openTownInn(+k.slice(3), n.name);
   else if (k.startsWith('merchant')) openUI('shop', { zone: +k.slice(8), npc: n.name });
   else if (k === 'stable') say(n.name, P.mount ? [`Your mount comes when you ${isTouch ? 'tap MOUNT' : 'press H'}.`, 'Faster beasts are sold far away: a frostwolf in the Frost camp, a drake in the Lava outpost.'] : ['A hero on foot is a tired hero. You will find a strider in the Dimension of Sand — or bring me hides and I will lend you one.']);
+  else if (k === 'arenamaster') openArenaMaster(n);
   else if (k === 'trainer') {
     if (s && s.type === 'practice') { say(n.name, ['Go on — my practice monsters are waiting in the yard!', isTouch ? 'Tap your skill button at the bottom of the screen to use your skill.' : 'Press 1 to use your skill.'], startPractice); return; }
     openMenu(n.name, [
@@ -2225,6 +2264,7 @@ const mapView = { x: WORLD / 2, z: WORLD / 2, zoom: 1, ptrs: new Map(), pinch: 0
 function openMap() {
   if (mode !== 'play' || modal || P.down) return;
   modal = 'map'; exitLock(); show('mapview');
+  { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'map') later(0.3, () => { if (quest[P.step] === s) advance(); }); }
   mapView.x = P.pos.x; mapView.z = P.pos.z; if (mapView.zoom < 1.5) mapView.zoom = 2;
   renderMap();
 }
@@ -2304,6 +2344,8 @@ function openPause() {
     { label: 'Guide', desc: 'How to play: controls, levels, elements, gear, travel', btn: 'Guide', fn: () => openUI('guide') },
     { label: 'Save game', desc: 'Your progress also saves automatically every few seconds.', btn: 'Save', fn: () => { saveGame(); toast('Game saved'); closeModal(); } },
     { label: 'Players and party', desc: net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} heroes online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now', btn: 'Open', fn: () => openUI('social') },
+    ...(account.test ? [{ label: 'Game master tools (test mode)', desc: 'Levels, skills, gear and shortcuts for testing', btn: 'Open', cls: 'alt', fn: openGM }] : []),
+    ...(account.test && !trainingDone() ? [{ label: 'Skip the beginner training (test mode)', btn: 'Skip', cls: 'alt', fn: skipTraining }] : []),
     { label: 'Account', desc: `Logged in as ${account.user || '?'}. Chat settings, log out, or start over.`, btn: 'Open', fn: () => openUI('account') },
     { label: 'Music', desc: musicOn ? 'On' : 'Off', btn: 'Toggle', cls: 'alt', fn: () => { setMusicOn(!musicOn); openPause(); } },
     { label: 'Graphics', desc: { auto: 'Auto — adjusts to your device', 2: 'High — sharp sunlight shadows', 1: 'Medium — soft shadows, faster', 0: 'Low — fastest, for older phones' }[G.quality()], btn: 'Change', cls: 'alt', fn: () => { const o = ['auto', 2, 1, 0], q = o[(o.indexOf(G.quality()) + 1) % 4]; G.setQuality(q); openPause(); } },
@@ -2329,6 +2371,7 @@ function setCls(el, c, on) { if (el.classList.contains(c) !== on) el.classList.t
 const BUFF_NAME = { atk: 'ATK', guard: 'GUARD', speed: 'SPEED', regen: 'REGEN', xp: 'XP' };
 const skEls = [0, 1, 2, 3].map((i) => { const el = $('sk' + i); return el ? { el, nm: el.querySelector('.nm'), cd: el.querySelector('.cd'), key: el.querySelector('.key') } : null; });
 function updateHud() {
+  show('bSkipTut', !!account.test && !trainingDone());
   $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%'; setText('hpText', `${Math.ceil(P.hp)} / ${P.maxHp}`);
   $('xpFill').style.width = (P.xp / xpNeed(P.level) * 100) + '%';
   setText('pName', `${P.name} — ${hero().title}`); setText('lvl', 'Lv ' + P.level);
@@ -2339,7 +2382,7 @@ function updateHud() {
     setHtml('debuffs', l.map(([k, n, t]) => `<i class="buff d-${k}">${n} ${Math.ceil(t)}s</i>`).join('')); }
   setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
   const s = quest[P.step];
-  setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' ? ` (${P.kc}/${s.n})` : '') : 'The dimensions are whole again. Explore freely!');
+  setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' || (s.type === 'do' && s.n) ? ` (${P.kc}/${s.n})` : '') : 'The dimensions are whole again. Explore freely!');
   let sub = '';
   if (P.bounty) sub = `Bounty: ${P.bounty.name.replace(/ \(.*/, '')} (${P.bounty.n}/${P.bounty.need})` + (P.bounty.n >= P.bounty.need ? ' — claim at a board' : '');
   else {
@@ -2474,7 +2517,7 @@ function showSelect() {
   UI.showSelect((k) => { show('select', false); newGame(k); });
 }
 function newGame(k) {
-  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0] });
+  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0], arena: { w: 0, l: 0 } });
   P.name = account.user || HEROES[k].name;
   lookKey = ''; recalc(); P.hp = P.maxHp; P.yaw = 0; P.pitch = -0.15;
   const hs = homeSpot(); P.pos.set(hs.x, hs.y, hs.z); fogReset();
@@ -2614,6 +2657,132 @@ function chatBubble(o, text) {
 // ------------------------------------------------------------ main loop
 let last = performance.now(), netRev = 0, miniT = 0, slowT = 0;
 const _o = {};
+// ------------------------------------------------------------ PvP arena (Valley City, level 30+)
+// Inside the arena ring, heroes of level 30+ can fight each other. Each attacker works out its own hits
+// and sends them to the target, who applies them; a defeated hero returns to the gate at full health and
+// loses nothing.
+const ARENA_LVL = 30, PVP_MUL = 0.3;
+const arenaOf_ = () => world.city && world.city.arena;
+function inArena(pos) { const a = arenaOf_(); return !!a && Math.hypot(pos.x - a.x, pos.z - a.z) < a.r && Math.abs(pos.y - a.y) < 4; }
+const arenaFight = () => mode === 'play' && P.level >= ARENA_LVL && inArena(P.pos);
+const rivals = new Map(); // pid -> a monster-shaped stand-in for another hero, so every attack can hit it
+function foes() {
+  const l = mobs.slice(); if (!arenaFight()) return l;
+  for (const [pid, o] of others) {
+    if (o.down || (o.lv || 1) < ARENA_LVL || !inArena(o.pos) || !o.model) { rivals.delete(pid); continue; }
+    let r = rivals.get(pid); if (!r) { r = { rival: true, pid, id: 'pvp:' + pid, r: 0.45, h: 1.8, def: { color: 0xffffff, name: o.name }, name: o.name, big: false, anim: 0, elem: 'none', model: o.model }; rivals.set(pid, r); }
+    r.pos = o.pos; r.hp = Math.max(1, o.hp || 1); r.maxHp = o.mh || 1; r.elem = o.el || 'none'; r.name = o.name; l.push(r);
+  }
+  return l;
+}
+let pvpLastFrom = null, pvpMsgT = 0, arenaWas = false, arenaOut = null;
+function pvpHit(r, dmg, kx, kz, o) {
+  if (time - (r.hitT || 0) < 0.12) return; r.hitT = time;
+  const e = o.elem || P.elem, crit = Math.random() * 100 < ST.crit;
+  const d = Math.max(1, Math.round(dmg * PVP_MUL * rand(0.9, 1.1) * (crit ? 1.5 : 1) * (isWeak(e, { elem: r.elem }) ? 1.25 : 1)));
+  net.sendTo(r.pid, { t: 'pvp', d, e: ELEM_ORDER.indexOf(e), x: r2(P.pos.x), z: r2(P.pos.z) });
+  floatText(_b.set(r.pos.x, r.pos.y + 2.2, r.pos.z), (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#ff9a9a', crit); sfx.hit && sfx.hit();
+  fx.elemHit(_c.set(r.pos.x, r.pos.y + 1, r.pos.z), e, 0.5);
+}
+function pvpReceive(d, from) {
+  const o = others.get(from) || others.get(String(from));
+  if (!arenaFight() || !o || !inArena(o.pos) || (o.lv || 1) < ARENA_LVL) return; // only inside the arena, between level 30+ heroes
+  pvpLastFrom = from;
+  hurtPlayer(clamp(num(d.d), 0, P.maxHp * 0.35), { x: num(d.x), z: num(d.z) }, ELEM_ORDER[d.e], '');
+}
+function arenaKO() {
+  const a = arenaOf_(), by = pvpLastFrom != null ? (others.get(pvpLastFrom) || others.get(String(pvpLastFrom))) : null;
+  P.arena = P.arena || { w: 0, l: 0 }; P.arena.l++;
+  if (pvpLastFrom != null) net.sendTo(pvpLastFrom, { t: 'pvpko', n: P.name });
+  P.hp = P.maxHp; P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
+  if (a && a.gate) teleport(a.gate[0], a.gate[1] + 0.2, a.gate[2]);
+  P.safeT = 3; flash(); stinger('death');
+  banner('Defeated!', by ? `${by.name} wins this round. No coins lost: try again!` : 'No coins lost: try again!');
+  netEventAll({ t: 'arena', w: by ? by.name : '', l: P.name });
+  pvpLastFrom = null; saveGame();
+}
+function netEventAll(ev) { net.send(ev); arenaNews(ev); }
+function arenaNews(ev) { if (inArena(P.pos) || (arenaOf_() && P.pos.distanceTo(_b.set(arenaOf_().x, P.pos.y, arenaOf_().z)) < 40)) toast(ev.w ? `Arena: ${ev.w} defeated ${ev.l}!` : `Arena: ${ev.l} was defeated`, '#ffb070'); }
+function arenaWin(d) {
+  P.arena = P.arena || { w: 0, l: 0 }; P.arena.w++;
+  banner('Victory!', `You defeated ${String(d.n || 'a hero').slice(0, 16)} in the arena`); stinger('quest'); sfx.level();
+  fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.4, 0xffd75e, 20); saveGame();
+}
+function updateArena() {
+  const a = arenaOf_(); if (!a || mode !== 'play') return;
+  const inA = inArena(P.pos);
+  if (inA && P.level < ARENA_LVL) { // the sand is for level 30+ heroes only
+    if (arenaOut) { P.pos.copy(arenaOut); P.vel.x = P.vel.z = 0; } else if (a.gate) teleport(a.gate[0], a.gate[1] + 0.2, a.gate[2]);
+    if (time > pvpMsgT) { pvpMsgT = time + 4; toast(`The arena master blocks the way: "Come back at level ${ARENA_LVL}, young hero!"`, '#ffb070'); }
+    return;
+  }
+  if (!inA) (arenaOut || (arenaOut = new V3())).copy(P.pos);
+  if (inA && !arenaWas) { banner('The Arena', 'Other heroes on the sand can attack you, and you them!'); sfx.boss(); if (P.riding) dismount(); }
+  else if (!inA && arenaWas) toast('You left the arena. You are safe again.', '#9fe0ff');
+  arenaWas = inA;
+}
+function openArenaMaster(n) {
+  const rec = P.arena || { w: 0, l: 0 };
+  say(n.name, P.level < ARENA_LVL
+    ? ['Welcome to the Valley Arena, where heroes test their skill against each other!', `The sand is only for heroes of level ${ARENA_LVL} or more. You are level ${P.level}. Keep training!`]
+    : ['Welcome back, champion!', 'Step onto the sand to fight. Any hero of level 30 or more inside the ring can attack you, and you them.', 'If you are defeated, you wake at the gate with full health. You lose no coins and no items.', `Your record: ${rec.w} ${rec.w === 1 ? 'win' : 'wins'} and ${rec.l} ${rec.l === 1 ? 'loss' : 'losses'}.`]);
+}
+
+// ------------------------------------------------------------ beginner training: the city gates stay shut until it is done
+const gateIdx = quest.findIndex((q) => q.id === 'firstHunt');
+const trainingDone = () => gateIdx < 0 || P.step >= gateIdx;
+let gateLast = null, gateMsgT = 0;
+function updateGate() {
+  if (trainingDone() || P.down) { gateLast = null; return; }
+  if (inCity(P.pos.x, P.pos.z)) { (gateLast || (gateLast = new V3())).copy(P.pos); return; }
+  if (gateLast && P.pos.distanceTo(gateLast) < 8) {
+    P.pos.copy(gateLast); P.vel.x = P.vel.z = 0;
+    if (time > gateMsgT) { gateMsgT = time + 4; toast('A guard steps in front of you: "Not yet, young hero! Finish your training first."', '#ffd75e'); toast(quest[P.step].text, '#ffe9a0'); }
+  }
+}
+// ------------------------------------------------------------ game master tools (test mode only)
+function gmLevel(to) {
+  to = clamp(to, 1, D.MAX_LEVEL); if (to <= P.level) return;
+  let need = -P.xp; for (let l = P.level; l < to; l++) need += xpNeed(l);
+  if (R.gainXp(P, need + 1)) onLevelUp();
+}
+function gmGear() {
+  const t = clamp(Math.floor(P.level / 10), 0, 9), w = `w_${P.hero}_${t}`, a = `a_${t}_${HEROES[P.hero].gear}`;
+  if (ITEMS[w]) P.equip.weapon = { id: w, enh: (P.equip.weapon && P.equip.weapon.enh) || 0 };
+  if (ITEMS[a]) P.equip.armor = { id: a, enh: (P.equip.armor && P.equip.armor.enh) || 0 };
+  return t;
+}
+function openGM() {
+  if (!account.test) return;
+  const done = (msg) => { recalc(); P.hp = P.maxHp; hotbarKey = ''; UI.badges(); saveGame(); toast(msg, '#c8a8ff'); openGM(); };
+  openMenu('Game master tools', [
+    { label: `Level: ${P.level}`, desc: 'Jump up in level (skill points come with it)', btn: '+1', fn: () => { gmLevel(P.level + 1); done('Level ' + P.level); } },
+    { label: 'Level +10', btn: '+10', fn: () => { gmLevel(P.level + 10); done('Level ' + P.level); } },
+    { label: 'Level 30 (arena unlocks)', btn: 'Lv 30', fn: () => { gmLevel(30); done('Level ' + P.level); } },
+    { label: 'Level 100 (max)', btn: 'Lv 100', fn: () => { gmLevel(100); done('Level ' + P.level); } },
+    { label: 'Learn every skill at max rank', desc: `All four skills to rank ${D.MAX_RANK}`, btn: 'Max', fn: () => { P.skills = [0, 1, 2, 3].map(() => D.MAX_RANK); done('All skills maxed'); } },
+    { label: 'Skill points +20', btn: '+20', fn: () => { P.sp += 20; done('+20 SP'); } },
+    { label: 'Gear for my level', desc: 'Equip the hero weapon and armour that match your level', btn: 'Equip', fn: () => { const t = gmGear(); done('Tier ' + (t + 1) + ' gear equipped'); } },
+    { label: 'Enhance my gear +1', desc: `Weapon +${(P.equip.weapon && P.equip.weapon.enh) || 0}, armour +${(P.equip.armor && P.equip.armor.enh) || 0} (max +10)`, btn: '+1', fn: () => { for (const k of ['weapon', 'armor']) if (P.equip[k]) P.equip[k].enh = Math.min(10, (P.equip[k].enh || 0) + 1); done('Gear enhanced'); } },
+    { label: 'Pass all four temple trials', desc: 'Learn every element and Awaken', btn: 'Pass', fn: () => { for (const e of ELEM_ORDER) R.passTrial(P, e); done('All elements learned'); } },
+    { label: 'Coins +5000', btn: '+5000', fn: () => { P.coins += 5000; done('+5000 coins'); } },
+    { label: 'Large potions ×10', btn: 'Give', fn: () => { R.addItem(P, 'potion_l', 10); done('10 large potions'); } },
+    { label: 'Companion +5 levels', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one first', btn: '+5', enabled: !!P.pet, fn: () => { for (let i = 0; i < 5; i++) R.petGainXp(P, D.petNeed(P.pet.lvl)); buildPet(); done('Companion level ' + P.pet.lvl); } },
+    { label: 'Complete this quest step', desc: quest[P.step] ? quest[P.step].text : 'Story finished', btn: 'Done', enabled: P.step < quest.length, fn: () => { advance(); done('Quest step completed'); } },
+    { label: 'Open every waystone', desc: gmWays ? 'On for this session' : 'Travel anywhere (this session only)', btn: gmWays ? 'Off' : 'On', fn: () => { gmWays = !gmWays; if (gmWays) for (const w of world.waystones) if (!P.ways.includes(w.id)) P.ways.push(w.id); done(gmWays ? 'All waystones open' : 'Waystones back to normal'); } },
+    { label: 'No damage', desc: gmGod ? 'On: monsters cannot hurt you' : 'Off', btn: gmGod ? 'Off' : 'On', fn: () => { gmGod = !gmGod; done(gmGod ? 'No damage: on' : 'No damage: off'); } },
+    { label: 'Reveal the whole map', btn: 'Reveal', fn: () => { fogBits.fill(1); fogDirty = true; done('Map revealed'); } },
+  ], 'Only available while the server is in test mode.');
+}
+// testing helper (test mode only): jump straight to the first hunt outside the walls
+function skipTraining() {
+  if (!account.test || trainingDone()) return;
+  closeModal(); if (UI.isOpen()) UI.close();
+  while (P.step < gateIdx) advance(true);
+  for (const m of mobs.slice()) if (m.practice) removeMob(m); practice = null;
+  toast('Training skipped (test mode). The city gates are open.', '#9fe0ff'); saveGame();
+}
+onTap('bSkipTut', (e) => { e.stopPropagation(); skipTraining(); });
 async function reconnect() {
   if (net.on || resetting || !account.signedIn) return;
   const err = await net.start(account.token, net.realm || 0, null);
@@ -2648,7 +2817,7 @@ function frame(now) {
   }
 
   // ---- play
-  updatePlayer(dt);
+  updatePlayer(dt); updateGate(); updateArena();
   spawnMobs(dt); updateArenas(); updateRift(dt); updateVaults(dt);
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);

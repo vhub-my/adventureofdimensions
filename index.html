@@ -210,6 +210,7 @@ body.touch #leftCol:has(#party:not(:empty)) #questText { -webkit-line-clamp: 2; 
 #quest b { color: var(--gold); display: block; font-size: 11px; letter-spacing: 1px; }
 #quest b::after { content: ' ▸'; opacity: .7; }
 #questText { display: block; }
+#bSkipTut { margin-top: 5px; font-size: 11px; padding: 3px 8px; min-height: 0; background: #6a4bb8; border-radius: 5px; }
 #questSub { display: block; color: #a9d8ff; font-size: 11px; margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255,255,255,.18); font-weight: 600; } #questSub:empty { display: none; }
 body:not(.touch) #quest { position: fixed; right: calc(8px + var(--sr)); top: calc(150px + var(--st)); width: min(250px, 26vw); }
 #mini { right: calc(8px + var(--sr)); top: calc(6px + var(--st)); width: 132px; height: 132px; border-radius: 50%; border: 3px solid var(--line); box-shadow: 0 0 0 2px var(--gold2), 0 4px 0 2px rgba(0,0,0,.4); overflow: hidden; background: #123; pointer-events: auto; cursor: pointer; }
@@ -686,7 +687,7 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
       <div id="shards"></div>
       <div id="petChip" class="hidden" role="button" aria-label="Companion"></div>
     </div>
-    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questSub"></span></div>
+    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training (test)</button></div>
     <div id="party"></div>
   </div>
   <div id="mini"><canvas id="miniC" width="116" height="116"></canvas></div>

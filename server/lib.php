@@ -11,6 +11,9 @@ const AOD_FAIL_USER    = 8;         // failed logins per username per window
 const AOD_FAIL_IP      = 30;        // failed logins per IP per window (schools share one IP behind NAT)
 const AOD_REG_IP       = 20;        // new accounts per IP per hour
 const AOD_CHAT_MAX     = 160;
+// Testing helpers for the game's owner: the "Skip training" button and the Game Master tools.
+// Set to false before the game is opened to real players.
+const AOD_TEST_MODE    = true;
 
 function aod_out(array $a): void
 {
