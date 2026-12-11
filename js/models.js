@@ -1468,6 +1468,11 @@ const MOB = {
       b.add(B(0.44, 0.34, 0.06, 0x6a9a4a, 0, 0.52, 0.29), B(0.3, 0.3, 0.06, 0x5a8a3e, 0, 0.26, 0.3), B(0.14, 0.2, 0.06, 0x6a9a4a, 0, 0.04, 0.3));
       armL.add(B(0.07, 0.12, 0.07, BONE, -0.06, 0.2, 0), B(0.22, 0.08, 0.22, 0xd84040, -0.06, 0.3, 0), B(0.06, 0.03, 0.06, 0xffffff, -0.1, 0.345, 0.04), B(0.05, 0.1, 0.05, BONE, 0.08, 0.18, 0.06), B(0.14, 0.06, 0.14, 0xd84040, 0.08, 0.26, 0.06));
       armR.add(B(0.3, 0.1, 0.3, 0x6a9a4a, 0.02, 0.18, 0), B(0.1, 0.3, 0.06, 0x5a8a3e, 0.12, -0.2, 0.12));
+      // an amber heart-knot glowing through cracked bark, hanging moss, and roots clawing at the ground
+      b.add(E(0.16, 0.2, 0.04, 0xffb030, 0.02, 0.66, 0.31), B(0.06, 0.3, 0.05, darker, -0.1, 0.66, 0.32), B(0.06, 0.26, 0.05, darker, 0.14, 0.64, 0.32), glow(0.36, 0.4, 0.1, 0xffb030, 0.02, 0.66, 0.32, 0.25));
+      for (const [x, z, l] of [[-0.42, 0.3, 0.5], [0.4, 0.34, 0.46], [-0.2, -0.36, 0.4], [0.3, -0.3, 0.44]]) canopy.add(B(0.07, l, 0.07, 0x6a9a4a, x, -0.05 - l / 2, z), B(0.05, l * 0.6, 0.05, 0x5a8a3e, x + 0.06, -0.05 - l * 0.3, z - 0.04));
+      for (const s of [-1, 1]) (s < 0 ? armL : armR).add(B(0.05, 0.34, 0.05, 0x6a9a4a, s * -0.08, -0.5, 0.1), B(0.05, 0.24, 0.05, 0x5a8a3e, s * 0.08, -0.72, -0.08));
+      for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + 0.4; g.add(sg(S(a) * 0.62, 0.06, C(a) * 0.62, 0, a, 0, rot(B(0.12, 0.12, 0.5, darker, 0, 0, 0.1), 0.25, 0, 0), B(0.09, 0.09, 0.26, dark, 0, -0.06, 0.4))); }
     }
     g.add(legL, legR, b);
     const anim = (t, moving, atk) => {
@@ -1495,8 +1500,40 @@ const MOB = {
     const n = X.big ? 6 : 4;
     for (let i = 0; i < n; i++) { const a = i / n * PI * 2; orb.add(rot(B(0.12, 0.12, 0.12, i % 2 ? core : light, C(a) * 0.78, (i % 2 ? 0.25 : -0.2), S(a) * 0.78, i % 2 ? 0.8 : 0.3), 0.6, a, 0.6)); }
     b.add(orb); g.add(b);
+    // each temple avatar wears its element: rock armour, a flame crown, a tide crest, storm blades
+    let fl = null, fin = null;
+    const e = X.elem, cl = shade(core, 1.25);
+    if (e === 'earth') {
+      for (const s of [-1, 1]) { const p = s < 0 ? shL : shR; p.add(rot(B(0.36, 0.3, 0.4, darker, s * 0.06, 0.12, 0), 0.2, 0, s * 0.3), rot(B(0.12, 0.32, 0.12, core, s * 0.14, 0.38, -0.04, 0.8), 0.2, 0, -s * 0.5), rot(B(0.09, 0.22, 0.09, cl, s * 0.02, 0.36, 0.1, 0.8), -0.2, 0, -s * 0.2)); }
+      b.add(rot(B(0.16, 0.42, 0.16, core, -0.14, 1.32, -0.3, 0.8), -0.5, 0, 0.2), rot(B(0.12, 0.32, 0.12, cl, 0.16, 1.26, -0.32, 0.8), -0.6, 0, -0.3), rot(B(0.1, 0.24, 0.1, core, 0, 1.1, -0.34, 0.8), -0.8),
+        B(0.5, 0.12, 0.1, darker, 0, 0.86, 0.22), B(0.14, 0.14, 0.06, dark, -0.22, 1.2, 0.24), B(0.14, 0.14, 0.06, dark, 0.22, 1.2, 0.24));
+      armL.add(B(0.4, 0.12, 0.42, darker, 0, -0.84, 0)); armR.add(B(0.4, 0.12, 0.42, darker, 0, -0.84, 0));
+      head.add(B(0.46, 0.1, 0.44, darker, 0, 0.42, 0), B(0.1, 0.06, 0.04, core, 0, 0.18, 0.2, 0.8));
+    } else if (e === 'fire') {
+      fl = pivot(0, 0.4, 0);
+      for (let i = 0; i < 5; i++) { const k = (i - 2) / 2, hh = 0.5 - Math.abs(k) * 0.22; fl.add(rot(B(0.1, hh, 0.1, i % 2 ? core : 0xffe060, k * 0.17, hh / 2, -0.02, 1), -0.1, 0, -k * 0.3)); }
+      fl.add(glow(0.5, 0.5, 0.36, core, 0, 0.24, 0, 0.2)); head.add(fl);
+      for (const s of [-1, 1]) (s < 0 ? shL : shR).add(rot(B(0.1, 0.34, 0.1, 0xffe060, s * 0.08, 0.3, -0.06, 1), 0, 0, -s * 0.4), rot(B(0.08, 0.24, 0.08, core, s * 0.18, 0.26, 0.06, 1), 0, 0, -s * 0.7));
+      b.add(rot(B(0.05, 0.36, 0.04, 0xffe060, -0.12, 1.02, 0.236, 1), 0, 0, 0.4), rot(B(0.05, 0.3, 0.04, 0xffe060, 0.14, 0.96, 0.236, 1), 0, 0, -0.5), B(0.04, 0.24, 0.04, core, 0.26, 1.12, 0.236, 1), B(0.04, 0.2, 0.04, core, -0.27, 0.9, 0.236, 1));
+    } else if (e === 'water') {
+      fin = pivot(0, 1.1, -0.26);
+      for (let i = 0; i < 5; i++) fin.add(rot(B(0.06, 0.34 - i * 0.04, 0.18, i % 2 ? core : cl, 0, 0.1 + i * 0.16, -0.08 - i * 0.07, 0.4), -0.5 - i * 0.12, 0, 0));
+      b.add(fin);
+      head.add(rot(B(0.06, 0.24, 0.3, core, 0, 0.48, -0.1, 0.5), -0.4), rot(B(0.06, 0.16, 0.2, cl, -0.18, 0.36, -0.02, 0.5), -0.3, 0, 0.5), rot(B(0.06, 0.16, 0.2, cl, 0.18, 0.36, -0.02, 0.5), -0.3, 0, -0.5));
+      for (const s of [-1, 1]) (s < 0 ? shL : shR).add(rot(B(0.38, 0.12, 0.42, cl, s * 0.04, 0.16, 0, 0.3), 0, 0, s * 0.35), B(0.12, 0.12, 0.12, 0xffffff, s * 0.16, 0.28, 0.1, 0.6));
+      b.add(glow(0.9, 1.0, 0.7, core, 0, 1.0, 0, 0.12));
+    } else if (e === 'wind') {
+      fin = pivot(0, 1.2, -0.24);
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) fin.add(rot(B(0.62 - i * 0.12, 0.06, 0.16, i === 1 ? 0xffffff : core, s * (0.34 + i * 0.12), 0.14 - i * 0.18, -0.1, i === 1 ? 0.8 : 0.5), 0, s * 0.3, s * (0.5 + i * 0.25)));
+      b.add(fin);
+      head.add(rot(B(0.08, 0.36, 0.08, 0xffffff, 0, 0.52, -0.1, 0.8), -0.6), rot(B(0.06, 0.26, 0.06, core, -0.14, 0.46, -0.06, 0.8), -0.5, 0, 0.4), rot(B(0.06, 0.26, 0.06, core, 0.14, 0.46, -0.06, 0.8), -0.5, 0, -0.4));
+      const sash = pivot(0, 0.62, 0); for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; sash.add(rot(B(0.22, 0.04, 0.06, i % 2 ? 0xffffff : core, S(a) * 0.52, S(a * 2) * 0.05, C(a) * 0.52, 0.6), 0, a + PI / 2, 0)); }
+      b.add(sash); fl = sash;
+    }
     const anim = (t, moving, atk) => {
       const u = wind(atk), v = hit(atk), f = S(t * 2.2);
+      if (fl) { if (e === 'fire') { fl.scale.y = 1 + S(t * 11) * 0.12 + u * 0.4; fl.rotation.z = S(t * 7) * 0.08; } else fl.rotation.y = t * 3; }
+      if (fin) fin.rotation.x = S(t * 1.8) * 0.12 - u * 0.3;
       b.position.y = 0.2 + f * 0.08; b.rotation.x = (moving ? 0.16 : 0) - u * 0.15 + v * 0.3;
       for (let i = 0; i < 3; i++) { const tl = tails[i]; tl.rotation.y = t * (2 + i) * (i % 2 ? -1 : 1); tl.position.x = S(t * 3 - i) * 0.03 * (i + 1); tl.position.z = moving ? -0.06 * (i + 1) : 0; }
       shL.position.y = 1.28 + S(t * 2.2 + 1) * 0.04; shR.position.y = 1.28 + S(t * 2.2 + 2) * 0.04;
@@ -2991,6 +3028,37 @@ function mkMound(col, r) {
   for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + 0.3, w = r * (0.5 + (i % 3) * 0.12); m.add(rot(B(w, r * (0.24 + (i % 2) * 0.12), w, i % 2 ? shade(col, 0.88) : col, S(a) * r * 0.72, r * 0.1, C(a) * r * 0.72), 0, a, 0)); }
   return bake(m);
 }
+// boss regalia: what a guardian / mini boss / avatar / titan grows as it loses health (state.phase 1 at 66%, 2 at 33%):
+// a rune circle at its feet (also flares while it winds up a signature ability), orbiting shards, horns, then a
+// blazing crest and a second ring of red-hot shards.  ~5 extra draw calls per boss, nothing per ordinary monster.
+function mkRegalia(R, X, r0, h0, col) {
+  const hot = X.elem === 'fire' ? 0xffe060 : 0xff4a2a, dk = shade(col, 0.45), rr = r0 + 0.55, top = R.top;
+  const rune = pivot(0, 0.05, 0);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; rune.add(rot(B(0.36, 0.04, 0.08, i % 3 ? col : 0xffffff, S(a) * rr, 0, C(a) * rr, 1), 0, a + PI / 2, 0)); if (i % 3 === 0) rune.add(rot(B(0.16, 0.05, 0.16, col, S(a) * (rr + 0.28), 0, C(a) * (rr + 0.28), 1), 0, a + PI / 4, 0)); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + 0.26; rune.add(rot(B(0.05, 0.03, rr * 0.9, dk, S(a) * rr * 0.5, 0, C(a) * rr * 0.5, 0.6), 0, a, 0)); }
+  const shard = (o, n, rad, c, sz) => { for (let i = 0; i < n; i++) { const a = i / n * PI * 2; o.add(rot(B(sz, sz * 2.2, sz, c, S(a) * rad, (i % 2) * 0.18, C(a) * rad, 1), 0.3, a, 0.5)); } return o; };
+  const orb1 = shard(pivot(0, h0 * 0.62, 0), 3, r0 + 0.5, col, 0.13), orb2 = shard(pivot(0, h0 * 0.38, 0), 5, r0 + 0.75, hot, 0.11);
+  let horns = null, crest = null;
+  if (top) {
+    const [o, y, w] = top, e = w / 2;
+    horns = pivot(0, y, 0); crest = pivot(0, y, 0);
+    for (const sx of [-1, 1]) horns.add(rot(B(0.09, 0.34, 0.09, dk, sx * (e + 0.02), 0.12, 0), 0, 0, -sx * 0.55), rot(B(0.07, 0.18, 0.07, col, sx * (e + 0.16), 0.34, 0, 0.9), 0, 0, -sx * 0.15));
+    for (let i = 0; i < 5; i++) { const k = (i - 2) / 2, hh = 0.36 - Math.abs(k) * 0.12; crest.add(rot(B(0.08, hh, 0.08, i % 2 ? hot : 0xffffff, k * e * 0.8, 0.12 + hh / 2, -e * 0.3, 1), -0.25, 0, -k * 0.35)); }
+    crest.add(glow(w + 0.3, 0.5, w + 0.3, hot, 0, 0.28, 0, 0.18));
+    o.add(horns, crest); horns.visible = crest.visible = false;
+  }
+  const g = pivot(0, 0, 0, rune, orb1, orb2); rune.visible = orb1.visible = orb2.visible = false;
+  let pop = 0, lastT = 0, prevSig = 0;
+  return { g, anim(t, st) {
+    const ph = st.phase | 0, sig = st.sig || 0, dt = clamp(t - lastT, 0, 0.1); lastT = t;
+    if (prevSig > 0.25 && sig === 0) pop = 1; prevSig = sig; pop = Math.max(0, pop - dt * 3);
+    rune.visible = ph >= 1 || sig > 0 || pop > 0; rune.rotation.y = t * (0.4 + ph * 0.3 + sig * 3); rune.scale.setScalar(0.85 + sig * 0.45 + pop * 0.5 + (ph >= 2 ? S(t * 6) * 0.04 : 0));
+    orb1.visible = ph >= 1; orb1.rotation.y = t * 1.3; orb1.position.y = h0 * 0.62 + S(t * 2) * 0.08; orb1.scale.setScalar(1 - sig * 0.35 + pop * 0.4);
+    orb2.visible = ph >= 2; orb2.rotation.y = -t * 2.4; orb2.position.y = h0 * 0.38 + S(t * 3 + 1) * 0.1;
+    if (horns) { horns.visible = ph >= 1; crest.visible = ph >= 2; if (crest.visible) crest.scale.y = 1 + S(t * 9) * 0.08; }
+    return { sig, pop };
+  } };
+}
 let bubbleGeo = null;
 const wireCache = new Map();
 function mkBubble(col) {
@@ -3015,6 +3083,8 @@ export function mobModel(def) {
     eye: elem ? EGEM[elem] : sp ? sp.eye : def.accent ?? (def.model === 'flyer' || def.model === 'blob' ? 0xffffff : 0xff4040) };
   const R = sp ? sp.f(X, def) : (MOB[def.model] || MOB.biped)(def, X), body = R.g, g = G(), h0 = R.h, r0 = R.r;
   g.add(body);
+  const champ = !!(def.champ || def.boss || def.mini), reg = champ ? mkRegalia(R, X, r0, h0, acc ?? (elem ? EGEM[elem] : 0xffc93c)) : null;
+  if (reg) g.add(reg.g);
   let h = h0;
   const auraC = elem ? ELEM_COLORS[elem] : 0xffc93c;
   if (def.crown || def.elite) { addCrown(R.top, def.crown ? def.accent ?? 0xe04040 : auraC, !!def.crown); h += def.crown ? 0.4 : 0.3; }
@@ -3058,13 +3128,18 @@ export function mobModel(def) {
     let a = atk || 0;
     if (st && st.cast > 0 && a < st.cast * 0.69) a = st.cast * 0.69;
     base(t, moving, a, st || NOST);
+    // shared body language: breathing at rest, a squash while winding up, a stretch on the strike; bosses crouch
+    // while charging a signature ability and spring up when it fires
+    const R2 = reg && st ? reg.anim(t, st) : null, sig = R2 ? R2.sig : 0, pop = R2 ? R2.pop : 0, u = wind(a), v = hit(a);
+    const br = moving ? 0 : S(t * (champ ? 1.6 : 2.3)) * (champ ? 0.018 : 0.028), sy = 1 + br - u * 0.05 + v * 0.06 - sig * 0.12 + pop * 0.14, sxz = 1 - br * 0.5 + u * 0.03 - v * 0.03 + sig * 0.07 - pop * 0.06;
+    body.scale.set(sxz, sy, sxz);
     if (motes) motes.rotation.y = t * 1.8;
     if (ring) {
       ring.rotation.y = -t * 1.3;
       for (let i = 0; i < 4; i++) { const k = (t * 0.5 + i * 0.25) % 1, m = sparks[i]; m.position.y = k * hs; m.scale.setScalar(1.1 - k * 0.8); }
     }
     if (!st) {
-      if (dirty) { dirty = false; setFade(0); body.position.y = 0; body.rotation.x = 0; body.visible = true; if (mound) mound.visible = false; if (bubble) bubble.visible = false; if (orb) orb.visible = false; }
+      if (dirty) { dirty = false; setFade(0); body.position.y = 0; body.rotation.x = 0; body.scale.setScalar(1); body.visible = true; if (mound) mound.visible = false; if (bubble) bubble.visible = false; if (orb) orb.visible = false; }
       return;
     }
     dirty = true;
@@ -3075,7 +3150,7 @@ export function mobModel(def) {
       mound.visible = true; mound.scale.set(w, mk * (1 + S(t * 15) * 0.1 * bk), w); mound.rotation.y = S(t * 9) * 0.1 * bk;
       body.position.y = -bk * hs; body.visible = bk < 0.97;
     } else { body.position.y = 0; body.visible = true; if (mound) mound.visible = false; }
-    body.rotation.x = st.charge ? 0.16 : 0;
+    body.rotation.x = (st.charge ? 0.16 : 0) - sig * 0.1 + pop * 0.12;
     setFade(st.stealth > 0 ? Math.min(1, st.stealth) : 0);
     if (st.shield) {
       if (!bubble) { bubble = mkBubble(auraC); g.add(bubble); }
