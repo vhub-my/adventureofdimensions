@@ -2475,7 +2475,7 @@ function showSelect() {
 }
 function newGame(k) {
   Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0] });
-  P.name = (store.get('aod_name') || '').trim() || HEROES[k].name;
+  P.name = account.user || HEROES[k].name;
   lookKey = ''; recalc(); P.hp = P.maxHp; P.yaw = 0; P.pitch = -0.15;
   const hs = homeSpot(); P.pos.set(hs.x, hs.y, hs.z); fogReset();
   beginPlay(true);
@@ -2607,7 +2607,7 @@ function chatBubble(o, text) {
   g.fillStyle = 'rgba(255,255,255,0.92)'; if (g.roundRect) { g.beginPath(); g.roundRect(0, 0, w, 44, 12); g.fill(); } else g.fillRect(0, 0, w, 44);
   g.font = 'bold 26px sans-serif'; g.fillStyle = '#222'; g.textBaseline = 'middle'; g.fillText(t, 14, 23);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, fog: false }));
-  sp.scale.set(w / 44 * 0.42, 0.42, 1); sp.position.y = 2.85; sp.renderOrder = 5; host.add(sp); o.bubble = sp;
+  sp.scale.set(w / 44 * 0.3, 0.3, 1); sp.position.y = 2.75; sp.renderOrder = 5; host.add(sp); o.bubble = sp;
   const mine = sp; later(6, () => { if (o.bubble === mine) { host.remove(mine); mine.material.map.dispose(); mine.material.dispose(); o.bubble = null; } });
 }
 
