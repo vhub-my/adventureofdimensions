@@ -4819,22 +4819,26 @@ function openArenaMaster(n) {
   if (P.level < ARENA_LVL) { say(n.name, ['Welcome to the Battle Arena! Through my gate lies a stage in a dimension of its own, where great bosses come one after another.', `Only heroes of level ${ARENA_LVL} or more may enter. You are level ${P.level}. Keep training!`]); return; }
   const best = arenaBest(), pt = net.party, inPt = !!(pt && Array.isArray(pt.members) && pt.members.length > 1), lead = !inPt || String(pt.leader) === String(net.id);
   const items = [{ label: `Your best: stage ${best} of ${AR.MAX_STAGE}`, desc: `Arena Medals: ${(P.arena.medals | 0)} · stages won: ${P.arena.w | 0}`, head: true }];
+  const extra = [];
+  extra.push({ label: '🏅 Medal shop', desc: 'Spend Arena Medals on ores, elixirs and arena gear you missed', btn: 'Open', fn: openArenaShop });
+  extra.push({ label: '❓ How the arena works', btn: 'Read', fn: () => { closeModal(); say(n.name, [
+    'Each stage brings a boss far stronger than any out in the world: five times as strong at stage 1, twenty times at stage 150.',
+    'Win and you get coins, XP, smith ores and Arena Medals. Every 10th stage is a champion, and the big showcase bosses wait at 25, 50, 75, 100, 125 and 150. They give special gear the first time.',
+    'The more stages you win in a row, the hotter the crowd: +3% damage for every win this run, up to +30%.',
+    'If you fall, a teammate can help you up. Win the stage and you get up anyway. When everyone is down, you all come back here. You never lose coins in my arena!',
+    'Once you have cleared stage 10, 20, 30 and so on, you can start right after it next time.']); } });
+  const many = lead && AR.starts(best).length > 3; // a long list of start rows: keep the shop and the help where they can be seen
+  if (many) items.push(...extra);
   if (!lead) items.push({ label: 'Only your party leader can start a fight', desc: 'When your leader starts, the whole party is pulled in together.' });
   else {
     let low = 0; if (inPt) for (const m of pt.members) { const o = String(m) === String(net.id) ? null : findOther(m); if (o && (o.lv || 1) < ARENA_LVL) low++; }
     if (low) items.push({ label: `${low} of your party ${low === 1 ? 'is' : 'are'} below level ${ARENA_LVL}`, desc: 'They stay behind in the city.' });
     for (const s of AR.starts(best).reverse()) {
       const st = AR.stage(s);
-      items.push({ label: `${s === 1 ? 'Start at stage 1' : `Start at stage ${s}`}: ${st.name.split(',')[0]}`, desc: `${st.bandName} · Power ×${AR.powerTxt(s)} · for level ${st.rec}+${inPt ? ' · whole party' : ''}`, btn: 'Fight!', fn: () => arenaStart(s) });
+      items.push({ label: `Start at stage ${s}: ${st.name.split(',')[0]}`, desc: `${st.bandName} · Power ×${AR.powerTxt(s)} · for level ${st.rec}+${inPt ? ' · whole party' : ''}`, btn: 'Fight!', fn: () => arenaStart(s) });
     }
   }
-  items.push({ label: 'Medal shop', desc: 'Spend Arena Medals on ores, elixirs and arena gear you missed', btn: 'Open', fn: openArenaShop });
-  items.push({ label: 'How the arena works', btn: 'Read', fn: () => { closeModal(); say(n.name, [
-    'Each stage brings a boss far stronger than any out in the world: five times as strong at stage 1, twenty times at stage 150.',
-    'Win and you get coins, XP, smith ores and Arena Medals. Every 10th stage is a champion, and the big showcase bosses wait at 25, 50, 75, 100, 125 and 150. They give special gear the first time.',
-    'The more stages you win in a row, the hotter the crowd: +3% damage for every win this run, up to +30%.',
-    'If you fall, a teammate can help you up. Win the stage and you get up anyway. When everyone is down, you all come back here. You never lose coins in my arena!',
-    'Once you have cleared stage 10, 20, 30 and so on, you can start right after it next time.']); } });
+  if (!many) items.push(...extra);
   openMenu(n.name + ' — Battle Arena', items, `Level ${ARENA_LVL}+ · alone, or a party of up to 5 (the leader starts)`);
 }
 function openArenaShop() {
@@ -4930,7 +4934,7 @@ function arenaExit(why) {
     if (why !== 'wipe') net.sendTo('party', { t: 'arena', k: 'end', r: r.id });
   }
   P.down = false; show('downed', false); P.hp = P.maxHp; P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0; resetSurvival();
-  show('bLeaveArena', false); arena.leaveT = 0;
+  show('bLeaveArena', false); arena.leaveT = 0; leaveLabel(false);
   arenaToCity();
   const best = arenaBest(), reached = r.won.size ? Math.max(...r.won) : 0;
   if (why === 'wipe') { banner('Defeated!', reached ? `You won ${r.won.size} stage${r.won.size > 1 ? 's' : ''} this time. Your best: stage ${best}` : `Try again! Your best: stage ${best}`); stinger('death'); }
@@ -4970,7 +4974,7 @@ function arenaTick(dt) {
   if (A && !P.down && (P.pos.y < A.y - 8 || !inArenaVol())) { // fell off, or was carried out: back onto the stage
     const sp = A.spots[0]; teleport(sp[0], sp[1] + 0.3, sp[2]); P.safeT = 2; toast('The arena pulls you back onto the stage!', '#9fe0ff');
   }
-  if (arena.leaveT > 0) arena.leaveT -= dt;
+  if (arena.leaveT > 0 && (arena.leaveT -= dt) <= 0) leaveLabel(false);
   if (r.host !== String(net.id)) { // the host runs the stages: without them the fight is over
     const h = findOther(r.host);
     r.gone = h && inArenaVol(h.pos) ? 0 : r.gone + dt; if (r.gone > 8) { arenaExit('host'); return; }
@@ -4982,9 +4986,10 @@ function arenaTick(dt) {
   else if (r.phase === 'fight' && !mobById.get(r.boss)) { r.lost += dt; if (r.lost > 3) arenaIntro(); } // the boss went missing: call the stage again
   else if (r.phase === 'break' && r.t <= 0) { r.s = Math.min(AR.MAX_STAGE, r.s + 1); arenaIntro(); }
 }
+function leaveLabel(armed) { const b = $('bLeaveArena'); if (b) b.textContent = armed ? '🚪 Tap again to leave' : '🚪 Leave arena'; }
 function arenaLeaveTap() {
   if (!arena.run) return;
-  if (arena.leaveT <= 0) { arena.leaveT = 3; toast(arena.run.host === String(net.id) && arena.run.ids.size > 1 ? 'Tap again to leave. You lead, so the fight ends for your whole party.' : 'Tap again to leave the arena.', '#ffd75e'); return; }
+  if (arena.leaveT <= 0) { arena.leaveT = 3; leaveLabel(true); toast(arena.run.host === String(net.id) && arena.run.ids.size > 1 ? 'Tap again to leave. You lead, so the fight ends for your whole party.' : 'Tap again to leave the arena.', '#ffd75e'); return; }
   arenaExit('leave');
 }
 onTap('bLeaveArena', arenaLeaveTap);
