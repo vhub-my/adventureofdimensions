@@ -4,6 +4,8 @@
 import * as D from './data.js';
 import * as rpg from './rpg.js';
 import * as IC from './icons.js';
+import * as PS from './petsyn.js';
+import { FORM_INFO } from './petforms.js';
 import * as THREE from 'three';
 import { heroModel, animateHumanoid, petModel, HERO_STYLE, STYLE_KEYS, cleanStyle, heroColors, randomStyle } from './models.js';
 
@@ -188,10 +190,10 @@ export function initUI(G) {
   // the old "accessory" slot is called Charm on screen; the four visible-gear slots show on the hero (see models.js wearGear)
   const SLOT_NAME = { weapon: 'weapon', armor: 'armour', accessory: 'charm', wings: 'wings', helmet: 'helmet', mask: 'mask', boots: 'boots' };
   const SLOT_GHOST = { armor: 'a_0_m', accessory: 'acc_vigor', wings: 'wings_1', helmet: 'helm_lantern', mask: 'mask_dive', boots: 'boots_spring' };
-  const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Charm', wings: 'Wings', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount' };
+  const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Charm', wings: 'Wings', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount', petgear: 'Companion gear' };
   const MOUNT_NAME = { strider: 'Strider', wolf: 'Frostwolf', drake: 'Drake' };
   let cur = null, opts = {}, sel = null, fresh = false;
-  const st = { bagCat: 'all', swap: null, bz: null, bm: null, rename: false, guide: 0, shop: 'buy', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
+  const st = { bagCat: 'all', swap: null, bz: null, bm: null, rename: false, guide: 0, shop: 'buy', petTab: 'about', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
   let bagSeen = null, newIds = new Set(), farmTimer = 0;
   if (G.isTouch) document.body.classList.add('touch');
 
@@ -245,8 +247,10 @@ export function initUI(G) {
     if ((it.type === 'weapon' || it.type === 'armor') && D.TIERS[it.tier]) t += ` · ${D.TIERS[it.tier]} tier`;
     if (it.type === 'weapon' && it.hero && D.HEROES[it.hero]) t += ` · ${D.HEROES[it.hero].name}`;
     if (it.type === 'wings') t += ` · tier ${it.wt || 1} of 4`;
+    if (it.type === 'petgear') t = `${rar(it).name} Companion ${(D.PET_SLOT_NAME[it.slot] || 'gear').toLowerCase()}`;
     return t;
   }
+  function petStatLines(s) { const out = []; for (const k in D.PET_STAT_LABEL) if (s[k]) out.push(`+${s[k]}${D.PET_STAT_UNIT[k] || ''} ${D.PET_STAT_LABEL[k]}`); return out; }
   // green / red differences between a candidate's stats (a) and what is equipped (b)
   function deltas(a, b) {
     const out = [], sign = (d) => (d > 0 ? '+' : '');
@@ -263,6 +267,13 @@ export function initUI(G) {
     const P = G.P, it = D.ITEMS[entry.id], card = el('div', 'card'); card.style.setProperty('--rc', rar(it).css);
     add(card, add(el('div', 'ttl'), icon(entry.id), add(el('div'), el('div', 'nm', rpg.entryName(entry) + (entry.n > 1 ? ` ×${entry.n}` : '')), el('div', 'sub', typeLine(it)))));
     for (const line of rpg.statLines(rpg.entryStats(entry))) card.append(el('div', 'stl', line));
+    if (it.type === 'petgear') { // Companion gear: its own stats, the Bond share for the hero, and what it replaces
+      for (const line of petStatLines(PS.petEntryStats(entry))) card.append(el('div', 'stl', line));
+      const pp = P.pet, worn = pp && pp.gear && pp.gear[it.slot];
+      card.append(el('div', 'note' + (!pp || pp.lvl < (it.plvl || 1) ? ' bad' : ''), pp ? `For Companions of level ${it.plvl || 1}+${pp.lvl < (it.plvl || 1) ? ` (${pp.name} is level ${pp.lvl})` : ''}` : 'For Companions. Adopt one at the Companion Grove.'));
+      if (it.slot !== 'charm') card.append(el('div', 'note good', 'Bond: your hero gets 25% of its attack, crit, health and armour too.'));
+      if (o.compare && pp && worn && worn !== entry) { card.append(el('div', 'sec', `${pp.name} wears ${rpg.entryName(worn)}`)); for (const line of petStatLines(PS.petEntryStats(worn))) card.append(el('div', 'note', line)); }
+    }
     const perks = rpg.weaponPerkLines(entry); // weapon perks of the basic attack, unlocked by enhancing at the smith
     if (perks.length && it.hero === P.hero) card.append(el('div', 'note', rpg.chargeLine(it.hero)));
     if (perks.length) { card.append(el('div', 'sec', 'Weapon perks (enhance at the smith)')); for (const p of perks) card.append(el('div', 'note' + (p.on ? ' good' : ''), (p.on ? '✓ ' : '○ ') + p.text)); }
@@ -521,6 +532,7 @@ export function initUI(G) {
         else acts.push(btn('Take off', 'alt', () => { const r = rpg.unequip(P, i); if (r.ok) sel = null; finish(r, 'equip', 'equip'); }));
       } else {
         if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) { sel = { src: 'equip', key: slot }; if (st.swap) st.swap = slot; } finish(r, 'equip', 'equip'); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
+        else if (it.type === 'petgear') { const b = btn(P.pet ? `Put on ${P.pet.name}` : 'Put on Companion', 'gold', () => { const r = G.petEquip ? G.petEquip(i) : { ok: false }; if (r.ok) sel = null; finish(r, 'pet', 'equip'); petChip(true); }); b.disabled = !P.pet || P.pet.lvl < (it.plvl || 1); acts.push(b); }
         else if (it.type === 'consumable' || it.type === 'mount') acts.push(btn(it.type === 'mount' ? 'Learn' : it.potion ? 'Drink' : 'Use', 'gold', () => { const r = G.useItem(i) || { ok: false }; say(r.msg, r.ok); G.sfx(r.ok ? 'ui' : 'error'); G.changed(it.type === 'mount' ? 'mount' : 'bag'); if (cur) render(); badges(); }));
         if (it.type === 'consumable' && isFn(G.pinQuick)) { // pin to one of the two quick-use slots (next to the skills; keys 5 and 6)
           const q = (P.quick || ['', '']).indexOf(entry.id);
@@ -854,6 +866,23 @@ export function initUI(G) {
       } else c.append(el('div', 'note good', lv >= D.MAX_ENH ? '+10: the finest there is!' : 'This cannot be enhanced.'));
       body.append(c);
     }
+    if (P.pet && P.pet.gear && D.PET_GEAR_SLOTS.some((k) => P.pet.gear[k])) { // Companion gear enhances the same way
+      body.classList.add('petg'); const c = el('div', 'col card forge pforge'), sc = el('div', 'scroll'); sc.dataset.sc = 'psmith';
+      c.append(el('div', 'col-h', `${P.pet.name}'s gear`));
+      for (const sl of D.PET_GEAR_SLOTS) {
+        const e = P.pet.gear[sl], it = e && D.ITEMS[e.id]; if (!it) continue;
+        const cost = PS.petEnhCost(e), lv = e.enh || 0, row = el('div', 'lrow pgear'); row.style.setProperty('--rc', rar(it).css); row.dataset.slot = sl;
+        const mid = add(el('div', 'mid'), el('b', null, rpg.entryName(e)), el('span', 'sub', petStatLines(PS.petEntryStats(e)).join(' · ')));
+        if (cost) {
+          const have = rpg.countItem(P, cost.ore), nx = petStatLines(PS.petEntryStats({ ...e, enh: lv + 1 })).join(' · ');
+          mid.append(el('span', 'sub', `→ ${nx}`), add(el('span', 'sub' + (P.coins < cost.coins || have < cost.n ? ' bad' : '')), `${cost.coins} coins · ${cost.n} × ${D.ITEMS[cost.ore].name} (you have ${have})`));
+          const b2 = btn(`+${lv + 1}`, 'gold', () => { const r = G.petEnhance ? G.petEnhance(sl) : { ok: false }; finish(r, 'pet', 'equip'); }); b2.disabled = P.coins < cost.coins || have < cost.n;
+          add(row, icon(e.id), mid, b2);
+        } else add(row, icon(e.id), mid, el('span', 'tag', 'MAX'));
+        sc.append(row);
+      }
+      add(c, sc); body.append(c);
+    }
     st.pop = null;
     body.append(add(el('div', 'strip'), add(el('div', 'mid'), el('b', null, 'Each + adds 8% to attack, health and armour.'), el('span', null, 'Better gear needs rarer ore. Enhanced weapons glow and grow.'))));
   }
@@ -1105,19 +1134,92 @@ export function initUI(G) {
     const fb = btn(`Feed treat (${treats})`, 'alt', () => petAct('petFeed')); fb.disabled = treats <= 0;
     add(acts, tb, fb, btn(pet.out ? 'Dismiss' : 'Summon', pet.out ? 'plain' : '', () => petAct('petToggle')), btn('Rename', 'plain', () => { st.rename = !st.rename; G.sfx('ui'); render(); }));
     add(c1, por, st.rename ? sc1 : acts);
-    // right: growth, about, stats, abilities
-    if (pet.desc) sc2.append(el('div', 'desc', pet.desc));
-    const S = pet.stats || {}, keysS = Object.keys(S);
-    if (keysS.length) { const sheet = el('div', 'sheet'); for (const k of keysS) sheet.append(add(el('div'), el('span', null, STAT_NAME[k] || cap(k)), el('b', null, typeof S[k] === 'number' ? String(r1(S[k])) : String(S[k])))); add(sc2, el('div', 'sec', 'Stats'), sheet); }
-    const abs = Array.isArray(pet.abilities) ? pet.abilities : [];
-    if (abs.length) sc2.append(el('div', 'sec', 'Abilities'));
-    for (const a of abs) {
-      const row = el('div', 'lrow pab' + (a.unlocked ? '' : ' locked')); row.dataset.elem = pet.elem || 'none';
-      const ic = typeof a.icon === 'string' && a.icon.trim().startsWith('<svg') ? a.icon : IC.elemIcon(pet.elem);
-      add(row, svgEl(ic, 'skic'), add(el('div', 'mid'), el('b', null, a.name || 'Ability'), el('span', 'sub', a.desc || '')), el('span', 'tag', a.unlocked ? 'ON' : `Lv ${a.lvl || '?'}`));
-      sc2.append(row);
+    // right: tabs (About / Gear / Skills / Aura / Synergy)
+    const PP = G.P.pet, tab = PP ? st.petTab || 'about' : 'about', tabs = el('div', 'seg ptabs');
+    sc2.dataset.sc = 'pet2' + tab;
+    for (const [k, label] of [['about', 'About'], ['gear', 'Gear'], ['skills', 'Skills'], ['aura', 'Aura'], ['syn', 'Synergy']]) {
+      const b = btn(label, tab === k ? 'on' : '', () => { st.petTab = k; G.sfx('ui'); render(); }); b.dataset.tab = k;
+      if (k === 'skills' && PP && PS.petSpLeft(PP) > 0) b.append(el('i', 'dot'));
+      tabs.append(b);
     }
-    add(c2, el('div', 'col-h', pet.name ? `About ${pet.name}` : 'About'), sc2);
+    if (tab === 'about') {
+      if (pet.desc) sc2.append(el('div', 'desc', pet.desc));
+      const S = pet.stats || {}, keysS = Object.keys(S);
+      if (keysS.length) { const sheet = el('div', 'sheet'); for (const k of keysS) sheet.append(add(el('div'), el('span', null, STAT_NAME[k] || cap(k)), el('b', null, typeof S[k] === 'number' ? String(r1(S[k])) : String(S[k])))); add(sc2, el('div', 'sec', 'Stats'), sheet); }
+      const abs = Array.isArray(pet.abilities) ? pet.abilities : [];
+      if (abs.length) sc2.append(el('div', 'sec', 'Abilities'));
+      for (const a of abs) {
+        const row = el('div', 'lrow pab' + (a.unlocked ? '' : ' locked')); row.dataset.elem = pet.elem || 'none';
+        const ic = typeof a.icon === 'string' && a.icon.trim().startsWith('<svg') ? a.icon : IC.elemIcon(pet.elem);
+        add(row, svgEl(ic, 'skic'), add(el('div', 'mid'), el('b', null, a.name || 'Ability'), el('span', 'sub', a.desc || '')), el('span', 'tag', a.unlocked ? 'ON' : `Lv ${a.lvl || '?'}`));
+        sc2.append(row);
+      }
+    } else if (tab === 'gear' && PP) {
+      sc2.textContent = '';
+      for (const sl of D.PET_GEAR_SLOTS) {
+        const e = PP.gear && PP.gear[sl], it = e && D.ITEMS[e.id], row = el('div', 'lrow pgear'); row.dataset.slot = sl;
+        if (it) {
+          row.style.setProperty('--rc', rar(it).css);
+          add(row, icon(e.id), add(el('div', 'mid'), el('b', null, rpg.entryName(e)), el('span', 'sub', `${D.PET_SLOT_NAME[sl]} · ${petStatLines(PS.petEntryStats(e)).join(' · ')}`)),
+            btn('Take off', 'plain', () => petAct('petUnequip', sl)));
+        } else add(row, el('span', 'cell ghost pslot', D.PET_SLOT_NAME[sl][0]), add(el('div', 'mid'), el('b', null, `No ${D.PET_SLOT_NAME[sl]}`), el('span', 'sub', sl === 'collar' ? 'Collars add attack and crit' : sl === 'vest' ? 'Vests add health and armour' : 'Charms help the Synergy bar and form')));
+        sc2.append(row);
+      }
+      const spare = []; G.P.bag.forEach((b, i) => { if (b && D.ITEMS[b.id] && D.ITEMS[b.id].type === 'petgear') spare.push([b, i]); });
+      sc2.append(el('div', 'sec', 'Companion gear in your bag'));
+      if (!spare.length) sc2.append(el('div', 'note', 'None yet. Keeper Fen sells Companion gear, bosses drop it, and the Arena Medal shop has the best.'));
+      for (const [b, i] of spare) {
+        const it = D.ITEMS[b.id], row = el('div', 'lrow pgear'), low = PP.lvl < (it.plvl || 1); row.style.setProperty('--rc', rar(it).css);
+        const pb = btn('Put on', 'gold', () => petAct('petEquip', i)); pb.disabled = low;
+        add(row, icon(b.id), add(el('div', 'mid'), el('b', null, rpg.entryName(b)), el('span', 'sub' + (low ? ' bad' : ''), low ? `Needs companion level ${it.plvl}` : petStatLines(PS.petEntryStats(b)).join(' · '))), pb);
+        sc2.append(row);
+      }
+      sc2.append(el('div', 'note', 'Brenna the Smith can enhance Companion gear, just like yours.'));
+      const bond = PS.bondStats(PP), bl = Object.keys(bond).map((k) => `+${bond[k]}${k === 'crit' ? '%' : ''} ${D.STAT_LABEL[k] || k}`);
+      add(sc2, el('div', 'sec', 'Bond bonus for your hero'), el('div', 'note' + (bl.length ? ' good' : ''), bl.length ? (PP.out ? '' : '(only while it is by your side) ') + bl.join(' · ') : 'Your hero gets 25% of the Collar\'s and Vest\'s stats while your Companion is by your side.'));
+    } else if (tab === 'skills' && PP) {
+      sc2.textContent = '';
+      const left = PS.petSpLeft(PP), total = PS.petSpTotal(PP.lvl);
+      sc2.append(add(el('div', 'spbox'), el('b', null, `${left}`), el('span', null, ` Pet Skill Points to spend (of ${total})`)));
+      const rowFor = (id, name, desc) => {
+        const r = PS.rankOf(PP, id), max = PS.RANK_MAX[id], why = PS.rankBlock(PP, id), row = el('div', 'lrow prank' + (why && why.startsWith('Unlocks') ? ' locked' : '')); row.dataset.rank = id;
+        const b = btn(r >= max ? 'MAX' : `+ (${PS.rankCost(r)} SP)`, r >= max ? 'plain' : 'gold', () => petAct('petRank', id)); b.disabled = !!why; if (why) b.title = why;
+        add(row, add(el('div', 'mid'), el('b', null, name), el('span', 'sub', why && why.startsWith('Unlocks') ? why : desc)), pips(r, max, '#9fe0ff'), b);
+        return row;
+      };
+      const ab = D.COMPANIONS[PP.kind].abilities;
+      sc2.append(el('div', 'sec', 'Companion abilities'));
+      ab.forEach((a, i) => sc2.append(rowFor('a' + i, a.name, 'Each rank: +12% power, 5% shorter recharge')));
+      const fs = PS.formSkills(PP.kind), fi = FORM_INFO[PP.kind];
+      sc2.append(el('div', 'sec', `Synergy skills (${fi ? fi.name.split(',')[0] : 'form'})`));
+      fs.forEach((k, i) => sc2.append(rowFor('f' + (i + 1), k.name, k.desc + ' Each rank: +15% power.')));
+      sc2.append(el('div', 'sec', 'Bond'));
+      for (const b of PS.BOND) sc2.append(rowFor(b.id, b.name, b.desc));
+      sc2.append(el('div', 'note', `Ranks 1-3 cost 1 SP, ranks 4-5 cost 2 SP. Keeper Fen can give all your Pet SP back for ${PS.respecCost(PP)} coins.`));
+    } else if (tab === 'aura' && PP) {
+      sc2.textContent = '';
+      const tier = PS.petAuraTier(PP.lvl), A = rpg.petAura ? rpg.petAura({ pet: { ...PP, out: true } }) : {};
+      sc2.append(el('div', 'note', `${PP.name}'s aura grows as it levels up. It shines in ${(D.ELEMENTS[pet.elem] || {}).name || 'its element'} colours.`));
+      PS.PET_AURA.forEach((a, i) => {
+        const on = i < tier, row = el('div', 'lrow ptier' + (on ? '' : ' locked') + (i === tier - 1 ? ' cur' : '')); row.dataset.elem = pet.elem || 'none';
+        add(row, el('span', 'tag', `Lv ${a.lvl}`), add(el('div', 'mid'), el('b', null, a.name), el('span', 'sub', a.desc)), el('span', 'tag', on ? (i === tier - 1 ? 'NOW' : '✓') : ''));
+        sc2.append(row);
+      });
+      const al = Object.keys(A).filter((k) => A[k]).map((k) => `${STAT_NAME[k] || cap(k)} +${r1(A[k])}`);
+      if (al.length) add(sc2, el('div', 'sec', 'Aura bonus for your hero'), el('div', 'note good', al.join(' · ')));
+    } else if (tab === 'syn' && PP) {
+      sc2.textContent = '';
+      const fi = FORM_INFO[PP.kind], info = G.synInfo ? safe(() => G.synInfo(), null) : null, pct = Math.floor(PP.syn || 0);
+      add(sc2, el('div', 'sub', fi ? fi.name : 'Synergy form'), pbar(pct, PS.SYN.max, info && info.on ? `Transformed! ${Math.ceil(info.left)} s left` : `Synergy ${pct}%`));
+      sc2.append(el('div', 'note', `The Synergy bar fills when monsters hit you and when you hit them. When it is full, tap ${G.isTouch ? 'the Companion button' : 'the Companion button (key T)'} in a fight and ${PP.name} becomes ${fi ? fi.name.split(',')[0] : 'a hero'} for ${Math.round(PS.synDuration(PP))} seconds. It fights by itself and cannot be hurt.`));
+      const sheet = el('div', 'sheet');
+      for (const [k, v] of [['Form lasts', Math.round(PS.synDuration(PP) * 10) / 10 + ' s'], ['Bar fills', '×' + r1(PS.synFillMul(PP))], ['Hits for', Math.round(PS.formAtkMul(PP) * 100) + '% of yours']]) sheet.append(add(el('div'), el('span', null, k), el('b', null, v)));
+      sc2.append(sheet);
+      sc2.append(el('div', 'sec', 'Synergy skills'));
+      PS.formSkills(PP.kind).forEach((k, i) => { const row = el('div', 'lrow pab'); row.dataset.elem = pet.elem || 'none'; add(row, svgEl(IC.elemIcon(pet.elem), 'skic'), add(el('div', 'mid'), el('b', null, k.name), el('span', 'sub', k.desc)), el('span', 'tag', `${G.isTouch ? '' : (i ? 'U · ' : 'Y · ')}${k.cd}s`)); sc2.append(row); });
+      sc2.append(el('div', 'note', 'Not in towns, and not while riding. Keeper Fen\'s Synergy training in the Grove ring fills the bar 5 times faster.'));
+    }
+    add(c2, tabs, el('div', 'col-h', tab === 'about' ? (pet.name ? `About ${pet.name}` : 'About') : tab === 'gear' ? `${pet.name}'s gear` : tab === 'skills' ? 'Pet Skill Points' : tab === 'aura' ? 'Companion aura' : 'Synergy'), sc2);
     add(body, c1, c2);
   }
   // HUD chip: portrait + level of the companion, next to the hero stats

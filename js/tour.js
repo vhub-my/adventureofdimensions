@@ -70,6 +70,28 @@ export const CHAINS = [
     { id: 'up', sel: btnText('#panel', /^Enhance to/), text: 'Tap Enhance: stronger gear! Your armour can be enhanced too', done: (c) => c.enhanced },
     { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.enhanced && c.ui !== 'smith' },
   ] },
+  // Keeper Fen's Companion lessons (side quests petgear, petsp, petsyn: docs/PET_SYNERGY.md)
+  { id: 'petgear', when: (c) => c.side('petgear') === 1, steps: [
+    { id: 'open', sel: q('#petChip'), text: 'Tap your Companion', desk: 'Press O to open the Companion page', done: (c) => c.ui === 'pet' || c.side('petgear') !== 1 },
+    { id: 'tab', sel: q('#panel .ptabs button[data-tab="gear"]'), text: 'Tap Gear', done: (c) => c.petTab() === 'gear' || c.side('petgear') !== 1 },
+    { id: 'put', sel: btnText('#panel .pgear', /^Put on/), text: 'Tap Put on: the Sprout Collar!', done: (c) => c.side('petgear') !== 1 },
+    { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.side('petgear') !== 1 && c.ui !== 'pet' },
+  ] },
+  { id: 'petsp', when: (c) => c.side('petsp') === 1, steps: [
+    { id: 'open', sel: q('#petChip'), text: 'Tap your Companion', desk: 'Press O to open the Companion page', done: (c) => c.ui === 'pet' || c.side('petsp') !== 1 },
+    { id: 'tab', sel: q('#panel .ptabs button[data-tab="skills"]'), text: 'Tap Skills', done: (c) => c.petTab() === 'skills' || c.side('petsp') !== 1 },
+    { id: 'rank', sel: btnText('#panel .prank', /^\+/), text: 'Tap + to spend a Pet Skill Point!', done: (c) => c.side('petsp') !== 1 },
+    { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.side('petsp') !== 1 && c.ui !== 'pet' },
+  ] },
+  { id: 'petsyn', when: (c) => c.side('petsyn') === 1, steps: [
+    { id: 'go', sel: null, goal: 'petRing', text: 'Synergy training! Go to the training ring. Follow the gold arrow!', done: (c) => c.syn.near || c.syn.train || c.syn.done },
+    { id: 'start', sel: q('#tUse'), text: 'Tap TRAIN to start Synergy training', desk: 'Press E to start Synergy training', done: (c) => c.syn.train || c.syn.done },
+    { id: 'fight', sel: q('#synBar'), text: 'Fight the dummy! Hitting it and getting hit fills the Synergy bar', done: (c) => c.syn.full || c.syn.on || c.syn.done },
+    { id: 'tap', sel: q('#tSyn'), text: 'Synergy is full! Tap your Companion to transform!', desk: 'Synergy is full! Press T to transform!', done: (c) => c.syn.on || c.syn.done },
+    { id: 'sk1', sel: q('#tFs1'), text: 'Tap a Synergy skill!', desk: 'Press Y: a Synergy skill!', done: (c) => (c.syn.used & 1) || c.syn.done },
+    { id: 'sk2', sel: q('#tFs2'), text: 'Now the other one!', desk: 'Press U: the other Synergy skill!', done: (c) => c.syn.done },
+    { id: 'back', sel: null, goal: 'petkeeper', text: 'Well done! Tell Keeper Fen. Follow the gold arrow!', done: (c) => c.side('petsyn') === 3 },
+  ] },
   // the first hunt outside the walls (weaker monsters while it runs)
   { id: 'hunt', when: (c) => c.hunt, steps: [
     { id: 'pow', sel: q('#tPow'), text: 'Hold POWER, then let go: a mighty hit!', desk: 'Hold the right mouse button, then let go: a mighty hit!', done: (c) => c.did('hpow') },
