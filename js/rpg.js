@@ -37,6 +37,11 @@ export function newState(hero) {
     pet: null,                            // { kind, name, lvl, xp, out, trainAt (ms), trains }
     book: {},                             // 'zone:code' -> kills (0 = seen)
     styles: {},                           // hero key -> Wardrobe style { skin, hair, hairStyle, outfit, trim, eyes } (indexes, see models.js HERO_STYLE)
+    // activities (js/activities.js keeps the inner fields valid: fixActs)
+    fish: { rod: 0, caught: {}, best: {}, total: 0, daily: null, dailyDone: 0 }, // fishing: rod tier, fish id -> count / best size, catch of the day
+    cook: { made: {}, total: 0 },         // recipe id -> times cooked
+    journal: { got: {}, seen: {} },       // sticker id -> 1 claimed / 1 announced
+    stars: { day: -1, got: [], hunts: 0 }, // Little Pip's daily Star Hunt in Valley City
   };
   addItem(P, 'potion_s', 2);
   return P;
@@ -58,7 +63,8 @@ export function fixState(P) {
   return P;
 }
 export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
-  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'pet', 'book', 'styles'];
+  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'pet', 'book', 'styles',
+  'fish', 'cook', 'journal', 'stars'];
 
 // ------------------------------------------------------------------ items
 export const itemOf = (e) => (e ? ITEMS[e.id] : null);
