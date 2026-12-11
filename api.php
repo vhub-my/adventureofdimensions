@@ -57,7 +57,9 @@
  *          receives its own chat back (filtered) too.
  *       {to:<pid>, d:{t:'rtc', ...}}  voice signalling; only delivered between members of the
  *          same party (dropped otherwise).
- *     ev (server -> client): [{f: sender pid, d}] new since `since`, not my own (except chat).
+ *     ev (server -> client): [{f: sender pid, d, g?}] new since `since`, not my own (except chat).
+ *       g:1 marks a game master command put into the realm by the server (server/gm.php: d.t = 'gmtp' | 'gmreset' |
+ *       'gmheal' | 'gmgift'); events whose type starts with 'gm' sent by players are dropped, so only g:1 ones exist.
  *     party ops (optional `party` in the POST):
  *       {a:'invite', pid} | {a:'accept', id} | {a:'decline', id} | {a:'leave'} | {a:'kick', pid}
  *       Max 4 members; the leader is the player who sent the first accepted invite; leadership
@@ -231,6 +233,9 @@ function add_events(array &$d, string $me, $list, float $now): void
         if (isset($e['to']) && array_key_exists('d', $e) && !isset($e['t'])) { $to = $e['to']; $e = $e['d']; }
         if (!is_array($e) || !is_string($to)) continue;
         $t = $e['t'] ?? null;
+        // game master commands ('gmtp', 'gmreset', ...) only ever come from the server itself (server/gm.php puts them
+        // in the realm with g:1); one sent by a player is dropped, so nobody can move or reset another player
+        if (is_string($t) && strncasecmp($t, 'gm', 2) === 0) continue;
         if ($t === 'chat') {
             $ch = $e['ch'] ?? 'say';
             if (!in_array($ch, ['say', 'party', 'world'], true)) continue;
@@ -297,7 +302,7 @@ function reply(array &$d, string $me, int $since, float $now, ?string $pe, bool 
         if (in_array($k, $members, true) || hypot($v['x'] - $P['x'], $v['z'] - $P['z']) <= NEAR) $players[$k] = $v['s'];
     }
     $ev = [];
-    if ($since >= 0) foreach ($d['ev'] as $e) if ($e['n'] > $since && sees($e, $me, $P)) $ev[] = ['f' => $e['f'], 'd' => $e['d']];
+    if ($since >= 0) foreach ($d['ev'] as $e) if ($e['n'] > $since && sees($e, $me, $P)) $ev[] = empty($e['g']) ? ['f' => $e['f'], 'd' => $e['d']] : ['f' => $e['f'], 'd' => $e['d'], 'g' => 1];
     $inv = [];
     foreach ($d['inv'] as $v) if ($v['to'] === $me) $inv[] = ['id' => $v['id'], 'from' => $v['from'], 'name' => $v['nm']];
     $o = ['ok' => 1, 'realm' => $realm, 'n' => $d['seq'], 'p' => (object)$players, 'ev' => $ev, 'party' => party_view($d, $me), 'inv' => $inv];

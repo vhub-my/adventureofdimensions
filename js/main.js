@@ -19,6 +19,7 @@ import { VERSION, renderNews, maybeShowNews } from './news.js';
 import { Horizon } from './horizon.js';
 import { applyHints, TravelTips, compass } from './hints.js';
 import { initGM } from './gm.js';
+import { initGMTools } from './gmtools.js';
 import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } from './controls.js';
 import { initGameMenu } from './gamemenu.js';
 import { LevelAura } from './levelaura.js';
@@ -775,7 +776,9 @@ function homeSpot() {
 }
 const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
 // waystones wake only once the dimension's guardian has fallen (the city's is always awake)
-let gmWays = false, gmGod = false; // game master switches (test mode, this session only)
+let gmWays = false, gmGod = false, gmHide = false, gmFly = false; // game master switches (test mode, this session only)
+// game master: tap a spot on the world map to do something there (teleport me or a player): { text, fn(x, z) }
+let mapPick = null;
 const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone);
 const isMate = (o) => isMatePid(o.pid);
 
@@ -1671,7 +1674,7 @@ function drawBar(m) {
 }
 function players() {
   const l = [];
-  if (!P.down && mode === 'play') l.push({ me: true, id: net.id, pos: P.pos });
+  if (!P.down && mode === 'play') l.push({ me: true, id: net.id, pos: P.pos, hide: gmHide }); // hide: game master invisible to monsters
   for (const o of others.values()) if (!o.down) l.push({ me: false, id: o.pid, pos: o.pos });
   return l;
 }
@@ -2443,14 +2446,14 @@ function updateMob(m, dt) {
     if (m.burnT > 0) { m.burnT -= dt; m.burnAcc += dt; if (m.burnAcc >= 0.5) { m.burnAcc = 0; const d = Math.max(1, Math.round(m.burnD * 5)); m.hp -= d; floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.2, m.pos.z), d, '#ff9a4c'); if (m.hp <= 0) { killMob(m); return; } } if (m.burnT <= 0) m.burnD = 0; }
     if (m.chillT > 0) m.chillT -= dt; if (m.exposeT > 0) m.exposeT -= dt; if (m.buffT > 0) m.buffT -= dt; if (m.shieldT > 0) m.shieldT -= dt;
     if (m.def.cycle) { m.cycleT -= dt; if (m.cycleT <= 0) { m.cycleT = 10; m.elem = ELEM_ORDER[(ELEM_ORDER.indexOf(m.elem) + 1) % 4]; fx.ring(m.pos.x, m.pos.y, m.pos.z, 5, elemColor(m.elem)); fx.aura(m.model, 'buff', elemColor(m.elem), 2); bannerAll(m.name.split(',')[0] + ' turns to ' + ELEMENTS[m.elem].name + '!', 'Strike with ' + ELEMENTS[ELEM_ORDER.find((x) => ELEMENTS[x].beats === m.elem)].name); } }
-    const pl = players(); let t = null, td = 1e9;
-    for (const p of pl) { const d = p.pos.distanceTo(m.pos); if (d < td) { td = d; t = p; } }
+    const pl = players(); let t = null, td = 1e9, near = 1e9;
+    for (const p of pl) { const d = p.pos.distanceTo(m.pos); if (d < near) near = d; if (!p.hide && d < td) { td = d; t = p; } }
     // leashes: big monsters stay near their den / arena; small ones despawn when nobody is around
     if (m.big) {
       let nearHome = false; for (const p of pl) if (Math.hypot(p.pos.x - m.home.x, p.pos.z - m.home.z) < (m.kind === 'boss' ? 60 : 46)) nearHome = true;
       if (!nearHome) { removeMob(m); if (m.kind === 'boss' || m.kind === 'rift') { toast(m.name.split(',')[0] + ' returns to slumber'); if (m.kind === 'boss') { resetRitual(m.zone); net.send({ t: 'rit', z: m.zone, k: 'reset' }); } } return; }
     } else {
-      if (!t || td > 85) { removeMob(m); return; }
+      if (near > 85) { removeMob(m); return; }
       if (!m.bound && inSafe(m.pos.x, m.pos.z, -6)) { fx.burst(m.pos, m.def.color, 6, 3); removeMob(m); return; }
     }
     if (m.calmT > 0) m.calmT -= dt;
@@ -3153,10 +3156,42 @@ function netState() {
     lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style), gearNet()], wb: wingBits(), fx: auraCode(myAuras()), m };
 }
 function onNetEvents(list) {
-  for (const { d, f } of list) {
+  for (const { d, f, g } of list) {
     if (!d) continue;
-    try { netEvent(d, f); } catch (e) { /* ignore malformed party events */ }
+    try { if (g === 1) gmEvent(d); else netEvent(d, f); } catch (e) { /* ignore malformed party events */ }
   }
+}
+// Game master commands. They come only from the server (server/gm.php puts them in the realm, marked g:1, for a game
+// master session); api.php drops any player-sent event whose type starts with 'gm', so they cannot be forged.
+function gmEvent(d) {
+  if (mode !== 'play' || resetting) return;
+  const by = 'The game master';
+  switch (d.t) {
+    case 'gmtp': {
+      const x = clamp(num(d.x, P.pos.x), 1, WORLD - 1), z = clamp(num(d.z, P.pos.z), 1, WORLD - 1), y = clamp(num(d.y, WH - 3), 1, WH - 3);
+      if (modal && modal !== 'ui') closeModal(); else if (UI.isOpen()) UI.close();
+      if (P.down) { P.down = false; show('downed', false); P.hp = Math.max(1, Math.round(P.maxHp * 0.5)); }
+      flash(); teleport(x, y, z); P.safeT = Math.max(P.safeT, 3); sfx.level();
+      toast(`${by} moved you!`, '#c8a8ff'); saveGame(true); break;
+    }
+    case 'gmheal':
+      if (P.down) { P.down = false; show('downed', false); }
+      recalc(); P.hp = P.maxHp; resetSurvival(); fx.aura(P.model, 'heal', 0x7dffc8, 1.5); sfx.level();
+      toast(`${by} healed you!`, '#7dff8a'); saveGame(); break;
+    case 'gmgift': {
+      const c = clamp(num(d.coins) | 0, 0, 1000000), sp = clamp(num(d.sp) | 0, 0, 100);
+      P.coins += c; P.sp += sp; sfx.coin(); UI.badges();
+      toast(`${by} gave you ${[c ? c + ' coins' : '', sp ? sp + ' skill points' : ''].filter(Boolean).join(' and ')}!`, '#ffd75e'); saveGame(true); break;
+    }
+    case 'gmreset': gmResetNotice(); break;
+  }
+}
+// the game master put this hero back to level 1 (server/gm.php reset1): the hero on the server is already new, so stop
+// saving this one and load the new one
+function gmResetNotice() {
+  if (resetting) return;
+  resetting = true; account.hold(); store.del(cacheKey()); net.stop(); voice.stop(); closeModal(); if (UI.isOpen()) UI.close();
+  say('Game master', ['The game master reset your hero to level 1.', 'A brand-new adventure begins! Tap to start.'], () => location.reload());
 }
 const MFX_KINDS = new Set(['blink', 'howl', 'heal', 'summon']);
 const FX_KINDS = new Set(['nova', 'volley', 'beam', 'dash', 'meteor', 'buff', 'heal', 'spin', 'chain', 'cast']);
@@ -3303,7 +3338,7 @@ function exitLock() { if (locked) document.exitPointerLock(); keys.clear(); inpu
 function closeModal() {
   if (modal === 'ui') { UI.close(); return; }
   if (modal === 'dialog') { dlg = null; show('dialog', false); }
-  show('menu', false); show('mapview', false); modal = null; P.safeT = Math.max(P.safeT, 0.5);
+  show('menu', false); show('mapview', false); modal = null; P.safeT = Math.max(P.safeT, 0.5); mapPick = null;
   menuBack = false; $('menu').classList.remove('gm'); show('gameMenu', false);
 }
 // list menu (GM tools, NPC shops, approvals...). Opened from the game menu it gets a Back button.
@@ -3314,7 +3349,7 @@ function openMenu(title, items, note = '') {
   modal = 'menu'; exitLock(); show('menu'); $('menuT').textContent = title; $('menuNote').textContent = note;
   const body = $('menuBody'); body.innerHTML = ''; body.scrollTop = 0;
   for (const it of items) {
-    const row = document.createElement('div'); row.className = 'mi';
+    const row = document.createElement('div'); row.className = it.head ? 'mi head' : 'mi';
     const tx = document.createElement('div'); tx.textContent = it.label; if (it.desc) { const sm = document.createElement('small'); sm.textContent = it.desc; tx.append(sm); }
     row.append(tx);
     if (it.fn) { const b = document.createElement('button'); b.textContent = it.btn || 'OK'; b.className = it.cls || ''; b.disabled = it.enabled === false; b.addEventListener('click', () => { sfx.ui(); it.fn(); }); row.append(b); }
@@ -3619,8 +3654,9 @@ function fogCanvas() {
 }
 // ---- world map with pan and zoom (drag, pinch, mouse wheel, + / − buttons)
 const mapView = { x: WORLD / 2, z: WORLD / 2, zoom: 1, ptrs: new Map(), pinch: 0 };
-function openMap() {
+function openMap(pick) {
   if (mode !== 'play' || modal || P.down) return;
+  mapPick = pick || null;
   modal = 'map'; exitLock(); show('mapview');
   { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'map') later(0.3, () => { if (quest[P.step] === s) advance(); }); }
   mapView.x = P.pos.x; mapView.z = P.pos.z; if (mapView.zoom < 1.5) mapView.zoom = 2;
@@ -3666,6 +3702,10 @@ function renderMap() {
   g.save(); g.translate(X(P.pos.x), Z(P.pos.z)); g.rotate(-P.yaw); g.scale(dpr, dpr); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.textAlign = 'left'; g.font = fs(11); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - 20 * dpr, w, 20 * dpr); g.fillStyle = '#fff';
   g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  🫧☁🔥 potion places  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
+  if (mapPick) { // game master pick mode: a gold bar on top says what a tap does
+    g.fillStyle = 'rgba(90,50,10,.85)'; g.fillRect(0, 0, w, 26 * dpr); g.fillStyle = '#ffe07a'; g.font = fs(13); g.textAlign = 'center';
+    g.fillText('GAME MASTER: ' + mapPick.text, w / 2, 18 * dpr);
+  }
 }
 const questTargetIs = (x, z) => { const t = questTarget(); return !!t && Math.hypot(t[0] - x, t[1] - z) < 8; };
 function mapZoomBy(f, cx, cy) {
@@ -3677,8 +3717,17 @@ function mapZoomBy(f, cx, cy) {
 (() => {
   const cv = $('bigmap'); if (!cv) return;
   cv.style.touchAction = 'none';
-  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); mapView.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); mapView.pinch = 0; });
-  const end = (e) => { mapView.ptrs.delete(e.pointerId); mapView.pinch = 0; };
+  let tap = null; // a tap (not a drag) in game master pick mode picks that spot
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); mapView.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); mapView.pinch = 0; tap = mapView.ptrs.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null; });
+  const end = (e) => {
+    mapView.ptrs.delete(e.pointerId); mapView.pinch = 0;
+    if (e.type === 'pointerup' && tap && tap.id === e.pointerId && mapPick && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
+      const { w, h } = mapSize(), r = cv.getBoundingClientRect(), k = Math.min(w, h) / WORLD * mapView.zoom;
+      const wx = mapView.x + ((e.clientX - r.left) * (w / r.width) - w / 2) / k, wz = mapView.z + ((e.clientY - r.top) * (h / r.height) - h / 2) / k;
+      const pk = mapPick; if (wx >= 1 && wz >= 1 && wx < WORLD - 1 && wz < WORLD - 1) { sfx.ui(); pk.fn(wx, wz); }
+    }
+    tap = null;
+  };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('pointermove', (e) => {
     const p = mapView.ptrs.get(e.pointerId); if (!p) return;
@@ -3909,10 +3958,12 @@ async function enterWorld() {
     if (err === 'auth') { await account.logout().catch(() => {}); return { ok: false, msg: 'Please log in again.' }; }
     if (err === 'full') return { ok: false, msg: 'Every realm is full right now. Please try again in a minute.' };
     if (err) toast('The game server is not answering — you can play, and other heroes will appear when it is back.', '#ffb0a0');
+    R.setBagSize(account.test ? D.GM_BAG_SIZE : D.BAG_SIZE); // the game master gets a much bigger bag
     const s = pickSave(authInfo && authInfo.save, account.rev);
     show('title', false); settleViewport();
     try {
-      if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
+      if (s && s.gmReset) gmFreshHero(s);
+      else if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
       else startCut(D.partyIntroSlides(), () => showSelect(), 'intro_party');
     } catch (e) {
       // a save this version cannot read: back to the title with a message, not a frozen screen (and nothing is saved over it)
@@ -3926,8 +3977,10 @@ const authDone = (r) => { if (r && r.ok) authInfo = r; return r; };
 // another game window (a second tab, or the same account on another device) logged in after this one: the server
 // refuses our saves from now on, so stop here instead of playing on with progress that cannot be kept
 account.onStale = () => {
+  if (account.staleBy === 'gmreset') { gmResetNotice(); return; }
   if (resetting) return;
   resetting = true; net.stop(); voice.stop();
+  if (account.staleBy === 'gm') { store.del(cacheKey()); say('Game master', ['The game master changed your hero.', 'Tap to load it again.'], () => location.reload()); return; }
   say('Adventure of Dimensions', ['Your hero was opened on another device or in another tab, so this one stopped.', 'Tap to load your hero again here.'], () => location.reload());
 };
 const AUTH = {
@@ -3950,8 +4003,15 @@ function showSelect() {
   mode = 'select'; show('select'); musicWant = ''; setMusic(titleTune());
   UI.showSelect((k) => { show('select', false); newGame(k); });
 }
-function newGame(k) {
+// the game master reset this hero to level 1 (server/gm.php reset1 stores {gmReset, hero, name, styles}): a brand-new
+// hero of the same kind, name and Wardrobe style, from the very start of the story
+function gmFreshHero(s) {
+  newGame(s.hero, s.styles && typeof s.styles === 'object' && !Array.isArray(s.styles) ? s.styles : null);
+  later(1, () => toast('The game master reset your hero to level 1. A fresh start!', '#c8a8ff'));
+}
+function newGame(k, styles) {
   Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, stepT: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0], arena: { w: 0, l: 0 } });
+  if (styles) P.styles = styles;
   P.name = account.user || HEROES[k].name;
   lookKey = ''; recalc(); P.hp = P.maxHp; P.yaw = 0; P.pitch = -0.15;
   const hs = homeSpot(); P.pos.set(hs.x, hs.y, hs.z); fogReset();
@@ -4036,7 +4096,20 @@ const G = {
 };
 const UI = initUI(G);
 // game master: the account control panel (js/gm.js; the server checks the game master session itself)
-const GMP = initGM({ UI, account, ITEMS, HEROES, openUI, quest: () => ({ steps: quest, chapters }), sfx: G.sfx, toast });
+const GMP = initGM({ UI, account, ITEMS, HEROES, openUI, quest: () => ({ steps: quest, chapters }), sfx: G.sfx, toast,
+  // teleporting players (the server checks the game master session and sends the command, see server/gm.php 'tp')
+  me: () => ({ x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z) }), where: () => gmWhere(), goTo: (p) => gmGoTo(p),
+  waystones: () => world.waystones.slice().sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id)).map((w) => ({ name: w.name, zone: ZONE_INFO[w.zone] ? ZONE_INFO[w.zone].name : '', x: w.x + 1.5, y: w.y, z: w.z + 0.5 })),
+  pickMap(text, fn) { if (UI.isOpen()) UI.close(); closeModal(); openMap({ text, fn: (x, z) => { closeModal(); fn(r2(x), r2(z)); } }); },
+  resetMine: () => gmResetMine(0),
+});
+// game master: the item catalogue (js/gmtools.js)
+const GM_BLOCKS = ['DIRT', 'GRASS', 'STONE', 'COBBLE', 'MOSSY', 'BRICK', 'MARBLE', 'SAND', 'SANDSTONE', 'GRAVEL', 'CLAY_RED', 'CLAY_ORANGE', 'SNOW', 'ICE', 'PACKED_ICE', 'BASALT', 'OBSIDIAN', 'DEEPSTONE', 'SLATE',
+  'PLANKS', 'DARKPLANK', 'LOG', 'WHITELOG', 'SPRUCE', 'LEAVES', 'LEAVES_GOLD', 'LEAVES_DARK', 'GLASS', 'ROOF', 'BOOKSHELF', 'CRATE', 'BARREL', 'HAY', 'FENCE', 'LANTERN', 'GLOW', 'GOLD',
+  'WOOL_RED', 'WOOL_WHITE', 'WOOL_BLUE', 'WOOL_GREEN', 'WOOL_YELLOW', 'WOOL_PURPLE', 'CORAL_PINK', 'CORAL_ORANGE', 'CRYS_PINK', 'CRYS_CYAN', 'CRYS_PURPLE', 'MUSHROOM', 'FLOWERS', 'CLOUD', 'SEAGLASS']
+  .filter((k) => B[k] != null && BLOCKS[B[k]] && !BLOCKS[B[k]].unbreakable).map((k) => [B[k], BLOCKS[B[k]].name]);
+const GMT = initGMTools({ UI, D, rpg: R, P: () => P, blocks: GM_BLOCKS, openUI, changed: (w) => G.changed(w), sfx: G.sfx, toast,
+  blockIcon(id) { const c = document.createElement('canvas'); c.width = c.height = 16; const [u, v] = blockIconUV(id); c.getContext('2d').drawImage(tileCanvas(), u, v, 16, 16, 0, 0, 16, 16); return c; } });
 // fishing, cooking, the Journal and the Star Hunt (js/activities.js)
 UI.addPanel('news', (body) => renderNews(body), () => ['What\'s new', `Version ${VERSION}`]);
 { const vt = document.getElementById('verTag'); if (vt) vt.textContent = `Version ${VERSION}`; }
@@ -4242,6 +4315,7 @@ function newsCheck() {
   newsDone = true; try { maybeShowNews(P.step === 0 && (P.playTime || 0) < 120); } catch (e) { /* no news */ }
 }
 async function gmPendingCheck() {
+  if (gmFly && mode === 'play' && (effects.fly || 0) < 300) { effects.fly = 600; effTotal.fly = 600; } // fly mode: never runs out
   if (!account.test || mode !== 'play' || time - gmPendT < 60) return; gmPendT = time;
   const r = await account.pendingList(); if (!r.ok) return;
   if (r.list.length > gmPendingN) toast(`${r.list.length} new player${r.list.length > 1 ? 's' : ''} waiting for approval: Menu → Game master tools`, '#c8a8ff');
@@ -4250,35 +4324,149 @@ async function gmPendingCheck() {
 function openGM() {
   if (!account.test) return;
   const done = (msg) => { recalc(); P.hp = P.maxHp; hotbarKey = ''; UI.badges(); saveGame(); toast(msg, '#c8a8ff'); openGM(); };
+  const sec = (label) => ({ label, head: true });
   openMenu('Game master tools', [
-    { label: 'Players', desc: 'Every account: who is playing, progress, play time; approve, suspend, reset passwords', btn: 'Open', fn: () => GMP.open() },
+    sec('Players'),
+    { label: 'Players', desc: 'Every account: who is playing, progress, play time; teleport, heal, gifts, reset to level 1, approve, suspend, passwords', btn: 'Open', fn: () => GMP.open() },
     { label: `New players waiting${gmPendingN ? ' (' + gmPendingN + ')' : ''}`, desc: 'Approve or reject new accounts', btn: 'Open', fn: () => openApprovals() },
+    sec('Travel'),
+    { label: 'Teleport', desc: 'Tap a spot on the map, jump to a player, a waystone or a dimension, and back', btn: 'Go', fn: () => openGMTeleport() },
+    { label: 'Tap the map to teleport', desc: 'Opens the world map: tap anywhere to go there', btn: 'Map', fn: () => gmMapTeleport() },
+    ...(gmBack.length ? [{ label: 'Back to where I was', desc: `${gmBack.length} jump${gmBack.length > 1 ? 's' : ''} to go back`, btn: 'Back', fn: () => gmGoBack() }] : []),
+    sec('Items'),
+    { label: 'Item catalogue', desc: `Every item and block in the game: tap to put it in your bag (your bag has ${P.bag.length} slots)`, btn: 'Open', fn: () => GMT.open() },
+    { label: 'Coins +5000', btn: '+5000', fn: () => { P.coins += 5000; done('+5000 coins'); } },
+    { label: 'Large potions ×10', btn: 'Give', fn: () => { R.addItem(P, 'potion_l', 10); done('10 large potions'); } },
+    { label: 'Every brew for my level ×3', desc: 'Healing, Mending, Might, Ironskin, Swiftness, Focus, Keen Eye, Lifeblood, Rune Oil, Scholar, Lucky, Thunder Flask, Phoenix', btn: 'Give', fn: () => { R.addItem(P, D.healId(P.level), 3); for (const k in D.BREWS) R.addItem(P, D.brewId(k, P.level), 3); R.addItem(P, 'phoenix', 1); done('Brews added'); } },
+    { label: 'Every helmet, mask and boots', desc: 'One of each piece of visible gear (they go in the bag)', btn: 'Give', fn: () => { let n = 0; for (const id of D.GEAR_NET) if (ITEMS[id].type !== 'wings' && !R.addItem(P, id, 1)) n++; done(n + ' pieces of gear added'); } },
+    { label: 'Survival potions ×5 each', desc: 'Bubble Brew, Cloudwalk Draught and Ember Ward Tonic', btn: 'Give', fn: () => { for (const id of QUICK_ITEMS) R.addItem(P, id, 5); done('Survival potions added'); } },
+    sec('My hero'),
     { label: `Play as another hero`, desc: `Now: ${HEROES[P.hero].name}`, btn: 'Switch', fn: () => openHeroSwitch() },
-    { label: `Level: ${P.level}`, desc: 'Jump up in level (skill points come with it)', btn: '+1', fn: () => { gmLevel(P.level + 1); done('Level ' + P.level); } },
-    { label: 'Level +10', btn: '+10', fn: () => { gmLevel(P.level + 10); done('Level ' + P.level); } },
-    { label: 'Level 30 (arena unlocks)', btn: 'Lv 30', fn: () => { gmLevel(30); done('Level ' + P.level); } },
-    { label: 'Level 100 (max)', btn: 'Lv 100', fn: () => { gmLevel(100); done('Level ' + P.level); } },
+    { label: `Level: ${P.level}`, desc: 'Set any level from 1 to 100 (going up brings skill points)', btn: 'Set', fn: () => openGMLevel() },
     { label: 'Learn every skill at max rank', desc: `All four skills to rank ${D.MAX_RANK}`, btn: 'Max', fn: () => { P.skills = [0, 1, 2, 3].map(() => D.MAX_RANK); done('All skills maxed'); } },
     { label: 'Skill points +20', btn: '+20', fn: () => { P.sp += 20; done('+20 SP'); } },
     { label: 'Gear for my level', desc: 'Equip the hero weapon and armour that match your level', btn: 'Equip', fn: () => { const t = gmGear(); done('Tier ' + (t + 1) + ' gear equipped'); } },
     { label: 'Enhance my gear +1', desc: `Weapon +${(P.equip.weapon && P.equip.weapon.enh) || 0}, armour +${(P.equip.armor && P.equip.armor.enh) || 0} (max +10)`, btn: '+1', fn: () => { for (const k of ['weapon', 'armor']) if (P.equip[k]) P.equip[k].enh = Math.min(10, (P.equip[k].enh || 0) + 1); done('Gear enhanced'); } },
     { label: 'Pass all four temple trials', desc: 'Learn every element and Awaken', btn: 'Pass', fn: () => { for (const e of ELEM_ORDER) R.passTrial(P, e); done('All elements learned'); } },
-    { label: 'Coins +5000', btn: '+5000', fn: () => { P.coins += 5000; done('+5000 coins'); } },
-    { label: 'Large potions ×10', btn: 'Give', fn: () => { R.addItem(P, 'potion_l', 10); done('10 large potions'); } },
-    { label: 'Every brew for my level ×3', desc: 'Healing, Mending, Might, Ironskin, Swiftness, Focus, Keen Eye, Lifeblood, Rune Oil, Scholar, Lucky, Thunder Flask, Phoenix', btn: 'Give', fn: () => { R.addItem(P, D.healId(P.level), 3); for (const k in D.BREWS) R.addItem(P, D.brewId(k, P.level), 3); R.addItem(P, 'phoenix', 1); done('Brews added'); } },
-    { label: 'Every helmet, mask and boots', desc: 'One of each piece of visible gear (they go in the bag)', btn: 'Give', fn: () => { let n = 0; for (const id of D.GEAR_NET) if (ITEMS[id].type !== 'wings' && !R.addItem(P, id, 1)) n++; done(n + ' pieces of gear added'); } },
     { label: `Wings tier: ${ST.wing && ST.wing.t ? ST.wing.t : 'none'}`, desc: 'Wear the next wings (1 double jump, 2 glide, 3 fly, 4 fly forever)', btn: 'Next', fn: () => { const t = ((ST.wing && ST.wing.t) || 0) % 4 + 1; P.equip.wings = { id: D.WING_TIERS[t].id, enh: 0 }; done('Wings tier ' + t); } },
-    { label: 'Survival potions ×5 each', desc: 'Bubble Brew, Cloudwalk Draught and Ember Ward Tonic', btn: 'Give', fn: () => { for (const id of QUICK_ITEMS) R.addItem(P, id, 5); done('Survival potions added'); } },
-    ...['abyss', 'sky', 'magma'].filter((k) => world.special && world.special[k]).map((k) => {
-      const a = world.special[k], p = k === 'sky' ? a.launch : a.entrance || [a.x, a.y || SEA, a.z];
-      return { label: `Go to the ${a.name}`, desc: k === 'sky' ? 'To the launch ledge on the peak' : 'To its entrance', btn: 'Go', fn: () => { closeModal(); flash(); teleport(p[0] + 0.5, k === 'abyss' ? Math.max(p[1], SEA + 1) : p[1] + 0.5, p[2] + 0.5); toast(`The ${a.name}`, '#c8a8ff'); } };
-    }),
     { label: 'Companion +5 levels', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one first', btn: '+5', enabled: !!P.pet, fn: () => { for (let i = 0; i < 5; i++) R.petGainXp(P, D.petNeed(P.pet.lvl)); buildPet(); done('Companion level ' + P.pet.lvl); } },
+    { label: 'Reset my hero to level 1', desc: 'A brand-new start for this hero (same hero, name and look). A backup is kept.', btn: 'Reset', cls: 'warn', fn: () => gmResetMine(0) },
+    sec('Story'),
     { label: 'Complete this quest step', desc: quest[P.step] ? quest[P.step].text : 'Story finished', btn: 'Done', enabled: P.step < quest.length, fn: () => { advance(); done('Quest step completed'); } },
-    { label: 'Open every waystone', desc: gmWays ? 'On for this session' : 'Travel anywhere (this session only)', btn: gmWays ? 'Off' : 'On', fn: () => { gmWays = !gmWays; if (gmWays) for (const w of world.waystones) if (!P.ways.includes(w.id)) P.ways.push(w.id); done(gmWays ? 'All waystones open' : 'Waystones back to normal'); } },
+    { label: 'Skip ahead to a chapter', desc: 'Completes every story step before it', btn: 'Pick', enabled: P.step < quest.length, fn: () => openGMChapters() },
+    sec('Powers (this session only)'),
     { label: 'No damage', desc: gmGod ? 'On: monsters cannot hurt you' : 'Off', btn: gmGod ? 'Off' : 'On', fn: () => { gmGod = !gmGod; done(gmGod ? 'No damage: on' : 'No damage: off'); } },
+    { label: 'Invisible to monsters', desc: gmHide ? 'On: monsters do not notice you' : 'Off', btn: gmHide ? 'Off' : 'On', fn: () => { gmHide = !gmHide; if (gmHide) for (const m of mobs) if (m.mine && !m.big) m.aggro = false; done(gmHide ? 'Invisible to monsters' : 'Monsters can see you again'); } },
+    { label: 'Fly mode', desc: gmFly ? (isTouch ? 'On: hold JUMP to rise, DOWN to sink' : 'On: hold SPACE to rise, SHIFT to sink') : 'Off', btn: gmFly ? 'Off' : 'On', fn: () => { gmFly = !gmFly; if (gmFly) addEffect('fly', 600); else if (effects.fly > 0) effects.fly = 0.05; done(gmFly ? 'Fly mode on' : 'Fly mode off'); } },
+    { label: 'Open every waystone', desc: gmWays ? 'On for this session' : 'Travel anywhere (this session only)', btn: gmWays ? 'Off' : 'On', fn: () => { gmWays = !gmWays; if (gmWays) for (const w of world.waystones) if (!P.ways.includes(w.id)) P.ways.push(w.id); done(gmWays ? 'All waystones open' : 'Waystones back to normal'); } },
+    { label: 'Time of day', desc: 'Morning, noon, sunset or night (on this device only)', btn: 'Set', fn: () => openGMTime() },
     { label: 'Reveal the whole map', btn: 'Reveal', fn: () => { fogBits.fill(1); fogDirty = true; done('Map revealed'); } },
   ], 'Only the game master account sees these tools.');
+}
+// ---- game master: set the level (down too), skip the story ahead, time of day
+function gmSetLevel(to) {
+  to = clamp(to | 0, 1, D.MAX_LEVEL);
+  if (to > P.level) gmLevel(to);
+  else if (to < P.level) { P.level = to; P.xp = 0; recalc(); }
+  P.hp = P.maxHp; UI.badges(); saveGame(); toast('Level ' + P.level, '#c8a8ff');
+}
+function openGMLevel() {
+  const row = (to, label) => ({ label: label || 'Level ' + to, btn: to === P.level ? '✓' : 'Set', enabled: to !== P.level, fn: () => { gmSetLevel(to); openGMLevel(); } });
+  openMenu(`Level: ${P.level}`, [
+    { label: 'Level −1', btn: '−1', enabled: P.level > 1, fn: () => { gmSetLevel(P.level - 1); openGMLevel(); } },
+    { label: 'Level +1', btn: '+1', enabled: P.level < D.MAX_LEVEL, fn: () => { gmSetLevel(P.level + 1); openGMLevel(); } },
+    { label: 'Level −10', btn: '−10', enabled: P.level > 1, fn: () => { gmSetLevel(P.level - 10); openGMLevel(); } },
+    { label: 'Level +10', btn: '+10', enabled: P.level < D.MAX_LEVEL, fn: () => { gmSetLevel(P.level + 10); openGMLevel(); } },
+    ...[1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((l) => row(l, l === 30 ? 'Level 30 (arena unlocks)' : l === 100 ? 'Level 100 (max)' : '')),
+  ], 'Going down keeps skills, skill points and gear; going up gives the skill points of every new level.');
+}
+function openGMChapters() {
+  const items = chapters.filter((c) => c.from > P.step).map((c) => ({ label: c.name, desc: `Story step ${c.from + 1}: ${(quest[c.from] || {}).text || ''}`, btn: 'Skip', fn: () => {
+    closeModal(); let n = 0; while (P.step < c.from && P.step < quest.length - 1 && n++ < 400) advance(true);
+    toast('Story skipped to ' + c.name, '#c8a8ff'); saveGame(true);
+  } }));
+  if (!items.length) items.push({ label: 'You are in the last chapter' });
+  openMenu('Skip ahead to a chapter', items, 'Each skipped step gives its rewards (XP, coins, skills, elements), as if it was played.');
+}
+function openGMTime() {
+  const set = (ph, n) => { dayOffset += (ph - dayPhase()) * DAY_LEN; toast(n, '#c8a8ff'); };
+  openMenu('Time of day', [
+    { label: 'Morning', btn: 'Set', fn: () => set(0.06, 'Morning') }, { label: 'Noon', btn: 'Set', fn: () => set(0.33, 'Noon') },
+    { label: 'Sunset', btn: 'Set', fn: () => set(0.6, 'Sunset') }, { label: 'Night', btn: 'Set', fn: () => set(0.8, 'Night') },
+    { label: 'Back to the real time', btn: 'Reset', fn: () => { dayOffset = 0; toast('Real time', '#c8a8ff'); } },
+  ], 'Only on this device: everyone else keeps the shared clock (night monsters and night XP follow your sky).');
+}
+// ---- game master: reset my own hero to level 1 (asks twice; the server keeps a backup, see server/gm.php reset1)
+async function gmResetMine(stage) {
+  if (stage === 0) {
+    openMenu('Reset my hero to level 1?', [
+      { label: 'Yes, start this hero again', desc: `${HEROES[P.hero].name}, level ${P.level}, goes back to level 1 at the very start of the story`, btn: 'Yes', cls: 'warn', fn: () => gmResetMine(1) },
+      { label: 'No, keep my hero', btn: 'Keep', fn: () => openGM() },
+    ], 'Level, skills, items, coins, companion and story all start again. Your hero, name and Wardrobe look stay.');
+    return;
+  }
+  if (stage === 1) {
+    openMenu('Are you really sure?', [
+      { label: 'Reset now', desc: 'A backup of your hero is kept: Players → your name → Restore a backup brings it back', btn: 'Reset', cls: 'warn', fn: () => gmResetMine(2) },
+      { label: 'No, keep my hero', btn: 'Keep', fn: () => openGM() },
+    ]);
+    return;
+  }
+  closeModal();
+  saveGame(true); await account.flush(); // the backup the server keeps is the hero as it is right now
+  await account.hold();
+  const r = await account.gm('gm_act', { id: 'me', op: 'reset1' });
+  if (!r.ok) { account.stale = false; toast(r.msg || 'The reset did not work.', '#ff9080'); return; }
+  gmResetNotice();
+}
+// ---- game master: teleport myself
+const gmBack = []; // where I was before each jump (newest last)
+function gmGo(x, y, z, name) {
+  if (mode !== 'play') return;
+  gmBack.push([P.pos.x, P.pos.y, P.pos.z]); if (gmBack.length > 12) gmBack.shift();
+  closeModal(); if (UI.isOpen()) UI.close();
+  if (P.down) { P.down = false; show('downed', false); P.hp = P.maxHp; }
+  flash(); teleport(x, y, z); P.safeT = Math.max(P.safeT, 2); sfx.level();
+  if (name) toast(name, '#c8a8ff');
+  saveGame();
+}
+function gmGoBack() { const p = gmBack.pop(); if (!p) return; closeModal(); flash(); teleport(p[0], p[1], p[2]); P.safeT = 2; toast('Back where you were', '#c8a8ff'); saveGame(); }
+function gmMapTeleport() { closeModal(); if (UI.isOpen()) UI.close(); openMap({ text: 'tap a spot to teleport there', fn: (x, z) => gmGo(x, WH - 3, z, `Teleported to ${Math.round(x)}, ${Math.round(z)}`) }); }
+// the players in the game right now, with where they are (server/gm.php gm_where)
+async function gmWhere() { const r = await account.gm('gm_where'); return r.ok ? r.list.filter((p) => String(p.pid) !== String(net.id)) : null; }
+// go to a player; they may be in another realm (a realm only shows its own players): move into theirs first
+async function gmGoTo(p) {
+  if (p.realm && net.on && p.realm !== net.realm) {
+    toast(`Moving to realm ${p.realm}…`, '#c8a8ff'); net.stop();
+    const err = await net.start(account.token, p.realm, null);
+    if (err) { toast(`Could not join realm ${p.realm}: ${err}`, '#ff9080'); reconnect(); }
+    else { show('roomTag'); $('roomTag').textContent = net.room; }
+  }
+  gmGo(p.x + 1.5, p.y, p.z + 1, `You are next to ${p.user}`);
+}
+async function openGMTeleport() {
+  const zoneName = (z) => (ZONE_INFO[z] ? ZONE_INFO[z].name : '');
+  const items = [
+    { label: 'Tap a spot on the map', desc: 'Opens the world map: tap anywhere to go there', btn: 'Map', fn: () => gmMapTeleport() },
+    ...(gmBack.length ? [{ label: 'Back to where I was', btn: 'Back', fn: () => gmGoBack() }] : []),
+    { label: 'Valley City', desc: 'The city waystone', btn: 'Go', fn: () => { const w = world.waystones[0]; gmGo(w.x + 1.5, w.y, w.z + 0.5, 'Valley City'); } },
+    { label: 'Players in the game', head: true },
+  ];
+  const list = await gmWhere();
+  if (!list) items.push({ label: 'Could not load the players', btn: 'Retry', fn: () => openGMTeleport() });
+  else if (!list.length) items.push({ label: 'Nobody else is playing right now' });
+  else for (const p of list) items.push({ label: p.user, desc: `Level ${p.lv} · ${zoneName(p.zn)} · realm ${p.realm}${p.realm !== net.realm ? ' (another realm)' : ''}`, btn: 'Go', fn: () => gmGoTo(p) });
+  items.push({ label: 'Waystones', head: true });
+  for (const w of world.waystones.slice().sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id))) items.push({ label: w.name, desc: zoneName(w.zone), btn: 'Go', fn: () => gmGo(w.x + 1.5, w.y, w.z + 0.5, w.name) });
+  items.push({ label: 'Dimensions and special places', head: true });
+  ZONES.forEach((zn, i) => { if (i > 0 && zn.c) items.push({ label: zoneName(i), desc: 'Its middle', btn: 'Go', fn: () => gmGo(zn.c[0], WH - 3, zn.c[1], zoneName(i)) }); });
+  for (const k of ['abyss', 'sky', 'magma']) {
+    const a = world.special && world.special[k]; if (!a) continue;
+    const p = k === 'sky' ? a.launch : a.entrance || [a.x, a.y || SEA, a.z];
+    items.push({ label: `The ${a.name}`, desc: k === 'sky' ? 'The launch ledge on the peak' : 'Its entrance', btn: 'Go', fn: () => gmGo(p[0] + 0.5, k === 'abyss' ? Math.max(p[1], SEA + 1) : p[1] + 0.5, p[2] + 0.5, `The ${a.name}`) });
+  }
+  if (!account.test || mode !== 'play' || P.down || (modal && modal !== 'menu')) return; // closed while loading
+  openMenu('Teleport', items, 'Back to where I was undoes a jump. Teleporting other players: Players → a player.');
 }
 // testing helper (test mode only): jump straight to the first hunt outside the walls
 function skipTraining() {
@@ -4853,3 +5041,5 @@ G.openControls = openControls;
 Object.assign(window.AOD, { openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
+// game master tools (tests drive these; the server checks the game master session on every call)
+Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView } });

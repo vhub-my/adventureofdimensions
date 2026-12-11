@@ -219,6 +219,60 @@ function aod_claim_save(int $uid): array
     return ['own' => $own, 'rev' => (int)$q->fetchColumn()];
 }
 
+// ---- the realm relay files (data/realms/rN.json, written by api.php), read and written here for the game master ----
+// Game master commands for a player who is in the game (teleport, reset notice, heal, gift) are put straight into the
+// player's realm as an event from the server: api.php marks such events {g:1} when it hands them out and drops any
+// player-sent event whose type starts with 'gm', so a player cannot forge them (js/main.js only obeys g:1 events).
+const AOD_REALM_ALIVE = 12.0;   // same as api.php TIMEOUT: a player silent longer has left the realm
+function aod_realm_files(): array
+{
+    $out = [];
+    foreach (glob(aod_dir() . '/realms/r*.json') ?: [] as $f) if (preg_match('/r(\d+)\.json$/', $f, $m)) $out[(int)$m[1]] = $f;
+    ksort($out);
+    return $out;
+}
+// every player in the game now: pid -> {realm, x, y, z, zn, lv, name}
+function aod_realm_players(): array
+{
+    $now = microtime(true); $out = [];
+    foreach (aod_realm_files() as $n => $f) {
+        $fp = @fopen($f, 'r');
+        if (!$fp) continue;
+        flock($fp, LOCK_SH);
+        $d = json_decode(stream_get_contents($fp) ?: '', true);
+        flock($fp, LOCK_UN); fclose($fp);
+        if (!is_array($d) || !is_array($d['p'] ?? null)) continue;
+        foreach ($d['p'] as $pid => $p) {
+            if (!is_array($p) || $now - (float)($p['t'] ?? 0) > AOD_REALM_ALIVE) continue;
+            $s = is_array($p['s'] ?? null) ? $p['s'] : [];
+            $num = fn($v) => is_numeric($v) && is_finite((float)$v) ? round((float)$v, 2) : 0.0;
+            $out[(string)$pid] = ['realm' => $n, 'x' => $num($p['x'] ?? 0), 'y' => $num($s['y'] ?? 40), 'z' => $num($p['z'] ?? 0),
+                'zn' => is_numeric($p['zn'] ?? null) ? (int)$p['zn'] : null, 'lv' => (int)($p['lv'] ?? 1), 'name' => (string)($p['nm'] ?? '')];
+        }
+    }
+    return $out;
+}
+// Puts a server event for one player into their realm. Returns false when the player is not in the game.
+function aod_realm_push(string $pid, array $d, string $from): bool
+{
+    $at = aod_realm_players()[$pid] ?? null;
+    if (!$at) return false;
+    $f = aod_dir() . '/realms/r' . $at['realm'] . '.json';
+    $fp = @fopen($f, 'c+');
+    if (!$fp) return false;
+    flock($fp, LOCK_EX);
+    $r = json_decode(stream_get_contents($fp) ?: '', true);
+    $ok = is_array($r) && isset($r['p'][$pid]) && microtime(true) - (float)($r['p'][$pid]['t'] ?? 0) <= AOD_REALM_ALIVE;
+    if ($ok) {
+        $r['ev'][] = ['n' => ++$r['seq'], 'f' => $from, 'd' => $d, 'k' => 'u', 'to' => $pid, 'g' => 1];
+        if (count($r['ev']) > 400) $r['ev'] = array_slice($r['ev'], -400);
+        $j = json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        ftruncate($fp, 0); rewind($fp); fwrite($fp, $j); fflush($fp);
+    }
+    flock($fp, LOCK_UN); fclose($fp);
+    return $ok;
+}
+
 // Looks up a session token. Returns the user row (without password/save) or null.
 function aod_session(?string $token, bool $touch = true): ?array
 {

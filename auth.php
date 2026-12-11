@@ -4,7 +4,7 @@
 //   {a:'register', user, pass}       -> {ok, token, user}            | {err:'taken'|'baduser'|'badpass'|'limit'}
 //   {a:'login', user, pass}          -> {ok, token, user, save, own, rev} | {err:'wrong'|'limit'}
 //   {a:'session', token}             -> {ok, user, save, own, rev}   | {err:'expired'}
-//   {a:'save', token, save, own?}    -> {ok, rev}                    | {err:'expired'|'big'|'badsave'|'stale'}
+//   {a:'save', token, save, own?}    -> {ok, rev}                    | {err:'expired'|'big'|'badsave'|'stale', by?:'gm'|'gmreset'}
 //   {a:'reset', token, pass}         -> {ok, rev}                    | {err:'wrong'|'limit'|'expired'}
 //   own: login and session hand this game window the right to write the save (the newest window wins). A save
 //   with an older own gets 'stale' and changes nothing, so a phone left in the background cannot overwrite the
@@ -12,7 +12,7 @@
 //   {a:'logout', token}              -> {ok}
 //   {a:'password', token, old, new}  -> {ok}                         | {err:'wrong'|'badpass'|'limit'|'expired'}
 //   Game master only (else {err:'denied'}): pending, approve, reject, and the account control panel
-//   gm_overview, gm_player, gm_act (see server/gm.php).
+//   gm_overview, gm_player, gm_act, gm_where (see server/gm.php).
 
 declare(strict_types=1);
 require __DIR__ . '/server/lib.php';
@@ -116,7 +116,11 @@ try {
                 $q = $db->prepare('SELECT save_own FROM users WHERE id = ?');
                 $q->execute([$uid]);
                 $cur = $q->fetchColumn();
-                if (is_string($own) && is_string($cur) && !hash_equals($cur, $own)) { $db->exec('ROLLBACK'); aod_out(['err' => 'stale']); }
+                if (is_string($own) && is_string($cur) && !hash_equals($cur, $own)) {
+                    $db->exec('ROLLBACK');
+                    // the game master changed this hero (server/gm.php sets an owner starting 'gm': 'gmr' = reset to level 1)
+                    aod_out(['err' => 'stale'] + (str_starts_with($cur, 'gmr') ? ['by' => 'gmreset'] : (str_starts_with($cur, 'gm') ? ['by' => 'gm'] : [])));
+                }
                 aod_save_backup($db, $uid, 'day'); // the first save of a day keeps a copy of the hero as it was
                 $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ?, summ = ?, save_rev = save_rev + 1 WHERE id = ?')->execute([$save, time(), $summ, $uid]);
                 $q = $db->prepare('SELECT save_rev FROM users WHERE id = ?');
@@ -188,6 +192,7 @@ try {
         case 'gm_overview':
         case 'gm_player':
         case 'gm_act':
+        case 'gm_where':
             aod_gm($a, $in, $db);
         default:
             aod_out(['err' => 'bad']);
