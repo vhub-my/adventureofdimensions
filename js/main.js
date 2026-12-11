@@ -1753,6 +1753,20 @@ function killMob(m) {
   if (m.rift) riftCheck();
 }
 const miniCd = {};
+// a story guardian / mini boss beaten by ANY player near you also counts for your quest (siblings who are not in a party
+// must not get stuck because someone else got there first, while the den waits minutes to refill)
+function peerNeedsMini(z, i, l) {
+  for (const o of others.values()) { const q = quest[o.q]; if (q && q.type === 'mini' && q.zone === z && (q.i ?? 0) === i && Math.hypot(o.pos.x - l.x, o.pos.z - l.z) < 60) return true; }
+  return false;
+}
+function storyKillNearby(ev) {
+  const s = quest[P.step], kind = kindOf(ev.k); if (!s) return false;
+  const near = Math.hypot((+ev.x || 0) - P.pos.x, (+ev.zz || 0) - P.pos.z) < 60;
+  if (!near) return false;
+  if (kind === 'mini') return s.type === 'mini' && s.zone === ev.z && (s.i ?? 0) === miniIdx(ev.k);
+  if (kind === 'boss') return s.type === 'boss' && s.zone === ev.z;
+  return false;
+}
 function creditKill(ev) {
   if (Math.hypot(ev.x - P.pos.x, ev.zz - P.pos.z) > 55) return;
   const def = mobDef(ev.z, ev.k); if (!def) return;
@@ -2727,7 +2741,8 @@ function spawnMobs(dt) {
   for (let z = 0; z < ZONE_INFO.length; z++) {
     lairList(z).forEach((l, i) => {
       const key = z + '-' + i, code = i ? MINI1 : MINI0;
-      if (!mobDef(z, code) || (miniCd[key] || 0) > time || Math.hypot(l.x - P.pos.x, l.z - P.pos.z) > 42) return;
+      if (!mobDef(z, code) || Math.hypot(l.x - P.pos.x, l.z - P.pos.z) > 42) return;
+      if ((miniCd[key] || 0) > time && !((miniCd[key] - time) < 220 && peerNeedsMini(z, i, l))) return; // someone nearby still needs it for their story: refill after ~20 s
       if (mobs.some((m) => m.zone === z && m.code === code) || !leaderAt(l.x, l.z, 42)) return;
       const x = l.x + 0.5, zz = l.z + 0.5, d = mobDef(z, code);
       const m = makeMob(z, code, x, groundAt(x, Math.min(WH - 3, l.y + 5), zz) + (d.fly ? 2 : 0), zz, true, net.id + ':e' + (++mobSeq), null);
@@ -3104,7 +3119,7 @@ function syncPeers() {
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
     { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
-    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
+    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; peerSwing(o, s); }
     // shared quest progress
@@ -3212,7 +3227,7 @@ function netEvent(d, from) {
     case 'slam': fx.ring(d.x, d.y, d.z, d.r, d.c); sfx.boom(); if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 30) shake = Math.max(shake, 0.5); if (!P.down && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < d.r && Math.abs(P.pos.y - d.y) < 2.2 && P.onGround) hurtPlayer(num(d.d), d, ELEM_ORDER[d.e]); break;
     case 'mark': fx.marker(num(d.x), num(d.y), num(d.z), clamp(num(d.r, 3), 0.5, 12), num(d.c, 0xffffff), clamp(num(d.d, 1), 0.2, 3)); break;
     case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); break; }
-    case 'kill': if (isMatePid(from) || helped.has(d.id)) creditKill(d); helped.delete(d.id); break;
+    case 'kill': if (isMatePid(from) || helped.has(d.id) || storyKillNearby(d)) creditKill(d); helped.delete(d.id); break;
     case 'rtc': voice.onSignal(from, d); break;
     case 'pvp': pvpReceive(d, from); break;
     case 'pvpko': arenaWin(d); break;
