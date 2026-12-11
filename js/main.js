@@ -3797,8 +3797,14 @@ async function enterWorld() {
     if (err) toast('The game server is not answering — you can play, and other heroes will appear when it is back.', '#ffb0a0');
     const s = pickSave(authInfo && authInfo.save, account.rev);
     show('title', false); settleViewport();
-    if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
-    else startCut(D.partyIntroSlides(), () => showSelect(), 'intro_party');
+    try {
+      if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
+      else startCut(D.partyIntroSlides(), () => showSelect(), 'intro_party');
+    } catch (e) {
+      // a save this version cannot read: back to the title with a message, not a frozen screen (and nothing is saved over it)
+      console.error('loading the hero failed', e); mode = 'title'; net.stop(); show('loading', false); show('title');
+      return { ok: false, msg: 'Your hero could not be loaded. Ask the game master to restore a backup.' };
+    }
     return { ok: true };
   } finally { entering = false; }
 }
