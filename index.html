@@ -1114,9 +1114,12 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
 <div id="rotate"><i></i>Please rotate your phone to landscape</div>
 <script>/* if the game cannot start (a script failed to download, no WebGL), say so instead of a frozen loading line */
 (function () {
-  function fail(why) { if (window.AOD) return; var l = document.getElementById('loading'); if (!l) return; l.textContent = why + ' Tap here to try again.'; l.style.cursor = 'pointer'; l.style.pointerEvents = 'auto'; l.onclick = function () { location.reload(); }; }
+  function fail(why) { if (window.AOD) return; var l = document.getElementById('loading'); if (!l) return; l.textContent = why + ' Tap here to try again.'; l.style.cursor = 'pointer'; l.style.pointerEvents = 'auto'; l.onclick = function () { // refetch every game script past the cache first: a half-loaded update then heals itself
+    l.textContent = 'Getting the newest game files…'; var urls = [location.pathname];
+    try { var m = JSON.parse(document.querySelector('script[type=importmap]').textContent).imports; for (var k in m) urls.push(m[k]); } catch (e) {}
+    Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); }); }; }
   window.addEventListener('error', function () { fail('The game could not start.'); });
-  setTimeout(function () { fail('The game is taking very long to load.'); }, 60000);
+  setTimeout(function () { fail('The game is taking very long to load.'); }, 35000);
 })();</script>
 <script type="module">import './js/main.js';</script>
 </body>
