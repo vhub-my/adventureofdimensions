@@ -98,7 +98,7 @@ export const HEROES = {
   },
   luna: {
     name: 'Luna', sex: 'f', title: 'The Angel', role: 'Ranged flier', elem: 'wind', weapon: 'Staff', style: 'bolt', gear: 'g',
-    hp: 0.95, atk: 0.92, speed: 1.05, cd: 0.44, wings: true,
+    hp: 0.95, atk: 0.92, speed: 1.05, cd: 0.44, startWings: 'wings_luna', // born with wings: double jump from level 1 (gear, see GEAR_FN)
     blurb: 'A girl from the Waking World, given wings by the scroll. Double-jumps, glides and fires bolts of starlight.',
     skills: [
       { name: 'Starburst', cd: 9, desc: 'Starlight bolts burst out in every direction.', e: [{ kind: 'volley', n: [10, 12, 14, 16, 20], spread: 'ring', speed: 24, dmg: R(1.3, 2), style: 'bolt' }] },
@@ -174,7 +174,7 @@ export const BAG_SIZE = 30, STASH_SIZE = 60, MAX_ENH = 10, ENH_STEP = 0.08, SELL
 export const STAT_LABEL = { atk: 'Attack', hp: 'Health', def: 'Armour', crit: 'Crit chance', speed: 'Move speed', cdr: 'Cooldowns', lifesteal: 'Lifesteal', xp: 'Bonus XP', coin: 'Bonus coins', regen: 'Health regen' };
 export const STAT_UNIT = { crit: '%', speed: '%', cdr: '%', lifesteal: '%', xp: '%', coin: '%', regen: '/s' };
 export const ITEMS = {};
-const item = (id, o) => { ITEMS[id] = { id, rarity: 0, price: 0, stack: ['weapon', 'armor', 'accessory', 'mount'].includes(o.type) ? 1 : 99, ...o }; };
+const item = (id, o) => { ITEMS[id] = { id, rarity: 0, price: 0, stack: ['weapon', 'armor', 'accessory', 'mount', 'wings', 'helmet', 'mask', 'boots'].includes(o.type) ? 1 : 99, ...o }; };
 
 // --- weapons: every hero has one line of 10 tiers, plus an epic "guardian" version dropped by each guardian
 const WEAPON_PERKS = [
@@ -279,6 +279,72 @@ acc('acc_storm', 'Stormcaller Charm', 3, 1400, { cdr: 10, crit: 6 }, 'Crackles w
 acc('acc_rift', 'Riftwalker Band', 3, 1800, { speed: 10, lifesteal: 4, xp: 10 }, 'Lets you step between storms. Only found in Storm Rifts.', 40);
 acc('acc_heart', 'Heart of the Storm', 4, 4000, { elemDmg: ALL4(0.15), hp: 300, atk: 30 }, 'The core of a Rift Horror. Only the bravest parties ever see one.', 70);
 acc('acc_twin', 'Twin Seal Signet', 3, 1600, { crit: 8, def: 8, coin: 15 }, 'Opens doors meant for two. Found in Twin Seal vaults.', 20);
+
+// --- visible gear: four slots that show on the hero (wings, helmet, mask, boots). Each piece gives functions (fn, see
+// GEAR_FN; main.js reads them from calcStats().fn) and modest stats. `look` picks the model (models.js GEAR_LOOK).
+// The charm slot (type 'accessory' above) stays as it was. docs/DESIGN.md "Visible gear", docs/BALANCE.md "Visible gear".
+export const GEAR_SLOTS = ['wings', 'helmet', 'mask', 'boots'];
+export const GEAR_SLOT_NAME = { wings: 'Wings', helmet: 'Helmet', mask: 'Mask', boots: 'Boots' };
+// what each function does, in words for kids: [short name, what it does]
+export const GEAR_FN = {
+  djump: ['Double jump', 'Press JUMP again in the air to jump a second time.'],
+  slowfall: ['Float', 'Hold JUMP while falling to float gently down.'],
+  glide: ['Glide', 'Hold JUMP while falling to glide far and fast.'],
+  fly: ['Fly', 'Tap JUMP a third time in the air to take off. Hold JUMP to rise, DOWN to sink. The flight meter fills up again on the ground.'],
+  starfly: ['Endless flight', 'Fly as long as you like, and faster than ever.'],
+  lamp: ['Lamp', 'Lights up dark caves and dark nights around you.'],
+  lamp2: ['Bright lamp', 'A big, bright light for the darkest caves.'],
+  dig: ['Quick digging', 'Dig blocks and ore 50% faster.'],
+  steady: ['Steady', 'Monsters cannot knock you back or pull you.'],
+  warm: ['Warm', 'Ice cannot freeze you in place, and chills wear off fast.'],
+  heat: ['Heat shield', 'Volcano heat cannot hurt you, and you can wade through lava.'],
+  poison: ['Poison filter', 'Poison and spores cannot hurt you.'],
+  breath: ['Water breathing', 'Breathe underwater as long as you like.'],
+  swim: ['Fast swimmer', 'Swim 45% faster.'],
+  clear: ['Clear view', 'See much further underwater.'],
+  seer: ['True sight', 'Hidden and invisible monsters cannot hide from you.'],
+  treasure: ['Treasure sense', 'Golden sparkles show unopened treasure chests nearby.'],
+  jump: ['High jump', 'Jump 25% higher.'],
+  sand: ['Sand walker', 'Quicksand cannot slow you down.'],
+  waterwalk: ['Water walker', 'Walk on water! Hold DOWN to dive in.'],
+  grip: ['Ice grip', 'Ice cannot make you slip, and webs barely slow you.'],
+  lavawalk: ['Lava walker', 'Run across lava without getting burned.'],
+};
+// wing tiers (index = tier). Tier 1 comes free at level 30 (Luna is born with her own); the Wingwright in Valley City
+// crafts the next tier from the wings you wear: level, coins and materials (cost). flight: seconds in the meter (0 = endless)
+export const WING_LVL = 30;
+export const WING_TIERS = [null,
+  { id: 'wings_1', lvl: 30 },
+  { id: 'wings_2', lvl: 50, cost: { coins: 3200, mats: [['m_feather', 12], ['mat_skystone', 3]] } },
+  { id: 'wings_3', lvl: 70, flight: 25, cost: { coins: 7500, mats: [['m_gem', 10], ['mat_skystone', 5]] } },
+  { id: 'wings_4', lvl: 90, flight: 0, cost: { coins: 14000, mats: [['m_ember', 8], ['m_void', 8], ['mat_skystone', 8]] } },
+];
+const gear = (id, type, name, rarity, price, lvl, stats, fn, look, desc, o = {}) => item(id, { type, name, rarity, price, lvl, stats, fn, look, desc, ...o });
+// wings: never sold or thrown away (they are part of the hero); `wt` = tier
+gear('wings_1', 'wings', 'Glimmer Wings', 2, 1500, 30, { speed: 3 }, ['djump', 'slowfall'], 'glimmer', 'Wings of soft light that every hero earns at level 30. The Wingwright in Valley City can make them grow.', { wt: 1, nosell: true });
+gear('wings_luna', 'wings', 'Angel Wings', 2, 1500, 1, { speed: 3 }, ['djump', 'slowfall'], 'luna', 'Luna\'s own wings, a gift of the scroll. The Wingwright in Valley City can make them grow.', { wt: 1, nosell: true, hero: 'luna' });
+gear('wings_2', 'wings', 'Zephyr Wings', 3, 4800, 50, { speed: 5, hp: 60 }, ['djump', 'glide'], 'zephyr', 'Wider wings that ride the wind.', { wt: 2, nosell: true });
+gear('wings_3', 'wings', 'Aurora Wings', 3, 12000, 70, { speed: 7, hp: 150, crit: 4 }, ['djump', 'glide', 'fly'], 'aurora', 'Shimmering wings of the northern lights. They can carry you into the sky.', { wt: 3, nosell: true });
+gear('wings_4', 'wings', 'Celestial Wings', 4, 26000, 90, { speed: 9, hp: 260, crit: 6 }, ['djump', 'glide', 'fly', 'starfly'], 'celestial', 'Wings of starlight. The sky is yours.', { wt: 4, nosell: true });
+// helmets
+gear('helm_lantern', 'helmet', 'Lantern Cap', 1, 260, 10, { def: 2, hp: 20 }, ['lamp'], 'lantern', 'A sturdy cap with a little lamp on the front.');
+gear('helm_storm', 'helmet', 'Stormguard Helm', 2, 1400, 36, { def: 6, hp: 90, res: { wind: 0.1 } }, ['steady'], 'storm', 'A winged helm from Highpass. Plant your feet and nothing moves you.');
+gear('helm_delver', 'helmet', 'Deepdelver Helm', 2, 1700, 46, { def: 7, hp: 110 }, ['lamp2', 'dig'], 'delver', 'The cave miners\' hard hat, with the brightest lamp under the mountains.');
+gear('helm_frost', 'helmet', 'Frostfang Helm', 2, 2200, 56, { def: 9, hp: 150, res: { water: 0.1 } }, ['warm'], 'frost', 'Fur-lined and toasty. Frost cannot get a grip on you.');
+gear('helm_magma', 'helmet', 'Magmaward Helm', 3, 6500, 74, { def: 14, hp: 240, res: { fire: 0.15 } }, ['heat'], 'magma', 'Forged from cooled lava. A heat shield for the Magma Heart, no tonic needed.');
+// masks
+gear('mask_leaf', 'mask', 'Leafweave Mask', 1, 200, 8, { hp: 25 }, ['poison'], 'leaf', 'Woven from fresh woodland leaves. It filters out poison and spores.');
+gear('mask_dive', 'mask', 'Diving Goggles', 2, 900, 26, { hp: 40, res: { water: 0.08 } }, ['breath', 'swim', 'clear'], 'dive', 'Goggles with a snorkel of sea-glass. Breathe and see underwater, no Bubble Brew needed.');
+gear('mask_seer', 'mask', 'Seer\'s Visor', 2, 1500, 44, { crit: 4 }, ['seer', 'treasure'], 'seer', 'A glowing visor of cave crystal. Nothing hides from it.');
+gear('mask_star', 'mask', 'Starseer Mask', 3, 7000, 80, { crit: 8, hp: 120 }, ['seer', 'treasure', 'poison'], 'star', 'A mask that sees with starlight: hidden foes, hidden treasure and poison clouds.');
+// boots
+gear('boots_spring', 'boots', 'Springheel Boots', 1, 150, 6, { speed: 3 }, ['jump'], 'spring', 'Boots with a little spring in the heel.');
+gear('boots_dune', 'boots', 'Dune Striders', 1, 420, 16, { speed: 4 }, ['sand'], 'dune', 'Wide-soled desert boots that skim over quicksand.');
+gear('boots_tide', 'boots', 'Tide Treaders', 2, 1300, 30, { speed: 3, hp: 50 }, ['waterwalk', 'swim'], 'tide', 'Finned boots blessed by the sea-priests of Port Coral.');
+gear('boots_frost', 'boots', 'Frostgrip Boots', 2, 2000, 54, { speed: 4, def: 5 }, ['grip'], 'frost', 'Furry boots with ice-claw soles.');
+gear('boots_ember', 'boots', 'Emberwalk Boots', 3, 6000, 76, { speed: 6, res: { fire: 0.1 } }, ['lavawalk'], 'ember', 'Obsidian boots with soles that never melt.');
+// network order for the synced look (append only: index + 1 is sent, 0 = nothing)
+export const GEAR_NET = Object.keys(ITEMS).filter((id) => GEAR_SLOTS.includes(ITEMS[id].type));
 // --- consumables, food, seeds, materials, mounts
 // healing potions come in five grades. A grade made for a lower level works less well on a stronger hero
 // (rpg.potency): drink the potion that matches your level.
@@ -294,9 +360,9 @@ item('scroll_home', { type: 'consumable', name: 'Waystone Scroll', price: 40, ra
 item('carrot', { type: 'consumable', name: 'Carrot', price: 6, use: { heal: 0.15 }, desc: 'Crunchy. Restores 15% health.' });
 item('pumpkin', { type: 'consumable', name: 'Pumpkin Pie', price: 18, use: { heal: 0.3, buff: { regen: 0.02, dur: 30 } }, desc: 'Restores 30% health and mends you for a while.' });
 // survival potions for the special areas: timed effects (main.js: effects)
-item('potion_breath', { type: 'consumable', name: 'Bubble Brew', price: 45, rarity: 1, use: { effect: 'breath', dur: 120 }, desc: 'Breathe underwater for 2 minutes. Sold at Port Coral.' });
-item('potion_fly', { type: 'consumable', name: 'Cloudwalk Draught', price: 70, rarity: 1, use: { effect: 'fly', dur: 60 }, desc: 'Fly for 1 minute: hold JUMP to rise, DOWN to sink. You float gently down when it ends. Sold at Highpass Lodge.' });
-item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, rarity: 1, use: { effect: 'heat', dur: 120 }, desc: 'Shrug off volcano heat and wade through lava for 2 minutes. Sold at Cinder Outpost.' });
+item('potion_breath', { type: 'consumable', name: 'Bubble Brew', price: 45, rarity: 1, use: { effect: 'breath', dur: 120 }, desc: 'Breathe underwater for 2 minutes. Sold at Port Coral. (Diving Goggles let you breathe underwater for good.)' });
+item('potion_fly', { type: 'consumable', name: 'Cloudwalk Draught', price: 70, rarity: 1, use: { effect: 'fly', dur: 60 }, desc: 'Fly for 1 minute: hold JUMP to rise, DOWN to sink. You float gently down when it ends. Sold at Highpass Lodge. (Aurora Wings, from the Wingwright at level 70, fly without it.)' });
+item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, rarity: 1, use: { effect: 'heat', dur: 120 }, desc: 'Shrug off volcano heat and wade through lava for 2 minutes. Sold at Cinder Outpost. (A Magmaward Helm is a heat shield for good.)' });
 // ---- brews: timed potions in five grades (ids family_1 .. family_5). Each shows an aura on the hero while it works.
 export const GRADES = [{ name: 'Minor', lvl: 1 }, { name: '', lvl: 20 }, { name: 'Greater', lvl: 40 }, { name: 'Superior', lvl: 60 }, { name: 'Legendary', lvl: 80 }];
 export const gradeFor = (level) => (level >= 80 ? 4 : level >= 60 ? 3 : level >= 40 ? 2 : level >= 20 ? 1 : 0);
@@ -364,16 +430,16 @@ export const ENH_ORE = ['ore_copper', 'ore_copper', 'ore_iron', 'ore_iron', 'ore
 
 // merchant stock per zone id (the hero's weapon and both armours of that dimension's tier are added by rpg.shopStock)
 export const SHOP_EXTRA = [
-  ['antidote', 'carrot', 'seed_wheat', 'seed_carrot', 'seed_pumpkin', 'scroll_home', 'acc_vigor'],
-  ['antidote', 'scroll_home', 'acc_fang', 'acc_boots', 'acc_earth'],
-  ['antidote', 'scroll_home', 'acc_lens', 'acc_coin', 'acc_fire'],
-  ['potion_breath', 'antidote', 'scroll_home', 'acc_water', 'seed_starfruit'],
-  ['potion_fly', 'antidote', 'scroll_home', 'acc_wind', 'acc_tooth'],
-  ['antidote', 'scroll_home', 'acc_glass', 'mount_wolf'],
+  ['antidote', 'carrot', 'seed_wheat', 'seed_carrot', 'seed_pumpkin', 'scroll_home', 'acc_vigor', 'boots_spring', 'helm_lantern'],
+  ['antidote', 'scroll_home', 'acc_fang', 'acc_boots', 'acc_earth', 'mask_leaf'],
+  ['antidote', 'scroll_home', 'acc_lens', 'acc_coin', 'acc_fire', 'boots_dune'],
+  ['potion_breath', 'antidote', 'scroll_home', 'acc_water', 'seed_starfruit', 'mask_dive', 'boots_tide'],
+  ['potion_fly', 'antidote', 'scroll_home', 'acc_wind', 'acc_tooth', 'helm_storm'],
+  ['antidote', 'scroll_home', 'acc_glass', 'mount_wolf', 'helm_frost', 'boots_frost'],
   ['antidote', 'scroll_home', 'acc_emblem'],
-  ['potion_heat', 'antidote', 'scroll_home', 'acc_fury', 'mount_drake'],
-  ['antidote'],
-  ['antidote', 'glowcap', 'scroll_home', 'acc_lantern'],
+  ['potion_heat', 'antidote', 'scroll_home', 'acc_fury', 'mount_drake', 'helm_magma', 'boots_ember'],
+  ['antidote', 'mask_star'],
+  ['antidote', 'glowcap', 'scroll_home', 'acc_lantern', 'helm_delver', 'mask_seer'],
 ];
 
 // ------------------------------------------------------------------ dimensions & monsters
@@ -746,7 +812,7 @@ export const PARTY_QUESTS = [
 export const NPC_NAMES = {
   arenamaster: 'Arena Master Brutus',
   inn1: 'Hazel the Innkeeper', inn2: 'Omar the Innkeeper', inn3: 'Marlo the Innkeeper', inn4: 'Greta the Innkeeper', inn5: 'Pip the Innkeeper', inn6: 'Ingrid the Innkeeper', inn7: 'Opal the Innkeeper', inn8: 'Cinder the Innkeeper', inn9: 'Nell the Innkeeper',
-  elder: 'Elder Rowan', smith: 'Brenna the Smith', inn: 'Mira the Innkeeper', merchant0: 'Tilly the Trader', stable: 'Stablemaster Jory', trainer: 'Trainer Hale',
+  elder: 'Elder Rowan', smith: 'Brenna the Smith', wingwright: 'Aeris the Wingwright', inn: 'Mira the Innkeeper', merchant0: 'Tilly the Trader', stable: 'Stablemaster Jory', trainer: 'Trainer Hale',
   v1: 'Farmer Tobin', v2: 'Little Pip', v3: 'Old Wren', v4: 'Guard Dunn', v5: 'Baker Suli',
   merchant1: 'Pedlar Ivo', merchant2: 'Trader Samir', merchant3: 'Chandler Nell', merchant4: 'Outfitter Greta', merchant5: 'Furrier Kai', merchant6: 'Gemcutter Rin', merchant7: 'Quartermaster Vol', merchant8: 'Wanderer Nyx', merchant9: 'Tinker Bolt',
   keeper8: 'Warden Sol', keeper9: 'Lampwright Ossie',
@@ -779,7 +845,8 @@ export const GUIDE = [
   { title: 'Levels, XP and SP', body: ['Defeating monsters, finishing quests, opening chests and harvesting crops all give XP. Fill the bar to gain a level: more health and attack, and 1 SP (2 SP every fifth level). The highest level is 100.', 'SP are Skill Points. Spend them in the Skills screen to rank up your skills — up to rank 10, and each rank looks and hits bigger — or to buy passive talents. Higher ranks need a higher level.', 'You also earn SP from guardians, mini bosses, bounties, party quests and many side quests.', 'You know your first skill from the start. Trainer Hale teaches the second, King Gloop\'s fall awakens the third, and your Ultimate awakens at the halfway point.'] },
   { title: 'Monsters', body: ['Every dimension has its own monsters, and they fight in different ways. Some bite, some charge or leap at you, some shoot, lob or breathe from afar.', 'A red mark on the ground shows where a big attack will land: roll or run out of it!', 'Watch for tricks: webs and ice slow you, poison and burns hurt over time, some monsters burrow, turn invisible, hide behind a shield or explode when they fall.', 'Each dimension also has two mini bosses in their dens (red ✖ on the map) and a guardian. Guardians and mini bosses can be fought again for more loot.'] },
   { title: 'The four elements', body: ['Water beats Fire. Fire beats Wind. Wind beats Earth. Earth beats Water.', 'Hit a monster with the element that beats it for big "Weak!" damage. Hit it with the element it beats and it resists. A few monsters are immune to their own element.', 'A monster\'s element shows as a coloured mark on its health bar. Switch your element to match the fight — your attacks and skills change colour with it. A weakness hit also breaks monster shields.', 'You start with one element. Each temple trial you pass (Earth in the Woods, Fire in the Sands, Water at sea, Wind on the peaks) teaches a new one. Pass all four trials to Awaken: more health and power, a mightier Ultimate and a halo of all four elements.', 'Each element also has a side effect: Fire burns, Water chills and slows, Earth staggers, Wind knocks back and exposes.'] },
-  { title: 'Gear, bag and storage', body: ['Open your Bag to equip a weapon, armour and an accessory. Each has its own bonuses — crit, speed, lifesteal, elemental power or resistance — so swap gear to suit the dimension you are in.', 'Gear comes in ten tiers, one per dimension; better tiers need a higher level. Guardians drop their own powerful weapons.', 'Brenna the Smith in the village enhances weapons and armour (+1 to +10) for coins and ore. Enhanced weapons glow and grow.', 'Your bag holds 30 stacks. Storage chests at the inn and in every camp share one big stash.'] },
+  { title: 'Gear, bag and storage', body: ['Open your Bag to equip a weapon, armour and a charm (a ring or amulet). Each has its own bonuses — crit, speed, lifesteal, elemental power or resistance — so swap gear to suit the dimension you are in.', 'Your hero also wears a helmet, a mask, boots and wings, and you can see them on your hero. They give powers: a lamp for dark caves, goggles to breathe underwater, a heat shield for the volcano, boots that walk on water... Read what each one does in the Bag. Camp merchants sell the gear that suits their land.', 'Gear comes in ten tiers, one per dimension; better tiers need a higher level. Guardians drop their own powerful weapons.', 'Brenna the Smith in the village enhances weapons and armour (+1 to +10) for coins and ore. Enhanced weapons glow and grow.', 'Your bag holds 30 stacks. Storage chests at the inn and in every camp share one big stash.'] },
+  { title: 'Wings', body: ['Every hero earns wings at level 30 (Luna is born with hers). With wings you can double jump: press JUMP again in the air. Hold JUMP while falling to float down gently.', 'Aeris the Wingwright, next to the smithy in Valley City, makes your wings grow: Zephyr Wings (level 50) glide, Aurora Wings (level 70) fly — tap JUMP a third time in the air to take off — and Celestial Wings (level 90) fly as long as you like. She needs coins and materials: feathers, gems and Skystones from the Sky Isles.', 'Until your wings can fly, a Cloudwalk Draught still lifts you into the sky. Wings cannot fly in the arena.'] },
   { title: 'Coins and merchants', body: ['Monsters, chests, bounties and quests give coins. Every camp has a merchant with gear for that dimension, potions, antidotes and more — and they buy whatever you do not need.', 'Dig ore veins, herb bushes and crystals with your dig tool: they go into your bag as materials to sell or use at the smith. The caves hold the richest ore.', 'Bounty boards in the village and camps offer repeatable hunts for coins, XP and SP — a good way to grow stronger.'] },
   { title: 'Travel and places', body: ['Roads from the village plaza lead to every dimension; bridges cross rivers and seas. The Caves are entered from the Mountains.', 'Touch every waystone you find. From any waystone you can travel instantly to any other you have touched, and you wake at the last one if you fall.', 'Each land has its own tricks: giant mushrooms bounce you high in the Woods, quicksand slows you in the Sands, wind vents throw you upward in the Mountains, ice is slippery in the Frost, prism pads teleport you in the Crystal hollows, lava geysers erupt in the Lava fields, and in the Shadow you jump twice as high.', 'A Waystone Scroll takes you back from anywhere. A mount makes long roads short.'] },
   { title: 'Rest and healing', body: ['Every camp and outpost has a bed or campfire: rest there to restore all health for free. Waystones heal you too.', 'Potions heal in a pinch; antidotes cure poison, burns and slows; food from the farm heals as well.', 'If your health runs out you wake at your last waystone and lose a few coins.'] },
@@ -809,6 +876,9 @@ export const TIPS = {
   rift: ['Storm Rift', 'A Rift Stone. It only opens for two or more heroes together. Host or join a party to take on the storm.'],
   vault: ['Twin Seal vault', 'Two rune plates guard this vault. Two heroes must stand on them at the same time.'],
   combo: ['Combo!', 'You and a friend hit the same monster with two different elements. Keep mixing elements for bonus damage!'],
+  wings: ['Wings!', 'Press JUMP again in the air to double jump, and hold JUMP to float down. Aeris the Wingwright in Valley City makes your wings grow.'],
+  wingfly: ['Flying!', 'Hold JUMP to rise and DOWN to sink. The wing meter fills up again while you stand on the ground.'],
+  gear: ['Gear powers', 'Helmets, masks, boots and wings show on your hero and give powers. Tap one in your Bag to read what it does.'],
   burrow: ['It burrowed!', 'When the ground shakes under you, move — it is coming up beneath your feet.'],
 };
 
@@ -930,13 +1000,13 @@ SHOP_EXTRA.push(['pet_treat', 'pet_feast', 'potion_s', 'potion_m', 'antidote']);
 // extra side quest types: search {spot} (inspect a place) | talk {npc} (speak to someone) | rescue (free the princess) | pettrain {n} | petlvl {n}
 SIDE.push(
   { id: 'abyss1', giver: 'keeper3', lvl: 30, name: 'The Sunken Abyss', type: 'mini', zone: 3, i: 't', text: 'Dive into the Sunken Abyss with Bubble Brew and defeat Mawdeep, the Trench Leviathan (bring a party!)', reward: { xp: 9000, coins: 900, sp: 3, items: ['potion_breath*3'] }, give: ['potion_breath*3'],
-    lines: ['See that dark water past the reef? That is the Sunken Abyss. Something enormous lives at the bottom.', 'You cannot hold your breath long enough to reach it. Drink a Bubble Brew and you will breathe like a fish for two minutes.', 'Watch your air bubbles! If they run out, swim up fast, or find the bubble vents on the sea floor.', 'Take these three brews. More are sold at my stall. And take friends: Mawdeep is far stronger than any guardian.'],
+    lines: ['See that dark water past the reef? That is the Sunken Abyss. Something enormous lives at the bottom.', 'You cannot hold your breath long enough to reach it. Drink a Bubble Brew and you will breathe like a fish for two minutes.', 'Watch your air bubbles! If they run out, swim up fast, or find the bubble vents on the sea floor.', 'Take these three brews. More are sold at my stall, and so are Diving Goggles: wear them and you never need a brew again. And take friends: Mawdeep is far stronger than any guardian.'],
     done: ['You beat Mawdeep?! The whole port will sing about this!'] },
   { id: 'sky1', giver: 'keeper4', lvl: 40, name: 'The Sky Isles', type: 'mini', zone: 4, i: 't', text: 'Fly up to the Sky Isles with a Cloudwalk Draught and defeat Stormcrown, the Thunder Roc (bring a party!)', reward: { xp: 16000, coins: 1400, sp: 3, items: ['potion_fly*3'] }, give: ['potion_fly*3'],
-    lines: ['Look up, way up. Those islands float above the clouds: the Sky Isles. Stormcrown, the Thunder Roc, nests on the highest one.', 'Climb to the launch ledge on the peak and drink a Cloudwalk Draught. Hold JUMP to rise and DOWN to sink.', 'A draught lasts one minute. Land on an island before it runs out! If it does, you will float down gently.', 'Here are three. Fly together with friends: Stormcrown is the strongest bird in any dimension.'],
+    lines: ['Look up, way up. Those islands float above the clouds: the Sky Isles. Stormcrown, the Thunder Roc, nests on the highest one.', 'Climb to the launch ledge on the peak and drink a Cloudwalk Draught. Hold JUMP to rise and DOWN to sink.', 'A draught lasts one minute. Land on an island before it runs out! If it does, you will float down gently.', 'Here are three. Heroes with Aurora Wings can fly up without one. Fly together with friends: Stormcrown is the strongest bird in any dimension.'],
     done: ['Stormcrown is beaten! The skies are calm for the first time in years.'] },
   { id: 'magma1', giver: 'keeper7', lvl: 75, name: 'The Magma Heart', type: 'mini', zone: 7, i: 't', text: 'Enter the Magma Heart with Ember Ward Tonic and defeat Pyrrhus, the Molten Colossus (bring a party!)', reward: { xp: 60000, coins: 4000, sp: 4, items: ['potion_heat*3'] }, give: ['potion_heat*3'],
-    lines: ['Deep inside the volcano is the Magma Heart. The heat in there would cook an egg in its shell.', 'Drink an Ember Ward Tonic before you go in: it keeps the heat off you and even lets you wade through lava. Watch the heat meter!', 'Pyrrhus, the Molten Colossus, sleeps on the ring of stone in the middle. Take friends, and plenty of tonic.'],
+    lines: ['Deep inside the volcano is the Magma Heart. The heat in there would cook an egg in its shell.', 'Drink an Ember Ward Tonic before you go in: it keeps the heat off you and even lets you wade through lava. Watch the heat meter!', 'Pyrrhus, the Molten Colossus, sleeps on the ring of stone in the middle. Take friends, and plenty of tonic — or a Magmaward Helm from my stall: it keeps the heat off you for good.'],
     done: ['You came back from the Magma Heart, AND you beat Pyrrhus? Remarkable!'] },
   { id: 'royal1', giver: 'queen', name: 'The Empty Room', type: 'search', spot: 'princessRoom', text: 'Search Princess Elara\'s bedroom on the royal floor of the castle', reward: { xp: 120, coins: 80 }, pet: true,
     lines: ['You are the heroes my husband spoke of. Please... I cannot sleep for worrying.', 'Elara\'s room is just along the hall. The guards found nothing, but they did not have a Companion\'s nose. Look again, for me.'],

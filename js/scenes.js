@@ -58,9 +58,9 @@ export class Room {
     this.jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshLambertMaterial({ color: 0xff70e0, emissive: 0xff70e0, emissiveIntensity: 0.9 }));
     this.jewel.position.set(0.5, 1.72, -3.86); s.add(this.jewel);
     // the twins
-    this.leo = heroModel('leo'); this.luna = heroModel('luna');
+    this.leo = heroModel('leo'); this.luna = heroModel('luna', { gear: null }); // before the scroll: no wings, no halo yet
     for (const m of [this.leo, this.luna]) { const p = m.userData.parts; if (p.weapon) p.weapon.visible = false; }
-    const ap = this.luna.userData.parts; ap.wingL.visible = ap.wingR.visible = ap.halo.visible = false;
+    this.luna.userData.parts.halo.visible = false;
     add(this.leo, this.luna);
     this.from = new THREE.Vector3(); this.to = new THREE.Vector3();
   }

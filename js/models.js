@@ -4,6 +4,7 @@
 // Heroes use softened pieces (chamfered / tapered / rounded boxes and extruded profiles) that
 // bake the same way, so they cost triangles rather than draw calls (8-11 per hero at tier 0).
 import * as THREE from 'three';
+import { wingPair, wingAnim, wingTick } from './wings.js';
 
 const PI = Math.PI, S = Math.sin, C = Math.cos;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -304,6 +305,7 @@ function hold(arm, ...kids) { const w = pivot(0, -0.6, 0.06, ...kids); arm.add(w
 //   cast:    0..1 strength (or true) of the raised-arms pose
 // Ambient motion (auras, floating shards, idle sway) runs on wall-clock time unless opts.time is given.
 // ---------------------------------------------------------------------------------------
+const FLY_ST = { air: 1, fly: 1, glide: 0, beat: 0 };
 export function animateHumanoid(g, t, moving, atk, flying, opts) {
   const p = g.userData.parts; if (!p) return;
   const now = opts && opts.time != null ? opts.time : performance.now() * 0.001;
@@ -355,6 +357,7 @@ export function animateHumanoid(g, t, moving, atk, flying, opts) {
   p.torso.rotation.x = tx; p.torso.rotation.y = ty; p.head.rotation.x = hx - tx * 0.6; p.head.rotation.y = hy - ty * 0.7;
   p.rig.position.y = ry; p.rig.position.z = rz; p.rig.rotation.x = rrx;
   if (w) w.rotation.x = wx;
+  if (p.gw) { wingTick(now); wingAnim(p.gw, now, moving, g.userData.wst || (flying ? FLY_ST : null), mounted); }
   if (p.wingL) {
     const f = flying ? S(now * 16) * 0.6 : S(now * 2.5) * 0.12 - wing * 0.3;
     p.wingL.rotation.y = 0.35 + f; p.wingR.rotation.y = -0.35 - f;
@@ -646,12 +649,12 @@ const HERO = {
     p.armL.add(rb(0.24, 0.12, 0.25, APR, -0.02, 0.06, 0, 0.05, 0.85, 0.9), rb(0.04, 0.04, 0.02, 0xd8a030, -0.02, 0.06, 0.125, 0.01));
     for (const ar of [p.armL, p.armR]) ar.add(rb(0.19, 0.2, 0.2, 0x3a3a40, 0, -0.55, 0, 0.05, 1.12, 1.1), rb(0.2, 0.05, 0.21, APR, 0, -0.44, 0, 0.015), rb(0.175, 0.07, 0.185, 0x7a3a2c, 0, -0.26, 0, 0.025));
     // sparks drifting around his head
-    const spk = pivot(0, 0.5, 0);
+    const spk = pivot(0, 0.5, 0); spk.userData.keep = 1;
     for (let i = 0; i < 3; i++) { const an = i / 3 * PI * 2; spk.add(rot(B(0.04, 0.04, 0.04, i ? 0xffc040 : 0xff7a2c, C(an) * 0.34, 0.05 + i * 0.07, S(an) * 0.34, 1), 0.7, 0.7, 0)); }
     h.add(spk); fxOrbit(p, spk, 'y', 2.4);
     return g;
   },
-  luna(a, aT, hs) { // winged angel girl: layered feather wings, glowing halo, white dress, long golden hair
+  luna(a, aT, hs) { // angel girl: glowing halo, white dress, long golden hair (her wings are gear: wings_luna)
     const HAIR = 0xf2d060, HL = 0xfae6a0, WH = 0xfaf8f2, SKY = 0x7ac0f0;
     const g = heroBody({ skin: 0xf6d2b4, shirt: WH, pants: 0xf6d2b4, hips: WH, hair: HAIR, eye: 0x3a7ac8, lash: true, blush: true, brow: -0.12, boot: WH, cuff: GOLD, sleeveLen: 0.3, shoulder: 0xffffff, browC: 0xc8a040 });
     const p = g.userData.parts, t = p.torso, h = p.head;
@@ -679,16 +682,7 @@ const HERO = {
     for (let i = 0; i < 8; i++) { const an = i / 8 * PI * 2; p.halo.add(rot(rb(0.16, 0.045, 0.05, hc, C(an) * R, 0, S(an) * R, 0.015, 1, 1, 1), 0, PI / 2 - an, 0)); }
     for (let i = 0; i < 4; i++) { const an = (i + 0.5) / 4 * PI * 2; p.halo.add(rot(B(0.035, 0.035, 0.035, 0xffffff, C(an) * (R + 0.05), 0.02, S(an) * (R + 0.05), 1), 0.6, 0.6, 0)); }
     p.halo.rotation.x = -0.22; p.halo.userData.y0 = 0.67; h.add(p.halo);
-    // wings: leading edge + three rows of feathers (coverts, secondaries, primaries), swept back
-    const wing = (s) => {
-      const f = sg(0, 0, 0, 0, s * 0.6, 0,
-        rot(rb(0.56, 0.11, 0.075, 0xffffff, s * 0.28, 0.17, 0, 0.035), 0, 0, s * 0.32), rot(rb(0.24, 0.1, 0.065, 0xffffff, s * 0.6, 0.37, 0, 0.03), 0, 0, s * 0.95));
-      [[0.08, 0.13, 0.42, -0.04], [0.19, 0.16, 0.46, 0.0], [0.3, 0.2, 0.48, 0.05], [0.41, 0.24, 0.5, 0.12]].forEach(([x, y, len, rz]) => f.add(rot(leaf(len, 0.15, 0.035, 0xeef3ff, s * x, y, 0.0), 0, 0, s * rz)));
-      [[0.52, 0.28, 0.52, 0.32], [0.6, 0.33, 0.56, 0.55], [0.66, 0.38, 0.56, 0.8], [0.69, 0.43, 0.5, 1.05]].forEach(([x, y, len, rz]) => f.add(rot(leaf(len, 0.14, 0.035, 0xdce8ff, s * x, y, 0.018), 0, 0, s * rz)));
-      [[0.1, 0.17, 0.2, 0.05], [0.24, 0.22, 0.22, 0.12], [0.38, 0.28, 0.22, 0.2], [0.52, 0.36, 0.2, 0.35]].forEach(([x, y, len, rz]) => f.add(rot(leaf(len, 0.15, 0.04, 0xfdfdff, s * x, y, -0.028), 0, 0, s * rz)));
-      return pivot(s * 0.08, 0.47, -0.17, f);
-    };
-    p.wingL = wing(-1); p.wingR = wing(1); t.add(p.wingL, p.wingR);
+    // her wings are gear now (wings_luna, a glowing wing aura: js/wings.js), drawn by wearGear()
     circlet(p, aT, 0.39);
     p.stride = 0.6;
     return g;
@@ -1000,7 +994,121 @@ function enchant(K, p, w, f, wEnh) {
 }
 const HARMONY = [0x8fd14f, 0xff6a2c, 0x3cb8ff, 0xd8f4ff];
 
-// heroModel(key, look): look = { wTier 0..9, wEnh 0..10, aTier 0..9, elem, harmony }
+// ---------------------------------------------------------------------------------------
+// visible gear (js/data.js GEAR_SLOTS): wings, helmet, mask, boots.  look.gear = { w, wt, h, m, b } (look keys)
+// Helmets replace whatever the hero wears on top of the head (hats, hoods, hair crowns: head pieces above y 0.36),
+// keep the halo (raised to sit over the helmet); masks sit over the face; boots are a bigger shell over the boots.
+// Every piece is plain bevelled boxes, so it merges into the head / leg batch in bake(): no extra draw calls
+// except the small glow shells (lamps) and the wing aura (js/wings.js: 2 meshes, plus 1 point cloud from tier 3).
+// ---------------------------------------------------------------------------------------
+const WING_Z = { leo: -0.34, kael: -0.25, rokh: -0.3, ignis: -0.3, luna: -0.18, nerissa: -0.2, zia: -0.2, yuki: -0.24 };
+const GEAR_HELM = {
+  lantern(h, p) { // leather cap with a little brass lamp
+    const L = 0x8a5a32, D = 0x5a3a20;
+    h.add(rr(0.56, 0.24, 0.54, L, 0, 0.45, -0.01, 0.11, 0.84, 0.84), rb(0.57, 0.05, 0.55, D, 0, 0.37, -0.01, 0.02), rot(rb(0.5, 0.03, 0.14, D, 0, 0.365, 0.28, 0.012), -0.18),
+      rb(0.06, 0.06, 0.5, D, 0, 0.56, -0.01, 0.02, 0.7), rb(0.07, 0.24, 0.12, L, -0.26, 0.28, 0.02, 0.025), rb(0.07, 0.24, 0.12, L, 0.26, 0.28, 0.02, 0.025),
+      rb(0.13, 0.12, 0.07, 0xb08a3a, 0, 0.45, 0.27, 0.03), rb(0.09, 0.08, 0.03, 0xfff2b0, 0, 0.45, 0.305, 0.015, 1, 1, 1));
+    const g = glow(0.18, 0.17, 0.06, 0xffe680, 0, 0.45, 0.32, 0.26); h.add(g); fxPulse(p, g, 0.4);
+    return 0.6;
+  },
+  storm(h) { // steel helm with swept wing fins and a blue crest
+    const M = 0xb8c4d4, T = 0x3a7ad8, D = 0x6a7686;
+    h.add(rr(0.57, 0.27, 0.55, M, 0, 0.42, -0.01, 0.11, 0.82, 0.82), rb(0.58, 0.06, 0.56, D, 0, 0.33, -0.01, 0.02), rb(0.5, 0.22, 0.1, M, 0, 0.22, -0.22, 0.035),
+      rb(0.07, 0.24, 0.26, M, -0.27, 0.22, 0.04, 0.025), rb(0.07, 0.24, 0.26, M, 0.27, 0.22, 0.04, 0.025), rb(0.05, 0.13, 0.04, D, 0, 0.27, 0.25, 0.012),
+      rb(0.05, 0.08, 0.46, T, 0, 0.58, -0.02, 0.02, 1, 1, 0.35, T), rb(0.56, 0.035, 0.05, T, 0, 0.36, 0.25, 0.01, 1, 1, 0.35, T));
+    for (const s of [-1, 1]) h.add(rot(poly([[0, 0], [0.06, 0.04], [0.26, 0.2], [0.18, 0.05], [0.24, 0.07], [0.1, -0.04]], 0.03, 0xeef4ff, s * 0.29, 0.38, -0.04), 0, s > 0 ? -1.35 : 1.35 + PI, 0));
+    return 0.66;
+  },
+  delver(h, p) { // dark iron dome, goggles band, a big bright lamp
+    const M = 0x4a4f5a, D = 0x2a2c34, BR = 0xc8902a;
+    h.add(rr(0.58, 0.27, 0.56, M, 0, 0.44, -0.01, 0.12, 0.82, 0.82), rb(0.59, 0.06, 0.57, BR, 0, 0.36, -0.01, 0.02), rb(0.06, 0.07, 0.5, D, 0, 0.58, -0.01, 0.02, 0.7),
+      rb(0.07, 0.22, 0.14, M, -0.27, 0.26, 0.02, 0.025), rb(0.07, 0.22, 0.14, M, 0.27, 0.26, 0.02, 0.025),
+      rb(0.2, 0.17, 0.1, D, 0, 0.47, 0.27, 0.04), rb(0.16, 0.13, 0.04, BR, 0, 0.47, 0.32, 0.02), rb(0.12, 0.1, 0.03, 0xfff8d8, 0, 0.47, 0.34, 0.02, 1, 1, 1));
+    for (const s of [-1, 1]) h.add(rb(0.035, 0.035, 0.035, BR, s * 0.2, 0.5, 0.2, 0.008));
+    const g = glow(0.28, 0.24, 0.1, 0xfff0b0, 0, 0.47, 0.36, 0.3); h.add(g); fxPulse(p, g, 1.1);
+    return 0.67;
+  },
+  frost(h) { // fur-rimmed helm with icy horns
+    const M = 0xd8ecff, F = 0xf6f8ff, I = 0x7ad4ff;
+    h.add(rr(0.57, 0.26, 0.55, M, 0, 0.44, -0.01, 0.11, 0.84, 0.84), rr(0.62, 0.1, 0.6, F, 0, 0.35, -0.01, 0.05), rb(0.5, 0.24, 0.12, F, 0, 0.22, -0.22, 0.05),
+      rb(0.08, 0.08, 0.04, I, 0, 0.42, 0.27, 0.015, 1, 1, 0.8, I));
+    for (const s of [-1, 1]) h.add(rot(rb(0.08, 0.26, 0.08, I, s * 0.25, 0.58, -0.02, 0.02, 0.15, 0.15, 0.5, I), 0, 0, -s * 0.55), rot(rb(0.05, 0.14, 0.05, 0xeefaff, s * 0.17, 0.6, -0.12, 0.015, 0.2, 0.2, 0.4, I), 0, 0, -s * 0.3));
+    return 0.74;
+  },
+  magma(h) { // obsidian helm with glowing seams and a crest of horns
+    const M = 0x2a2024, L = 0xff7a2c, D = 0x14101a;
+    h.add(rr(0.58, 0.27, 0.56, M, 0, 0.43, -0.01, 0.11, 0.82, 0.82), rb(0.59, 0.05, 0.57, L, 0, 0.345, -0.01, 0.02, 1, 1, 0.9, L), rb(0.52, 0.24, 0.12, M, 0, 0.2, -0.22, 0.035),
+      rb(0.08, 0.26, 0.28, M, -0.27, 0.2, 0.04, 0.025), rb(0.08, 0.26, 0.28, M, 0.27, 0.2, 0.04, 0.025), rb(0.04, 0.2, 0.03, L, 0, 0.45, 0.255, 0.01, 1, 1, 1, L),
+      rb(0.035, 0.035, 0.48, L, 0, 0.58, -0.01, 0.01, 1, 1, 0.9, L), rb(0.03, 0.15, 0.03, L, -0.29, 0.22, 0.14, 0.008, 1, 1, 0.9, L), rb(0.03, 0.15, 0.03, L, 0.29, 0.22, 0.14, 0.008, 1, 1, 0.9, L));
+    for (const s of [-1, 1]) h.add(rot(rb(0.08, 0.24, 0.08, D, s * 0.24, 0.56, 0.02, 0.02, 0.2, 0.2), -0.25, 0, -s * 0.5), rot(rb(0.04, 0.06, 0.04, L, s * 0.31, 0.69, 0.0, 0.01, 1, 1, 1, L), -0.25, 0, -s * 0.5));
+    return 0.72;
+  },
+};
+const GEAR_MASK = {
+  leaf(h) { // woven leaf mask over nose and mouth
+    const G = 0x4a9a3c, D = 0x2e6a28;
+    h.add(rb(0.5, 0.15, 0.47, G, 0, 0.09, 0.006, 0.06, 1.04, 1.04), rb(0.505, 0.025, 0.475, D, 0, 0.16, 0.006, 0.01));
+    for (const s of [-1, 1]) h.add(rot(leaf(0.16, 0.1, 0.02, 0x7acc4a, s * 0.1, 0.17, 0.25), 0, 0, s * 0.9), rot(leaf(0.12, 0.08, 0.02, 0x8ad85a, s * 0.04, 0.16, 0.252), 0, 0, s * 0.3));
+  },
+  dive(h) { // diving goggles with a snorkel
+    const F = 0xf0b020, S = 0x2a3440, GL = 0x7ae8ff;
+    h.add(rb(0.53, 0.06, 0.5, S, 0, 0.22, 0, 0.02));
+    for (const s of [-1, 1]) h.add(rr(0.17, 0.15, 0.06, F, s * 0.1, 0.215, 0.245, 0.05), rr(0.13, 0.11, 0.03, GL, s * 0.1, 0.215, 0.27, 0.04, 1, 1, 0.55, GL), B(0.035, 0.03, 0.02, 0xffffff, s * 0.1 - 0.03, 0.24, 0.285, 0.8));
+    h.add(rb(0.06, 0.04, 0.05, F, 0, 0.22, 0.25, 0.01), rb(0.045, 0.3, 0.045, 0xf06a2a, 0.27, 0.3, 0.12, 0.015), rb(0.08, 0.045, 0.045, 0xf06a2a, 0.24, 0.15, 0.16, 0.015));
+  },
+  seer(h) { // a thin golden visor with a glowing band across the eyes
+    const F = 0xe8c04a, GL = 0xb4f0ff;
+    h.add(rb(0.53, 0.05, 0.5, F, 0, 0.27, 0, 0.015), rb(0.44, 0.065, 0.03, GL, 0, 0.215, 0.245, 0.015, 1, 1, 0.75, GL), rb(0.47, 0.02, 0.035, F, 0, 0.25, 0.248, 0.006), rb(0.47, 0.02, 0.035, F, 0, 0.18, 0.248, 0.006),
+      rot(rb(0.05, 0.05, 0.03, 0xff7cf0, 0, 0.3, 0.255, 0.01, 1, 1, 0.8, 0xff7cf0), 0, 0, PI / 4));
+  },
+  star(h) { // star mask: a night-blue half mask with glowing eye slits and a star on the brow
+    const M = 0x2c2a6a, T = 0xffd24a, GL = 0xa8f0ff;
+    h.add(rb(0.5, 0.17, 0.05, M, 0, 0.225, 0.225, 0.03, 1.05), rb(0.12, 0.05, 0.08, M, 0, 0.14, 0.235, 0.02, 0.6));
+    for (const s of [-1, 1]) h.add(rot(rb(0.1, 0.035, 0.03, GL, s * 0.09, 0.22, 0.255, 0.01, 1, 1, 1, GL), 0, 0, s * -0.12), rot(poly([[0, 0], [0.12, 0.02], [0.2, 0.12], [0.08, 0.08]], 0.025, M, s * 0.23, 0.26, 0.21), 0, s < 0 ? PI : 0, 0),
+      rb(0.03, 0.03, 0.02, T, s * 0.17, 0.27, 0.256, 0.008, 1, 1, 0.7, T));
+    h.add(rot(rb(0.07, 0.07, 0.03, T, 0, 0.32, 0.25, 0.012, 1, 1, 0.9, T), 0, 0, PI / 4), rb(0.03, 0.12, 0.025, T, 0, 0.32, 0.252, 0.006, 1, 1, 0.9, T), rb(0.12, 0.03, 0.025, T, 0, 0.32, 0.252, 0.006, 1, 1, 0.9, T));
+  },
+};
+// boots: shell, toe, cuff, sole in the boot's colours, then extras.  W = hero width
+function bootShell(l, W, c, cuff, sole, em = 0, ec) {
+  l.add(rb(0.265 * W, 0.25, 0.28, c, 0, -0.565, 0.005, 0.05, 1.04, 1.02, em, ec), rb(0.24 * W, 0.11, 0.15, c, 0, -0.643, 0.11, 0.045, 1, 1, em, ec),
+    rb(0.29 * W, 0.075, 0.3, cuff, 0, -0.43, 0.005, 0.03), rb(0.27 * W, 0.04, 0.35, sole, 0, -0.685, 0.03, 0.012));
+}
+const GEAR_BOOTS = {
+  spring(l, W) { bootShell(l, W, 0x4aa84a, 0xf2c230, 0x2a3a2a); for (const y of [-0.7, -0.72]) l.add(rb(0.12, 0.018, 0.1, 0xd8dde4, 0, y, -0.08, 0.006)); l.add(rb(0.07, 0.07, 0.03, 0xf2c230, 0, -0.56, 0.15, 0.012, 1, 1, 0.3, 0xf2c230)); },
+  dune(l, W) { bootShell(l, W, 0xc8a46a, 0x8a5a32, 0x5a3a20); l.add(rb(0.275 * W, 0.03, 0.29, 0xe6d8b4, 0, -0.52, 0.005, 0.01), rb(0.275 * W, 0.03, 0.29, 0xe6d8b4, 0, -0.6, 0.005, 0.01), rot(leaf(0.12, 0.08, 0.02, 0xe6d8b4, 0, -0.42, -0.15), 0.4)); },
+  tide(l, W) {
+    bootShell(l, W, 0x2a8aa8, 0x9be8d8, 0x1a4a5a);
+    for (const s of [-1, 1]) l.add(rot(poly([[0, 0], [0.04, 0.02], [0.18, -0.02], [0.05, -0.08]], 0.02, 0x7af0e0, s * 0.14 * W, -0.47, -0.04, 0.45), 0, s < 0 ? -PI / 2 : PI / 2, 0));
+  },
+  frost(l, W) { bootShell(l, W, 0x9cc8ee, 0xf6f8ff, 0x3a5a7a); l.add(rr(0.31 * W, 0.1, 0.32, 0xf6f8ff, 0, -0.42, 0.005, 0.045)); for (const z of [-0.08, 0.06, 0.16]) l.add(rb(0.03, 0.035, 0.03, 0xeefaff, 0.07, -0.715, z, 0.006), rb(0.03, 0.035, 0.03, 0xeefaff, -0.07, -0.715, z, 0.006)); },
+  ember(l, W) {
+    bootShell(l, W, 0x2e2226, 0x4a2a24, 0xff7a2c);
+    l.add(rb(0.27 * W, 0.025, 0.352, 0xff8a3c, 0, -0.69, 0.03, 0.008, 1, 1, 1, 0xff6a2c), rb(0.29 * W, 0.03, 0.305, 0xff8a3c, 0, -0.39, 0.005, 0.01, 1, 1, 0.9, 0xff6a2c));
+    for (const s of [-1, 1]) l.add(rot(leaf(0.12, 0.06, 0.02, 0xffb040, s * 0.1 * W, -0.38, -0.08, 1), PI, 0, s * 0.3));
+  },
+};
+function wearGear(g, p, k, gl, elem) {
+  if (!gl) return;
+  const h = p.head;
+  if (gl.h && GEAR_HELM[gl.h]) {
+    for (const c of h.children.slice()) if (c !== p.halo && !c.userData.keep && c.position.y >= 0.36) h.remove(c);
+    p.fx = p.fx.filter((f) => isOn(f.o, g)); if (p.sway) p.sway = p.sway.filter((s) => isOn(s.o, g));
+    const top = GEAR_HELM[gl.h](h, p);
+    if (p.halo) { p.halo.position.y = p.halo.userData.y0 = top + 0.12; }
+  }
+  if (gl.m && GEAR_MASK[gl.m]) GEAR_MASK[gl.m](h, p);
+  if (gl.b && GEAR_BOOTS[gl.b]) for (const l of [p.legL, p.legR]) GEAR_BOOTS[gl.b](l, p.W);
+  if (gl.w && gl.wt > 0) {
+    const w = wingPair(gl.w, gl.wt, elem ? ELEM_COLORS[elem] : 0xffffff), z = WING_Z[k] ?? -0.22;
+    w.L.position.set(-0.08, 0.5, z); w.R.position.set(0.08, 0.5, z);
+    p.torso.add(w.L, w.R); if (w.motes) { w.motes.position.set(0, 0.5, z - 0.05); p.torso.add(w.motes); }
+    p.gw = w;
+  }
+}
+function isOn(o, root) { while (o) { if (o === root) return true; o = o.parent; } return false; }
+
+// heroModel(key, look): look = { wTier 0..9, wEnh 0..10, aTier 0..9, elem, harmony, gear }  (gear: see wearGear)
 export function heroModel(key, look) {
   const lk = look || {}, k = HERO[key] ? key : 'leo';
   const wT = clamp(Math.round(lk.wTier || 0), 0, 9), wEnh = clamp(Math.round(lk.wEnh || 0), 0, 10), aT = clamp(Math.round(lk.aTier || 0), 0, 9);
@@ -1024,7 +1132,9 @@ export function heroModel(key, look) {
     for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; o.add(rot(B(0.07, 0.24, 0.04, i % 2 ? 0xff7cf0 : 0x5ff0ff, S(a) * 0.46, C(a) * 0.46, 0, 1), 0, 0, -a)); }
     p.torso.add(o, B(0.09, 0.09, 0.03, 0xff7cf0, 0, 0.46, 0.22, 1)); fxOrbit(p, o, 'z', 0.7);
   }
-  g.userData.hero = k; g.userData.look = { wTier: wT, wEnh, aTier: aT, elem: elem || 'none', harmony: !!lk.harmony, style: st };
+  const gl = lk.gear === undefined ? (k === 'luna' ? { w: 'luna', wt: 1 } : null) : lk.gear; // Luna is born with wings
+  wearGear(g, p, k, gl, elem);
+  g.userData.hero = k; g.userData.look = { wTier: wT, wEnh, aTier: aT, elem: elem || 'none', harmony: !!lk.harmony, style: st, gear: gl };
   return bake(g);
 }
 
@@ -3342,6 +3452,11 @@ function dress(s) {
 }
 const ROYAL = 0x24408a;
 // small extras for the royal court looks
+// Aeris the Wingwright wears a pair of Zephyr wings (the aura is unlit and unbaked, so bake() leaves it alone)
+function wingwright(p) {
+  const w = wingPair('zephyr', 2, 0x9affdc); w.L.position.set(-0.08, 0.5, -0.2); w.R.position.set(0.08, 0.5, -0.2); p.torso.add(w.L, w.R);
+  wingAnim(w, 0, false, null, false); p.gw = w;
+}
 function ermine(p) { for (const [x, y] of [[-0.24, 0.62], [0.24, 0.62], [-0.08, 0.64], [0.1, 0.6]]) p.torso.add(B(0.04, 0.05, 0.02, INK, x, y, 0.225)); p.torso.add(B(0.04, 0.05, 0.02, INK, -0.2, -0.45, 0.225), B(0.04, 0.05, 0.02, INK, 0.16, -0.45, 0.225)); }
 function plate(p) {
   const st = 0xc6ced9, W = p.W;
@@ -3370,6 +3485,7 @@ function knightLook(i) {
 const NPC = {
   elder: { shirt: 0x6a4aa0, pants: 0x4a3470, hair: 0xe8e8e8, skin: 0xe6c09a, hs: 'long', brow: 0xe8e8e8, beard: [0xf0f0f0, 1], robe: [0x6a4aa0, GOLD], collar: 0x8a6ac0, hat: ['circlet', GOLD, 0x8fd14f], cuffs: GOLD, tool: ['staff', 0x8a6a3e, 0xffe680] },
   smith: { shirt: 0x6a4a3a, pants: 0x33333a, hair: 0xb84a24, skin: 0xd8a47c, wide: true, sleeveLen: 0.18, glove: 0x3a3a40, beard: 0xb84a24, apron: 0x4a3a30, belt: 0x2a2420, hat: ['bandana', 0xb83030], tool: ['hammer', WOOD, 0x4a4a54] },
+  wingwright: { shirt: 0xeaf6ff, pants: 0x5a7ab8, hair: 0xf0f4ff, skin: 0xf0d0b0, hs: 'long', brow: 0xd8e0f0, blush: true, robe: [0xbfe6f4, 0x9affdc], collar: 0xffffff, cuffs: 0x9affdc, belt: 0x5a7ab8, hat: ['circlet', 0xd8f4ff, 0x9affdc], tool: ['staff', 0xf4f0e0, 0x9affdc], extra: wingwright },
   inn: { shirt: 0x3c9a70, pants: 0xe8dcc0, hair: 0x3a2618, skin: 0xf0c8a0, hs: 'bun', blush: true, skirt: 0x3c9a70, apron: 0xf4f0e6, cuffs: 0xf4f0e6, tool: ['mug', 0x8a5a2a, 0xfff8e0] },
   stable: { shirt: 0xc8a050, pants: 0x4a66a0, hair: 0x8a6a3a, skin: 0xe0b088, hat: ['straw', 0xe0c870, 0x8a3a2a], vest: 0x4a66a0, scarf: 0xc83030, boot: 0x5a4226, tool: ['fork', WOOD] },
   trainer: { shirt: 0xf0ece0, pants: 0x2a2a30, hair: 0x1c1410, skin: 0xc8946a, hs: 'pony', sleeveLen: 0.2, wide: true, belt: 0xc83030, hat: ['bandana', 0xc83030], cuffs: 0x2a2a30, boot: 0x2a2a30, tool: ['sword', 0xb8904a] },

@@ -567,7 +567,7 @@ function secExploit() {
   // 2. enhance-then-sell: enhancement raises the sell price by 25% of the base sell price per level
   let flips = 0;
   for (const id of Object.keys(ITEMS)) {
-    const it = ITEMS[id]; if (!R.slotOf(it) || it.type === 'accessory') continue;
+    const it = ITEMS[id]; if (!R.slotOf(it) || it.type === 'accessory' || !R.enhCost({ id, enh: 0 })) continue; // visible gear (wings, helmets...) is not enhanced
     for (let e = 0; e < D.MAX_ENH; e++) {
       const c = R.enhCost({ id, enh: e }), gain = R.sellPrice({ id, enh: e + 1 }) - R.sellPrice({ id, enh: e }), oreV = R.sellPrice({ id: c.ore }) * c.n;
       if (gain > c.coins + oreV) { flips++; if (flips < 6) lines.push(`ENH FLIP ${id} +${e}->+${e + 1}: costs ${c.coins} + ${c.n} ore (${oreV}), sells for ${gain} more`); }
@@ -611,6 +611,25 @@ function secAccessories(all) {
   const w = [];
   for (let t = 0; t < 10; t++) { const a = ITEMS[`w_leo_${t}`], g = ITEMS[`w_leo_${t}g`], ar = ITEMS[`a_${t}_m`], ag = ITEMS[`a_${t}_g`]; w.push([t, D.TIERS[t], a.lvl, a.stats.atk, a.price, g.stats.atk, ar.stats.hp, ar.stats.def, ar.price, ag.stats.hp, ag.stats.def]); }
   say(table(['tier', 'name', 'lvl', 'weapon atk', 'price', 'guardian atk', 'mail hp', 'mail def', 'price', 'garb hp', 'garb def'], w));
+  // visible gear: helmets, masks, boots (shops) and wings (level 30 gift, then the Wingwright), against a chapter's income (leo)
+  say('');
+  const income = (c) => { const r = all.leo[Math.max(0, Math.min(all.leo.length - 1, c))]; return r ? Object.values(r.inc).reduce((a, b) => a + b, 0) : 1; };
+  const chapterAt = (lvl) => { let c = 0; all.leo.forEach((r, i) => { if (r.L <= lvl) c = i; }); return c; };
+  const g = [];
+  for (const id of D.GEAR_NET) {
+    const it = ITEMS[id], z = D.SHOP_EXTRA.findIndex((l) => l.includes(id)), c = z >= 0 ? CHAPTER[z] : chapterAt(it.lvl || 1), share = it.price / income(c);
+    g.push([id, it.type, it.lvl, it.price, z >= 0 ? `z${z} ch${c + 1}` : it.type === 'wings' ? 'gift / wingwright' : '-', r0(share * 100) + '%', R.statLines(it.stats).join(', '), (it.fn || []).join(' ')]);
+    if (z >= 0 && share > 0.6) flag('gear', `${it.name} costs ${r0(share * 100)}% of chapter ${c + 1}'s income`);
+  }
+  say(table(['id', 'slot', 'lvl', 'price', 'sold', 'of ch. income', 'stats', 'powers'], g, ['l', 'l', 'r', 'r', 'l', 'r', 'l', 'l']));
+  say('');
+  const wt = [];
+  for (let t = 2; t <= 4; t++) {
+    const T = D.WING_TIERS[t], mats = T.cost.mats.reduce((n, [id, k]) => n + R.sellPrice({ id }) * k, 0), c = chapterAt(T.lvl), share = (T.cost.coins + mats) / income(c);
+    wt.push([t, ITEMS[T.id].name, T.lvl, T.cost.coins, T.cost.mats.map(([id, k]) => `${k} ${id}`).join(' + '), r0(mats), `${r0(share * 100)}% of ch${c + 1}`, T.flight === 0 ? 'endless' : T.flight ? T.flight + ' s' : '-']);
+    if (share > 1.5) flag('gear', `${ITEMS[T.id].name} cost ${r1(share)} chapters of income`);
+  }
+  say(table(['tier', 'wings', 'lvl', 'coins', 'materials', 'mat value', 'total', 'flight'], wt, ['r', 'l', 'r', 'r', 'l', 'r', 'r', 'l']));
 }
 
 // ------------------------------------------------------------------ main

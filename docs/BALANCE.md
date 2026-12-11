@@ -227,6 +227,40 @@ gives (1.1 + 2·cd) / (1.1 + cd) of the tapping basic damage: +18% (Yuki, fastes
 typical 30% use +5% to +13% basic damage (see `node tools/balance.mjs perks`). Flags went from 8 to 7 (the ch3 guardian
 time spread closed a little); everything else stays inside the targets.
 
+## Visible gear and wings
+
+`node tools/balance.mjs gear` prints the table below (prices against the leo model's income in the chapter whose shop
+sells the item) and flags shop gear above 60% of a chapter's income or a wing upgrade above 1.5 chapters. No flags.
+Stats are modest on purpose (a helmet is worth roughly half a charm); the powers are the point.
+
+| slot | item | lvl | price | sold | stats | powers |
+|---|---|---|---|---|---|---|
+| helmet | Lantern Cap | 10 | 260 | Valley | +20 HP, +2 def | lamp |
+| helmet | Stormguard Helm | 36 | 1400 | Highpass | +90 HP, +6 def, −10% wind dmg | no knockback / pull |
+| helmet | Deepdelver Helm | 46 | 1700 | Caves | +110 HP, +7 def | bright lamp, dig ×1.5 |
+| helmet | Frostfang Helm | 56 | 2200 | Frost | +150 HP, +9 def, −10% water dmg | no freeze |
+| helmet | Magmaward Helm | 74 | 6500 | Lava | +240 HP, +14 def, −15% fire dmg | heat shield (no heat, lava safe) |
+| mask | Leafweave Mask | 8 | 200 | Woods | +25 HP | no poison |
+| mask | Diving Goggles | 26 | 900 | Port Coral | +40 HP, −8% water dmg | breathe underwater, swim fast |
+| mask | Seer's Visor | 44 | 1500 | Caves | +4% crit | see sneaking monsters, chests sparkle |
+| mask | Starseer Mask | 80 | 7000 | Rift Landing | +120 HP, +8% crit | seer + treasure + no poison |
+| boots | Springheel Boots | 6 | 150 | Valley | +3% speed | jump ×1.18 |
+| boots | Dune Striders | 16 | 420 | Sand | +4% speed | no quicksand |
+| boots | Tide Treaders | 30 | 1300 | Port Coral | +50 HP, +3% speed | walk on water, swim fast |
+| boots | Frostgrip Boots | 54 | 2000 | Frost | +5 def, +4% speed | grip on ice |
+| boots | Emberwalk Boots | 76 | 6000 | Lava | +6% speed, −10% fire dmg | walk on lava |
+| wings | Glimmer Wings (gift) | 30 | — | level 30 | +3% speed | double jump, float |
+| wings | Angel Wings (Luna) | 1 | — | Luna's start | +3% speed | double jump, float |
+| wings | Zephyr Wings | 50 | 3200 + 12 Storm Feather + 3 Skystone | Wingwright | +60 HP, +5% speed | + glide |
+| wings | Aurora Wings | 70 | 7500 + 10 Raw Gem + 5 Skystone | Wingwright | +150 HP, +4% crit, +7% speed | + fly (25 s meter) |
+| wings | Celestial Wings | 90 | 14000 + 8 Ember Heart + 8 Void Dust + 8 Skystone | Wingwright | +260 HP, +6% crit, +9% speed | + endless, ×1.6 flight speed |
+
+Shares of a chapter's income: shop gear 10-27% (52-57% for the three late fire/rift pieces); wing upgrades 44% (ch6),
+72% (ch8) and 120% (ch10, but level 90 is post-story where coins pile up). Wings cannot be sold (`nosell`) and are not
+enhanced (`enhCost` is weapon/armour only); a replaced pair is used up by the upgrade. The survival potions stay useful:
+the Cloudwalk Draught is the only way up before level 70 (and Skystones for every wing upgrade come from the Sky Isles),
+and goggles / the Magmaward Helm cost a gear slot.
+
 ## Known limits and open points
 
 - It is a model. Kill counts, hit and dodge rates and skill use are guesses about a typical kid; the in-game feel

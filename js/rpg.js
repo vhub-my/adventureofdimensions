@@ -6,6 +6,7 @@ import {
   CHAPTER, STORY, spForLevel, rankLevel, MASTERY_PER, PARTY_QUESTS, TIER_COUNT,
   COMPANIONS, HERO_PET, PET_NAMES, PET_MAX, petNeed, petStage, GRADES, gradeFor, healId, BREWS,
   PERK_STEPS, WPERK, WEAPON_PERKS_BY_STYLE, WEAPON_FINISHER, CHARGE, CHARGE_MOVE,
+  GEAR_SLOTS, GEAR_FN, WING_TIERS, WING_LVL,
 } from './data.js';
 
 const ok = (msg = '') => ({ ok: true, msg });
@@ -19,7 +20,7 @@ export function newState(hero) {
     elems: [HEROES[hero].elem], elem: HEROES[hero].elem, trials: [], mastery: { earth: 0, fire: 0, water: 0, wind: 0 },
     skills: [0, 0, 0, 0],                 // rank per slot, 0 = not learned yet (Trainer Hale teaches the first)
     passives: { vit: 0, pow: 0, focus: 0, haste: 0, attune: 0 },
-    equip: { weapon: { id: `w_${hero}_0`, enh: 0 }, armor: null, accessory: null },
+    equip: { weapon: { id: `w_${hero}_0`, enh: 0 }, armor: null, accessory: null, wings: HEROES[hero].startWings ? { id: HEROES[hero].startWings, enh: 0 } : null, helmet: null, mask: null, boots: null },
     bag: new Array(BAG_SIZE).fill(null), stash: new Array(STASH_SIZE).fill(null),
     mounts: [], mount: null,              // owned mount kinds, selected kind
     side: {},                             // id -> { s: 1 active | 2 claimed, base }
@@ -54,9 +55,11 @@ export function fixState(P) {
   for (const k in d) if (P[k] === undefined || P[k] === null && k !== 'mount' && k !== 'bounty') P[k] = d[k];
   for (const k of ['mastery', 'passives', 'counts', 'party']) P[k] = { ...d[k], ...P[k] };
   P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK));
-  P.equip = { weapon: null, armor: null, accessory: null, ...P.equip };
+  P.equip = { weapon: null, armor: null, accessory: null, wings: null, helmet: null, mask: null, boots: null, ...P.equip };
   for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
   if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };
+  for (const s of ['accessory', ...GEAR_SLOTS]) if (P.equip[s] && slotOf(ITEMS[P.equip[s].id]) !== s) P.equip[s] = null; // never a ring on the head
+  if (HEROES[P.hero].startWings && !ownsWings(P)) P.equip.wings = { id: HEROES[P.hero].startWings, enh: 0 }; // Luna: older saves get her wings
   const fit = (a, n) => { a = (a || []).map((e) => (e && ITEMS[e.id] ? e : null)); while (a.length < n) a.push(null); return a.slice(0, n); };
   P.bag = fit(P.bag, BAG_SIZE); P.stash = fit(P.stash, STASH_SIZE);
   while (P.farm.length < 8) P.farm.push(null);
@@ -125,11 +128,12 @@ export function removeItem(P, id, n = 1) {
 }
 function takeFrom(list, i, n) { const e = list[i]; if (!e) return null; n = Math.min(n, e.n); e.n -= n; if (e.n <= 0) list[i] = null; return { ...e, n }; }
 export function sortBag(P, list = P.bag) {
-  const order = { weapon: 0, armor: 1, accessory: 2, mount: 3, consumable: 4, seed: 5, material: 6 };
+  const order = { weapon: 0, armor: 1, wings: 2, helmet: 3, mask: 4, boots: 5, accessory: 6, mount: 7, consumable: 8, seed: 9, material: 10 };
   const es = list.filter(Boolean).sort((a, b) => order[ITEMS[a.id].type] - order[ITEMS[b.id].type] || (ITEMS[b.id].tier || 0) - (ITEMS[a.id].tier || 0) || a.id.localeCompare(b.id));
   for (let i = 0; i < list.length; i++) list[i] = es[i] || null;
 }
-export const slotOf = (it) => (it && ['weapon', 'armor', 'accessory'].includes(it.type) ? it.type : null);
+export const SLOT_TYPES = ['weapon', 'armor', 'accessory', ...GEAR_SLOTS];
+export const slotOf = (it) => (it && SLOT_TYPES.includes(it.type) ? it.type : null);
 export function canEquip(P, id) { const it = ITEMS[id]; return !!slotOf(it) && (!it.hero || it.hero === P.hero) && P.level >= (it.lvl || 1); }
 export function equip(P, bagIdx) {
   const e = P.bag[bagIdx], it = itemOf(e); if (!it) return no('Nothing there.');
@@ -156,7 +160,7 @@ export function stashTake(P, stashIdx, n = 1e9) {
   n = Math.min(n, e.n); const left = addItem(P, e.id, n, e.enh || 0);
   takeFrom(P.stash, stashIdx, n - left); return left ? no('Your bag is full.') : ok('Taken.');
 }
-export function discard(P, bagIdx) { if (!P.bag[bagIdx]) return no('Nothing there.'); P.bag[bagIdx] = null; return ok('Discarded.'); }
+export function discard(P, bagIdx) { if (!P.bag[bagIdx]) return no('Nothing there.'); if (ITEMS[P.bag[bagIdx].id].nosell) return no('Your wings are part of you: you cannot throw them away.'); P.bag[bagIdx] = null; return ok('Discarded.'); }
 // the best potion in the bag (used by the quick HEAL button): prefers the smallest one that fully heals the missing health
 export function bestPotion(P, missingFrac) {
   let best = -1, bestScore = 1e9;
@@ -196,12 +200,13 @@ export function buy(P, id, n = 1) {
 }
 export function sell(P, bagIdx, n = 1) {
   const e = P.bag[bagIdx]; if (!e) return no('Nothing there.');
+  if (ITEMS[e.id].nosell) return no('Your wings are part of you: they cannot be sold.');
   n = Math.min(n, e.n); const gain = sellPrice(e) * n; takeFrom(P.bag, bagIdx, n); P.coins += gain;
   return ok(`Sold for ${gain} coins.`);
 }
 export function learnMount(P, kind) { if (!P.mounts.includes(kind)) P.mounts.push(kind); P.mount = kind; }
 export function enhCost(e) {
-  const it = itemOf(e); if (!it || !slotOf(it) || it.type === 'accessory') return null;
+  const it = itemOf(e); if (!it || (it.type !== 'weapon' && it.type !== 'armor')) return null;
   const lv = e.enh || 0; if (lv >= MAX_ENH) return null;
   return { coins: Math.round(25 * (lv + 1) * (1 + (it.tier || 0) * 0.6)), ore: ENH_ORE[it.tier || 0], n: 1 + (lv >> 1) };
 }
@@ -287,6 +292,14 @@ export function calcStats(P) {
   const be = buffValue(P, 'elem');
   for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * MASTERY_PER + (aw ? 0.1 : 0) + be; res[e] = Math.min(0.6, res[e]); }
   const w = itemOf(P.equip.weapon), a = itemOf(P.equip.armor);
+  // visible gear: functions (fn.lamp, fn.breath ...), wing tier, and the look keys the models draw
+  const fn = {}, gl = { w: '', wt: 0, h: '', m: '', b: '' };
+  for (const sl of GEAR_SLOTS) {
+    const it = itemOf(P.equip[sl]); if (!it || (it.hero && it.hero !== P.hero) || P.level < (it.lvl || 1)) continue;
+    for (const f of it.fn || []) fn[f] = 1;
+    if (sl === 'wings') { gl.w = it.look; gl.wt = it.wt || 1; } else gl[sl[0]] = it.look;
+  }
+  const wt = gl.wt, wing = { t: wt, flight: wt >= 3 ? WING_TIERS[wt].flight || 0 : -1, endless: !!fn.starfly };
   const maxHp = Math.round((80 + 14 * (P.level - 1) + g.hp) * h.hp * (1 + P.passives.vit * PASSIVES.vit.per) * awM);
   return {
     maxHp,
@@ -298,10 +311,51 @@ export function calcStats(P) {
     lifesteal: g.lifesteal / 100, xp: g.xp + buffValue(P, 'xp'), coin: g.coin + buffValue(P, 'coin'),
     regen: g.regen + buffValue(P, 'regen') * maxHp,                        // health per second
     guard: buffValue(P, 'guard'),                                           // 0..0.9 damage reduction
-    res, elemDmg, awakened: aw,
-    look: { wTier: w ? w.tier : 0, wEnh: P.equip.weapon ? P.equip.weapon.enh || 0 : 0, wGuardian: !!(w && w.guardian), aTier: a ? a.tier : -1, aStyle: a ? a.style : '', aEnh: P.equip.armor ? P.equip.armor.enh || 0 : 0, elem: P.elem, harmony: aw, style: (P.styles && P.styles[P.hero]) || null },
+    res, elemDmg, awakened: aw, fn, wing,
+    look: { wTier: w ? w.tier : 0, wEnh: P.equip.weapon ? P.equip.weapon.enh || 0 : 0, wGuardian: !!(w && w.guardian), aTier: a ? a.tier : -1, aStyle: a ? a.style : '', aEnh: P.equip.armor ? P.equip.armor.enh || 0 : 0, elem: P.elem, harmony: aw, style: (P.styles && P.styles[P.hero]) || null, gear: gl },
   };
 }
+// ------------------------------------------------------------------ wings and gear functions
+const gearEntries = (P) => [...Object.values(P.equip), ...P.bag, ...P.stash].filter(Boolean);
+export function ownsWings(P) { return gearEntries(P).some((e) => ITEMS[e.id] && ITEMS[e.id].type === 'wings'); }
+// level 30 (or later, on load): the hero's first wings. Returns the wings' item id when they were given (worn if the slot was empty).
+export function grantWings(P) {
+  if (P.level < WING_LVL || ownsWings(P)) return null;
+  const id = WING_TIERS[1].id;
+  if (!P.equip.wings) P.equip.wings = { id, enh: 0 }; else if (addItem(P, id, 1)) return null;
+  return id;
+}
+// the wings the Wingwright works on: the pair you wear. -> { cur: item, next: tier info + item, t } or null
+export function wingNext(P) {
+  const cur = itemOf(P.equip.wings); if (!cur || cur.type !== 'wings') return null;
+  const t = cur.wt || 1, nx = WING_TIERS[t + 1];
+  return { cur, t, next: nx ? { ...nx, it: ITEMS[nx.id], t: t + 1 } : null };
+}
+// what is still missing for the next tier: [] when it can be crafted now
+export function wingMissing(P) {
+  const w = wingNext(P); if (!w) return ['Wear your wings first.']; if (!w.next) return ['These are the finest wings there are.'];
+  const n = w.next, out = [];
+  if (P.level < n.lvl) out.push(`Reach level ${n.lvl}`);
+  if (P.coins < n.cost.coins) out.push(`${n.cost.coins - P.coins} more coins`);
+  for (const [id, k] of n.cost.mats) { const have = countItem(P, id); if (have < k) out.push(`${k - have} more ${ITEMS[id].name}`); }
+  return out;
+}
+export function upgradeWings(P) {
+  const w = wingNext(P); if (!w) return no('Wear your wings first, then I can work on them.'); if (!w.next) return no('These are the finest wings there are!');
+  const miss = wingMissing(P); if (miss.length) return no('Not yet: ' + miss.join(', ') + '.');
+  P.coins -= w.next.cost.coins; for (const [id, k] of w.next.cost.mats) removeItem(P, id, k);
+  P.equip.wings = { id: w.next.id, enh: 0 };
+  return { ...ok(`${w.next.it.name}!`), tier: w.next.t };
+}
+// the look of visible gear from item ids in GEAR_SLOTS order (other players' gear, sent as GEAR_NET indexes)
+export function gearLook(ids) {
+  const gl = { w: '', wt: 0, h: '', m: '', b: '' };
+  GEAR_SLOTS.forEach((sl, i) => { const it = ITEMS[ids[i]]; if (!it || it.type !== sl) return; if (sl === 'wings') { gl.w = it.look; gl.wt = it.wt || 1; } else gl[sl[0]] = it.look; });
+  return gl;
+}
+// tooltip lines: what a piece of visible gear does, in words for kids -> [[name, text]]
+export const gearFnLines = (it) => (it && it.fn ? it.fn.filter((f) => GEAR_FN[f]).map((f) => GEAR_FN[f]) : []);
+
 // catch-up: a hero who is behind the monsters of a dimension learns faster from them (+12% xp per level behind, up to
 // x2.5), so a player who skips side quests is never stuck grinding. Heroes at or above the dimension's level get x1.
 export function catchUpXp(P, zone) { return 1 + 0.12 * clamp(zoneLevel(zone) + 2 - P.level, 0, 12.5); }

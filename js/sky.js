@@ -225,7 +225,7 @@ export class Sky {
   }
   removeBlob(obj) { const b = this.blobs.get(obj); if (b) { this.scene.remove(b); this.blobs.delete(obj); } }
 
-  update(dt, { phase = 0.25, nightF = 0, zone = 0, zoneInfo = null, focus = null, time = 0 } = {}) {
+  update(dt, { phase = 0.25, nightF = 0, zone = 0, zoneInfo = null, focus = null, time = 0, lamp = 0 } = {}) {
     dt = Math.min(dt || 0.016, 0.25);
     const cam = this.camera, U = this.world.lightU, zi = zoneInfo || { sky: [0.53, 0.78, 0.96], light: 1 };
     const zl = zi.light === undefined ? 1 : zi.light, zsky = zi.sky || [0.53, 0.78, 0.96];
@@ -282,6 +282,10 @@ export class Sky {
     U.uHorizon.value.copy(hor);
     this.hemi.color.copy(amb).multiplyScalar(ambFade).add(C.cave);
     this.hemi.color.r += C.torch.r * fb * fb * 0.9; this.hemi.color.g += C.torch.g * fb * fb * 0.9; this.hemi.color.b += C.torch.b * fb * fb * 0.9;
+    // a lamp on the hero's helmet: lights the terrain around (world.js uLamp) and a little of the characters where it is dark
+    const dark = Math.max(1 - dayF, under ? 1 : 0), lampK = lamp * Math.max(dark, 1 - fs);
+    U.uLamp.value.set(fp.x, fp.y + 1.7, fp.z, lamp); U.uLampK.value = dark;
+    if (lampK > 0) { const k = lampK * 0.22; this.hemi.color.r += C.torch.r * k; this.hemi.color.g += C.torch.g * k; this.hemi.color.b += C.torch.b * k; }
     this.hemi.groundColor.copy(gnd).multiplyScalar(ambFade);
     this.sun.color.copy(lightCol);
     this.sun.intensity = PI * sunI * zl * sunFade;

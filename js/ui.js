@@ -32,6 +32,12 @@ const SPR = {
   ring: ['................', '................', '......oooo......', '.....oxyyxo.....', '.....oxxxxo.....', '....oooooooo....', '...oabooooaao...', '..oabo....oaao..', '..oao......oao..', '..oao......oao..', '..oaao....oaco..', '...oaaooooaco...', '....oaaaacco....', '.....oooooo.....', '................', '................'],
   charm: ['................', '.oo..........oo.', '.oho........oho.', '..oho......oho..', '...oho....oho...', '....ohooooho....', '.....oaaaao.....', '.....obaaco.....', '.....obaaco.....', '......oaaco.....', '......obaco.....', '.......oao......', '.......oxo......', '........o.......', '................', '................'],
   tooth: ['................', '................', '....oooooo......', '...obbaaaao.....', '...obaaaaco.....', '....obaaaco.....', '....obaaaco.....', '.....obaaco.....', '.....obaaco.....', '......obaco.....', '......obaco.....', '.......oaco.....', '.......oaco.....', '........oo......', '................', '................'],
+  wings: ['................', 'oo............oo', 'obo..........obo', 'obbo........obbo', 'oabbo......obbao', 'oaabbo....obbaao', '.oaabbo..obbaao.', '.oaaabxooxbaaao.',
+    '..oaaaxyyxaaao..', '..ocaaoxxoaaco..', '...ocao..oaco...', '...ocao..oaco...', '....oco..oco....', '....oo....oo....', '................', '................'],
+  helm: ['................', '................', '......oooo......', '....oobbaaoo....', '...obbaaaaaco...', '..obaaaaaaaaco..', '..obaaaaaaaaco..', '..oaaaaaaaaaco..',
+    '.ooxxxxxxxxxxoo.', '.oyxxxxxxxxxxzo.', '..oaao....oaco..', '..oaao....oaco..', '..oaco....oaco..', '...oo......oo...', '................', '................'],
+  mask: ['................', '................', '................', '................', '..oooo....oooo..', '.oaaaao..oaaaao.', 'oawyyxaooawyyxao', 'oayyxxaaaayyxxao',
+    'oayxxzaooayxxzao', '.oaaaao..oaaaao.', '..oooo....oooo..', '................', '................', '................', '................', '................'],
   boot: ['................', '................', '................', '.....ooooo......', '.....oaabo......', '..ww.oaabo......', '.wwwooaabo......', '..wwwoaabo......', '...wwoaaboo.....', '.....oaaaabooo..', '.....oaaaaaabbo.', '.....oaaaaaaaao.', '.....occccccccco', '.....ooooooooooo', '................', '................'],
   lens: ['................', '...ooooo........', '..ogggggo.......', '.ogyyyyygo......', '.ogywyyxgo......', '.ogywyyxgo......', '.ogyyyxxgo......', '.ogyxxxxgo......', '..ogggggoo......', '...ooooohho.....', '.........ohho...', '..........ohho..', '...........ohho.', '............oho.', '.............o..', '................'],
   coin: ['................', '................', '.....oooooo.....', '...oogggggGoo...', '..ogggwwgggGGo..', '..oggwggggggGo..', '.oggwggGGgggGGo.', '.ogggggGgggggGo.', '.ogggggGgggggGo.', '.ogggggGGggggGo.', '..oggggggggGGo..', '..oGggggggGGGo..', '...ooGGGGGGoo...', '.....oooooo.....', '................', '................'],
@@ -91,6 +97,10 @@ const ICON = {
   mount_strider: ['whistle', '#e8c85a'], mount_wolf: ['horn', '#e6eef6'], mount_drake: ['whistle', '#e2504a'],
   potion_breath: ['potBubble', '#3cb8ff', '#bfe8ff'], potion_fly: ['potWing', '#e8f6ff', '#bfe8ff', { a: '#a8d8ff', b: '#e8f6ff', c: '#6a9ad8' }], potion_heat: ['potFlame', '#c0442e', '#ffb020'],
   mat_pearl: ['pearl', '#7a6ae0'], mat_skystone: ['crystal', '#cfe8ff', null, { c: '#7fa8d8' }], mat_magmacore: ['core', '#5a3a3a', '#ff7a2c'],
+  wings_1: ['wings', '#b8f0ff', '#c89cff'], wings_luna: ['wings', '#fff0c4', '#86ccff'], wings_2: ['wings', '#9affdc', '#5f9cff'], wings_3: ['wings', '#c48cff', '#48f0d4'], wings_4: ['wings', '#ffe08a', '#ff86cc'],
+  helm_lantern: ['helm', '#a8703c', '#ffe680'], helm_storm: ['helm', '#b8c4d4', '#3a7ad8'], helm_delver: ['helm', '#5a606c', '#c8902a'], helm_frost: ['helm', '#d8ecff', '#7ad4ff'], helm_magma: ['helm', '#4a3438', '#ff7a2c'],
+  mask_leaf: ['mask', '#4a9a3c', '#8ad85a'], mask_dive: ['mask', '#f0b020', '#7ae8ff'], mask_seer: ['mask', '#e8c04a', '#b4f0ff'], mask_star: ['mask', '#4a46a8', '#a8f0ff'],
+  boots_spring: ['boot', '#4aa84a'], boots_dune: ['boot', '#c8a46a'], boots_tide: ['boot', '#2a8aa8'], boots_frost: ['boot', '#9cc8ee'], boots_ember: ['boot', '#5a3430'],
   acc_pearl: ['charm', '#dff4ff', '#7a6ae0'], acc_feather: ['feather', '#ffd75e'], acc_ember: ['heart', '#ff5a2c'],
   coin: ['coin'], dig: ['shovel', '#c8d0dc'], sp: ['star', '#ffd75e'], xp: ['star', '#8af07a'],
 };
@@ -174,9 +184,11 @@ function wheel(o = {}) {
 export function initUI(G) {
   const root = $('panel'), BAD = '#ff9080';
   const MAIN_TABS = [['bag', 'Bag'], ['skills', 'Skills'], ['quests', 'Quests'], ['book', 'Monsters'], ['pet', 'Companion'], ['guide', 'Guide']];
-  const SLOTS = ['weapon', 'armor', 'accessory'];
-  const SLOT_NAME = { weapon: 'weapon', armor: 'armour', accessory: 'accessory' };
-  const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Accessory', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount' };
+  const SLOTS = ['weapon', 'armor', 'accessory', ...D.GEAR_SLOTS];
+  // the old "accessory" slot is called Charm on screen; the four visible-gear slots show on the hero (see models.js wearGear)
+  const SLOT_NAME = { weapon: 'weapon', armor: 'armour', accessory: 'charm', wings: 'wings', helmet: 'helmet', mask: 'mask', boots: 'boots' };
+  const SLOT_GHOST = { armor: 'a_0_m', accessory: 'acc_vigor', wings: 'wings_1', helmet: 'helm_lantern', mask: 'mask_dive', boots: 'boots_spring' };
+  const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Charm', wings: 'Wings', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount' };
   const MOUNT_NAME = { strider: 'Strider', wolf: 'Frostwolf', drake: 'Drake' };
   let cur = null, opts = {}, sel = null, fresh = false;
   const st = { bz: null, bm: null, rename: false, guide: 0, shop: 'buy', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
@@ -232,6 +244,7 @@ export function initUI(G) {
     if (it.potion) t = `${rar(it).name} potion`;
     if ((it.type === 'weapon' || it.type === 'armor') && D.TIERS[it.tier]) t += ` · ${D.TIERS[it.tier]} tier`;
     if (it.type === 'weapon' && it.hero && D.HEROES[it.hero]) t += ` · ${D.HEROES[it.hero].name}`;
+    if (it.type === 'wings') t += ` · tier ${it.wt || 1} of 4`;
     return t;
   }
   // green / red differences between a candidate's stats (a) and what is equipped (b)
@@ -254,6 +267,8 @@ export function initUI(G) {
     if (perks.length && it.hero === P.hero) card.append(el('div', 'note', rpg.chargeLine(it.hero)));
     if (perks.length) { card.append(el('div', 'sec', 'Weapon perks (enhance at the smith)')); for (const p of perks) card.append(el('div', 'note' + (p.on ? ' good' : ''), (p.on ? '✓ ' : '○ ') + p.text)); }
     if (it.type === 'mount' && it.mspeed) card.append(el('div', 'stl', `Rides ${pct(it.mspeed - 1)} faster than walking`));
+    const fns = rpg.gearFnLines(it); // what visible gear does (helmet, mask, boots, wings)
+    if (fns.length) { card.append(el('div', 'sec', 'Powers while you wear it')); for (const [n, t] of fns) card.append(el('div', 'note good', `✦ ${n}: ${t}`)); }
     const slot = rpg.slotOf(it);
     if (it.hero && it.hero !== P.hero) card.append(el('div', 'note bad', `Only ${D.HEROES[it.hero] ? D.HEROES[it.hero].name : 'another hero'} can use this.`));
     else if (slot && o.compare) {
@@ -269,6 +284,7 @@ export function initUI(G) {
     if (it.desc) card.append(el('div', 'desc', it.desc));
     const ut = rpg.useText ? rpg.useText(it, G.P) : ''; if (ut && it.type !== 'mount') card.append(el('div', 'note', ut));
     if (o.price === 'buy') card.append(add(el('div', 'note'), 'Price: ', el('span', 'price', it.price)));
+    else if (it.nosell && o.price !== 'none') card.append(el('div', 'note', 'Your own wings: they cannot be sold.'));
     else if (o.price !== 'none') card.append(add(el('div', 'note'), 'Merchants pay ', el('span', 'price', rpg.sellPrice(entry)), entry.n > 1 ? ' each' : ''));
     return card;
   }
@@ -405,10 +421,13 @@ export function initUI(G) {
       g.addEventListener('click', on); return g;
     };
     const L = el('div', 'gear-l'), R = el('div', 'gear-r');
-    for (const slot of SLOTS) {
+    // left: what is worn head to toe; right: weapon, wings, charm, then mount and companion
+    const emptyMsg = (slot) => slot === 'wings' ? (P.level < D.WING_LVL ? `Wings awaken at level ${D.WING_LVL}.` : 'No wings on. Tap your wings in the bag, then Equip.')
+      : slot === 'helmet' || slot === 'mask' || slot === 'boots' ? `No ${SLOT_NAME[slot]} yet. Camp merchants sell them: each one gives a power.` : `No ${SLOT_NAME[slot]} yet. Tap one in your bag, then Equip.`;
+    for (const [col, list] of [[L, ['helmet', 'mask', 'armor', 'boots']], [R, ['weapon', 'wings', 'accessory']]]) for (const slot of list) {
       const e = P.equip[slot], label = cap(SLOT_NAME[slot]);
-      if (e) { const c = cell({ id: e.id, n: 1, enh: e.enh || 0 }, { sel: isSel('equip', slot) }); L.append(slotEl(slot, label, c, rpg.entryName(e), () => pick('equip', slot), { sel: isSel('equip', slot) })); }
-      else { const c = el('div', 'cell ghost'); c.append(icon(slot === 'weapon' ? `w_${P.hero}_0` : slot === 'armor' ? 'a_0_m' : 'acc_vigor')); L.append(slotEl(slot, label, c, '', () => { G.sfx('ui'); G.toast(`No ${SLOT_NAME[slot]} yet. Tap one in your bag, then Equip.`); }, { empty: true })); }
+      if (e && D.ITEMS[e.id]) { const c = cell({ id: e.id, n: 1, enh: e.enh || 0 }, { sel: isSel('equip', slot) }); col.append(slotEl(slot, label, c, rpg.entryName(e), () => pick('equip', slot), { sel: isSel('equip', slot) })); }
+      else { const c = el('div', 'cell ghost'); c.append(icon(slot === 'weapon' ? `w_${P.hero}_0` : SLOT_GHOST[slot])); col.append(slotEl(slot, label, c, '', () => { G.sfx('ui'); G.toast(emptyMsg(slot)); }, { empty: true })); }
     }
     // mount
     { const has = P.mounts && P.mounts.length, c = el('div', 'cell' + (has && P.mount ? ' has' : ' ghost')); c.append(icon(has && P.mount ? 'mount_' + P.mount : 'mount_strider'));
@@ -788,6 +807,40 @@ export function initUI(G) {
     body.append(add(el('div', 'strip'), add(el('div', 'mid'), el('b', null, 'Each + adds 8% to attack, health and armour.'), el('span', null, 'Better gear needs rarer ore. Enhanced weapons glow and grow.'))));
   }
 
+  // ---------------------------------------------------------------- WINGWRIGHT: wings grow in four tiers (data.js WING_TIERS)
+  function pWings(body) {
+    const P = G.P, w = rpg.wingNext(P), c = el('div', 'col card forge');
+    c.append(el('div', 'col-h', 'Your wings'));
+    if (!w) {
+      c.append(el('div', 'note', rpg.ownsWings(P) ? 'Put your wings on first (Bag, Wings slot), then I can work on them.' : `Every hero's wing aura wakes at level ${D.WING_LVL}.`));
+      body.append(c);
+    } else {
+      const it = w.cur, big = icon(P.equip.wings.id); big.classList.add('big'); c.style.setProperty('--rc', rar(it).css);
+      add(c, big, el('div', 'nm', it.name), pips(w.t, 4, '#cfe8ff', st.pop === 'wings'));
+      for (const [n, t] of rpg.gearFnLines(it)) c.append(el('div', 'note good', `✦ ${n}: ${t}`));
+      body.append(c);
+      const c2 = el('div', 'col card forge');
+      if (!w.next) add(c2, el('div', 'col-h', 'The finest wings'), el('div', 'note good', 'Celestial Wings fly as long as you like, faster than any bird. There is nothing finer!'));
+      else {
+        const n = w.next, ni = n.it, nb = icon(n.id); nb.classList.add('big'); c2.style.setProperty('--rc', rar(ni).css);
+        add(c2, el('div', 'col-h', 'Next: tier ' + n.t), nb, el('div', 'nm', ni.name));
+        for (const f of ni.fn) if (!(it.fn || []).includes(f) && D.GEAR_FN[f]) c2.append(el('div', 'note good', `New: ${D.GEAR_FN[f][0]}. ${D.GEAR_FN[f][1]}`));
+        const sl = rpg.statLines(rpg.entryStats({ id: n.id, n: 1 })); if (sl.length) c2.append(el('div', 'stl', sl.join(' · ')));
+        c2.append(el('div', 'note' + (P.level >= n.lvl ? ' good' : ' bad'), P.level >= n.lvl ? `Level ${n.lvl} ✓` : `Needs level ${n.lvl} (you are ${P.level})`));
+        const row = el('div', 'cost'); row.append(el('span', 'price' + (P.coins < n.cost.coins ? ' bad' : ''), n.cost.coins));
+        for (const [id, k] of n.cost.mats) { const have = rpg.countItem(P, id), m = el('span', have < k ? 'bad' : ''); add(m, icon(id), ` ${k} × ${D.ITEMS[id].name} (${have})`); row.append(m); }
+        c2.append(row);
+        const miss = rpg.wingMissing(P);
+        const b = btn(`Make ${ni.name}`, 'gold', () => { const r = rpg.upgradeWings(P); if (r.ok) { st.pop = 'wings'; G.toast('Your wings shimmer and grow!', '#cfe8ff'); } finish(r, 'equip', 'equip'); });
+        b.disabled = miss.length > 0; c2.append(b);
+      }
+      body.append(c2);
+    }
+    st.pop = null;
+    body.append(add(el('div', 'strip'), add(el('div', 'mid'), el('b', null, 'Glimmer (30) double jump · Zephyr (50) glide · Aurora (70) fly · Celestial (90) fly forever'),
+      el('span', null, 'Storm Feathers: Highpass harpies. Raw Gems: crystal beasts. Ember Hearts and Void Dust: the Lava and Rift lands. Skystones: the Sky Isles.'))));
+  }
+
   // ---------------------------------------------------------------- STORAGE
   function pStash(body) {
     const P = G.P;
@@ -1125,7 +1178,7 @@ export function initUI(G) {
   };
   G.wardrobe = () => open('style');
 
-  const PANELS = { social: pSocial, account: pAccount, bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm, style: pStyle };
+  const PANELS = { social: pSocial, account: pAccount, bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, wings: pWings, stash: pStash, board: pBoard, farm: pFarm, style: pStyle };
   // panels added by other modules (js/activities.js): render(body, opts), title(opts) -> [title, subtitle]
   const EXTRA_TITLE = {};
   function addPanel(name, renderFn, titleFn) { PANELS[name] = renderFn; if (titleFn) EXTRA_TITLE[name] = titleFn; }
@@ -1135,6 +1188,7 @@ export function initUI(G) {
     switch (cur) {
       case 'shop': return [D.NPC_NAMES[opts.npc] || 'Merchant', place];
       case 'smith': return [D.NPC_NAMES[opts.npc] || D.NPC_NAMES.smith || 'The Smith', 'makes your weapon and armour stronger'];
+      case 'wings': return [D.NPC_NAMES.wingwright || 'The Wingwright', 'makes your wings grow'];
       case 'stash': return ['Storage chest', ''];
       case 'board': return ['Bounty board', place];
       case 'farm': return ['Farm plot', 'Valley Village'];
@@ -1264,7 +1318,7 @@ export function initUI(G) {
       const h = D.HEROES[chosen]; info.textContent = ''; info.dataset.elem = h.elem;
       const sc = el('div', 'scroll'), h3 = el('h3', null, h.name); h3.append(elemBadge(h.elem));
       const chips = el('div', 'chips'); add(chips, el('span', 'chip', h.role), el('span', 'chip', 'Weapon: ' + h.weapon));
-      if (h.wings) chips.append(el('span', 'chip', 'Double-jumps and glides')); if (h.swim) chips.append(el('span', 'chip', 'Strong swimmer')); if (h.mine) chips.append(el('span', 'chip', 'Fast digger')); if (h.def) chips.append(el('span', 'chip', 'Heavy armour'));
+      if (h.startWings) chips.append(el('span', 'chip', 'Born with wings: double jump')); if (h.swim) chips.append(el('span', 'chip', 'Strong swimmer')); if (h.mine) chips.append(el('span', 'chip', 'Fast digger')); if (h.def) chips.append(el('span', 'chip', 'Heavy armour'));
       add(sc, h3, el('div', 't', h.title), el('div', 'blurb', h.blurb), chips);
       for (const [k, label, cls] of [['hp', 'Health', ''], ['atk', 'Attack', 'atk'], ['speed', 'Speed', 'spd']]) { const row = el('div', 'sbar ' + cls), f = el('i'); f.style.width = Math.round((h[k] || 0) / mx(k) * 100) + '%'; add(row, label, add(el('div'), f)); sc.append(row); }
       h.skills.forEach((s, i) => { const c = el('div', 'sel-sk' + (s.ult ? ' ult' : '')); add(c, add(el('span', 'slotn'), svgEl(IC.skillIcon(chosen, i)), s.ult ? 'ULT' : String(i + 1)), el('b', null, s.name), el('span', 'd', s.desc), el('span', 'src', D.SKILL_SOURCE[i])); sc.append(c); });
@@ -1588,6 +1642,7 @@ export function initUI(G) {
     const m = G.P && isFn(G.meters) ? gcall('meters') : null;
     // potion timers
     const effs = m && Array.isArray(m.effects) ? m.effects.filter((f) => f && f.left > 0) : [];
+    if (m && m.wing && m.wing.id) effs.push({ id: m.wing.id, name: m.wing.fly ? 'Wing flight' : 'Wings resting', left: m.wing.left, total: m.wing.total }); // the wing meter (tier 3 wings)
     const key = effs.map((f) => f.id).join(',');
     if (key !== SV.fxKey) {
       SV.fxKey = key; SV.fx.textContent = '';
