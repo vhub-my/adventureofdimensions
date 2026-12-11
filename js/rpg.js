@@ -84,12 +84,17 @@ export function statLines(s) {
   return out;
 }
 // how well a graded potion works for this hero: full strength up to its level, weaker for much stronger heroes
-export function potency(P, it) { return it && it.lvl && P ? Math.max(0.2, Math.min(1, (it.lvl + 15) / (P.level + 15))) : 1; }
+// full strength until the next grade can be drunk, then it fades fast (a Minor tonic is ~25% at level 50)
+export function potency(P, it) {
+  if (!it || !it.lvl || !P) return 1;
+  const next = (GRADES.find((g) => g.lvl > it.lvl) || { lvl: 101 }).lvl;
+  return P.level < next ? 1 : Math.max(0.1, Math.min(1, ((next + 10) / (P.level + 10)) ** 2));
+}
 export function useText(it, P) {
   if (it.type === 'consumable' && it.lvl && P) {
     if (P.level < it.lvl) return `Needs level ${it.lvl}.`;
-    const f = potency(P, it); if (f < 0.98) return `Made for level ${it.lvl}: only ${Math.round(f * 100)}% as strong for you. Look for a stronger grade.`;
-    return it.lvl > 1 ? `Made for level ${it.lvl}+: full strength for you.` : '';
+    const f = potency(P, it); if (f < 0.98) return `Made for level ${it.lvl}: only ${Math.round(f * 100)}% as strong for you now. Look for a stronger grade.`;
+    return 'Full strength for you.';
   }
   if (it.type === 'seed') return 'Plant it in a farm plot in Valley Village.';
   if (it.type === 'mount') return 'Use to learn this mount.';
