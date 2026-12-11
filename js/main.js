@@ -746,7 +746,7 @@ function updateCamera() {
     camera.position.set(camT.x - fwd.x * dist, camT.y - fwd.y * dist, camT.z - fwd.z * dist);
     camClose = dist < 1.25;
     _cl.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
-    if (bossCam.k > 0.01 && bossCam.m) { bossFrame(bossCam.m, rx, rz, up); camera.position.lerp(_cb, bossCam.k); _cl.lerp(_clb, bossCam.k); camClose = false; }
+    if (bossCam.k > 0.01 && bossCam.f) { bossFrame(bossCam.f, rx, rz, up); camera.position.lerp(_cb, bossCam.k); _cl.lerp(_clb, bossCam.k); camClose = camera.position.distanceTo(camT) < 1.25; }
   }
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.25; camera.position.y += rand(-1, 1) * shake * 0.25; }
   if (punch.t > 0) { const k = punch.a * (punch.t / punch.d) ** 2; camera.position.x += punch.x * k; camera.position.y -= k * 0.35; camera.position.z += punch.z * k; } // hit punch along the blow
@@ -757,7 +757,7 @@ let shake = 0;
 // down past the hero at the boss, so a tall boss and its wind-up stay in view (before, aiming at a tall boss tilted the
 // camera up, which swung it down to the floor). It eases out once when the fight starts and stays steady until a few
 // seconds after it ends. In Classic the camera only pulls back along the aim line, so the crosshair still points true.
-const bossCam = { m: null, k: 0, t: 0 }, _bx = new THREE.Box3(), _cl = new V3(), _cb = new V3(), _clb = new V3();
+const bossCam = { m: null, f: null, k: 0, t: 0 }, _bx = new THREE.Box3(), _cl = new V3(), _cb = new V3(), _clb = new V3();
 const bossCamOk = (m) => m.big && m.kind !== 'totem' && m.hp > 0 && mobs.includes(m);
 function bossCamTick(dt) {
   let best = null, bd = 26;
@@ -769,6 +769,7 @@ function bossCamTick(dt) {
   else if ((bossCam.t -= dt) <= 0 || (bossCam.m && !bossCamOk(bossCam.m))) bossCam.m = null;
   if (P.fp) bossCam.m = null;
   bossCam.k += ((bossCam.m ? 1 : 0) - bossCam.k) * Math.min(1, dt * 1.8);
+  if (bossCam.m) bossCam.f = bossCam.m; else if (bossCam.k < 0.01) bossCam.f = null; // keep framing the last boss while easing home (it may have just died)
   // Easy and Tap: turn the camera gently to face the boss (unless the player just looked around), so the boss is never
   // between the pulled-back camera and the hero
   if (bossCam.m && autoCam() && time - lookT >= 1.2) { const m = bossCam.m; camYaw += wrapA(Math.atan2(-(m.pos.x - P.pos.x), -(m.pos.z - P.pos.z)) - camYaw) * Math.min(1, dt * 1.5) * bossCam.k; }
