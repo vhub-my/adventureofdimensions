@@ -1,4 +1,4 @@
-// Party voice chat: WebRTC peer-to-peer mesh between party members only (max 4 => 3 links).
+// Party voice chat: WebRTC peer-to-peer mesh between party members only (max 5 => 4 links).
 // Signalling travels through the realm relay as {t:'rtc', k, ...} events sent to one pid; the
 // server only delivers 'rtc' between members of the same party. No TURN server: if two players
 // cannot reach each other directly the link shows failed:true in state().

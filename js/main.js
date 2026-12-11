@@ -4634,7 +4634,7 @@ async function beginPlay(fresh) {
   if (fresh) { flash(); say('Adventure of Dimensions', [
       `Morning light falls through the window. ${P.name} wakes up in a cosy little house in Valley City: a home of your very own, given to every hero who answers the Beacon.`,
       'Your bed here is free. Sleep in it any time to heal, and if you fall in battle, you will wake up here.',
-      'Other heroes are arriving from every dimension. Say hello, team up in a party of up to four, and take on the great guardians together.',
+      'Other heroes are arriving from every dimension. Say hello, team up in a party of up to five, and take on the great guardians together.',
       'First things first: Elder Rowan is waiting in his hall in the north of the city. Follow the arrow in the QUEST box.'], () => askControls(() => UI.tip('move'))); }
   else if (!CTL.chosen && !store.get('aod_ctl_hint')) { store.set('aod_ctl_hint', '1'); later(4, () => toast('New: easier controls and auto-aim! Open the Menu and pick Controls.', '#9fe0ff')); }
   checkWings(true); saveGame(); checkStep();

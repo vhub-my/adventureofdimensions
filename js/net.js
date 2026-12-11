@@ -148,7 +148,7 @@ export const PARTY_MSG = {
   nobody: 'That player is not here any more.',
   self: 'You cannot invite yourself!',
   already: 'They are already in your party.',
-  partyfull: 'The party is full (4 heroes max).',
+  partyfull: 'The party is full (5 heroes max).',
   gone: 'That invite has expired.',
   notleader: 'Only the party leader can do that.',
   busy: 'Too many invites waiting — try again in a minute.',

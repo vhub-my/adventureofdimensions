@@ -1,7 +1,7 @@
 # Adventure of Dimensions — design & module contracts (v2)
 
 Browser voxel action-RPG, three.js, **no build step**, ES modules, must run well on phones in
-landscape. Solo or co-op up to 4. Everything is procedural (no image/audio asset files).
+landscape. Solo or co-op up to 5. Everything is procedural (no image/audio asset files).
 
 ## Module ownership
 | file | owner | contents |

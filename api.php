@@ -87,7 +87,7 @@ const PARTY_GRACE = 150.0; // a party member whose phone locked keeps their plac
 const NEAR        = 150.0;
 const EV_CAP      = 400;
 const ROSTER_EVERY = 3.0;
-const PARTY_MAX   = 4;
+const PARTY_MAX   = 5;
 const INVITE_TTL  = 60.0;
 const RECHECK     = 60.0;   // re-validate a player's session token this often
 
