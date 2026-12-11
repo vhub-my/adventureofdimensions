@@ -1,7 +1,37 @@
-# Pet Synergy, pet gear, Pet SP and pet auras (design, v1 draft)
+# Pet Synergy, pet gear, Pet SP and pet auras
 
-Status: design + mockup (`tools/mockups/pet-synergy.html`). Not built into the game yet. Numbers are first guesses, to be
-tuned with `tools/balance.mjs` once built.
+Status: **built** (game version 2.7). Design mockup: `tools/mockups/pet-synergy.html`. All the numbers live in
+`js/petsyn.js` (the Synergy bar, the form, the form skills, Pet SP, pet gear stats and the aura tiers) and the gear items in
+`js/data.js` (`pgear(...)`), so tuning is one place.
+
+Where the code is:
+
+- `js/petsyn.js`: numbers and pure rules (Pet SP, ranks, gear stats, Bond bonus, form skills, aura tiers, save clean-up).
+- `js/petaura.js`: the Companion aura (local and other players' Companions).
+- `js/petforms.js`: the eight form models.
+- `js/main.js` "Pet Synergy" section: the bar, the transformation, the form's fighting and skills, Synergy training,
+  network events (`syn`, `sfs`, `psh`, and `pt` = [kind, stage, form on, aura tier, collar grade, charm grade]).
+- `js/rpg.js`: equip / unequip / enhance pet gear, rank up, reset; Bond bonus in `calcStats`; ranks in `petAbilities`.
+- `js/ui.js`: Companion page tabs (About / Gear / Skills / Aura / Synergy), "Put on" for pet gear in the Bag, the smith's
+  Companion gear card.
+- `js/tour.js`: gold-arrow chains `petgear`, `petsp`, `petsyn` for Keeper Fen's lessons.
+
+What changed from the draft while building:
+
+- **Pet SP total is 56**, not 55: 50 levels + 2 + 2 + 2. Maxing everything costs 59, so players still choose.
+- Gear enhancement is stored as `enh` (like hero gear), not `l`. Old `l` values are read too.
+- Keys on a computer: **T** transforms, **Y** and **U** are the two form skills (X was already used).
+- Boss drops: 25% from a boss, 10% from a mini boss, 30% from a titan (Rare; Epic from titans and sometimes from the
+  later lands). Arena Medal shop: Epic 40 medals, Legendary 90.
+- Companion gear's attack adds to the Companion's normal abilities too. Its crit, health and defence only matter through
+  the Bond bonus (Companions can't be hurt).
+- Gear shows on the Companion (a collar ring and a charm gem in the grade colour). The form does not change colour with
+  gear yet.
+- Synergy training: a practice dummy in the Grove ring hits for 3% of your health, can't knock you down, and the bar fills
+  5 times faster. The lesson ends when both form skills have been used.
+- The lessons are three side quests from Keeper Fen (`petgear`, `petsp`, `petsyn`) before First Lessons (`pet1`), so the
+  story steps are unchanged.
+- Game masters: Menu > GM > "Fill the Synergy bar".
 
 ## 1. Synergy bar
 
@@ -44,7 +74,7 @@ tuned with `tools/balance.mjs` once built.
 | Glint (Crystal Moth) | Glint, the Prism Mage | wind | Prism Beam: a rainbow beam that hits 3 times | Dazzle Burst: dazzles foes and refreshes your skill cooldowns |
 | Sleet (Frost Wolf Cub) | Sleet, the Frost Wolf Warrior | water | Blizzard Fangs: ice-blade strikes that freeze the target for 2 s | Howl of Winter: ice spikes and a snowstorm slow every foe nearby |
 
-Models: `js/petforms.js` (`formModel(kind)`, not wired in yet); preview with `tools/petview.html`.
+Models: `js/petforms.js` (`formModel(kind)`); preview with `tools/petview.html`.
 
 ## 3. Companion gear
 
@@ -66,7 +96,7 @@ Models: `js/petforms.js` (`formModel(kind)`, not wired in yet); preview with `to
 
 ## 4. Pet SP (separate from the hero's SP)
 
-- **Earning:** +1 Pet SP per Companion level, plus +2 at Young (10), Grown (25) and level 50. That makes 55 in total.
+- **Earning:** +1 Pet SP per Companion level, plus +2 at Young (10), Grown (25) and level 50. That makes 56 in total.
 - **Ranks:** each costs 1 SP for ranks 1-3 and 2 SP for ranks 4-5. Maxing everything costs 59, so players choose. Keeper
   Fen resets Pet SP for coins.
 - **Spend on:**
@@ -111,12 +141,13 @@ everything new, with the coach arrow on each button:
 
 The tutorial tip cards explain the Synergy bar the first time it reaches 50% and 100%.
 
-## 7. Save data (for later)
+## 7. Save data
 
 `P.pet` gains:
 
 - `syn` (0-100);
 - `sp` and `ranks` (`{ a0..a3, f1, f2, surge, long, kin }`);
-- `gear` (`{ collar, vest, charm }` as item entries with `l` for enhancement).
+- `gear` (`{ collar, vest, charm }` as item entries `{ id, enh }`);
+- `synT` (1 once Synergy training is done).
 
 Old saves start with `syn` 0, Pet SP equal to the levels they already have, and empty gear.

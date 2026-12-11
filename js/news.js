@@ -3,6 +3,17 @@
 
 export const CHANGELOG = [
   {
+    v: '2.7', date: '11 Dec 2026', title: 'Pet Synergy',
+    items: [
+      'Your Companion has a Synergy bar now, under your health. It fills when monsters hit you and when you hit them.',
+      'When it is full, tap the round Companion button and your Companion grows into a hero form for a little while! It fights by itself, can\'t be hurt, and has two big skills of its own.',
+      'Companion gear: Collars, Vests and Charms. Keeper Fen sells some, bosses drop better ones, and the Arena Medal shop has the best. Brenna the Smith can make them stronger, and your hero gets a share of their power too.',
+      'Pet Skill Points: your Companion earns one every level. Spend them on the new Skills tab of the Companion page.',
+      'Companions now glow with an aura in their element colour, and it gets fancier at levels 5, 15, 25, 35, 45 and 50.',
+      'Visit Keeper Fen in the Companion Grove for three short lessons, with Synergy training in the ring.',
+    ],
+  },
+  {
     v: '2.6', date: '11 Dec 2026', title: 'Clearer boss fights',
     items: [
       'In a boss fight the camera now steps back and looks down at the whole boss, so even the tallest boss fits on screen and you can see its big moves coming.',
