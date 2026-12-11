@@ -59,6 +59,17 @@ let skyFx = null; // sunlight, shadows and sky (js/sky.js)
 // ------------------------------------------------------------ renderer
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// Phones drop the WebGL context under memory pressure (often while the game sits in the background). Without this the
+// canvas stays black for good: save, then reload once the context is back (or after a few seconds on screen).
+let glLost = false;
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); if (glLost) return; glLost = true;
+  try { saveGame(true); } catch (err) { /* keep going */ }
+  const l = $('loading'); if (l) { l.textContent = 'Getting the graphics back…'; l.classList.remove('hidden'); }
+  const check = () => { if (!glLost) return; if (document.hidden) setTimeout(check, 1000); else location.reload(); };
+  setTimeout(check, 4000);
+}, false);
+canvas.addEventListener('webglcontextrestored', () => { glLost = false; location.reload(); }, false);
 const PR = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0.53, 0.78, 0.96);
