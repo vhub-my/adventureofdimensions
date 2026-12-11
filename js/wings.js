@@ -30,8 +30,10 @@ const SPEC = { // span (world units at scale 1), feather layout counts, layers, 
 const U = { uT: { value: 0 }, uH: { value: 400 } }; // shared: time, half the drawing-buffer height (point size)
 export function wingTick(now, halfH) { U.uT.value = now; if (halfH) U.uH.value = halfH; }
 
-// premultiplied glow blending (as js/levelaura.js): adds light, and dims what is behind a little so it reads by day
-const BLEND = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+// "screen" glow blending (as js/levelaura.js): src + dst * (1 - src). Only adds light, never darkens what is behind
+// (bright sky, snow); shaders write premultiplied colour clamped to 0..1
+const BLEND = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+  blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 const VS = `attribute vec4 aF; uniform float uT; varying vec2 vUv; varying vec3 vF; varying float vFog;
 void main(){
   vUv = uv; vF = aF.xyz;
@@ -59,7 +61,7 @@ void main(){
   float sh = pow(.5 + .5 * sin(uT * 1.6 - v * 4.2 - vF.y * 6.2832), 7.);         // shimmer travelling to the tips
   col = mix(col, cE, sh * .5) + sh * .22 + c3 * quill;
   a *= vF.z * uOp * (1. - smoothstep(fogNear, fogFar, vFog));                     // vF.z: faint near the hero's back
-  gl_FragColor = vec4(col * a, min(1., a * .6));
+  gl_FragColor = vec4(clamp(col * a, 0., 1.), 1.);
 }`;
 const PVS = `attribute vec3 aS; uniform float uT, uH, uSz; varying float vA; varying float vC;
 void main(){
@@ -71,7 +73,7 @@ void main(){
 }`;
 const PFS = `uniform vec3 c1, c2; varying float vA; varying float vC;
 void main(){ vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; float a = (1. - smoothstep(.0, 1., r)); a = a * a * vA;
-  vec3 col = mix(mix(c1, c2, vC), vec3(1.), (1. - smoothstep(0., .35, r)) * .7); gl_FragColor = vec4(col * a, a * .5); }`;
+  vec3 col = mix(mix(c1, c2, vC), vec3(1.), (1. - smoothstep(0., .35, r)) * .7); gl_FragColor = vec4(clamp(col * a, 0., 1.), 1.); }`;
 
 // ---- geometry: curved feather quads (3 segments), mirrored for the left wing (s = -1)
 const geoCache = new Map();

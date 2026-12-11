@@ -440,12 +440,12 @@ export class Fx {
   sparkTrail(pos, color, k = 0.5) { // brighter projectile trail for enhanced shots (call each frame, on top of trail())
     if (this.pn > this.cap * 0.75 || (this.low && (this._st = !this._st))) return;
     const o = this._v(pos, _a), p = this._p(o.x + rs(0.08), o.y + rs(0.08), o.z + rs(0.08), rs(0.3), rnd(0.2, 0.6), rs(0.3), 0.22 + 0.2 * k, 0.1 + 0.14 * k, tint(color, 0.6), color, true);
-    p.grow = 0.4; p.vrot = rs(5);
+    p.grow = 0.4; p.vrot = rs(2.5);
   }
   mote(pos, color, k = 0.5) { // one glowing mote rising off an enhanced weapon
     if (this.pn > this.cap * 0.6) return;
     const o = this._v(pos, _a), p = this._p(o.x + rs(0.12), o.y + rs(0.12), o.z + rs(0.12), rs(0.25), rnd(0.4, 1), rs(0.25), rnd(0.4, 0.7), 0.05 + 0.06 * k, tint(color, 0.5), color, true);
-    p.flick = 0.3; p.vrot = rs(4);
+    p.flick = 0.1; p.vrot = rs(1.5); // a soft shimmer, not a per-frame strobe (runs all the time on enhanced weapons)
   }
   perkBurst(pos, elem, k = 1) { // the +7 element strike landing (bigger than an ordinary hit)
     const { x, y, z } = this._v(pos, _a), e = PAL[elem] ? elem : 'none', pal = PAL[e];

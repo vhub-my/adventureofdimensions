@@ -1,17 +1,20 @@
 // Adventure of Dimensions — the hero's level aura (soft, many-coloured light; never blocks). Every hero gets a palette
 // from their element(s): the native element sets the main colours, a second known element tints one accent, and an
 // Awakened hero's aura turns prismatic. Colours drift slowly around the circle and over time (a gentle iridescence).
-//   tier 1 Glimmer          (lv 10+)  a soft coloured bloom on the ground, a thin ring, a dashed inner ring, spiralling motes
+//   tier 1 Glimmer          (lv 10+)  a soft coloured bloom on the ground, a thin ring, a dashed inner ring, motes
+//                                     drifting up in slow spirals and fading just above the head
 //   tier 2 Starlight Sigil  (lv 25+)  the rune circle: a glyph band, border rings and two counter-turning triangles (a star)
 //   tier 3 Pillar of Light  (lv 45+)  ribbons of light spiralling up around the hero over a faint pillar, an inner star
 //                                     of spokes, and an elemental wisp for every element the hero knows (gradient trails)
 //   tier 4 Radiant Halo     (lv 65+)  a wider sigil: lotus petals, a second glyph band turning the other way, a halo
 //                                     of light above the head, more ribbons, longer trails
-//   tier 5 Elemental Choir  (lv 85+)  an octagram, compass ticks, four element orbs riding the outer ring, a ring of
-//                                     floating glyphs orbiting the hero, all wisps once Awakened
+//   tier 5 Elemental Choir  (lv 85+)  an octagram, compass ticks, four element orbs riding the outer ring, a few faint
+//                                     glyphs floating slowly round the waist, all wisps once Awakened
 //   MAX    Ascended         (lv 100)  a prismatic sigil with sunburst rays and ripples, six criss-crossing ribbons,
 //                                     sweeping light beams, a crown of light, coloured pulse waves rolling out over the
-//                                     ground, a tilted double ring of glyphs, fast wisps and a sparkle trail when moving
+//                                     ground, a gently tilted ring of glyphs, and a sparkle trail when moving
+// Calm by design: everything orbits slowly (no spinning near the face), sparkles twinkle gently, wisps loop below
+// face height, and glyphs/motes passing between the camera and the hero dim so the hero always reads clearly.
 // One LevelAura instance draws every hero's aura (yours and other players'). Phone friendly: per hero one sigil plane,
 // one "light" mesh (pillar + ribbons + beams + halo + crown share one geometry), one wave plane at max, and two point
 // clouds (motes/glyphs local to the hero, wisps/sparkles in world space). `low` halves most particle counts.
@@ -62,15 +65,23 @@ function atlas() {
   atlasTex = new THREE.CanvasTexture(cv); atlasTex.generateMipmaps = false; atlasTex.minFilter = THREE.LinearFilter; return atlasTex;
 }
 
-// premultiplied "glow" blending: adds light like additive, but also dims what is behind a little so the colours still
-// read on a bright daytime ground instead of washing out to white
-const glowBlend = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+// Blending: the aura only ever ADDS light, so nothing in it can come out darker than what is behind it (a black or
+// transparent texel adds nothing). Every shader writes premultiplied colour clamped to 0..1, alpha is ignored.
+//   glowBlend   additive (src + dst): ground sigil, waves and point sprites, so they still read on bright sand
+//   screenBlend screen (src + dst * (1 - src)): the upright lights (pillar, ribbons, beams, halo) that stand against
+//               the sky and in front of the hero; eases towards white instead of clipping, so the hero stays readable
+// (It used to be One / OneMinusSrcAlpha with alpha not tied to colour: a 4-point sparkle whose colour had faded out
+// near the top of its rise still multiplied the sky behind it by 0.55, so by day the sparkles above the head were
+// drawn as dark stars.)
+const glowBlend = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+const screenBlend = { ...glowBlend, blendDst: THREE.OneMinusSrcColorFactor };
 const PAL_GLSL = `uniform vec3 c0, c1, c2, c3; uniform float uPrism;
   vec3 pal(float x){ x=fract(x)*4.; float f=fract(x); f=f*f*(3.-2.*f); return x<1.?mix(c0,c1,f):x<2.?mix(c1,c2,f):x<3.?mix(c2,c3,f):mix(c3,c0,f); }
   vec3 col(float x, float pr){ return mix(pal(x), .55+.45*cos(6.2832*(fract(x)+vec3(0.,.333,.667))), pr); }
   float ring(float d,float r,float w){ return smoothstep(w,0.,abs(d-r)); }`;
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
-const shader = (vs, frag, uniforms) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...glowBlend, side: THREE.DoubleSide, fog: false, uniforms, vertexShader: vs, fragmentShader: frag });
+const shader = (vs, frag, uniforms, blend = glowBlend) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...blend, side: THREE.DoubleSide, fog: false, uniforms, vertexShader: vs, fragmentShader: frag });
 
 // the ground sigil, drawn in world units (uR = half size). uTier switches layers on; uPrism blends in a rainbow
 const SIGIL = `uniform float t, uK, uTier, uR; uniform vec3 o0, o1, o2, o3; varying vec2 vUv; ${PAL_GLSL}
@@ -83,7 +94,7 @@ const SIGIL = `uniform float t, uK, uTier, uR; uniform vec3 o0, o1, o2, o3; vary
     v=max(v, step(h2,.45)*smoothstep(w,0.,abs(abs(q.x)-(q.y+.36)*.4))*step(abs(q.y),.36));
     v=max(v, step(.72,h2)*smoothstep(.13,.06,length(q-vec2(0.,-.34))));
     return v*step(.12,h+h2*.3); }
-  void main(){ vec2 p=(vUv*2.-1.)*uR; float d=length(p), a=atan(p.y,p.x), A=a/6.2832;
+  void main(){ vec2 p=(vUv*2.-1.)*uR; float d=length(p), a=atan(p.y,p.x+1e-5), A=a/6.2832;
     float T2=step(1.5,uTier), T3=step(2.5,uTier), T4=step(3.5,uTier), T5=step(4.5,uTier), T6=step(5.5,uTier);
     float pr=uPrism*smoothstep(.3,1.4,d), bre=.85+.15*sin(t*1.7);
     float rip=T6*smoothstep(.16,0.,abs(d-fract(t*.45)*uR))*(1.-fract(t*.45));
@@ -106,15 +117,15 @@ const SIGIL = `uniform float t, uK, uTier, uR; uniform vec3 o0, o1, o2, o3; vary
     k=T5*smoothstep(.3,.08,abs(fract(a*11.46+.5)-.5))*step(1.8,d)*step(d,1.88)*.6; acc+=col(A+.4,pr)*k;
     for(int i=0;i<4;i++){ float an=t*.3+float(i)*1.5708; vec2 o=vec2(cos(an),sin(an))*1.74; float g=smoothstep(.15,0.,length(p-o)); vec3 oc=i==0?o0:i==1?o1:i==2?o2:o3; acc+=T5*(mix(oc,vec3(1.),.3*g))*g*1.5; }
     // max: sunburst rays past the rim, ripples running outwards
-    k=T6*pow(max(0.,cos(a*24.+sin(t*.7)*2.)),18.)*smoothstep(2.4,1.95,d)*step(1.92,d)*(.55+.45*sin(t*3.+a*5.)); acc+=col(A*3.+t*.1,pr)*k;
+    k=T6*pow(max(0.,cos(a*24.+sin(t*.7)*2.)),18.)*smoothstep(2.4,1.95,d)*step(1.92,d)*(.6+.4*sin(t*1.1+a*5.)); acc+=col(A*3.+t*.1,pr)*k;
     acc*=bre*(1.+rip*1.3); acc+=col(d*.5-t*.2,pr)*rip*.5;
     acc*=uK*smoothstep(uR,uR*.9,d);
-    float l=max(acc.r,max(acc.g,acc.b)); gl_FragColor=vec4(acc, min(1.,l*1.1)); }`;
+    gl_FragColor=vec4(clamp(acc,0.,1.),1.); }`;
 
 // one mesh for every upright light: kind 0 ribbon, 1 pillar, 2 beams (max), 3 crown (max), 4 halo disc
 const LIGHT_VS = `attribute vec4 aK; uniform float t; varying vec2 vUv; varying vec4 vK;
-  void main(){ vUv=uv; vK=aK; vec3 p=position; float sp=aK.x<.5?.45:aK.x<1.5?.1:aK.x<2.5?.18:.5, an=t*sp*aK.z, c=cos(an), s=sin(an);
-    p.xz=mat2(c,-s,s,c)*p.xz; if(aK.x>2.5) p.y+=sin(t*2.)*.04; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`;
+  void main(){ vUv=uv; vK=aK; vec3 p=position; float sp=aK.x<.5?.3:aK.x<1.5?.08:aK.x<2.5?.12:.2, an=t*sp*aK.z, c=cos(an), s=sin(an);
+    p.xz=mat2(c,-s,s,c)*p.xz; if(aK.x>2.5) p.y+=sin(t*1.2)*.03; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`;
 const LIGHT = `uniform float t, uK; varying vec2 vUv; varying vec4 vK; ${PAL_GLSL}
   void main(){ float kind=vK.x, id=vK.y, u=vUv.x, v=vUv.y, k=0.; vec3 c;
     if(kind<.5){ float x=abs(v*2.-1.), soft=smoothstep(1.,.15,x), core=smoothstep(.35,0.,x);
@@ -123,29 +134,35 @@ const LIGHT = `uniform float t, uK; varying vec2 vUv; varying vec4 vK; ${PAL_GLS
     else if(kind<1.5){ float st=pow(max(0.,sin(u*6.2832*9.+t*.4)),16.)*(.5+.5*sin(v*9.-t*2.5+u*31.4));
       k=(pow(1.-v,2.2)*.13+st*pow(1.-v,1.3)*.2)*smoothstep(0.,.05,v); c=col(u*2.+v*.4-t*.04,uPrism*.6); }
     else if(kind<2.5){ float b=pow(max(0.,sin(u*6.2832*4.+t*.8)),26.)+pow(max(0.,sin(u*6.2832*6.-t*1.2)),34.)*.7;
-      k=b*pow(1.-v,1.6)*smoothstep(0.,.08,v)*.38; c=col(u*4.+t*.08,uPrism); }
+      k=b*pow(1.-v,1.6)*smoothstep(0.,.08,v)*.3; c=col(u*4.+t*.08,uPrism); }
     else if(kind<3.5){ float prof=1.-abs(fract(u*8.)-.5)*2.; prof=.35+.65*prof*prof;
       k=smoothstep(.09,0.,abs(v-prof))*1.1+smoothstep(prof,prof-.25,v)*.3+smoothstep(.14,0.,v)*.7; k*=smoothstep(1.,.9,v);
       c=mix(col(u*2.+t*.1,uPrism),vec3(1.),.2); }
-    else { vec2 p=vUv*2.-1.; float d=length(p), a=atan(p.y,p.x);
+    else { vec2 p=vUv*2.-1.; float d=length(p), a=atan(p.y,p.x+1e-5);
       k=smoothstep(.07,0.,abs(d-.66))*.95+smoothstep(.025,0.,abs(d-.78))*.5+smoothstep(.5,.66,d)*smoothstep(.95,.66,d)*.25;
-      k+=smoothstep(.05,0.,abs(d-.66))*pow(max(0.,sin(a*6.-t*3.)),8.)*.8; c=col(a/6.2832+t*.12,uPrism); }
-    k*=uK; gl_FragColor=vec4(c*k,min(1.,k*.6)); }`;
+      k+=smoothstep(.05,0.,abs(d-.66))*pow(max(0.,sin(a*6.-t*1.2)),8.)*.6; c=col(a/6.2832+t*.12,uPrism); }
+    k*=uK; gl_FragColor=vec4(clamp(c*k,0.,1.),1.); }`;
 
 // pulse waves (max): three rings in different palette colours rolling outwards
 const WAVE = `uniform float t, uK; varying vec2 vUv; ${PAL_GLSL}
-  void main(){ vec2 p=vUv*2.-1.; float d=length(p), a=atan(p.y,p.x); vec3 acc=vec3(0.);
+  void main(){ vec2 p=vUv*2.-1.; float d=length(p), a=atan(p.y,p.x+1e-5); vec3 acc=vec3(0.);
     for(int i=0;i<3;i++){ float ph=fract(t/3.6+float(i)/3.), r=.12+ph*.88; float w=.025+ph*.05;
       float k=smoothstep(w,0.,abs(d-r))*pow(1.-ph,1.4)*(.7+.3*sin(a*18.-t*2.+float(i)*2.)); acc+=col(float(i)*.33+a/6.2832+t*.05,uPrism)*k; }
-    acc*=uK*step(d,1.); float l=max(acc.r,max(acc.g,acc.b)); gl_FragColor=vec4(acc,min(1.,l*.9)); }`;
+    acc*=uK*step(d,1.); gl_FragColor=vec4(clamp(acc,0.,1.),1.); }`;
 
-function points(N) {
+// point sprites from the atlas. uFront (local clouds only): sprites passing between the camera and the hero dim, glyphs
+// most, so the hero is never hidden behind the aura. Output is premultiplied colour for the screen blend: a texel's
+// alpha scales the colour, so transparent corners add nothing and a faded sprite simply vanishes.
+function points(N, front = 0) {
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N), spr = new Float32Array(N);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1)); g.setAttribute('spr', new THREE.BufferAttribute(spr, 1));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...glowBlend, fog: false, uniforms: { map: { value: atlas() }, px: { value: 400 } },
-    vertexShader: 'attribute float size, spr; attribute vec3 color; varying vec3 vC; varying float vS; uniform float px; void main(){ vC=color; vS=spr; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=size*px/max(.5,-mv.z); gl_Position=projectionMatrix*mv; }',
-    fragmentShader: 'uniform sampler2D map; varying vec3 vC; varying float vS; void main(){ vec2 pc=clamp(vec2(gl_PointCoord.x,1.-gl_PointCoord.y),.01,.99); vec2 uv=(vec2(mod(vS,4.),1.-floor(vS/4.))+pc)/vec2(4.,2.); float a=texture2D(map,uv).a; gl_FragColor=vec4(vC*a,a*.45); }' });
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...glowBlend, fog: false, uniforms: { map: { value: atlas() }, px: { value: 400 }, uFront: { value: front } },
+    vertexShader: `attribute float size, spr; attribute vec3 color; varying vec3 vC; varying float vS; uniform float px, uFront;
+      void main(){ vS=spr; vec4 mv=modelViewMatrix*vec4(position,1.); float zo=(modelViewMatrix*vec4(0.,position.y,0.,1.)).z;
+        float fr=uFront*clamp((mv.z-zo)/1.1,0.,1.)*(spr>1.5?.7:.4); vC=max(color,vec3(0.))*(1.-fr);
+        gl_PointSize=size*px/max(.5,-mv.z); gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: 'uniform sampler2D map; varying vec3 vC; varying float vS; void main(){ vec2 pc=clamp(vec2(gl_PointCoord.x,1.-gl_PointCoord.y),.01,.99); vec2 uv=(vec2(mod(vS,4.),1.-floor(vS/4.))+pc)/vec2(4.,2.); float a=texture2D(map,uv).a; gl_FragColor=vec4(min(vC*a,vec3(1.)),1.); }' });
   const p = new THREE.Points(g, m); p.frustumCulled = false; p.N = N; p.pos = pos; p.col = col; p.size = size; p.spr = spr;
   p.flush = () => { g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.size.needsUpdate = g.attributes.spr.needsUpdate = true; };
   return p;
@@ -180,7 +197,7 @@ class HeroAura {
   constructor(scene, low) { this.scene = scene; this.low = low; this.key = ''; this.parts = []; this.t = Math.random() * 10; }
   build(tier, elems, h, awakened) {
     this.dispose();
-    const S = this.scene, low = this.low, max = tier >= 6, k = [0, 1.0, 1.1, 1.15, 1.2, 1.3, 1.4][tier];
+    const S = this.scene, low = this.low, max = tier >= 6, k = [0, 1.0, 1.1, 1.15, 1.2, 1.22, 1.28][tier];
     const main = elems[0] || 'earth', ep = EPAL[main];
     // palette: the native element's four colours (other known elements show as wisps and as the tier-5 orbs);
     // Awakened heroes blend in a prismatic rainbow, a lv-100 hero gets a hint of it on the outer rim
@@ -193,19 +210,20 @@ class HeroAura {
     this.group = new THREE.Group(); S.add(this.group); this.parts.push(this.group);
     const R = [0, 1.1, 1.4, 1.4, 1.9, 1.98, 2.4][tier];
     mk(new THREE.PlaneGeometry(R * 2, R * 2), shader(VS, SIGIL, { ...PU(), uK: { value: k }, uTier: { value: tier }, uR: { value: R }, o0: { value: orb(0) }, o1: { value: orb(1) }, o2: { value: orb(2) }, o3: { value: orb(3) } }), 0.04, true);
-    if (tier >= 3) mk(lightGeo(tier, h), shader(LIGHT_VS, LIGHT, { ...PU(), uK: { value: 0.85 + 0.1 * (tier - 3) } }));
+    if (tier >= 3) mk(lightGeo(tier, h), shader(LIGHT_VS, LIGHT, { ...PU(), uK: { value: 1.05 + 0.08 * (tier - 3) } }, screenBlend));
     if (max) mk(new THREE.PlaneGeometry(9, 9), shader(VS, WAVE, { ...PU(), uK: { value: 0.9 } }), 0.06, true);
-    // motes rising in spirals (and, from tier 5, a ring of floating glyphs), local to the hero
-    const nM = Math.ceil([0, 12, 20, 26, 34, 42, 60][tier] * (low ? 0.55 : 1)), nG = tier >= 6 ? 14 : tier >= 5 ? 8 : 0;
-    this.motes = points(nM + nG); this.motes.nM = nM; this.group.add(this.motes);
-    this.ms = []; for (let i = 0; i < nM; i++) this.ms.push({ a: rnd(0, TAU), r: rnd(0.4, tier >= 4 ? 1.45 : 1.15), y: rnd(0, 3), v: rnd(0.3, 0.7) * (max ? 1.35 : 1), w: rnd(0.35, 0.8) * (i & 1 ? 1 : -1), ph: rnd(0, TAU), c: Math.random(), spark: Math.random() < 0.3 });
+    // motes drifting up in slow, wide spirals (and, from tier 5, a few floating glyphs at waist height), local to the hero
+    const nM = Math.ceil([0, 12, 18, 22, 26, 30, 36][tier] * (low ? 0.55 : 1)), nG = tier >= 6 ? (low ? 6 : 8) : tier >= 5 ? (low ? 4 : 6) : 0;
+    this.motes = points(nM + nG, 1); this.motes.nM = nM; this.group.add(this.motes);
+    this.top = h + 0.35 + tier * 0.1; // motes fade out just above the head
+    this.ms = []; for (let i = 0; i < nM; i++) this.ms.push({ a: rnd(0, TAU), r: rnd(0.55, tier >= 4 ? 1.45 : 1.15), y: rnd(0, this.top), v: rnd(0.22, 0.45), w: rnd(0.1, 0.26) * (i & 1 ? 1 : -1), ph: rnd(0, TAU), c: Math.random(), spark: Math.random() < 0.2 });
     for (let i = 0; i < nG; i++) this.motes.spr[nM + i] = 2 + (i % 6);
     for (let i = 0; i < nM; i++) this.motes.spr[i] = this.ms[i].spark ? 1 : 0;
     // wisps with gradient trails (world space, so trails stream behind a moving hero) + max-level sparkle trail
     const nW = tier >= 5 ? Math.min(4, elems.length) : tier >= 3 ? Math.max(1, Math.min(elems.length, tier - 2)) : 0;
     this.wEl = elems.slice(0, nW).map((e) => new Float32Array((EPAL[e] || EPAL.earth).flat()));
-    this.TR = Math.ceil((max ? 40 : tier >= 4 ? 32 : 22) * (low ? 0.6 : 1));
-    this.hist = this.wEl.map(() => new Float32Array(this.TR * 3)); this.hi = 0; this.fresh = true;
+    this.TR = Math.ceil((max ? 30 : tier >= 4 ? 24 : 18) * (low ? 0.6 : 1)); // trail samples, one every 1/30 s
+    this.hist = this.wEl.map(() => new Float32Array(this.TR * 3)); this.hi = 0; this.fresh = true; this.acc = 0;
     this.nSpark = max ? (low ? 24 : 44) : 0;
     const trailN = this.wEl.length * (this.TR + 1) + this.nSpark;
     this.trail = trailN ? points(trailN) : null; if (this.trail) { S.add(this.trail); this.parts.push(this.trail); }
@@ -220,54 +238,57 @@ class HeroAura {
     const t = (this.t += dt), tier = this.tier, max = tier >= 6, h = this.h, g = this.group, PAL = this.PAL, pr = this.prism;
     obj.getWorldPosition(g.position);
     for (let i = 0; i < this.U.length; i++) this.U[i].t.value = t;
-    // motes: rise in spirals that tighten towards the top, shimmer and drift through the palette
-    const M = this.motes, nM = M.nM, top = 2.6 + tier * 0.25; M.material.uniforms.px.value = px;
+    // motes: drift up in slow spirals, fade in at the feet and out just above the head (colour and size together, so
+    // a fading mote simply vanishes), twinkle gently and drift through the palette
+    const M = this.motes, nM = M.nM, top = this.top; M.material.uniforms.px.value = px;
     for (let i = 0; i < nM; i++) {
       const s = this.ms[i]; s.y += s.v * dt; if (s.y > top) { s.y = 0; s.a = rnd(0, TAU); s.c = Math.random(); }
-      const tw = 0.5 + 0.5 * Math.sin(t * 5 + s.ph), f = Math.min(1, s.y * 2) * (1 - s.y / top) * (tier === 1 ? 0.7 : 1);
-      const a = s.a + t * s.w * (1 + s.y * 0.3), r = s.r * (1 - 0.35 * s.y / top) + 0.06 * Math.sin(t * 2 + s.ph);
+      const u = s.y / top, tw = 0.5 + 0.5 * Math.sin(t * 2.2 + s.ph), f = Math.min(1, u * 5) * (1 - u) * (1 - u) * (tier === 1 ? 0.75 : 1);
+      const a = s.a + t * s.w, r = s.r * (1 - 0.3 * u) + 0.05 * Math.sin(t * 0.9 + s.ph);
       M.pos[i * 3] = Math.cos(a) * r; M.pos[i * 3 + 1] = s.y; M.pos[i * 3 + 2] = Math.sin(a) * r;
-      palAt(PAL, s.c + t * 0.07 + s.y * 0.12, pr, tmp); const b = (0.6 + 0.9 * tw) * f * (s.spark ? 1.25 : 1);
-      M.col[i * 3] = (tmp[0] * 0.8 + 0.2) * b; M.col[i * 3 + 1] = (tmp[1] * 0.8 + 0.2) * b; M.col[i * 3 + 2] = (tmp[2] * 0.8 + 0.2) * b;
-      M.size[i] = s.spark ? (0.26 + 0.14 * tw) * (max ? 1.2 : 1) : (0.12 + 0.09 * tw) * (max ? 1.15 : 1);
+      palAt(PAL, s.c + t * 0.05 + u * 0.3, pr, tmp); const b = (0.65 + 0.6 * tw) * f;
+      M.col[i * 3] = (tmp[0] * 0.75 + 0.25) * b; M.col[i * 3 + 1] = (tmp[1] * 0.75 + 0.25) * b; M.col[i * 3 + 2] = (tmp[2] * 0.75 + 0.25) * b;
+      M.size[i] = (s.spark ? 0.15 + 0.07 * tw : 0.1 + 0.05 * tw) * (max ? 1.1 : 1) * (0.5 + 0.5 * Math.min(1, f * 2.5));
     }
-    for (let i = nM; i < M.N; i++) { // floating glyph ring (two tilted rings at max)
-      const q = i - nM, n = M.N - nM, ring2 = max && q >= 7, m = max ? 7 : n, qi = ring2 ? q - 7 : q;
-      const a = (qi / m) * TAU + t * (ring2 ? -0.3 : 0.38), R = ring2 ? 1.55 : 1.3, y = h * (ring2 ? 0.75 : 0.5) + (max ? (ring2 ? -0.28 : 0.28) * Math.sin(a) : 0.08 * Math.sin(t * 1.5 + q));
+    for (let i = nM; i < M.N; i++) { // a few glyphs floating slowly round the waist (a gently tilted ring at max)
+      const q = i - nM, n = M.N - nM, a = (q / n) * TAU + t * (max ? 0.1 : 0.13), R = max ? 1.6 : 1.45;
+      const y = h * 0.4 + (max ? 0.16 * Math.sin(a + 0.6) : 0) + 0.05 * Math.sin(t * 0.8 + q * 1.3);
       M.pos[i * 3] = Math.cos(a) * R; M.pos[i * 3 + 1] = y; M.pos[i * 3 + 2] = Math.sin(a) * R;
-      const pu = 0.7 + 0.3 * Math.sin(t * 2.2 + q * 1.7); palAt(PAL, q / n + t * 0.06, pr, tmp);
-      M.col[i * 3] = tmp[0] * pu * 1.1; M.col[i * 3 + 1] = tmp[1] * pu * 1.1; M.col[i * 3 + 2] = tmp[2] * pu * 1.1; M.size[i] = max ? 0.4 : 0.34;
+      const pu = (0.5 + 0.15 * Math.sin(t * 0.9 + q * 1.7)) * (max ? 0.85 : 0.75); palAt(PAL, q / n + t * 0.04, pr, tmp);
+      M.col[i * 3] = tmp[0] * pu; M.col[i * 3 + 1] = tmp[1] * pu; M.col[i * 3 + 2] = tmp[2] * pu; M.size[i] = max ? 0.3 : 0.26;
     }
     M.flush();
     if (!this.trail) return;
     // wisps: each traces a tilted, wobbling loop; head is a white-hot sparkle, trail fades from the element's
     // signature colour through its accents
     const T = this.trail, P = g.position, TR = this.TR, n = this.wEl.length; T.material.uniforms.px.value = px; let j = 0;
-    const speed = max ? 2.3 : 1.6, hi = (this.hi = (this.hi + 1) % TR);
+    // slow, graceful loops below face height; the trail keeps one sample every 1/30 s so its length doesn't depend on fps
+    const speed = max ? 0.85 : 0.7; this.acc += dt; if (this.acc >= 1 / 30) { this.acc = Math.min(this.acc - 1 / 30, 0.1); this.hi = (this.hi + 1) % TR; }
+    const hi = this.hi;
     for (let w = 0; w < n; w++) {
-      const a = t * speed + (w * TAU) / n, r = 0.95 + 0.15 * Math.sin(a * 2 + w), y = h * 0.55 + h * 0.32 * Math.sin(a + w * 1.9) + 0.1 * Math.sin(t * 1.3 + w);
+      const a = t * speed + (w * TAU) / n, r = 1.0 + 0.12 * Math.sin(a * 2 + w), y = h * 0.42 + h * 0.2 * Math.sin(a + w * 1.9) + 0.06 * Math.sin(t * 0.9 + w);
       const hs = this.hist[w], x = P.x + Math.cos(a) * r, yy = P.y + y, z = P.z + Math.sin(a) * r;
       if (this.fresh) for (let q = 0; q < TR; q++) { hs[q * 3] = x; hs[q * 3 + 1] = yy; hs[q * 3 + 2] = z; }
       hs[hi * 3] = x; hs[hi * 3 + 1] = yy; hs[hi * 3 + 2] = z;
-      const E = this.wEl[w], hb = tier >= 4 ? 1.7 : 1.4; palAt(E, 0, 0, tmp);
+      const E = this.wEl[w], hb = tier >= 4 ? 1.3 : 1.15; palAt(E, 0, 0, tmp);
       T.pos[j * 3] = x; T.pos[j * 3 + 1] = yy; T.pos[j * 3 + 2] = z; // head sparkle
       T.col[j * 3] = (tmp[0] * 0.7 + 0.3) * hb; T.col[j * 3 + 1] = (tmp[1] * 0.7 + 0.3) * hb; T.col[j * 3 + 2] = (tmp[2] * 0.7 + 0.3) * hb;
-      T.size[j] = (max ? 0.95 : 0.75) * (0.85 + 0.15 * Math.sin(t * 9 + w)); j++;
+      T.size[j] = (max ? 0.55 : 0.48) * (0.9 + 0.1 * Math.sin(t * 2.5 + w)); j++;
       for (let k = 0; k < TR; k++, j++) {
-        const q = ((hi - k + TR) % TR) * 3, f = 1 - k / TR; palAt(E, (k / TR) * 0.7 + 0.02, 0, tmp); const b = (k < 2 ? 1.4 : 1.05) * f;
+        const q = ((hi - k + TR) % TR) * 3, f = 1 - k / TR; palAt(E, (k / TR) * 0.7 + 0.02, 0, tmp); const b = (k < 2 ? 1.1 : 0.9) * f;
         T.pos[j * 3] = hs[q]; T.pos[j * 3 + 1] = hs[q + 1]; T.pos[j * 3 + 2] = hs[q + 2];
-        T.col[j * 3] = tmp[0] * b; T.col[j * 3 + 1] = tmp[1] * b; T.col[j * 3 + 2] = tmp[2] * b; T.size[j] = k < 2 ? 0.45 : 0.36 * f + 0.05;
+        T.col[j * 3] = tmp[0] * b; T.col[j * 3 + 1] = tmp[1] * b; T.col[j * 3 + 2] = tmp[2] * b; T.size[j] = k < 2 ? 0.34 : 0.28 * f + 0.04;
       }
     }
     this.fresh = false;
     if (this.spark) { // sparkles left behind while moving, in every palette colour
       const moved = this.hasLp ? Math.hypot(P.x - this.lpx, P.z - this.lpz) : 0; this.hasLp = true; this.lpx = P.x; this.lpz = P.z;
-      if (moved > 0.02 && moved < 3) for (let e = 0; e < 2; e++) { const s = this.spark[this.sparkI++ % this.nSpark]; s.life = 1; s.x = P.x + rnd(-0.5, 0.5); s.y = P.y + rnd(0.1, 1.5); s.z = P.z + rnd(-0.5, 0.5); s.c = Math.random(); }
+      if (moved > 0.02 && moved < 3) for (let e = this.low ? 1 : 2; e-- > 0;) { const s = this.spark[this.sparkI++ % this.nSpark]; s.life = 1; s.x = P.x + rnd(-0.5, 0.5); s.y = P.y + rnd(0.1, 1.5); s.z = P.z + rnd(-0.5, 0.5); s.c = Math.random(); }
       for (let i = 0; i < this.nSpark; i++, j++) {
         const s = this.spark[i]; if (s.life > 0) { s.life -= dt * 1.1; s.y += dt * 0.5; }
         const f = Math.max(0, s.life); palAt(PAL, s.c, pr, tmp);
         T.pos[j * 3] = s.x; T.pos[j * 3 + 1] = f > 0 ? s.y : -999; T.pos[j * 3 + 2] = s.z;
-        T.col[j * 3] = (tmp[0] * 0.8 + 0.2) * f * 1.5; T.col[j * 3 + 1] = (tmp[1] * 0.8 + 0.2) * f * 1.5; T.col[j * 3 + 2] = (tmp[2] * 0.8 + 0.2) * f * 1.5; T.size[j] = 0.34 * f;
+        T.col[j * 3] = (tmp[0] * 0.8 + 0.2) * f * 1.5; T.col[j * 3 + 1] = (tmp[1] * 0.8 + 0.2) * f * 1.5; T.col[j * 3 + 2] = (tmp[2] * 0.8 + 0.2) * f * 1.5; T.size[j] = 0.26 * f;
       }
     }
     T.flush();
