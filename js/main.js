@@ -26,6 +26,7 @@ import { LevelAura } from './levelaura.js';
 import { ArGuide } from './arguide.js';
 import { Coach } from './coach.js';
 import { Tour } from './tour.js';
+import * as AR from './arena.js';
 import { createCityMap } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 
@@ -256,7 +257,7 @@ setInterval(() => { if (mode === 'play') healLandIfNewDay(); }, 60000);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting || account.stale) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
+    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -303,7 +304,7 @@ function applySave(s) {
   Object.assign(P, { hp: s.hp, blocks: s.blocks || {}, slot: s.slot || 0, home: s.home || 'village', ways: s.ways || ['village'], chests: s.chests || {}, step: s.step || 0, kc: s.kc || 0, stepT: +s.stepT || 0,
     ended: !!s.ended, playTime: s.playTime || 0, yaw: s.yaw || 0 });
   P.pos.set(s.x, s.y, s.z);
-  P.arena = s.arena && typeof s.arena === 'object' ? { w: s.arena.w | 0, l: s.arena.l | 0 } : { w: 0, l: 0 };
+  P.arena = s.arena && typeof s.arena === 'object' ? { w: s.arena.w | 0, l: s.arena.l | 0, best: clamp(s.arena.best | 0, 0, AR.MAX_STAGE), medals: Math.max(0, s.arena.medals | 0) } : { w: 0, l: 0, best: 0, medals: 0 };
   for (const k in effects) delete effects[k];
   if (s.fx && typeof s.fx === 'object') for (const k in EFFECT_NAME) { const v = +s.fx[k]; if (v > 0 && v < 3600) { effects[k] = v; effTotal[k] = v; } }
   migrateSave(s); fogReset(s.fog);
@@ -903,7 +904,7 @@ const wingMax = () => (ST.wing && ST.wing.t >= 3 ? ST.wing.flight : -1); // seco
 const flyingNow = () => hasFx('fly') || WING.fly;
 function wingTakeOff() {
   if (WING.fly || wingMax() < 0 || P.riding || P.inFluid || P.down) return false;
-  if (arenaFight()) { sayOnce('arenafly', 'No flying in an arena fight!', '#ffd75e', 6); return false; }
+  if (arenaOn()) { sayOnce('arenafly', 'No flying in the Battle Arena!', '#ffd75e', 6); return false; }
   if (wingMax() > 0 && WING.left < 1) { sayOnce('wingtired', 'Your wings are tired: land to let them rest.', '#cfe8ff', 4); return false; }
   WING.fly = true; did('fly'); WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.flap(); sfx.djump();
   fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xe8f6ff, 12, 3); UI.tip('wingfly');
@@ -917,7 +918,7 @@ function updateWings(dt) {
   if (mx < 0) WING.fly = false;
   if (WING.fly) {
     WING.flyT += dt;
-    if (P.riding || P.inFluid || arenaFight()) wingLand();
+    if (P.riding || P.inFluid || arenaOn()) wingLand();
     else if (P.onGround && WING.flyT > 0.4 && !(input.jump || keys.has('Space'))) wingLand();
     else if (mx > 0) { WING.left -= dt; if (WING.left <= 0) { WING.left = 0; wingLand('Your wings are tired. You float gently down…'); } else if (WING.left + dt > 5 && WING.left <= 5) sayOnce('wing5', 'Wings tiring: find a place to land!', '#ffd75e', 6); }
   } else if (mx > 0 && (P.onGround || P.inFluid)) WING.left = Math.min(mx, WING.left + dt * mx / 6); // rest on the ground: full again in 6 s
@@ -1035,6 +1036,7 @@ function hurtPlayer(d, src, me, st) {
   if (P.rollT > 0 && st !== 'burn') { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Dodged!', '#cfe8ff'); return; }
   d *= R.elemDefMult(ST, P.elem, me) * (1 - ST.guard);
   d = Math.max(1, Math.round(d - ST.def));
+  if (arenaOn()) d = Math.min(d, Math.round(P.maxHp * AR.ABILITY_CAP)); // Battle Arena: no single blow takes more than this (direct hits are capped lower by the boss)
   if (P.barrier > 0) { const ab = Math.min(P.barrier, d); P.barrier -= ab; d -= ab; if (d <= 0) { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Blocked', '#cfe8ff'); return; } }
   P.hp -= d; P.hurtT = 0.35; P.calmT = 0; sfx.hurt(); shake = Math.max(shake, 0.25);
   if (P.riding) dismount();
@@ -1047,7 +1049,6 @@ function hurtPlayer(d, src, me, st) {
   if (P.hp <= 0) downPlayer();
 }
 function downPlayer() {
-  if (arenaFight()) { arenaKO(); return; }
   if (hasFx('phoenix')) { // Phoenix Feather: rise again at once
     delete effects.phoenix; P.hp = Math.round(P.maxHp * 0.5); P.safeT = 3; resetSurvival();
     fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.6, 0xff9a3c, 26); fx.ring(P.pos.x, P.pos.y, P.pos.z, 5, 0xffd75e); sfx.level();
@@ -1055,6 +1056,8 @@ function downPlayer() {
   }
   P.hp = 0; P.down = true; P.revive = 0; P.spin = null; closeModal(); P.counts.deaths++; stinger('death');
   P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
+  $('bRespawn').textContent = arenaOn() ? 'Leave the arena' : 'Respawn at waystone';
+  if (arenaOn()) { P.downT = 1e9; $('downText').textContent = ARENA_DOWN; show('downed'); return; } // the arena: wait for a teammate or the end of the stage
   const friends = [...others.values()].some((o) => !o.down && isMate(o));
   P.downT = friends ? 30 : 0;
   $('downText').textContent = friends ? 'You are down! A teammate can revive you by standing next to you.' : `You were defeated! You will wake at ${respawnSpot().name}${R.deathCost(P) ? ` and lose ${R.deathCost(P)} coins` : ''}.`;
@@ -1069,7 +1072,9 @@ function respawnSpot() {
   if (w) return { x: w.x + 1.5, y: w.y, z: w.z + 0.5, name: ZONE_INFO[z].name };
   return homeSpot();
 }
+const ARENA_DOWN = 'You are down! A teammate can help you up by standing next to you, and you get up anyway when the boss falls.';
 function respawn() {
+  if (arenaOn()) { arenaExit('leave'); return; }
   P.down = false; show('downed', false);
   P.coins -= R.deathCost(P); recalc(); P.hp = P.maxHp; resetSurvival();
   const w = respawnSpot();
@@ -1187,7 +1192,7 @@ function updatePlayer(dt) {
       const helpers = []; for (const o of others.values()) if (!o.down && o.pos.distanceTo(P.pos) < 2.8) { near = true; helpers.push(o.pid); }
       P.revive = near ? P.revive + dt : 0;
       P.downT -= dt;
-      $('downText').textContent = near ? `Being revived… ${Math.max(0, 3 - P.revive).toFixed(1)}s` : `You are down! A teammate can revive you by standing next to you. (${Math.ceil(P.downT)}s)`;
+      $('downText').textContent = near ? `Being revived… ${Math.max(0, 3 - P.revive).toFixed(1)}s` : arenaOn() ? ARENA_DOWN : `You are down! A teammate can revive you by standing next to you. (${Math.ceil(P.downT)}s)`;
       if (P.revive >= 3) { net.send({ t: 'revived', by: helpers }); fx.party('revive', { pos: P.pos }); P.down = false; show('downed', false); P.hp = Math.round(P.maxHp * 0.4); P.safeT = 2; toast('Revived! Thank your teammate.', '#7dff8a'); sfx.level(); }
       else if (P.downT <= 0) respawn();
     }
@@ -1196,7 +1201,7 @@ function updatePlayer(dt) {
   if (ST.regen > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + ST.regen * dt);
   // out of a fight for 6 s: health slowly comes back (about 3% a second); not near a boss / mini boss, not in the arena
   P.calmT = (P.calmT || 0) + dt;
-  if (P.calmT > 6 && P.hp < P.maxHp && !P.down && !arenaFight() && !mobs.some((m) => m.big && Math.abs(m.pos.x - P.pos.x) < 40 && Math.abs(m.pos.z - P.pos.z) < 40)) P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.03 * dt);
+  if (P.calmT > 6 && P.hp < P.maxHp && !P.down && !arenaOn() && !mobs.some((m) => m.big && Math.abs(m.pos.x - P.pos.x) < 40 && Math.abs(m.pos.z - P.pos.z) < 40)) P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.03 * dt);
   if (!autoCam() || P.yaw !== yawSeen) camYaw = P.yaw; // classic, or something else turned the hero (teleport, load)
   let mx = 0, my = 0;
   if (!modal) {
@@ -1728,13 +1733,12 @@ function peerSwing(o, s) {
 }
 // One of my attacks lands on a monster: element, crit and status are worked out here, then the owner applies the damage.
 function hitMob(m, dmg, kx, kz, o = {}) {
-  if (m.rival) { if (!o.pet) pvpHit(m, dmg, kx, kz, o); return; }
   if (m.burrow || (m.anim & 32) || m.hp <= 0) return;
   m.hitT = time; if (!o.pet) lastHitMob = m;
   const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + (m.big ? m.h * 0.72 : m.h + 0.4), m.pos.z);
   if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.block(); UI.tip('immune'); } return; }
   const crit = Math.random() * 100 < ST.crit;
-  let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1))), brk = 0;
+  let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1) * (m.zone === AR.ARENA_Z && arena.run ? 1 + AR.fervor(arena.run.cleared) : 1))), brk = 0;
   if (m.shieldT > 0 || (m.anim & 128)) {
     if (em.tag === 'weak') { brk = 1; floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), 'Shield broken!', '#ffd75e', true); }
     else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.block(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; hitFeel(m, o, false, 'shield', kx, kz); send(); return; }
@@ -1874,6 +1878,7 @@ const SPECIAL = D.SPECIAL || {};
 const miniIdx = (code) => (code === MINI0 ? 0 : code === MINI1 ? 1 : -1);
 const defCache = new Map();
 function mobDef(zone, code) {
+  if (zone === AR.ARENA_Z) return AR.arenaDef(code);
   const key = zone * 100 + code; if (defCache.has(key)) return defCache.get(key);
   const zi = ZONE_INFO[zone]; let d = null;
   if (zi) {
@@ -1888,7 +1893,7 @@ function mobDef(zone, code) {
   }
   defCache.set(key, d); return d;
 }
-const kindOf = (code) => (code === TITAN ? 'titan' : code === BOSS ? 'boss' : miniIdx(code) >= 0 ? 'mini' : code === TOTEM ? 'totem' : code === HORROR ? 'rift' : code >= AVATAR && code < AVATAR + 4 ? 'avatar' : 'mob');
+const kindOf = (code) => (code >= AR.BOSS_CODE ? 'arena' : code === TITAN ? 'titan' : code === BOSS ? 'boss' : miniIdx(code) >= 0 ? 'mini' : code === TOTEM ? 'totem' : code === HORROR ? 'rift' : code >= AVATAR && code < AVATAR + 4 ? 'avatar' : 'mob');
 const lairList = (z) => { const l = world.lairs && world.lairs[z]; return !l ? [] : Array.isArray(l) ? l.filter(Boolean) : [l]; };
 // boss arena for a zone: the v3 world's arena, or the old altar as a plain "touch" arena
 function arenaOf(z) {
@@ -1911,13 +1916,13 @@ function inSafe(x, z, pad = 0) {
   return false;
 }
 const RANGED = new Set(['shot', 'spread', 'lob', 'beam']);
-const bossy = (m) => m.kind === 'boss' || m.kind === 'rift' || m.kind === 'titan';
+const bossy = (m) => m.kind === 'boss' || m.kind === 'rift' || m.kind === 'titan' || m.kind === 'arena';
 function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
   const def = mobDef(zone, code), kind = kindOf(code);
   const lvl = o.lvl || (kind === 'avatar' ? def.lvl : R.mobLevel(zone, kind, nightF > 0.6));
-  const st = R.mobStats(lvl, def, kind);
+  const st = R.mobStats(lvl, def, kind === 'arena' ? 'boss' : kind);
   let elem = o.elem || def.elem; if (elem === 'random' || (def.cycle && !o.elem)) elem = ELEM_ORDER[Math.random() * 4 | 0];
-  const model = mobModel({ ...def, elem, mini: kind === 'mini', boss: kind === 'boss' || kind === 'rift' || kind === 'titan', champ: kind !== 'mob' && kind !== 'totem' }); scene.add(model);
+  const model = mobModel({ ...def, elem, mini: kind === 'mini', boss: kind === 'boss' || kind === 'rift' || kind === 'titan' || kind === 'arena', champ: kind !== 'mob' && kind !== 'totem' }); scene.add(model);
   skyFx.prepare(model);
   const swim = !!(model.userData.swim || def.swim);
   const fly = swim ? '' : model.userData.fly || def.fly || (def.model === 'flyer' || def.model === 'wisp' ? 'fly' : '');
@@ -1928,7 +1933,7 @@ function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
     pos: new V3(x, y, z), vel: new V3(), tgt: new V3(x, y, z), home: new V3(x, y, z), yaw: rand(-3, 3), tyaw: 0,
     r: model.userData.r, h: model.userData.h, hw: Math.min(0.6, model.userData.r), fly, flyer: !!fly, swim, tgtY: null, blob: !!def.hop, still: !!def.still || kind === 'totem',
     atk: def.atk || (kind === 'totem' ? 'slam' : big ? (fly || RANGED.has(def.moves && def.moves[0]) ? 'shot' : 'bite') : 'bite'),
-    sc: kind === 'boss' || kind === 'rift' || kind === 'titan' ? 1.8 : kind === 'mini' || kind === 'avatar' ? 1.4 : kind === 'totem' ? 1.2 : 1,
+    sc: kind === 'boss' || kind === 'rift' || kind === 'titan' || kind === 'arena' ? 1.8 : kind === 'mini' || kind === 'avatar' ? 1.4 : kind === 'totem' ? 1.2 : 1,
     maxHp: Math.round(st.hp * (o.hpMul || 1)), dmg: st.dmg, xp: st.xp, coins: st.coins, spd: st.spd,
     t: rand(10), atkCd: rand(0.8, 2), altCd: rand(2, def.altCd || 6), moveCd: big ? 3 : 0, mvI: Math.random() * 4 | 0, lastMove: '',
     act: null, wind: 0, wanderT: 0, wdx: 0, wdz: 0, phase: 0, cycleT: 10, splitI: 0,
@@ -2044,6 +2049,7 @@ function killMob(m) {
   fx.burst(_b.set(m.pos.x, m.pos.y + m.h / 2, m.pos.z), m.def.color, m.big ? 40 : 14, m.big ? 8 : 5);
   if (m.practice) { removeMob(m); practiceKill(m); return; }
   const ev = { t: 'kill', id: m.id, z: m.zone, k: m.code, x: r2(m.pos.x), y: r2(m.pos.y), zz: r2(m.pos.z), xp: m.xp, c: m.coins, ch: m.child ? 1 : 0 };
+  if (m.stage) ev.s = m.stage;
   if (m.def.death === 'explode') hazard({ s: 'c', x: m.pos.x, y: m.pos.y, z: m.pos.z, r: 2.8 * m.sc, w: 0.9, d: m.dmg * 1.4, e: m.elem, fs: 'fuse', ff: 'explode', c: m.def.accent || m.def.color });
   if (m.def.death === 'split' && !m.child) for (let i = 0; i < 2; i++) {
     const c = makeMob(m.zone, m.code, m.pos.x + (i ? 1 : -1), m.pos.y + 0.5, m.pos.z, true, net.id + ':s' + (++mobSeq), null, { lvl: Math.max(1, m.lvl - 2), elem: m.elem, child: true, hpMul: 0.4 });
@@ -2074,6 +2080,7 @@ function storyKillNearby(ev) {
 // give everyone full XP. The catch-up bonus for heroes behind the dimension only pays in full for monsters they hit.
 function creditKill(ev, hit = false) {
   if (Math.hypot(ev.x - P.pos.x, ev.zz - P.pos.z) > 55) return;
+  if (ev.z === AR.ARENA_Z) { arenaCredit(ev); return; }
   const def = mobDef(ev.z, ev.k); if (!def) return;
   sfx.kill(kindOf(ev.k) !== 'mob', ev.x, ev.zz);
   const kind = kindOf(ev.k), pos = new V3(ev.x, (ev.y || P.pos.y) + 1, ev.zz), short = def.name.split(',')[0];
@@ -2134,6 +2141,7 @@ function bannerAll(a, b) { banner(a, b); net.send({ t: 'boss', n: a, s: b }); }
 // ---- attacks that land on heroes
 // a direct hit (bite, charge, swoop, spin) is checked by the monster's owner and sent to the hero it hit
 function mobAttackPlayer(m, t, dmg) {
+  if (m.zone === AR.ARENA_Z) { const o = t.me ? null : findOther(t.id), mh = t.me ? P.maxHp : (o && o.mh) || 1e9; dmg = Math.min(dmg, mh * AR.HIT_CAP / (m.buffT > 0 ? 1.3 : 1)); }
   const st = m.def.hit && m.def.hit !== 'leech' ? m.def.hit : '';
   if (m.def.hit === 'leech' && m.hp > 0) { const h = Math.round(dmg * 0.5); m.hp = Math.min(m.maxHp, m.hp + h); floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.3, m.pos.z), '+' + h, '#7dff8a'); }
   if (t.me) hurtPlayer(dmg * (m.buffT > 0 ? 1.3 : 1), m.pos, m.elem, st);
@@ -2315,7 +2323,8 @@ function summonMinions(m, n) {
       if (k === 7) { x = m.pos.x; z = m.pos.z; break; } a += Math.PI / 4; x = m.pos.x + Math.sin(a) * 4; z = m.pos.z + Math.cos(a) * 4;
     }
     const y = d.swim || d.sky ? m.pos.y + 1 : m.roofed ? world.groundBelow(x, m.pos.y + 1, z) + (d.fly ? 2 : 0) : groundAt(x, m.pos.y + 3, z) + (d.fly ? 2 : 0);
-    const mm = makeMob(m.zone, code, x, y, z, true, net.id + ':' + (++mobSeq), null, { bound: true, rift: m.rift });
+    const mm = makeMob(m.zone, code, x, y, z, true, net.id + ':' + (++mobSeq), null, m.pw ? { bound: true, lvl: m.lvl, hpMul: 1 + m.pw / 5 } : { bound: true, rift: m.rift });
+    if (m.pw) mm.dmg *= m.pw / 2;
     mm.aggro = true; mm.rift = m.rift; fx.mobFx('summon', { pos: mm.pos, color: m.def.accent });
   }
   return true;
@@ -2562,6 +2571,7 @@ const GENERIC_KIT = { ph: ['Second Wind', 'Last Stand'], ab: [{ n: 'Shockwave', 
 const champ = (m) => m.big && m.kind !== 'totem';
 function kitOf(m) {
   if (m.kit !== undefined) return m.kit;
+  if (m.def.kit && m.def.kit.ab) return (m.kit = m.def.kit); // arena bosses bring their own
   const key = m.def.model; let k = null;
   if (m.kind === 'mini') k = MINI_KITS[key] ? { ph: ['Riled Up', 'Cornered Fury'], ab: MINI_KITS[key] } : null;
   else if (m.kind === 'avatar') k = { ph: ['Elemental Surge', 'Elemental Fury'], ab: AVATAR_KITS[m.def.elem] || AVATAR_KITS.earth };
@@ -2783,7 +2793,7 @@ function updateMob(m, dt) {
     // blocked (terrain, water) they blink home instead of getting stuck out in the wild
     let homeD = 0, areaR = 0;
     if (m.big && !m.practice && m.home) {
-      areaR = m.kind === 'mini' ? 18 : 22; homeD = Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z);
+      areaR = m.kind === 'mini' ? 18 : m.kind === 'arena' ? 30 : 22; homeD = Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z);
       if (!m.homing && !m.act && homeD > areaR + 7) { m.homing = 1e-3; m.aggro = false; m.tgtY = null; }
       if (m.homing) {
         m.homing += dt;
@@ -3581,9 +3591,7 @@ function netEvent(d, from) {
     case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); if (d.k === 'cast' && Array.isArray(o.pos)) Sfx.play(o.ult ? 'ult' : 'skill', sfxAt(num(o.pos[0]), num(o.pos[2]), { peer: true, elem: ELEMENTS[o.elem] ? o.elem : 'none', kind: 'nova', hero: p && p.hero })); break; }
     case 'kill': if (isMatePid(from) || helped.has(d.id) || storyKillNearby(d)) creditKill(d, helped.has(d.id)); helped.delete(d.id); break;
     case 'rtc': voice.onSignal(from, d); break;
-    case 'pvp': pvpReceive(d, from); break;
-    case 'pvpko': arenaWin(d); break;
-    case 'arena': arenaNews({ w: String(d.w || '').slice(0, 16), l: String(d.l || '').slice(0, 16) }); break;
+    case 'arena': arenaNet(d, from); break;
     case 'pa': { const o = others.get(from); if (o && o.pet) o.pet.act = 1; break; }
     case 'blk': if (!inCity(d.x, d.z)) world.set(d.x, d.y, d.z, d.id); break;
     case 'heal': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 10), 1, 20) && !P.down) { heal(P.maxHp * clamp(num(d.p, 0.3), 0, 1)); fx.aura(P.model, 'heal', 0x7dffc8, 1.2); } break;
@@ -4295,7 +4303,7 @@ function updateHud() {
   if (!isTouch) setText('deskInfo', `${flyingNow() ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss); if (hudCache.bossOn !== !!boss) { hudCache.bossOn = !!boss; document.body.classList.toggle('boss-on', !!boss); }
-  if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
+  if (boss) { setText('bossName', boss.kind === 'arena' && arena.run ? `${boss.name.split(',')[0]} · Stage ${arena.run.s} · Power ×${AR.powerTxt(arena.run.s)}` : `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
   elemHint(boss); { const nw = performance.now(); if (nw - hudSlowT >= 1000) { hudSlowT = nw; gearHint(); castleExitCheck(); coachTick(); } }
   let ph = '';
   for (const o of others.values()) if (isMate(o)) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
@@ -4494,14 +4502,19 @@ function dayPhase() { return ((Date.now() / 1000 + dayOffset) % DAY_LEN) / DAY_L
 let dayOffset = 0, nightF = 0, wasNight = false;
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const sunAngle = (ph) => (ph < 0.65 ? ph / 0.65 * Math.PI : Math.PI + (ph - 0.65) / 0.35 * Math.PI);
+const ARENA_FOG = new THREE.Color(0x1a1030);
+function arenaSky() {
+  if (!arenaOn() || !inArenaVol(camera.position)) return;
+  if (horizon.mesh) horizon.mesh.visible = false; const f = scene.fog; f.color.copy(ARENA_FOG); f.near = 38; f.far = 120;
+}
 function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   const zn = world.zoneAt(x, z);
-  if (zn !== curZone) { curZone = zn; if (mode === 'play') banner(ZONE_INFO[zn].name, ZONE_INFO[zn].tag + (zn > 0 ? ` · monsters level ${D.zoneLevel(zn)}+` : '')); }
+  if (zn !== curZone) { curZone = zn; if (mode === 'play' && !arenaOn()) banner(ZONE_INFO[zn].name, ZONE_INFO[zn].tag + (zn > 0 ? ` · monsters level ${D.zoneLevel(zn)}+` : '')); }
   const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
   skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: ZONE_INFO[curZone], focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000, lamp: mode === 'play' ? lampPower() : 0 });
-  horizonView(dt); underView();
+  horizonView(dt); underView(); arenaSky(dt);
   fx.ambient(curZone, nightF, camera.position, dt, { underground: underground() });
   const night = nightF > 0.6;
   if (night !== wasNight) {
@@ -4526,8 +4539,8 @@ function updateMusic(dt) {
   if (!Music.has || !Music.has(want)) { if (want === 'citynight' || want === 'city' || want === 'home') want = 'castle'; else if (want === 'town') want = 'zone' + curZone; }
   let big = null;
   if (rift && riftOf(rift.z) && Math.hypot(P.pos.x - riftOf(rift.z).x, P.pos.z - riftOf(rift.z).z) < 60) want = 'rift';
-  const sk = specialKey(); if (sk) want = sk === 'sky' ? 'skyisles' : sk;
-  for (const m of mobs) if (m.big && m.kind !== 'totem' && m.pos.distanceTo(P.pos) < 60 && (!big || m.boss)) { big = m; want = m.kind === 'boss' ? 'boss' + m.zone : m.kind === 'titan' ? 'titan' : m.kind === 'mini' ? 'miniboss' : m.kind === 'rift' ? 'rift' : 'trial'; }
+  const sk = specialKey(); if (sk) want = sk === 'sky' ? 'skyisles' : sk === 'arena' ? 'trial' : sk;
+  for (const m of mobs) if (m.big && m.kind !== 'totem' && m.pos.distanceTo(P.pos) < 60 && (!big || m.boss)) { big = m; want = m.kind === 'boss' ? 'boss' + m.zone : m.kind === 'titan' || m.kind === 'arena' ? 'titan' : m.kind === 'mini' ? 'miniboss' : m.kind === 'rift' ? 'rift' : 'trial'; }
   if (Music.has && !Music.has(want)) want = want === 'titan' ? 'miniboss' : sk ? 'zone' + curZone : want;
   setMusic(want);
   // boss themes build as the fight goes on
@@ -4786,76 +4799,195 @@ function chatBubble(o, text) {
 // ------------------------------------------------------------ main loop
 let last = performance.now(), netRev = 0, miniT = 0, slowT = 0;
 const _o = {};
-// ------------------------------------------------------------ PvP arena (Valley City, level 30+)
-// Inside the arena ring, heroes of level 30+ can fight each other. Each attacker works out its own hits
-// and sends them to the target, who applies them; a defeated hero returns to the gate at full health and
-// loses nothing.
-const ARENA_LVL = 30, PVP_MUL = 0.3;
-const arenaOf_ = () => world.city && world.city.arena;
-function inArena(pos) { const a = arenaOf_(); return !!a && Math.hypot(pos.x - a.x, pos.z - a.z) < a.r && Math.abs(pos.y - a.y) < 4; }
-const arenaFight = () => mode === 'play' && P.level >= ARENA_LVL && inArena(P.pos);
-const rivals = new Map(); // pid -> a monster-shaped stand-in for another hero, so every attack can hit it
-function foes() {
-  const l = mobs.slice(); if (!arenaFight()) return l;
-  for (const [pid, o] of others) {
-    if (o.down || (o.lv || 1) < ARENA_LVL || !inArena(o.pos) || !o.model) { rivals.delete(pid); continue; }
-    let r = rivals.get(pid); if (!r) { r = { rival: true, pid, id: 'pvp:' + pid, r: 0.45, h: 1.8, def: { color: 0xffffff, name: o.name }, name: o.name, big: false, anim: 0, elem: 'none', model: o.model }; rivals.set(pid, r); }
-    r.pos = o.pos; r.hp = Math.max(1, o.hp || 1); r.maxHp = o.mh || 1; r.elem = o.el || 'none'; r.name = o.name; l.push(r);
+// ------------------------------------------------------------ Battle Arena (js/arena.js, docs/ARENA_BESTIARY.md)
+// The Arena Master in Valley City sends a hero alone, or a whole party (only its leader may start), to a sealed stage in a
+// dimension of its own (world.special.arena). Bosses come one after another, each stronger than the last, up to stage 150.
+// The hero who started the run (its host) spawns the bosses; the others see them through the normal monster sync and hit
+// them the usual way. Each hero gets their own rewards for every boss beaten. Fallen heroes stay down until a teammate
+// revives them or the boss falls; when every hero in the run is down, all of them go back to the city. Nobody loses coins.
+const ARENA_LVL = AR.ARENA_LVL;
+const AA = () => world.special && world.special.arena;
+const arena = { run: null, leaveT: 0 };
+const findOther = (pid) => others.get(pid) || others.get(String(pid)) || others.get(+pid);
+const inArenaVol = (pos = P.pos) => specialKey(pos.x, pos.y, pos.z) === 'arena';
+const arenaBest = () => (P.arena && P.arena.best) | 0;
+const foes = () => mobs.slice();
+// the other heroes of my run who are on the stage
+function arenaOn() { return !!arena.run && mode === 'play'; }
+function arenaMates() { const r = arena.run, l = []; if (!r) return l; for (const o of others.values()) if (r.ids.has(String(o.pid)) && inArenaVol(o.pos)) l.push(o); return l; }
+function openArenaMaster(n) {
+  if (P.level < ARENA_LVL) { say(n.name, ['Welcome to the Battle Arena! Through my gate lies a stage in a dimension of its own, where great bosses come one after another.', `Only heroes of level ${ARENA_LVL} or more may enter. You are level ${P.level}. Keep training!`]); return; }
+  const best = arenaBest(), pt = net.party, inPt = !!(pt && Array.isArray(pt.members) && pt.members.length > 1), lead = !inPt || String(pt.leader) === String(net.id);
+  const items = [{ label: `Your best: stage ${best} of ${AR.MAX_STAGE}`, desc: `Arena Medals: ${(P.arena.medals | 0)} · stages won: ${P.arena.w | 0}`, head: true }];
+  if (!lead) items.push({ label: 'Only your party leader can start a fight', desc: 'When your leader starts, the whole party is pulled in together.' });
+  else {
+    let low = 0; if (inPt) for (const m of pt.members) { const o = String(m) === String(net.id) ? null : findOther(m); if (o && (o.lv || 1) < ARENA_LVL) low++; }
+    if (low) items.push({ label: `${low} of your party ${low === 1 ? 'is' : 'are'} below level ${ARENA_LVL}`, desc: 'They stay behind in the city.' });
+    for (const s of AR.starts(best).reverse()) {
+      const st = AR.stage(s);
+      items.push({ label: `${s === 1 ? 'Start at stage 1' : `Start at stage ${s}`}: ${st.name.split(',')[0]}`, desc: `${st.bandName} · Power ×${AR.powerTxt(s)} · for level ${st.rec}+${inPt ? ' · whole party' : ''}`, btn: 'Fight!', fn: () => arenaStart(s) });
+    }
   }
-  return l;
+  items.push({ label: 'Medal shop', desc: 'Spend Arena Medals on ores, elixirs and arena gear you missed', btn: 'Open', fn: openArenaShop });
+  items.push({ label: 'How the arena works', btn: 'Read', fn: () => { closeModal(); say(n.name, [
+    'Each stage brings a boss far stronger than any out in the world: five times as strong at stage 1, twenty times at stage 150.',
+    'Win and you get coins, XP, smith ores and Arena Medals. Every 10th stage is a champion, and the big showcase bosses wait at 25, 50, 75, 100, 125 and 150. They give special gear the first time.',
+    'The more stages you win in a row, the hotter the crowd: +3% damage for every win this run, up to +30%.',
+    'If you fall, a teammate can help you up. Win the stage and you get up anyway. When everyone is down, you all come back here. You never lose coins in my arena!',
+    'Once you have cleared stage 10, 20, 30 and so on, you can start right after it next time.']); } });
+  openMenu(n.name + ' — Battle Arena', items, `Level ${ARENA_LVL}+ · alone, or a party of up to 5 (the leader starts)`);
 }
-let pvpLastFrom = null, pvpMsgT = 0, arenaWas = false, arenaOut = null;
-function pvpHit(r, dmg, kx, kz, o) {
-  if (time - (r.hitT || 0) < 0.12) return; r.hitT = time;
-  const e = o.elem || P.elem, crit = Math.random() * 100 < ST.crit;
-  const d = Math.max(1, Math.round(dmg * PVP_MUL * rand(0.9, 1.1) * (crit ? 1.5 : 1) * (isWeak(e, { elem: r.elem }) ? 1.25 : 1)));
-  net.sendTo(r.pid, { t: 'pvp', d, e: ELEM_ORDER.indexOf(e), x: r2(P.pos.x), z: r2(P.pos.z) });
-  floatText(_b.set(r.pos.x, r.pos.y + 2.2, r.pos.z), (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#ff9a9a', crit); sfx.hit && sfx.hit();
-  fx.elemHit(_c.set(r.pos.x, r.pos.y + 1, r.pos.z), e, 0.5);
+function openArenaShop() {
+  const md = P.arena.medals | 0, best = arenaBest(), items = [];
+  const buy = (id, n, cost) => { if ((P.arena.medals | 0) < cost) { sfx.error(); toast('Not enough Arena Medals', '#ff9a9a'); return; } P.arena.medals -= cost; announce(R.grant(P, { items: [id + '*' + n] }, ST), 'Bought with Arena Medals'); openArenaShop(); };
+  for (const [id, n, cost] of AR.MEDAL_SHOP) { const it = ITEMS[id]; if (it) items.push({ label: `${n > 1 ? n + ' × ' : ''}${it.name}`, desc: `${cost} medals`, btn: 'Buy', enabled: md >= cost, fn: () => buy(id, n, cost) }); }
+  const owned = (id) => R.countItem ? R.countItem(P, id) > 0 : false;
+  const missed = AR.MILESTONES.filter((m) => m.s <= best && ITEMS[m.id] && !owned(m.id) && !Object.values(P.equip || {}).some((e) => e && e.id === m.id));
+  if (missed.length) items.push({ label: 'Arena gear you passed', head: true });
+  for (const m of missed) { const it = ITEMS[m.id], cost = AR.MILESTONE_PRICE(m.s); items.push({ label: it.name, desc: `Stage ${m.s} prize · level ${it.lvl} · ${cost} medals`, btn: 'Buy', enabled: md >= cost, fn: () => buy(m.id, 1, cost) }); }
+  openMenu(`Medal shop — ${md} Arena Medals`, items, 'Arena Medals: 1 per stage won, 3 per champion, 10 per showcase boss, +3 for every 10 wins in a row.');
 }
-function pvpReceive(d, from) {
-  const o = others.get(from) || others.get(String(from));
-  if (!arenaFight() || !o || !inArena(o.pos) || (o.lv || 1) < ARENA_LVL) return; // only inside the arena, between level 30+ heroes
-  pvpLastFrom = from;
-  hurtPlayer(clamp(num(d.d), 0, P.maxHp * 0.35), { x: num(d.x), z: num(d.z) }, ELEM_ORDER[d.e], '');
+function arenaStart(s) {
+  if (arena.run || P.down || mode !== 'play') return;
+  const pt = net.party, ids = [String(net.id)];
+  if (pt && Array.isArray(pt.members)) for (const m of pt.members) { const o = String(m) === String(net.id) ? null : findOther(m); if (o && (o.lv || 1) >= ARENA_LVL && !o.gm) ids.push(String(o.pid)); }
+  const r = { id: String(net.id) + ':' + Date.now().toString(36), host: String(net.id), ids, s: clamp(s | 0, 1, AR.MAX_STAGE) };
+  if (ids.length > 1) net.sendTo('party', { t: 'arena', k: 'go', r: r.id, s: r.s, h: r.host, ids });
+  arenaEnter(r);
 }
-function arenaKO() {
-  const a = arenaOf_(), by = pvpLastFrom != null ? (others.get(pvpLastFrom) || others.get(String(pvpLastFrom))) : null;
-  P.arena = P.arena || { w: 0, l: 0 }; P.arena.l++;
-  if (pvpLastFrom != null) net.sendTo(pvpLastFrom, { t: 'pvpko', n: P.name });
-  P.hp = P.maxHp; P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
-  if (a && a.gate) teleport(a.gate[0], a.gate[1] + 0.2, a.gate[2]);
-  P.safeT = 3; flash(); stinger('death');
-  banner('Defeated!', by ? `${by.name} wins this round. No coins lost: try again!` : 'No coins lost: try again!');
-  netEventAll({ t: 'arena', w: by ? by.name : '', l: P.name });
-  pvpLastFrom = null; saveGame();
+function arenaEnter(r) {
+  const A = AA(); if (!A) return;
+  closeModal(); if (UI.isOpen()) UI.close(); if (P.riding) dismount();
+  arena.run = { id: r.id, host: String(r.host), ids: new Set(r.ids.map(String)), s: r.s, first: r.s, cleared: 0, won: new Set(), phase: 'intro', t: 6, boss: null, lost: 0, gone: 0 };
+  const i = Math.max(0, r.ids.map(String).indexOf(String(net.id))), sp = A.spots[i % A.spots.length];
+  flash(); teleport(sp[0], sp[1] + 0.3, sp[2]); P.yaw = Math.atan2(sp[0] - A.x, sp[2] - A.z); // face the middle of the stage
+  P.hp = P.maxHp; P.safeT = 4; P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0; resetSurvival();
+  show('bLeaveArena', true); sfx.boss(); stinger('quest');
+  banner('Battle Arena', `${AR.stage(r.s).bandName} · stage ${r.s} is coming…`);
 }
-function netEventAll(ev) { net.send(ev); arenaNews(ev); }
-function arenaNews(ev) { if (inArena(P.pos) || (arenaOf_() && P.pos.distanceTo(_b.set(arenaOf_().x, P.pos.y, arenaOf_().z)) < 40)) toast(ev.w ? `Arena: ${ev.w} defeated ${ev.l}!` : `Arena: ${ev.l} was defeated`, '#ffb070'); }
-function arenaWin(d) {
-  P.arena = P.arena || { w: 0, l: 0 }; P.arena.w++;
-  banner('Victory!', `You defeated ${String(d.n || 'a hero').slice(0, 16)} in the arena`); stinger('quest'); sfx.level();
-  fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.4, 0xffd75e, 20); saveGame();
+// the host announces each stage; everyone shows it
+function arenaIntro() {
+  const r = arena.run; r.phase = 'intro'; r.t = 5; r.boss = null;
+  net.sendTo('party', { t: 'arena', k: 'stage', r: r.id, s: r.s }); arenaStageMsg(r.s);
 }
-function updateArena() {
-  const a = arenaOf_(); if (!a || mode !== 'play') return;
-  const inA = inArena(P.pos);
-  if (inA && P.level < ARENA_LVL) { // the sand is for level 30+ heroes only
-    if (arenaOut) { P.pos.copy(arenaOut); P.vel.x = P.vel.z = 0; } else if (a.gate) teleport(a.gate[0], a.gate[1] + 0.2, a.gate[2]);
-    if (time > pvpMsgT) { pvpMsgT = time + 4; toast(`The arena master blocks the way: "Come back at level ${ARENA_LVL}, young hero!"`, '#ffb070'); }
+function arenaStageMsg(s) {
+  const st = AR.stage(s);
+  if (st.kind === 'showcase') banner(`STAGE ${s}`, `${st.name.split(',')[0]} is coming! Power ×${AR.powerTxt(s)}`);
+  else if (st.kind === 'champion') banner(`CHAMPION · STAGE ${s}`, `${st.name} · Power ×${AR.powerTxt(s)}`);
+  else banner(`Stage ${s}`, `${st.name.split(',')[0]} · Power ×${AR.powerTxt(s)}`);
+  sfx.boss();
+}
+function arenaSpawn() {
+  const r = arena.run, A = AA(), st = AR.stage(r.s), def = mobDef(AR.ARENA_Z, st.code); if (!A || !def) return;
+  const n = 1 + arenaMates().length, y = A.y + (def.fly || def.swim ? 3 : 0.05);
+  const m = makeMob(AR.ARENA_Z, st.code, A.x, y, A.z, true, net.id + ':ab' + (++mobSeq), null, { lvl: st.lvl, hpMul: st.hpMul * AR.partyHp(n) });
+  m.dmg *= st.M; m.pw = st.M; m.stage = r.s; m.home.set(A.x, y, A.z); m.aggro = true; m.xp = 0; m.coins = 0;
+  r.boss = m.id; r.phase = 'fight'; r.lost = 0;
+  fx.ritual('bossArrive', { pos: m.pos, r: 8, color: def.accent }); sfx.boss(); shake = Math.max(shake, 0.6);
+  bannerAll(st.name.split(',')[0] + (st.kind === 'champion' ? ' the Champion' : '') + ' enters!', `Stage ${r.s} · Power ×${AR.powerTxt(r.s)}`);
+}
+// a kill in the arena (from any client): helper monsters give a little, a boss clears the stage
+function arenaCredit(ev) {
+  const r = arena.run; if (!r || !inArenaVol()) return;
+  if ((+ev.k || 0) < AR.BOSS_CODE) {
+    const lv = AR.bossLevel(r.s), st = R.mobStats(lv, {}, 'mob');
+    spillCoins(new V3(+ev.x || P.pos.x, (+ev.y || P.pos.y) + 1, +ev.zz || P.pos.z), Math.round(st.coins * 1.5)); gainXp(st.xp * 0.5);
     return;
   }
-  if (!inA) (arenaOut || (arenaOut = new V3())).copy(P.pos);
-  if (inA && !arenaWas) { banner('The Arena', 'Other heroes on the sand can attack you, and you them!'); sfx.boss(); if (P.riding) dismount(); }
-  else if (!inA && arenaWas) toast('You left the arena. You are safe again.', '#9fe0ff');
-  arenaWas = inA;
+  arenaCleared(clamp(num(ev.s, r.s) | 0, 1, AR.MAX_STAGE), ev);
 }
-function openArenaMaster(n) {
-  const rec = P.arena || { w: 0, l: 0 };
-  say(n.name, P.level < ARENA_LVL
-    ? ['Welcome to the Valley Arena, where heroes test their skill against each other!', `The sand is only for heroes of level ${ARENA_LVL} or more. You are level ${P.level}. Keep training!`]
-    : ['Welcome back, champion!', 'Step onto the sand to fight. Any hero of level 30 or more inside the ring can attack you, and you them.', 'If you are defeated, you wake at the gate with full health. You lose no coins and no items.', `Your record: ${rec.w} ${rec.w === 1 ? 'win' : 'wins'} and ${rec.l} ${rec.l === 1 ? 'loss' : 'losses'}.`]);
+function arenaCleared(s, ev) {
+  const r = arena.run; if (!r || r.won.has(s)) return; r.won.add(s);
+  const first = s > arenaBest(); r.cleared++;
+  const g = AR.reward(s, first, r.cleared), st = AR.stage(s);
+  P.arena.w = (P.arena.w | 0) + 1; if (first) P.arena.best = s; P.arena.medals = (P.arena.medals | 0) + g.medals;
+  const items = g.items.map(([id, n]) => id + '*' + n); if (g.potions) items.push('HEAL*' + g.potions); items.push(...g.gear);
+  const res = R.grant(P, { coins: g.coins, xp: g.xp, items }, ST);
+  res.lines.push(`+${g.medals} Arena Medal${g.medals > 1 ? 's' : ''}`);
+  if (P.down) { P.down = false; show('downed', false); P.hp = Math.round(P.maxHp * 0.5); P.safeT = 3; toast('The crowd cheers you back on your feet!', '#7dff8a'); }
+  else P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.3);
+  sfx.level(); victoryMusic(); fx.pillar(+ev.x || P.pos.x, +ev.y || P.pos.y, +ev.zz || P.pos.z, 3, 0xffd75e, 30); stinger('quest');
+  banner(s >= AR.MAX_STAGE ? 'ARENA LEGEND!' : `Stage ${s} cleared!`, s >= AR.MAX_STAGE ? 'You beat all 150 stages of the Battle Arena!' : first ? 'A new best!' : `${r.cleared} in a row`);
+  announce(res, st.kind === 'regular' ? 'Arena prize!' : 'Big arena prize!');
+  if (g.gear.length) later(1.2, () => toast(`Arena gear won: ${g.gear.map((id) => ITEMS[id] ? ITEMS[id].name : id).join(', ')}! Look in your bag.`, '#ffd75e'));
+  if (r.cleared >= 2) later(2.4, () => toast(`Arena Fervor: +${Math.round(AR.fervor(r.cleared) * 100)}% damage while your streak lasts`, '#ffb070'));
+  if (r.host === String(net.id)) {
+    for (const m of mobs.slice()) if (m.mine && m.zone === AR.ARENA_Z) { fx.burst(_b.set(m.pos.x, m.pos.y + m.h / 2, m.pos.z), m.def.color, 12, 4); removeMob(m); }
+    r.phase = s >= AR.MAX_STAGE ? 'done' : 'break'; r.t = s >= AR.MAX_STAGE ? 12 : AR.BREAK_S;
+  }
+  if (s >= AR.MAX_STAGE) later(12, () => { if (arena.run === r) arenaExit('won'); });
+  saveGame();
 }
+function arenaWipe() {
+  const r = arena.run; if (!r) return;
+  net.sendTo('party', { t: 'arena', k: 'wipe', r: r.id }); arenaExit('wipe');
+}
+// leave the arena: everyone in the run ends here sooner or later (all down, left, the host left, all 150 beaten)
+function arenaExit(why) {
+  const r = arena.run; if (!r) return; arena.run = null;
+  if (r.host === String(net.id)) {
+    for (const m of mobs.slice()) if (m.mine && m.zone === AR.ARENA_Z) removeMob(m);
+    if (why !== 'wipe') net.sendTo('party', { t: 'arena', k: 'end', r: r.id });
+  }
+  P.down = false; show('downed', false); P.hp = P.maxHp; P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0; resetSurvival();
+  show('bLeaveArena', false); arena.leaveT = 0;
+  arenaToCity();
+  const best = arenaBest(), reached = r.won.size ? Math.max(...r.won) : 0;
+  if (why === 'wipe') { banner('Defeated!', reached ? `You won ${r.won.size} stage${r.won.size > 1 ? 's' : ''} this time. Your best: stage ${best}` : `Try again! Your best: stage ${best}`); stinger('death'); }
+  else if (why === 'host') toast('Your party leader left the arena, so the fight is over. You keep everything you won!', '#ffb070');
+  else if (why === 'won') { banner('Arena Legend', 'All 150 stages beaten!'); stinger('quest'); }
+  else toast(reached ? `You left the arena after ${r.won.size} win${r.won.size > 1 ? 's' : ''}. Your best: stage ${best}` : 'You left the arena.', '#9fe0ff');
+  saveGame();
+}
+function arenaToCity() {
+  const g = world.city && world.city.arena && world.city.arena.gate;
+  if (g) teleport(g[0], g[1] + 0.2, g[2]); else { const h = homeSpot(); teleport(h.x, h.y, h.z); }
+  P.safeT = 3; flash();
+}
+function arenaNet(d, from) {
+  const k = d.k;
+  if (k === 'go') {
+    const pt = net.party; if (!pt || String(pt.leader) !== String(from) || String(d.h) !== String(from)) return;
+    if (!Array.isArray(d.ids) || !d.ids.map(String).includes(String(net.id)) || typeof d.r !== 'string') return;
+    if (arena.run || mode !== 'play' || P.level < ARENA_LVL || P.down) return;
+    const o = findOther(from); toast(`${o && o.name ? o.name : 'Your party leader'} takes the party into the Battle Arena!`, '#ffd75e');
+    arenaEnter({ id: d.r.slice(0, 40), host: String(from), ids: d.ids.slice(0, 5).map(String), s: clamp(num(d.s, 1) | 0, 1, AR.MAX_STAGE) });
+    return;
+  }
+  const r = arena.run; if (!r || d.r !== r.id) return;
+  if (k === 'stage' && String(from) === r.host) { r.s = clamp(num(d.s, r.s) | 0, 1, AR.MAX_STAGE); arenaStageMsg(r.s); }
+  else if (k === 'wipe' && r.ids.has(String(from))) arenaExit('wipe');
+  else if (k === 'end' && String(from) === r.host) arenaExit('host');
+}
+let arenaKickT = 0;
+function arenaTick(dt) {
+  if (mode !== 'play') return;
+  const r = arena.run, A = AA();
+  if (!r) { // nobody stays on the stage without a fight (a stray flight, an old save)
+    if (A && inArenaVol() && !account.test && time > arenaKickT) { arenaKickT = time + 2; arenaToCity(); toast('Only the Arena Master in Valley City can send you to the Battle Arena.', '#ffb070'); }
+    return;
+  }
+  if (A && !P.down && (P.pos.y < A.y - 8 || !inArenaVol())) { // fell off, or was carried out: back onto the stage
+    const sp = A.spots[0]; teleport(sp[0], sp[1] + 0.3, sp[2]); P.safeT = 2; toast('The arena pulls you back onto the stage!', '#9fe0ff');
+  }
+  if (arena.leaveT > 0) arena.leaveT -= dt;
+  if (r.host !== String(net.id)) { // the host runs the stages: without them the fight is over
+    const h = findOther(r.host);
+    r.gone = h && inArenaVol(h.pos) ? 0 : r.gone + dt; if (r.gone > 8) { arenaExit('host'); return; }
+  }
+  if (P.down && !arenaMates().some((o) => !o.down)) { arenaWipe(); return; }
+  if (r.host !== String(net.id)) return;
+  r.t -= dt;
+  if (r.phase === 'intro' && r.t <= 0) arenaSpawn();
+  else if (r.phase === 'fight' && !mobById.get(r.boss)) { r.lost += dt; if (r.lost > 3) arenaIntro(); } // the boss went missing: call the stage again
+  else if (r.phase === 'break' && r.t <= 0) { r.s = Math.min(AR.MAX_STAGE, r.s + 1); arenaIntro(); }
+}
+function arenaLeaveTap() {
+  if (!arena.run) return;
+  if (arena.leaveT <= 0) { arena.leaveT = 3; toast(arena.run.host === String(net.id) && arena.run.ids.size > 1 ? 'Tap again to leave. You lead, so the fight ends for your whole party.' : 'Tap again to leave the arena.', '#ffd75e'); return; }
+  arenaExit('leave');
+}
+onTap('bLeaveArena', arenaLeaveTap);
 
 // ------------------------------------------------------------ beginner training: the city gates stay shut until it is done
 const gateIdx = quest.findIndex((q) => q.id === 'firstHunt');
@@ -5122,7 +5254,7 @@ function frame(now) {
   }
 
   // ---- play
-  updatePlayer(dt); updateGate(); updateArena(); gmPendingCheck(); newsCheck();
+  updatePlayer(dt); updateGate(); arenaTick(dt); gmPendingCheck(); newsCheck();
   spawnMobs(dt); updateArenas(); updateRift(dt); updateVaults(dt);
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
@@ -5193,15 +5325,15 @@ function mobInfo(zone, code) {
     night: !!def.night, desc: def.desc || '' };
 }
 const bookKey = (m) => m.zone + ':' + m.code;
-function bookSee(m) { if (m.kind === 'totem' || m.kind === 'avatar' || m.kind === 'rift') return; const k = bookKey(m); if (!(k in P.book)) { P.book[k] = 0; if (UI.badges) UI.badges(); } }
-function bookKill(zone, code) { const k = zone + ':' + code; P.book[k] = (P.book[k] || 0) + 1; }
+function bookSee(m) { if (m.zone === AR.ARENA_Z || m.kind === 'totem' || m.kind === 'avatar' || m.kind === 'rift') return; const k = bookKey(m); if (!(k in P.book)) { P.book[k] = 0; if (UI.badges) UI.badges(); } }
+function bookKill(zone, code) { if (zone === AR.ARENA_Z) return; const k = zone + ':' + code; P.book[k] = (P.book[k] || 0) + 1; }
 
 // ---- monster name plates: name, level and a health bar over monsters you are fighting
 const PLATE_MAX = 6;
 const plateBgMat = new THREE.SpriteMaterial({ color: 0x10131f, depthTest: false, transparent: true, opacity: 0.85 });
 function makePlate(m) {
   const g = new THREE.Group(), short = m.def.name.split(',')[0], hot = m.lvl >= P.level + 5 ? '#ff8a7a' : m.lvl <= P.level - 6 ? '#b8c0d0' : '#ffffff';
-  const tag = nameSprite(`Lv ${m.lvl}  ${short}`, m.kind === 'mini' ? '#ffd75e' : hot); tag.position.y = 0.32; tag.renderOrder = 999;
+  const tag = nameSprite(m.zone === AR.ARENA_Z && arena.run ? `${m.kind === 'arena' ? 'Stage ' + arena.run.s : 'Lv ' + m.lvl}  ${short}` : `Lv ${m.lvl}  ${short}`, m.kind === 'mini' ? '#ffd75e' : hot); tag.position.y = 0.32; tag.renderOrder = 999;
   if (tag.material) tag.material.depthTest = false;
   const bg = new THREE.Sprite(plateBgMat); bg.scale.set(1.3, 0.16, 1); bg.renderOrder = 998;
   const fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: m.kind === 'mini' ? 0xffb030 : 0xe8473a, depthTest: false })); fill.center.set(0, 0.5); fill.position.x = -0.62; fill.scale.set(1.24, 0.1, 1); fill.renderOrder = 999;
@@ -5646,7 +5778,7 @@ function royalInteract(add) {
 setInterval(() => { if (mode === 'play') net.tick(0.2, netState, onNetEvents); }, 200);
 buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
-window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
+window.AOD = { arena, AR, arenaStart, arenaExit, arenaSpawn, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;

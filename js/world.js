@@ -536,7 +536,7 @@ const CITY_X = VILLAGE[0], CITY_Z = VILLAGE[1];
 const C_WALL0 = 66, C_WALL1 = 70, C_MOAT0 = 72, C_MOAT1 = 83, C_R = 85; // wall band, moat band, outer edge
 const MOAT_PROF = [25, 24, 23, 22, 21, 21, 21, 22, 23, 24, 25], MOAT_LVL = 23; // terraced banks: you can always climb out
 const C_GATES = [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]];
-// the PvP arena (south-west quarter): centre offset from the city centre, fightable floor radius, outer radius
+// the Battle Arena gate: the old round arena in the south-west quarter, where the Arena Master stands: centre offset from the city centre, fightable floor radius, outer radius
 const C_ARENA = [-40, 25], ARENA_R = 9, ARENA_OUT = 13;
 function octD(dx, dz) { const a = dx < 0 ? -dx : dx, b = dz < 0 ? -dz : dz; return Math.max(a, b, (a + b) * Math.SQRT1_2); }
 // true inside the city's outer edge (wall, moat and bridges included)
@@ -1309,6 +1309,49 @@ function skyGeo(x, y, z) {
 // ---- Magma Heart: a domed chamber deep under the volcano (floor y 7, ceiling 14-21) with a lava moat, lava streams and
 // lava falls around a raised titan ring. The only way in is a passage from the volcano's east foot that is flooded with
 // lava for ~24 blocks.
+// ---- Battle Arena: a sealed round stage far above the void sea in the south-east corner. Heroes only get here through
+// the Arena Master in Valley City (main.js teleports them in), so it plays like a dimension of its own: main.js gives it
+// its own sky and fog, which hide the world below. R: fight radius (the stage disc), S: outer edge of the stands.
+export const SP_AR = { x: 1220.5, z: 1220.5, R: 32, F: 58, S: 40 };
+const AR_SEATS = [B.WOOL_RED, B.WOOL_BLUE, B.WOOL_YELLOW, B.WOOL_PURPLE];
+function arenaGeo(x, y, z) {
+  const A = SP_AR, F = A.F, dx = x + 0.5 - A.x, dz = z + 0.5 - A.z, d = Math.hypot(dx, dz);
+  if (d >= A.S + 0.5 || y < F - 5 || y > F + 9) return -1;
+  if (d < A.R) { // the stage: marble with slate spokes, gold rings and the boss gate in the middle
+    if (y > F) return -1;
+    if (y === F) {
+      if (d < 2.5) return B.RUNE_PLATE;
+      if (d < 3.5 || Math.abs(d - 12) < 0.5 || Math.abs(d - 24) < 0.5) return B.GOLD;
+      if (Math.abs(dx) < 0.6 || Math.abs(dz) < 0.6 || Math.abs(Math.abs(dx) - Math.abs(dz)) < 0.8) return B.SLATE;
+      if (d > A.R - 1.2) return B.BRICK;
+      return B.MARBLE;
+    }
+    if (y >= F - 3) return B.STONE;
+    if (y === F - 4 && d < A.R - 2) return hash2(x, z, 171) < 0.5 ? B.CLOUD : B.OBSIDIAN;
+    return -1;
+  }
+  // the rim: a low fence with eight lantern pillars, then the stands rising in four colours, then a high outer wall
+  const a = Math.atan2(dz, dx), sec = ((a / (Math.PI / 4)) + 8.5 | 0) % 8;
+  if (d < A.R + 1) {
+    const ca = sec * Math.PI / 4 - Math.PI, px = A.x + Math.cos(ca) * (A.R + 0.5), pz = A.z + Math.sin(ca) * (A.R + 0.5);
+    const pillar = Math.hypot(x + 0.5 - px, z + 0.5 - pz) < 1.1;
+    if (y === F + 6 && pillar) return B.LANTERN;
+    if (y > F && y <= F + 5 && pillar) return B.BRICK;
+    if (y === F + 1) return B.FENCE;
+    if (y > F) return -1;
+    return y >= F - 3 ? B.STONE : -1;
+  }
+  const step = Math.min(4, Math.floor((d - A.R - 1) / 1.4)), top = F + 1 + step;
+  if (d >= A.S - 1) { // outer wall with banners between lanterns
+    if (y > F + 8) return -1;
+    if (y === F + 8) return Math.abs((a * 20) | 0) % 5 === 0 ? B.LANTERN : B.BRICK;
+    if (y >= F + 5 && y <= F + 7 && (((a * 40) | 0) & 7) === 0) return AR_SEATS[sec & 3];
+    return y >= F - 4 ? B.BRICK : -1;
+  }
+  if (y > top) return -1;
+  if (y === top) return (Math.round(d * 1.2) & 1) ? AR_SEATS[sec & 3] : B.SANDSTONE;
+  return y >= F - 4 + step ? B.SANDSTONE : -1;
+}
 const SP_MG = { x: 360.5, z: 1165.5, R: 28, F: 7, tr: 1.6, ys: 1.35, sh: 2.6, lava0: 6.5, lava1: 31 };
 const MG_PATH = mkPath([[424.5, 29.5, 1165.5], [414.5, 25.5, 1165.5], [393.5, 12, 1165.5], [382.5, 10.2, 1165.5]], SP_MG.ys, 6);
 const MG_FALLS = [60, 180, 300], MG_BRIDGES = [0, 120, 240];
@@ -1820,7 +1863,7 @@ export class World {
       set(rx - 4, y, rz - 2, B.FENCE); set(rx - 4, y + 1, rz - 2, B.DUMMY);
     });
   }
-  // PvP arena: an open round sand floor (radius ARENA_R) behind a low barrier, two tiers of stands, an outer wall with
+  // the city arena (the Battle Arena's gate since 2.4; heroes no longer fight each other here): an open round sand floor (radius ARENA_R) behind a low barrier, two tiers of stands, an outer wall with
   // banners and lanterns, and one gated entrance on the east side
   buildPvpArena(cx, cz, y, add) {
     const ax = cx + C_ARENA[0], az = cz + C_ARENA[1], RO = ARENA_OUT;
@@ -2803,6 +2846,14 @@ export class World {
     });
 
     this.special = { abyss: ab, sky, magma: mg };
+    // -- Battle Arena (a stage of its own, see SP_AR)
+    {
+      const A = SP_AR;
+      stamp(A.x - A.S - 1, A.z - A.S - 1, A.x + A.S + 1, A.z + A.S + 1, A.F - 5, A.F + 9, arenaGeo, null);
+      const spots = []; for (let k = 0; k < 5; k++) { const [x, z] = ringAt(A, 90 + (k - 2) * 24, 18); spots.push([x, A.F + 1, z]); }
+      this.special.arena = { zone: -1, name: 'Battle Arena', x: A.x, z: A.z, r: A.R, y: A.F + 1, spots, center: [A.x, A.F + 1, A.z] };
+    }
+
   }
 
   // 'abyss' | 'sky' | 'magma' | null: inside one of the special areas (walls, floors and tunnels included). Digging and
@@ -2811,6 +2862,7 @@ export class World {
   specialAt(x, y, z) {
     x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
     if (y >= SKY_Y0 && Math.hypot(x + 0.5 - SP_SKY.x, z + 0.5 - SP_SKY.z) < SP_SKY.R) return 'sky';
+    if (x > 1170 && z > 1170 && y >= SP_AR.F - 10 && Math.hypot(x + 0.5 - SP_AR.x, z + 0.5 - SP_AR.z) < SP_AR.S + 3) return 'arena';
     if (z > 1100 && abyssGeo(x, y, z) >= 0) return 'abyss';
     if (x < 440 && z > 1100 && magmaGeo(x, y, z) >= 0) return 'magma';
     return null;

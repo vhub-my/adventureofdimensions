@@ -3,6 +3,22 @@
 
 export const CHANGELOG = [
   {
+    v: '2.4', date: '11 Dec 2026', title: 'The Battle Arena',
+    items: [
+      'The Valley City arena is now the gate to the Battle Arena: a great round stage in a dimension of its own. Talk to Arena Master Brutus (level 30 and up).',
+      'Go alone or bring your party: only the party leader can start, and the whole party is pulled in together.',
+      '150 stages of bosses that keep getting stronger: dragons, dinosaurs, sky and sea giants, robots, aliens, bugs, mythic beasts, elementals, candy and toy monsters, and a grand final boss at stage 150. They are 5 times stronger than a normal boss at stage 1 and 20 times stronger at stage 150.',
+      'One hit can never take more than about a third of your health, so watch the red warning circles and keep rolling!',
+      'Every stage you win gives coins, XP, smith ores (copper, then iron, silver, gold and void ore) and Arena Medals. Champions every 10 stages and showcase bosses at 25, 50, 75, 100, 125 and 150 give more, plus special helmets, masks, boots and charms the first time.',
+      'Win streak: every win in a row gives your party +3% damage, up to +30%. Every 5 wins in a row brings extra potions and ore.',
+      'If everyone in your party falls, you all wake up back in the city. You never lose coins in the arena. A fallen hero gets up again when the boss falls.',
+      'Cleared stage 10, 20, 30…? Next time you can start right after it.',
+      'Spend Arena Medals at the Arena Master on ores, elixirs, Phoenix Feathers and any arena gear you missed.',
+      'Heroes no longer fight each other in the city arena.',
+      'Parties can now have up to 5 heroes.',
+    ],
+  },
+  {
     v: '2.3', date: '11 Dec 2026', title: 'Fairer parties',
     items: [
       'Phone went to sleep? You now keep your place in the party for over two minutes (friends see you as "away"), instead of dropping out after a few seconds.',

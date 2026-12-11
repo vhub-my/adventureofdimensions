@@ -367,15 +367,15 @@ body.touch #elemBtn.switch::after { left: 50%; right: auto; bottom: calc(100% + 
 .qb .upg { position: absolute; top: -7px; left: -7px; width: 20px; height: 20px; border-radius: 50%; background: #2fbf55; color: #fff; border: 2px solid #fff; font: 900 11px/16px sans-serif; text-align: center; font-style: normal; display: none; box-shadow: 0 0 8px #2fbf55; pointer-events: none; }
 .qb .upg.on { display: block; animation: dotPulse 1.1s ease-in-out infinite; }
 .best-btn.glow { animation: ebPulse 0.9s ease-in-out infinite; }
-#bLeaveCastle { position: fixed; z-index: 84; right: calc(8px + var(--sr)); top: calc(144px + var(--st)); min-width: 132px; padding: 4px 10px; white-space: nowrap; text-align: center; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.92); color: #fff; font: 800 14px/1.1 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; } #bLeaveCastle.hidden { display: none; }
+#bLeaveCastle, #bLeaveArena { position: fixed; z-index: 84; right: calc(8px + var(--sr)); top: calc(144px + var(--st)); min-width: 132px; padding: 4px 10px; white-space: nowrap; text-align: center; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.92); color: #fff; font: 800 14px/1.1 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; } #bLeaveCastle.hidden, #bLeaveArena.hidden { display: none; }
 #coach { position: relative; margin-top: 6px; display: flex; align-items: center; gap: 6px; width: min(370px, 44vw); padding: 5px 6px 5px 8px; border-radius: 10px; background: rgba(10,13,28,.9); border: 2px solid var(--gold); color: #fff; pointer-events: auto; box-shadow: 0 0 0 2px #000, 0 3px 10px rgba(0,0,0,.45); animation: tipIn .3s; }
 #coach.hidden { display: none; }
 #coach .ci { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #10131f; font: 900 15px/26px sans-serif; text-align: center; }
 #coach .ct { flex: 1; min-width: 0; font-size: 12px; line-height: 1.2; } #coach .ct b { display: block; color: var(--gold); font-size: 13px; } #coach .ct small { display: block; font-size: 11.5px; color: #e8ecff; }
 #coach button { flex: none; min-height: 0; padding: 5px 8px; font-size: 12px; border-radius: 7px; pointer-events: auto; } #coachGo { background: #2f8a4a; } #coachX { background: #3a4060; padding: 5px 7px; }
 .coach-pulse { animation: ebPulse 0.8s ease-in-out infinite !important; outline: 3px solid var(--gold); outline-offset: 2px; }
-body.touch:has(#bLeaveCastle:not(.hidden)) #toasts { top: calc(160px + var(--st)); }
-body.touch #bLeaveCastle { top: calc(111px + var(--st)); width: auto; min-width: 84px; min-height: 42px; padding: 0 12px; font-size: 14px; }
+body.touch:has(#bLeaveCastle:not(.hidden)) #toasts, body.touch:has(#bLeaveArena:not(.hidden)) #toasts { top: calc(160px + var(--st)); }
+body.touch #bLeaveCastle, body.touch #bLeaveArena { top: calc(111px + var(--st)); width: auto; min-width: 84px; min-height: 42px; padding: 0 12px; font-size: 14px; }
 /* ---- the tour (js/tour.js): a bouncing gold arrow under / over the button to tap, with a bubble */
 #tour { position: fixed; z-index: 200; width: 0; height: 0; pointer-events: none; }
 #tour.hidden { display: none; }
@@ -1008,7 +1008,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/activities.js": "./js/activities.js?v=dev", "./js/news.js": "./js/news.js?v=dev", "./js/horizon.js": "./js/horizon.js?v=dev", "./js/gm.js": "./js/gm.js?v=dev", "./js/gmtools.js": "./js/gmtools.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev", "./js/gamemenu.js": "./js/gamemenu.js?v=dev",
       "./js/levelaura.js": "./js/levelaura.js?v=dev", "./js/arguide.js": "./js/arguide.js?v=dev",
       "./js/coach.js": "./js/coach.js?v=dev",
-      "./js/tour.js": "./js/tour.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
+      "./js/tour.js": "./js/tour.js?v=dev", "./js/arena.js": "./js/arena.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
       "./js/wings.js": "./js/wings.js?v=dev", "./js/sfx.js": "./js/sfx.js?v=dev" } }</script>
 </head>
 <body>
@@ -1037,6 +1037,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
     <div id="coach" class="hidden"><span class="ci"></span><span class="ct"><b></b><small></small></span><button id="coachGo">Show me</button><button id="coachX" aria-label="Later">✕</button></div>
     <button id="bUnstuck" class="hidden">⤴ Go home</button>
     <button id="bLeaveCastle" class="hidden">🚪 Leave castle</button>
+    <button id="bLeaveArena" class="hidden">🚪 Leave arena</button>
     <div id="party"></div>
   </div>
   <div id="mini"><canvas id="miniC" width="116" height="116"></canvas><span id="miniTag">Map<kbd>M</kbd></span></div>
