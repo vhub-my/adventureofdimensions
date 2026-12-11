@@ -237,8 +237,9 @@ time spread closed a little); everything else stays inside the targets.
   slower but much safer; Rokh is 1.5x the average at chapter 10.
 - Stormcrown is the easiest titan (0.6 potions); Mawdeep is the hardest (up to 16 potions for an unlucky solo
   player at the guardian's level, 2.6 at the chapter's end).
-- A story-only player (no extras, 60% of the monsters) still falls 5-10 levels behind from chapter 5, with 9-12
-  potions on some guardians, even with catch-up XP. Skipping only side quests is fine.
+- A story-only player (no extras, 60% of the monsters) now meets every guardian 2-3 levels under its level, thanks to
+  story catch-up XP (see "Launch review"). Their guardian fights from chapter 5 are still long (105-150 s, 4-9
+  potions) because they skip the optional temples (no Awakening, no Emblem of Four). Skipping only side quests is fine.
 - Coins are still plentiful later (about 50k left at the end); prices for late shop items could rise if gold
   should matter more. Every crop now sells for a little more than its seed (wheat about 770 coins an hour with all
   8 plots tended non-stop, the others about 400); see `node tools/balance.mjs exploit`. The SP every 8th harvest
@@ -257,10 +258,28 @@ still ends with 7 flags (the same ones as before).
 | guardian rematch | could be called again at once | rests 150 s after a defeat (`BOSS_REMATCH_CD`); the first fight is never blocked | `main.js` `ritualBlock`, `creditKill` |
 | titan quest offered at | Abyss 30, Sky Isles 40, Magma Heart 75 (titans 42 / 52 / 92) | 36 / 46 / 84 | `SIDE` `abyss1`, `sky1`, `magma1` |
 | harvest XP | `6 + grow/12 + 2·level` for every crop: wheat tended non-stop gave 7,500 XP/h at level 10, 23,000 at 50 (more than hunting) | `6 + grow/12 + 2·level·min(1, grow/600)`: about 4,000-4,600 XP/h at level 10 and 7,500-8,500 at 50 for every crop; starfruit unchanged | `rpg.harvest` |
+| story catch-up XP | none (catch-up only on kill XP, up to zone level + 2) | every main-quest step from chapter 2 has a target level `lv` (zone + 3 for the keeper and the hunt, + 4 back at the keeper, + 4 trial, + 6 mini boss, + 10 guardian); a hero below it gets +50% story XP per level short, up to x6 (`rpg.storyXp`, `STORY_CATCH`) | `data.js` `buildQuest`, `rpg.storyXp`, `main.js` `advance` |
 | Old Diggory hunt reward | Miner's Lantern (also Ossie's quest reward) | Vampire Tooth | `MINI_ACC[9]` |
 
 Why the rematch rest: a guardian gives 15 monsters' XP and 35 monsters' coins, plus ore, potions, brews, a 25%
 guardian weapon and a 15% Phoenix Feather. At chapter 9 that is about 3,500 XP and 2,500 coins every 90 s or so of
 ringing the gong, three to four times the XP of hunting and by far the best coins. Mini bosses (240 s) and titans
 (180 s) already rested.
+
+Story catch-up, level at each guardian (hero / guardian; `node tools/balance.mjs players`):
+
+| player | ch5 Granitus | ch6 Gloomfang | ch7 Frostmaw | ch8 Prisma | ch9 Ignarok | ch10 Malgrath |
+|---|---|---|---|---|---|---|
+| story only, before | 42 / 48 (145 s, 9 potions) | 51 / 58 | 60 / 68 | 69 / 78 (137 s) | 78 / 88 (157 s, 12 potions) | 88 / 100 |
+| story only, after | 45 / 48 (142 s, 8) | 55 / 58 | 65 / 68 | 74 / 78 (121 s) | 85 / 88 (149 s, 9) | 97 / 100 |
+| skips side quests, before | 47 / 48 | 56 / 58 | 65 / 68 | 73 / 78 | 82 / 88 | 92 / 100 |
+| skips side quests, after | 48 / 48 | 57 / 58 | 66 / 68 | 76 / 78 | 85 / 88 | 97 / 100 |
+| typical | 50 / 48 | 59 / 58 | 69 / 68 | 78 / 78 | 87 / 88 | 97 / 100 (unchanged) |
+
+The typical and explorer players are unchanged (they are at or above each step's target). Raising the kill catch-up
+margin above zone + 2 was tried and moved the story-only player less than a level while pushing the typical player up
+in chapters 1-2, so it stays at + 2. A hero who joins a party far ahead now also gets the catch-up on the adopted
+steps (a fresh hero adopting up to chapter 9 lands at about level 89 instead of 60). The out-of-combat regeneration
+(about 3%/s after 6 s calm, never near a guardian) is not in the model: it lowers potions between fights, not in
+guardian fights.
 

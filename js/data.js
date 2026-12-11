@@ -665,6 +665,11 @@ export function buildQuest() {
   add({ type: 'mini', zone: 8, i: 0, text: `Defeat ${zs.minis[0].name} at ${zs.minis[0].lair}`, xp: part(8, 0.8), sp: 1 });
   add({ type: 'boss', zone: 8, text: `${zs.boss.arena.text}, then defeat Malgrath, the Void King`, xp: part(8, 1.6), sp: 5, items: ['WG:9'] });
   add({ type: 'jewel', text: 'Claim the Jewel of Dimension' });
+  // story catch-up (rpg.storyXp): the level a hero who plays the chapter normally has when the step is done. A hero below
+  // it gets more story XP, so a player who only follows the quest box still meets each guardian near its level.
+  const LV = { talk: 3, kill: 3, trial: 4, mini: 6, boss: 10 };
+  S.forEach((s, i) => { if (s.ch < 1 || LV[s.type] === undefined) return; const z = STORY[s.ch], back = s.type === 'talk' && S[i - 1] && S[i - 1].type === 'kill';
+    s.lv = zoneLevel(z) + (back ? 4 : LV[s.type]); });
   return S;
 }
 // chapter titles for the quest manager

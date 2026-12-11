@@ -305,6 +305,10 @@ export function calcStats(P) {
 // catch-up: a hero who is behind the monsters of a dimension learns faster from them (+12% xp per level behind, up to
 // x2.5), so a player who skips side quests is never stuck grinding. Heroes at or above the dimension's level get x1.
 export function catchUpXp(P, zone) { return 1 + 0.12 * clamp(zoneLevel(zone) + 2 - P.level, 0, 12.5); }
+// story catch-up: a main-quest step pays up to STORY_CATCH.per more XP for each level the hero is below the step's
+// target level (step.lv, set in buildQuest), up to STORY_CATCH.max levels. Heroes at or above the target get x1.
+export const STORY_CATCH = { per: 0.5, max: 10 };
+export function storyXp(P, s) { return Math.round((s.xp || 0) * (1 + STORY_CATCH.per * clamp((s.lv || 0) - P.level, 0, STORY_CATCH.max))); }
 // adds xp; returns the number of levels gained (each level also grants SP: see spForLevel)
 export function gainXp(P, n) {
   let up = 0; P.xp += Math.max(0, Math.round(n));

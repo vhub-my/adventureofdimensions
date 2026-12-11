@@ -259,7 +259,7 @@ function simulate(hero) {
       addXp(ms.xp, true, 'boss'); P.coins += ms.coins; inc.kills += ms.coins; gear.ore += 5; P._pots = (P._pots || 0) + 3;
     };
     const grantStep = (s) => {
-      if (s.xp) addXp(s.xp, false, 'story');
+      if (s.xp) addXp(R.storyXp ? R.storyXp(P, s) : s.xp, false, 'story');
       if (s.coins) { P.coins += s.coins; inc.quests += s.coins; }
       if (s.sp) P.sp += s.sp;
       for (const tok of s.items || []) {

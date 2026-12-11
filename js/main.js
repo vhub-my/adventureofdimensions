@@ -3417,7 +3417,7 @@ function advance(silent) {
   if (s.type === 'trial' && !P.trials.includes(s.elem)) { const r = R.passTrial(P, s.elem); if (r.elem) toast(`${ELEMENTS[r.elem].name} learned!`, elemCss(r.elem)); }
   const newSkill = s.unlock !== undefined && R.unlockSkill(P, s.unlock) ? s.unlock : -1;
   if (s.pet && !P.pet) later(silent ? 0.1 : 0.6, adoptPet);
-  const g = R.grant(P, s, ST);
+  const g = R.grant(P, s.lv ? { ...s, xp: R.storyXp(P, s) } : s, ST); // behind the chapter's pace: story catch-up XP
   if (!silent) {
     sfx.coin(); stinger(s.type === 'boss' ? 'shard' : 'quest'); toast('Quest complete!', '#ffd75e');
     if (g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0');
