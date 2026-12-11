@@ -170,6 +170,7 @@ export const TIER_COUNT = 10;
 export const tierLevel = (t) => Math.max(1, ZONE_LVL[STORY[t]] - 4); // level needed to equip gear of tier t
 export const ZONE_ELEM = ['none', 'earth', 'fire', 'water', 'wind', 'water', 'wind', 'fire', 'none', 'earth'];
 export const TIER_ELEM = STORY.map((z) => ZONE_ELEM[z]);
+export const GM_BAG_SIZE = 160; // the game master's bag (admin accounts only, see rpg.js setBagSize)
 export const BAG_SIZE = 30, STASH_SIZE = 60, MAX_ENH = 10, ENH_STEP = 0.08, SELL_RATE = 0.4;
 export const STAT_LABEL = { atk: 'Attack', hp: 'Health', def: 'Armour', crit: 'Crit chance', speed: 'Move speed', cdr: 'Cooldowns', lifesteal: 'Lifesteal', xp: 'Bonus XP', coin: 'Bonus coins', regen: 'Health regen' };
 export const STAT_UNIT = { crit: '%', speed: '%', cdr: '%', lifesteal: '%', xp: '%', coin: '%', regen: '/s' };

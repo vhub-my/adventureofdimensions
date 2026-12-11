@@ -8,15 +8,24 @@
 //        prices: {itemId: [price, tier, enhanceable 0|1]} from the game's item table (js/data.js ITEMS), used
 //        for net worth = coins + bag + storage + equipment (price × count + coins spent at the smith on +N).
 //   {a:'gm_player', token, id, prices?} -> {ok, p:{player..., days:[{day, secs, n}] (14), secs60, n60, devices}, log:[...]}
-//   {a:'gm_act', token, id, op, pass?, confirm?} -> {ok, ...} | {err:'denied'|'limit'|'nouser'|'self'|'admin'|'badpass'|'confirm'|'state'}
+//   {a:'gm_act', token, id ('me' = my own account), op, pass?, confirm?} -> {ok, ...} | {err:'denied'|'limit'|'nouser'|'self'|'admin'|'badpass'|'confirm'|'state'}
 //        op: approve | reject (pending only) | suspend | unsuspend | logout | password (GM-set or generated
 //        temporary password, returned once as {pass}) | delete (confirm must equal the account name)
 //        | restore (bak: a backup id from gm_player's p.backups, or 'prev' = the save before the last one; the
 //        current save is kept as a 'restore' backup first, and the game window playing it stops at its next save)
+//        | reset1 (the hero goes back to level 1 as a brand-new character of the same hero, name and Wardrobe style; a
+//        'gmreset' backup is kept first so Restore can undo it; also allowed on the game master's own account)
+//        | tp (x, y?, z: a spot in the world, or near: another account id = that player's spot) -> {ok, now: 1|0}
+//        | heal (heals and revives a player who is in the game) | gift (coins 0-1000000, sp 0-100)
+//        Players in the game get the change at once through their realm (lib.php aod_realm_push, event g:1); for a
+//        player who is not in the game, tp and gift change the stored save instead (now: 0).
+//        Every server-made save change gives the save a new owner starting 'gm' ('gmr' for reset1), so any open game
+//        window of that player gets 'stale' (with by:'gm'|'gmreset') at its next save and reloads the changed hero.
+//   {a:'gm_where', token} -> {ok, list:[{id, pid, user, realm, x, y, z, zn, lv}]}  everyone in the game right now
 
 declare(strict_types=1);
 
-const AOD_GM_ACTS = 60;   // game master changes per 10 minutes
+const AOD_GM_ACTS = 150;  // game master changes per 10 minutes (teleports count too)
 
 // A small summary of a save, kept in users.summ so the player list never has to parse whole saves.
 function aod_summary(array $s): array
@@ -172,16 +181,30 @@ function aod_gm(string $a, array $in, PDO $db): void
             $p['backups'] = aod_backups($db, $id);
             aod_out(['ok' => 1, 'now' => $now, 'today' => $today, 'p' => $p, 'log' => aod_gm_logs($db, $r['name'], 20)]);
         }
+        case 'gm_where': {
+            $list = [];
+            $q = $db->prepare('SELECT name FROM users WHERE id = ?');
+            foreach (aod_realm_players() as $pid => $p) {
+                if (!preg_match('/^p([0-9a-z]{1,12})$/', $pid, $m)) continue;
+                $uid = (int)base_convert($m[1], 36, 10);
+                $q->execute([$uid]);
+                $nm = $q->fetchColumn();
+                if ($nm === false) continue;
+                $list[] = ['id' => $uid, 'pid' => $pid, 'user' => $nm] + $p;
+            }
+            aod_out(['ok' => 1, 'list' => $list]);
+        }
         case 'gm_act': {
             $op = $in['op'] ?? '';
-            if (!in_array($op, ['approve', 'reject', 'suspend', 'unsuspend', 'logout', 'password', 'delete', 'restore'], true)) aod_out(['err' => 'bad']);
+            if (!in_array($op, ['approve', 'reject', 'suspend', 'unsuspend', 'logout', 'password', 'delete', 'restore', 'reset1', 'tp', 'heal', 'gift'], true)) aod_out(['err' => 'bad']);
             if (aod_hits('gm:' . $s['lname'], 600) >= AOD_GM_ACTS) aod_out(['err' => 'limit']);
-            $id = (int)($in['id'] ?? 0);
+            $id = ($in['id'] ?? 0) === 'me' ? (int)$s['id'] : (int)($in['id'] ?? 0);
             $q = $db->prepare('SELECT id, name, lname, status FROM users WHERE id = ?');
             $q->execute([$id]);
             $u = $q->fetch();
             if (!$u) aod_out(['err' => 'nouser']);
-            if ((int)$u['id'] === (int)$s['id'] && $op !== 'logout' && $op !== 'restore') aod_out(['err' => 'self']);
+            if ((int)$u['id'] === (int)$s['id'] && !in_array($op, ['logout', 'restore', 'reset1'], true)) aod_out(['err' => 'self']);
+            if (in_array($op, ['reset1', 'tp', 'heal', 'gift'], true) && $u['status'] !== 'ok') aod_out(['err' => 'state']);
             if (aod_is_admin($u['lname']) && in_array($op, ['suspend', 'delete', 'password', 'reject'], true)) aod_out(['err' => 'admin']);
             aod_hit('gm:' . $s['lname']);
             $out = ['ok' => 1];
@@ -237,8 +260,55 @@ function aod_gm(string $a, array $in, PDO $db): void
                     aod_save_backup($db, $id, 'restore');
                     // a new owner: the game window playing this hero gets 'stale' at its next save and reloads the restored hero
                     $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ?, summ = ?, save_rev = save_rev + 1, save_own = ? WHERE id = ?')
-                        ->execute([$b['save'], time(), $summ, bin2hex(random_bytes(8)), $id]);
+                        ->execute([$b['save'], time(), $summ, 'gm' . bin2hex(random_bytes(8)), $id]);
                     $info = 'from ' . gmdate('Y-m-d H:i', (int)($b['t'] ?? 0)) . ' UTC';
+                    break;
+                }
+                case 'reset1': {
+                    $q = $db->prepare('SELECT save FROM users WHERE id = ?');
+                    $q->execute([$id]);
+                    $sv = json_decode((string)$q->fetchColumn(), true);
+                    if (!is_array($sv) || !is_string($sv['hero'] ?? null) || !preg_match('/^[a-z]{1,16}$/', $sv['hero'])) aod_out(['err' => 'nosave']);
+                    // the game builds the rest (js/main.js: a save with gmReset starts a brand-new hero of this kind)
+                    $fresh = ['v' => 2, 'gmReset' => time(), 'hero' => $sv['hero'], 'name' => is_string($sv['name'] ?? null) ? mb_substr($sv['name'], 0, 24) : $u['name'],
+                        't' => time() * 1000];
+                    if (is_array($sv['styles'] ?? null)) $fresh['styles'] = $sv['styles'];
+                    $info = 'was level ' . (int)($sv['level'] ?? 1);
+                    aod_gm_write_save($db, $id, $fresh, 'gmreset');
+                    $out['now'] = aod_realm_push(aod_pid($id), ['t' => 'gmreset', 'by' => $s['name']], aod_pid((int)$s['id'])) ? 1 : 0;
+                    break;
+                }
+                case 'tp': {
+                    $near = $in['near'] ?? null;
+                    if ($near !== null) {
+                        $at = aod_realm_players()[aod_pid((int)$near)] ?? null;
+                        if (!$at) aod_out(['err' => 'offline']);
+                        [$x, $y, $z] = [$at['x'] + 1.5, $at['y'], $at['z'] + 1.0];
+                        $q = $db->prepare('SELECT name FROM users WHERE id = ?'); $q->execute([(int)$near]);
+                        $info = 'to ' . ($q->fetchColumn() ?: '?');
+                    } else {
+                        $f = fn($v, $lo, $hi, $def) => is_numeric($v) && is_finite((float)$v) ? max($lo, min($hi, round((float)$v, 2))) : $def;
+                        $x = $f($in['x'] ?? null, 1, 1279, null); $z = $f($in['z'] ?? null, 1, 1279, null); $y = $f($in['y'] ?? null, 1, 78, 77);
+                        if ($x === null || $z === null) aod_out(['err' => 'bad']);
+                        $info = 'to ' . round($x) . ', ' . round($z) . (is_string($in['place'] ?? null) ? ' (' . aod_clean_text($in['place'], 40) . ')' : '');
+                    }
+                    $out['now'] = aod_realm_push(aod_pid($id), ['t' => 'gmtp', 'x' => $x, 'y' => $y, 'z' => $z, 'by' => $s['name']], aod_pid((int)$s['id'])) ? 1 : 0;
+                    if (!$out['now'] && !aod_gm_edit_save($db, $id, function (array $sv) use ($x, $y, $z) { $sv['x'] = $x; $sv['y'] = $y; $sv['z'] = $z; return $sv; })) aod_out(['err' => 'nosave']);
+                    if (!$out['now']) $info .= ' (next time they play)';
+                    break;
+                }
+                case 'heal':
+                    if (!aod_realm_push(aod_pid($id), ['t' => 'gmheal', 'by' => $s['name']], aod_pid((int)$s['id']))) aod_out(['err' => 'offline']);
+                    $out['now'] = 1;
+                    break;
+                case 'gift': {
+                    $coins = is_numeric($in['coins'] ?? null) ? max(0, min(1000000, (int)$in['coins'])) : 0;
+                    $sp = is_numeric($in['sp'] ?? null) ? max(0, min(100, (int)$in['sp'])) : 0;
+                    if (!$coins && !$sp) aod_out(['err' => 'bad']);
+                    $info = trim(($coins ? $coins . ' coins ' : '') . ($sp ? $sp . ' SP' : ''));
+                    $out['now'] = aod_realm_push(aod_pid($id), ['t' => 'gmgift', 'coins' => $coins, 'sp' => $sp, 'by' => $s['name']], aod_pid((int)$s['id'])) ? 1 : 0;
+                    if (!$out['now'] && !aod_gm_edit_save($db, $id, function (array $sv) use ($coins, $sp) { $sv['coins'] = (int)($sv['coins'] ?? 0) + $coins; $sv['sp'] = (int)($sv['sp'] ?? 0) + $sp; return $sv; })) aod_out(['err' => 'nosave']);
+                    if (!$out['now']) $info .= ' (next time they play)';
                     break;
                 }
             }
@@ -247,6 +317,36 @@ function aod_gm(string $a, array $in, PDO $db): void
         }
     }
     aod_out(['err' => 'bad']);
+}
+
+// The game master replaces a stored save (reset1, or a change for a player who is not in the game). The old save is
+// kept (save_prev, and a save_bak copy of kind $bak if given) and the save gets a new owner starting 'gm', so a game
+// window still open with the old hero cannot write over it: it gets 'stale' and reloads (see auth.php 'save').
+function aod_gm_write_save(PDO $db, int $id, array $sv, ?string $bak): void
+{
+    $sv['t'] = time() * 1000;
+    $j = json_encode($sv, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $summ = json_encode(aod_summary($sv), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $db->exec('BEGIN IMMEDIATE');
+    try {
+        if ($bak !== null) aod_save_backup($db, $id, $bak);
+        $db->prepare('UPDATE users SET save_prev = save, save_prev_t = save_t, save = ?, save_t = ?, summ = ?, save_rev = save_rev + 1, save_own = ? WHERE id = ?')
+            ->execute([$j, time(), $summ, ($bak === 'gmreset' ? 'gmr' : 'gm') . bin2hex(random_bytes(8)), $id]);
+        $db->exec('COMMIT');
+    } catch (Throwable $e) {
+        try { $db->exec('ROLLBACK'); } catch (Throwable $e2) { /* not in a transaction */ }
+        throw $e;
+    }
+}
+// changes a few fields of a stored save (false when there is none)
+function aod_gm_edit_save(PDO $db, int $id, callable $fn): bool
+{
+    $q = $db->prepare('SELECT save FROM users WHERE id = ?');
+    $q->execute([$id]);
+    $sv = json_decode((string)$q->fetchColumn(), true);
+    if (!is_array($sv) || ($sv['v'] ?? 0) !== 2) return false;
+    aod_gm_write_save($db, $id, $fn($sv), null);
+    return true;
 }
 
 // the copies of a hero the game master can go back to: save_bak rows (newest first) and the save before the last one

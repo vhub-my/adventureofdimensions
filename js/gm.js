@@ -3,7 +3,12 @@
 // approve / suspend / reset password / sign out / delete) and game-wide analytics (level bands, where players
 // are stuck in the story, session length). Data comes from auth.php gm_overview / gm_player / gm_act
 // (server/gm.php); the server checks the game master session on every call.
-// initGM(H): H = { UI, account, ITEMS, HEROES, quest: () => ({ steps, chapters }), sfx(name), toast(msg, colour) }
+// Game master powers on a player's page: bring them here, go to them, send them to a map spot / waystone / another
+// player, heal or revive, give coins and skill points, reset their hero to level 1 (server/gm.php 'tp', 'heal', 'gift',
+// 'reset1'; the server sends the command to the player's game, see lib.php aod_realm_push).
+// initGM(H): H = { UI, account, ITEMS, HEROES, quest: () => ({ steps, chapters }), sfx(name), toast(msg, colour),
+//   me() -> {x, y, z}, where() -> [{id, pid, user, realm, x, y, z, zn, lv}] | null, goTo(p), waystones() -> [{name, zone, x, y, z}],
+//   pickMap(text, fn(x, z)), resetMine() }
 // returns { open() }.
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -84,6 +89,10 @@ table.gm-t { border-collapse: separate; border-spacing: 0; font-size: 12.5px; mi
 .gm-msg { font-size: 12.5px; font-weight: 700; color: var(--bad); } .gm-msg:empty { display: none; }
 @media (max-height: 460px) { .gm-tabs button, .gm-find button, .gm-find input { min-height: 32px; } .gm-tile { padding: 3px 8px; } .gm-tile b { font-size: 18px; } .gm-t td { padding: 4px 7px; } }
 .gm-load { padding: 30px; text-align: center; color: var(--mute); font-weight: 800; }
+.gm-acts.pow button { background: linear-gradient(#7a5ad0, #4a3490); } .gm-acts.pow button.warn { background: linear-gradient(#c8604f, #8a3a30); }
+.gm-box select { flex: 1 1 150px; min-width: 120px; min-height: 40px; font: inherit; font-weight: 700; color: var(--ink); background: #1a2042; border: 2px solid var(--line); border-radius: 6px; padding: 0 6px; }
+.gm-box input.sm { flex: 0 1 110px; min-width: 80px; }
+button.armed { background: linear-gradient(#ff7a5a, #c0301c) !important; }
 `;
 
 export function initGM(H) {
@@ -124,15 +133,19 @@ export function initGM(H) {
     if (r.ok) S.det = r; else S.detErr = r.msg || 'Could not load this player.';
     refresh();
   }
-  async function act(op, extra = {}) {
-    if (!S.det) return;
-    const p = S.det.p;
+  async function act(op, extra = {}, who = null) {
+    if (!S.det && !who) return;
+    const p = who || S.det.p;
     const r = await account.gm('gm_act', { id: p.id, op, ...extra });
-    if (!r.ok) { S.msg = r.msg || 'That did not work.'; H.sfx('ui'); refresh(); return; }
+    if (!r.ok) { S.msg = r.msg || 'That did not work.'; if (!live()) H.toast(S.msg, '#ff9080'); H.sfx('ui'); refresh(); return; }
     H.sfx('equip');
+    const later = `${p.user} is not in the game: it happens when they next play.`;
     const done = { approve: `${p.user} can play now.`, reject: `${p.user}'s request was removed.`, suspend: `${p.user} is paused and signed out.`, unsuspend: `${p.user} can play again.`,
-      logout: `${p.user} was signed out everywhere.`, password: `New password set for ${p.user}.`, delete: `${p.user} was deleted.`, restore: `${p.user}'s hero was restored.` }[op];
+      logout: `${p.user} was signed out everywhere.`, password: `New password set for ${p.user}.`, delete: `${p.user} was deleted.`, restore: `${p.user}'s hero was restored.`,
+      reset1: `${p.user}'s hero is back to level 1${r.now ? ' (their game restarts now)' : ''}. A backup was kept.`,
+      tp: r.now ? `${p.user} was teleported.` : later, heal: `${p.user} was healed.`, gift: r.now ? `Gift sent to ${p.user}.` : later }[op];
     H.toast(done, '#c8a8ff');
+    if (who) return;
     S.data = null; load();
     if (op === 'delete' || op === 'reject') { S.tab = 'players'; S.id = null; S.det = null; return; }
     const keepPass = op === 'password' ? r.pass : null;
@@ -263,7 +276,8 @@ export function initGM(H) {
   function logList(log, now, who) {
     const l = el('div', 'gm-log');
     if (!log || !log.length) { l.append(el('span', null, 'Nothing yet.')); return l; }
-    const V = { approve: 'approved', reject: 'rejected', suspend: 'suspended', unsuspend: 'un-suspended', logout: 'signed out', password: 'reset the password of', delete: 'deleted', restore: 'restored a backup of' };
+    const V = { approve: 'approved', reject: 'rejected', suspend: 'suspended', unsuspend: 'un-suspended', logout: 'signed out', password: 'reset the password of', delete: 'deleted', restore: 'restored a backup of',
+      reset1: 'reset the hero of', tp: 'teleported', heal: 'healed', gift: 'gave a gift to' };
     for (const x of log) { const r = el('div'); add(r, el('b', null, x.gm), document.createTextNode(` ${V[x.act] || x.act} `), who ? el('b', null, x.who) : null, document.createTextNode(` · ${ago(x.t, now)}${x.info ? ' · ' + x.info : ''}`)); l.append(r); }
     return l;
   }
@@ -328,6 +342,20 @@ export function initGM(H) {
     if (p.backups && p.backups.length) acts.append(btn('Restore a backup', 'alt', box('restore')));
     if (!p.admin) acts.append(btn('Delete account', 'warn', box('delete')));
     add(c2, acts, msg);
+    // game master powers on this player's hero
+    const mine = String(p.user).toLowerCase() === String(account.user || '').toLowerCase();
+    if (p.status === 'ok' && has) {
+      c2.append(el('div', 'gm-h', 'Game master powers'));
+      const pw = el('div', 'gm-acts pow');
+      if (!mine) {
+        add(pw, btn('Bring here', '', () => act('tp', { ...H.me(), place: 'next to the game master' })),
+          btn('Go to them', '', async () => { H.sfx('ui'); const l = await H.where(); const q = l && l.find((x) => x.id === p.id); if (q) H.goTo(q); else { S.msg = `${p.user} is not in the game right now.`; refresh(); } }),
+          btn('Send to…', '', box('send')), btn('Heal / revive', '', () => act('heal')), btn('Give coins…', '', box('gift')));
+      }
+      pw.append(btn(mine ? 'Reset my hero to level 1' : 'Reset to level 1…', 'warn', mine ? () => { H.sfx('ui'); H.resetMine(); } : box('reset1')));
+      c2.append(pw);
+      c2.append(el('div', 'gm-note', p.online ? 'Teleports, healing and gifts reach their game at once.' : 'Not playing now: a teleport or gift waits in their save for the next time they play (healing only works while they play).'));
+    }
     if (S.box === 'suspend') {
       const b = el('div', 'gm-box warn');
       add(b, el('div', 'gm-note', `${p.user} will be signed out and cannot log in until you unsuspend the account. Their hero is kept.`),
@@ -347,13 +375,49 @@ export function initGM(H) {
       c2.append(b);
     } else if (S.box === 'restore') {
       // daily copies (14 days), the copy kept before "Start over" or an earlier restore, and the save before the last one
-      const b = el('div', 'gm-box'), K = { day: 'start of the day', reset: 'before Start over', restore: 'before a restore', prev: 'the save before the last' };
+      const b = el('div', 'gm-box'), K = { day: 'start of the day', reset: 'before Start over', restore: 'before a restore', gmreset: 'before a game master reset', prev: 'the save before the last' };
       add(b, el('div', 'gm-note', `Puts ${p.user}'s hero back the way it was at that time. The hero as it is now is kept as a backup too. If they are playing, their game stops and loads the restored hero.`));
       for (const k of p.backups) {
         const when = k.t ? new Date(k.t * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
         const what = k.lv ? `${heroName(k.hero)} Lv ${k.lv} · ${stepLabel(k.step, k.end)[0]} · played ${dur(k.pt)}` : 'no hero';
         add(b, add(el('div', 'row'), el('span', 'gm-note', `${when} (${K[k.kind] || k.kind}) — ${what}`), btn('Restore', 'warn', () => act('restore', { bak: k.id }))));
       }
+      c2.append(b);
+      requestAnimationFrame(() => { if (b.isConnected) b.scrollIntoView({ block: 'nearest' }); });
+    } else if (S.box === 'send') {
+      const b = el('div', 'gm-box');
+      add(b, el('div', 'gm-note', `Where should ${p.user} go?`),
+        add(el('div', 'row'), btn('A spot on the map', 'alt', () => { const who = p; H.pickMap(`tap where to send ${who.user}`, (x, z) => act('tp', { x, z, place: 'map' }, who)); })));
+      const ws = el('select'), wl = H.waystones();
+      wl.forEach((w, i) => { const o = el('option', null, `${w.name}${w.zone ? ' · ' + w.zone : ''}`); o.value = i; ws.append(o); });
+      add(b, add(el('div', 'row'), ws, btn('Send to waystone', 'alt', () => { const w = wl[+ws.value]; if (w) act('tp', { x: w.x, y: w.y, z: w.z, place: w.name }); })));
+      const ps = el('select'), prow = add(el('div', 'row'), ps, btn('Send to player', 'alt', () => { if (ps.value) act('tp', { near: +ps.value }); }));
+      ps.append(el('option', null, 'Loading players…')); ps.disabled = true;
+      H.where().then((l) => {
+        ps.textContent = ''; const others = (l || []).filter((x) => x.id !== p.id);
+        if (!others.length) { ps.append(el('option', null, l ? 'Nobody else is playing' : 'Could not load the players')); return; }
+        ps.disabled = false; for (const x of others) { const o = el('option', null, `${x.user} (level ${x.lv}, realm ${x.realm})`); o.value = x.id; ps.append(o); }
+      });
+      add(b, prow, el('div', 'gm-note', 'A player in another realm will not see the other players there until they change realm.'));
+      c2.append(b);
+      requestAnimationFrame(() => { if (b.isConnected) b.scrollIntoView({ block: 'nearest' }); });
+    } else if (S.box === 'gift') {
+      const b = el('div', 'gm-box'), ci = el('input'), si = el('input');
+      ci.type = 'number'; ci.min = 0; ci.max = 1000000; ci.placeholder = 'Coins'; ci.className = 'sm'; ci.inputMode = 'numeric';
+      si.type = 'number'; si.min = 0; si.max = 100; si.placeholder = 'Skill points'; si.className = 'sm'; si.inputMode = 'numeric';
+      add(b, el('div', 'gm-note', `A gift for ${p.user}: coins (up to 1,000,000) and skill points (up to 100).`),
+        add(el('div', 'row'), ci, si, btn('Give', 'gold', () => { const c = Math.max(0, Math.min(1000000, +ci.value || 0)), sp = Math.max(0, Math.min(100, +si.value || 0)); if (!c && !sp) { S.msg = 'Type how many coins or skill points.'; refresh(); return; } act('gift', { coins: c, sp }); })));
+      c2.append(b);
+      requestAnimationFrame(() => { if (b.isConnected) b.scrollIntoView({ block: 'nearest' }); });
+    } else if (S.box === 'reset1') {
+      const b = el('div', 'gm-box warn'); let armed = false, tm = 0;
+      const go = btn(`Reset ${p.user} to level 1`, 'warn', () => {
+        if (!armed) { armed = true; go.textContent = 'Tap again to confirm'; go.classList.add('armed'); H.sfx('ui'); tm = setTimeout(() => { armed = false; go.textContent = `Reset ${p.user} to level 1`; go.classList.remove('armed'); }, 4000); return; }
+        clearTimeout(tm); act('reset1');
+      });
+      add(b, el('div', 'gm-note', `${p.user}'s ${heroName(p.hero)} (level ${p.lv}) starts again as a brand-new hero: level 1, the start of the story, no items or coins. The hero, name and look stay.`),
+        el('div', 'gm-note', 'A backup is kept first: Restore a backup ("before a game master reset") undoes it. If they are playing, their game restarts with the new hero.'),
+        add(el('div', 'row'), go, btn('Cancel', 'plain', box('reset1'))));
       c2.append(b);
       requestAnimationFrame(() => { if (b.isConnected) b.scrollIntoView({ block: 'nearest' }); });
     } else if (S.box === 'delete') {

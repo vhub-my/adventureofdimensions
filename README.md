@@ -38,6 +38,16 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
     log in and is signed out at once; the realm drops it within a minute), reset password (type one or
     leave it empty for an easy word-and-number password, shown only once), sign out everywhere, and
     delete (type the name to confirm). Game master accounts cannot be suspended, deleted or reset.
+  - Game master powers on a player's page: bring here, go to them, send to a map spot / waystone /
+    another player, heal / revive, give coins and skill points, and reset the hero to level 1 (a backup
+    is kept for Restore). Commands reach a playing child through their realm: `server/gm.php` checks
+    the game master session and writes the event into the realm itself (marked `g:1`); `api.php` drops
+    any player-sent event whose type starts with `gm`. For a child who is not playing, teleports and
+    gifts are written into the saved hero. `tools/gmcheck.mjs` tests it with two browsers.
+  - Game master tools also has: teleport by tapping the world map (plus players, waystones, dimensions
+    and "back"), the Item catalogue (`js/gmtools.js`: every item and block, by kind, with amount and
+    +N), a 160-slot bag for the game master only (`GM_BAG_SIZE`), set any level, skip to a chapter,
+    invisible to monsters, fly mode, time of day, and reset my own hero to level 1.
   - Analytics: players per level band, the most common current story steps (where players get stuck),
     players and minutes played per day.
   - Every change is written to an audit log (`gm_log`, last 3000 entries) shown in the panel.

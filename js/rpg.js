@@ -14,6 +14,10 @@ const no = (msg) => ({ ok: false, msg });
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ------------------------------------------------------------------ state
+// bag slots: BAG_SIZE for everyone; main.js raises it (GM_BAG_SIZE) for the game master account before the hero loads
+let bagCap = BAG_SIZE;
+export function setBagSize(n) { bagCap = Math.max(BAG_SIZE, n | 0); }
+export const bagSize = () => bagCap;
 export function newState(hero) {
   const P = {
     hero, level: 1, xp: 0, sp: 0, coins: 0,
@@ -21,7 +25,7 @@ export function newState(hero) {
     skills: [0, 0, 0, 0],                 // rank per slot, 0 = not learned yet (Trainer Hale teaches the first)
     passives: { vit: 0, pow: 0, focus: 0, haste: 0, attune: 0 },
     equip: { weapon: { id: `w_${hero}_0`, enh: 0 }, armor: null, accessory: null, wings: HEROES[hero].startWings ? { id: HEROES[hero].startWings, enh: 0 } : null, helmet: null, mask: null, boots: null },
-    bag: new Array(BAG_SIZE).fill(null), stash: new Array(STASH_SIZE).fill(null),
+    bag: new Array(bagCap).fill(null), stash: new Array(STASH_SIZE).fill(null),
     mounts: [], mount: null,              // owned mount kinds, selected kind
     side: {},                             // id -> { s: 1 active | 2 claimed, base }
     elites: {},                           // (v2, unused)
@@ -61,7 +65,7 @@ export function fixState(P) {
   for (const s of ['accessory', ...GEAR_SLOTS]) if (P.equip[s] && slotOf(ITEMS[P.equip[s].id]) !== s) P.equip[s] = null; // never a ring on the head
   if (HEROES[P.hero].startWings && !ownsWings(P)) P.equip.wings = { id: HEROES[P.hero].startWings, enh: 0 }; // Luna: older saves get her wings
   const fit = (a, n) => { a = (a || []).map((e) => (e && ITEMS[e.id] ? e : null)); while (a.length < n) a.push(null); return a.slice(0, n); };
-  P.bag = fit(P.bag, BAG_SIZE); P.stash = fit(P.stash, STASH_SIZE);
+  P.bag = fit(P.bag, bagCap); P.stash = fit(P.stash, STASH_SIZE);
   while (P.farm.length < 8) P.farm.push(null);
   if (!P.elems.includes(P.elem)) P.elem = P.elems[0];
   if (typeof P.styles !== 'object' || Array.isArray(P.styles)) P.styles = {};

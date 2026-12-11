@@ -26,6 +26,8 @@ const MSG = {
   state: 'That account has changed. Refresh the list.',
   stale: 'Your hero was opened on another device, so this one stopped saving.',
   nobak: 'That backup is gone. Refresh the player.',
+  nosave: 'That player has no hero saved yet.',
+  offline: 'That player is not in the game right now.',
 };
 const msg = (e) => MSG[e] || MSG.server;
 
@@ -49,6 +51,7 @@ export class Account {
     this.own = '';
     this.rev = null;
     this.stale = false;         // true once the server said another window owns the save: saving stops
+    this.staleBy = '';          // '' | 'gm' | 'gmreset': the game master changed the hero (server/gm.php)
     this.onStale = null;        // main.js: tell the player and reload
   }
   get signedIn() { return !!this.token; }
@@ -161,7 +164,7 @@ export class Account {
       let res;
       if (j.ok) { this._lastSent = s; if (Number.isFinite(j.rev)) this.rev = j.rev; res = { ok: true, msg: 'Saved' }; }
       else if (j.err === 'stale') {
-        this.stale = true; this._pending = null; clearTimeout(this._timer); this._timer = 0;
+        this.stale = true; this.staleBy = j.by === 'gm' || j.by === 'gmreset' ? j.by : ''; this._pending = null; clearTimeout(this._timer); this._timer = 0;
         res = { ok: false, err: 'stale', msg: MSG.stale };
         if (this.onStale) { try { this.onStale(); } catch (e) { console.error(e); } }
       } else {
@@ -184,6 +187,9 @@ export class Account {
     this._lastSent = null; if (Number.isFinite(j.rev)) this.rev = j.rev;
     return { ok: true, msg: 'Your adventure has been reset. A fresh start!' };
   }
+
+  // Stops saving for good (the game master is about to replace this hero on the server): waits for a save in flight.
+  async hold() { this.stale = true; this._pending = null; clearTimeout(this._timer); this._timer = 0; await this._chain; }
 
   async changePassword(oldPass, newPass) {
     if (!this.token) return { ok: false, err: 'noacct', msg: MSG.noacct };

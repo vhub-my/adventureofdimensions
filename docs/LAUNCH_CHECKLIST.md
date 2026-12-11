@@ -102,7 +102,7 @@ unreachable at the title, and a corrupt local save.
 
 - Automatic backups:
   - Every hero gets a copy at the start of each day they play, kept for 14 days.
-  - A copy is made before "Start over" and before any restore.
+  - A copy is made before "Start over", before a game master "Reset to level 1" and before any restore.
   - Once a day the whole database is copied to `data/backups/` (the last 7 days are kept).
 - Once a week, download the newest `data/backups/aod-YYYY-MM-DD.sqlite` with the hPanel File Manager and keep it on
   your own computer. Hostinger's own daily or weekly backups are a second safety net (check that they are on for your
@@ -128,6 +128,35 @@ unreachable at the title, and a corrupt local save.
 
 **Other controls on a player's page**: Suspend / Unsuspend (pauses the account, and the hero is kept), Sign out
 everywhere, and Delete (you type the name to confirm, and this cannot be undone, so prefer Suspend).
+
+**Game master powers** (only the `gamemaster` account sees them; the server checks the game master's login for every
+change to another player and writes it in the log at the bottom of the player's page)
+
+- **Teleport yourself**: **GM tools → Tap the map to teleport** opens the world map: tap anywhere to go there (drag and
+  pinch still move the map; a gold bar says you are in teleport mode). **GM tools → Teleport** also lists every player
+  in the game (Go: if they are in another realm you move into that realm first), every waystone, the middle of each
+  dimension and the Abyss, Sky Isles and Magma Heart. **Back to where I was** undoes the last jumps.
+- **Teleport a child**: **GM tools → Players**, open the child, then **Bring here** (next to you), **Go to them**, or
+  **Send to…** a spot on the map, a waystone or another player. They see "The game master moved you!". If they are not
+  playing, the move is written into their hero and happens the next time they play.
+- **Heal / revive** (only while they play) and **Give coins…** (coins and skill points; if they are not playing, it
+  waits in their hero).
+- **Reset to level 1…** on a child's page: tap it, read the box, then tap the red button twice. The hero starts again
+  at level 1 at the very start of the story (same hero, name and Wardrobe look; no items or coins). A backup is kept
+  first: **Restore a backup → "before a game master reset"** undoes it. If the child is playing, the game tells them
+  "The game master reset your hero" and loads the new hero; any other open tab or phone of theirs can no longer save.
+- **Reset my hero to level 1**: in GM tools (asks twice); your old hero is kept as a backup on your own player page.
+- **Item catalogue** (GM tools → Item catalogue): every item and building block. Search or pick a kind (weapons,
+  armour, charms, helmets, masks, boots, wings, potions, food, materials, mounts, pet items, seeds, blocks), tap one,
+  choose how many (and +0 to +10 for weapons and armour), then **Put in my bag**. The game master's bag has 160 slots
+  (children keep 30).
+- **My hero**: set any level (down too), skip ahead to a story chapter, max skills, gear for my level, wings, and the
+  switches **No damage**, **Invisible to monsters**, **Fly mode**, **Open every waystone** and **Time of day** (these
+  last only for this session, and the time of day changes only your own sky).
+- How it is protected: commands to other players go through the server (`auth.php` `gm_act`), which checks the game
+  master login and then puts the command into the child's realm itself. The realm relay throws away any message a
+  player sends that pretends to be a game master command, and the game only obeys commands the server marked as its
+  own, so a child with developer tools cannot move or reset anyone. `node tools/gmcheck.mjs` tests all of this.
 
 **Do not** change `SAVE_EPOCH` in `js/main.js` after launch. It clears the copies of heroes kept on every device. The
 server saves stay, but any progress that was not uploaded yet would be lost.
