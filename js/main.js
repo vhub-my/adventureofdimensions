@@ -3630,7 +3630,7 @@ function updateHud() {
     setHtml('debuffs', l.map(([k, n, t]) => `<i class="buff d-${k}">${n} ${Math.ceil(t)}s</i>`).join('')); }
   setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
   const s = quest[P.step];
-  setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' || (s.type === 'do' && s.n) ? ` (${P.kc}/${s.n})` : '') : 'The dimensions are whole again. Explore freely!');
+  setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' || (s.type === 'do' && s.n) ? ` (${P.kc}/${s.n})` : '') : 'The world is whole again! More to do: side quests (Quests), the Journal, the titans, rematches, fishing.');
   let sub = '';
   if (P.bounty) sub = `Bounty: ${P.bounty.name.replace(/ \(.*/, '')} (${P.bounty.n}/${P.bounty.need})` + (P.bounty.n >= P.bounty.need ? ' — claim at a board' : '');
   else {
