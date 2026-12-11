@@ -344,26 +344,44 @@ function bossNum(m, d, crit, color, note) {
   if (f && f.life > 0.35 && time - m.numT < 0.7 && floats.includes(f)) {
     m.numV += d; m.numN++; m.numT = time; f.life = 1.1; f.el.style.color = color;
     f.el.innerHTML = m.numV + '<small>' + m.numN + ' hits' + (note ? ' · ' + note : '') + '</small>';
-    f.el.classList.remove('bump'); void f.el.offsetWidth; f.el.classList.add('bump');
+    f.el.classList.remove('bump'); void f.el.offsetWidth; f.el.classList.add('bump'); f.h = f.el.offsetHeight || f.h;
   } else { m.numF = sideText(m, String(d), color, 'sum', note ? '<small>' + note + '</small>' : ''); m.numV = d; m.numN = 1; m.numT = time; }
 }
 function sideText(m, text, color, cls, extra = '') {
   const el = document.createElement('div'); el.className = 'ftext side ' + cls; el.textContent = text; if (extra) el.insertAdjacentHTML('beforeend', extra); el.style.color = color;
-  $('floats').appendChild(el); const f = { el, m, pos: new V3(), rise: 0, life: cls === 'crit' ? 1 : 1.1 }; floats.push(f);
+  $('floats').appendChild(el); const f = { el, m, pos: new V3(), rise: 0, life: cls === 'crit' ? 1 : 1.1, h: el.offsetHeight || 30 }; floats.push(f);
   const own = floats.filter((x) => x.m === m); while (own.length > 3) { const o = own.shift(); o.el.remove(); floats.splice(floats.indexOf(o), 1); }
   return f;
 }
 const _cr = new V3();
+// the lowest edge of the top-centre boss HUD (boss bar, stage banner, boss move callout): numbers beside a boss stay below it
+function bossHudBottom() {
+  let y = 0; const b = $('bossbar'), bn = $('banner'), bc = $('bossCall');
+  if (b && !b.classList.contains('hidden')) y = b.getBoundingClientRect().bottom;
+  if (bn && +bn.style.opacity > 0.05) y = Math.max(y, bn.getBoundingClientRect().bottom);
+  if (bc && bc.classList.contains('on')) y = Math.max(y, bc.getBoundingClientRect().bottom);
+  return y;
+}
 function updateFloats(dt) {
   _cr.setFromMatrixColumn(camera.matrixWorld, 0);
+  const side = floats.some((f) => f.m), top = side ? bossHudBottom() + 4 : 0, W = innerWidth, H = innerHeight;
   for (let i = floats.length - 1; i >= 0; i--) {
-    const f = floats[i]; f.life -= dt;
-    if (f.m) { f.rise += dt * 0.5; const m = f.m, own = floats.filter((x) => x.m === m); f.pos.set(m.pos.x + _cr.x * (m.r + 1.1), m.pos.y + m.h * 0.7 + f.rise, m.pos.z + _cr.z * (m.r + 1.1)); f.el.style.marginTop = -(own.length - 1 - own.indexOf(f)) * (isTouch ? 34 : 40) + 'px'; }
+    const f = floats[i]; f.life -= dt; let st = 0;
+    if (f.m) { // stacked above the newest one by their real heights (a crit is taller); st: from the newest one's middle to the top of the stack
+      f.rise += dt * 0.5; const m = f.m, own = floats.filter((x) => x.m === m), k = own.indexOf(f); f.pos.set(m.pos.x + _cr.x * (m.r + 1.1), m.pos.y + m.h * 0.7 + f.rise, m.pos.z + _cr.z * (m.r + 1.1));
+      let off = 0; for (let j = own.length - 1; j > 0; j--) { off += (own[j].h + own[j - 1].h) / 2 + 2; if (j - 1 === k) f.el.style.marginTop = -off + 'px'; }
+      if (k === own.length - 1) f.el.style.marginTop = '0px'; st = off + own[0].h / 2;
+    }
     else f.pos.y += dt * 1.4;
     if (f.life <= 0) { f.el.remove(); floats.splice(i, 1); continue; }
     _pv.copy(f.pos).project(camera);
     if (_pv.z > 1) { f.el.style.display = 'none'; continue; }
-    f.el.style.display = ''; f.el.style.left = ((_pv.x + 1) * 50) + '%'; f.el.style.top = ((1 - _pv.y) * 50) + '%'; f.el.style.opacity = Math.min(1, f.life * 3);
+    let x = (_pv.x + 1) * 50, y = (1 - _pv.y) * 50;
+    if (f.m) { // keep boss numbers on screen, under the boss HUD and clear of the right-hand buttons
+      y = Math.min(Math.max(y, (top + st) / H * 100), (H - 60) / H * 100);
+      x = clamp(x, 60 / W * 100, isTouch ? 76 : 88);
+    }
+    f.el.style.display = ''; f.el.style.left = x + '%'; f.el.style.top = y + '%'; f.el.style.opacity = Math.min(1, f.life * 3);
   }
 }
 // delayed actions (meteor impacts, music returns)
@@ -787,9 +805,12 @@ function bossFrame(m, rx, rz, up) {
     _cb.set(camT.x - fwd.x * D, Math.max(camT.y - fwd.y * D, camT.y + 0.4 + D * 0.15), camT.z - fwd.z * D);
     _clb.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
   }
-  // pull in before a wall or cave roof
+  // pull in before a wall or cave roof: at once, but step back out slowly, so walking past pillars does not pump the camera in and out
   const vx = _cb.x - camT.x, vyy = _cb.y - camT.y, vz = _cb.z - camT.z, L = Math.hypot(vx, vyy, vz) || 1;
-  for (let d = 0.6; d <= L; d += 0.3) if (world.solid(Math.floor(camT.x + vx / L * d), Math.floor(camT.y + vyy / L * d), Math.floor(camT.z + vz / L * d))) { const k = Math.max(0.05, (d - 0.4) / L); _cb.set(camT.x + vx * k, camT.y + vyy * k, camT.z + vz * k); break; }
+  let k = 1; for (let d = 0.6; d <= L; d += 0.3) if (world.solid(Math.floor(camT.x + vx / L * d), Math.floor(camT.y + vyy / L * d), Math.floor(camT.z + vz / L * d))) { k = Math.max(0.05, (d - 0.4) / L); break; }
+  const dt = clamp(time - (bossCam.wt || 0), 0, 0.1); bossCam.wt = time;
+  bossCam.wk = k < (bossCam.wk ?? 1) ? k : bossCam.wk + (k - bossCam.wk) * Math.min(1, dt * 2.5);
+  if (bossCam.wk < 0.999) _cb.set(camT.x + vx * bossCam.wk, camT.y + vyy * bossCam.wk, camT.z + vz * bossCam.wk);
 }
 // the monster to aim at: the auto-aim lock, else the one under the crosshair (with a little aim assist), or null
 function aimMob(maxDist = 34) {
@@ -5583,7 +5604,7 @@ function updatePlates(dt) {
   }
   for (const m of mobs) {
     const g = m.plate; if (!g) continue;
-    g.position.set(m.pos.x, m.pos.y + m.h + 0.55, m.pos.z);
+    g.position.set(m.pos.x, m.pos.y + m.h + 0.55, m.pos.z); g.visible = m !== hudBoss; // the top boss bar already shows this one
     const f = clamp(m.hp / (m.maxHp || 1), 0, 1); g.userData.fill.scale.x = Math.max(0.001, 1.24 * f);
     if (g.userData.elem !== m.elem) { g.userData.elem = m.elem; g.userData.el.material.color.setHex(elemColor(m.elem)); }
   }
