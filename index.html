@@ -84,7 +84,6 @@ input::placeholder { color: #7d86a8; }
 #title .sub { font-size: clamp(12px, 2.8vh, 18px); opacity: .95; margin: clamp(6px, 1.6vh, 12px) 0 clamp(6px, 2.2vh, 18px); text-align: center; font-weight: 600; text-shadow: 0 2px 0 #000; }
 /* login / create account card (built by js/ui.js into #titleBox) */
 #titleBox { width: min(600px, 94vw); flex: none; }
-#legacyTitle { display: none !important; }
 .auth { padding: 0 12px 10px; position: relative; }
 .auth-tabs { display: flex; gap: 4px; margin: 0 -12px 8px; padding: 0 10px; border-bottom: 3px solid var(--line); background: linear-gradient(rgba(48,58,106,.55), rgba(20,25,48,.3)); border-radius: 5px 5px 0 0; }
 .auth-tabs button { flex: 1; min-height: 38px; padding: 0 10px; margin-top: 5px; border-radius: 7px 7px 0 0; border-bottom: none; background: linear-gradient(#2e3763, #1d2444); color: var(--mute); box-shadow: inset 0 2px 0 rgba(255,255,255,.14); font-size: 14px; }
@@ -669,7 +668,7 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
 .tgl { min-width: 74px; }
 </style>
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
-<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev" } }</script>
+<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -767,7 +766,6 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
   <div class="sub">Ten dimensions. Eight heroes. One Jewel. A whole world of heroes to adventure with.</div>
   <div id="titleBox"></div>
   <!-- old solo / party-code inputs: kept hidden only so an older main.js still finds them; safe to delete -->
-  <div id="legacyTitle" class="hidden" aria-hidden="true"><input id="pname"><input id="pcode"><button id="bSolo"></button><button id="bJoin"></button><button id="bHost"></button><div id="saveInfo"></div><div id="titleMsg"></div></div>
   <button id="tapStart" class="plain"><span class="ts1">Tap to begin</span><span class="ts2">♪ with music</span></button>
 </div>
 

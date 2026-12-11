@@ -620,6 +620,7 @@ export const PARTY_QUESTS = [
 ];
 
 export const NPC_NAMES = {
+  inn1: 'Hazel the Innkeeper', inn2: 'Omar the Innkeeper', inn3: 'Marlo the Innkeeper', inn4: 'Greta the Innkeeper', inn5: 'Pip the Innkeeper', inn6: 'Ingrid the Innkeeper', inn7: 'Opal the Innkeeper', inn8: 'Cinder the Innkeeper', inn9: 'Nell the Innkeeper',
   elder: 'Elder Rowan', smith: 'Brenna the Smith', inn: 'Mira the Innkeeper', merchant0: 'Tilly the Trader', stable: 'Stablemaster Jory', trainer: 'Trainer Hale',
   v1: 'Farmer Tobin', v2: 'Little Pip', v3: 'Old Wren', v4: 'Guard Dunn', v5: 'Baker Suli',
   merchant1: 'Pedlar Ivo', merchant2: 'Trader Samir', merchant3: 'Chandler Nell', merchant4: 'Outfitter Greta', merchant5: 'Furrier Kai', merchant6: 'Gemcutter Rin', merchant7: 'Quartermaster Vol', merchant8: 'Wanderer Nyx', merchant9: 'Tinker Bolt',
@@ -709,8 +710,8 @@ export function partyIntroSlides() {
     { cam: 'zone7', text: 'Monsters poured from the cracks between them. One by one the guardians fell under his shadow, and the roads grew dark.' },
     { cam: 'zone4', text: 'But in every dimension someone refused to give up: a knight of the mountains, a ranger of the dunes, a bombardier of the lava fields...' },
     { cam: 'zone6', text: '...a tidecaller of the sea, a mage of the crystal hollows, a blade of the frozen north — and two children from the Waking World, pulled in by a dusty old scroll.' },
-    { cam: 'zone0', text: 'In Valley Village, Elder Rowan lit the Beacon of Calling. Its light crossed every dimension, and the heroes followed it.' },
-    { cam: 'flash', text: 'Alone, each of them would fall. Together, they might just mend the world. Your party gathers at the fountain...' },
+    { cam: 'zone0', text: 'In Valley City, Elder Rowan lit the Beacon of Calling. Its light crossed every dimension, and heroes from everywhere followed it.' },
+    { cam: 'flash', text: 'The King gave each hero a little house inside the city walls. Alone, each of them would fall. Together, they might just mend the world...' },
   ];
 }
 export function endingSlides(party) {

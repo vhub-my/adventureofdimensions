@@ -6,6 +6,8 @@ import * as D from './data.js';
 import * as R from './rpg.js';
 import { makePortraits, Room } from './scenes.js';
 import { Net } from './net.js';
+import { Account } from './account.js';
+import { Voice } from './voice.js';
 import { Music } from './music.js';
 import { Fx } from './fx.js';
 import { initUI } from './ui.js';
@@ -99,7 +101,11 @@ let mode = 'boot'; // boot | title | cut | select | play
 let modal = null;  // null | 'dialog' | 'menu' | 'map' | 'ui'
 let time = 0, curZone = 0;
 const quest = D.buildQuest();
-const net = new Net();
+const net = new Net(), account = new Account(), voice = new Voice(net);
+let resetting = false, cloudT = 0, authInfo = null;
+// pids are compared as strings everywhere
+const mateIds = () => new Set(net.party && Array.isArray(net.party.members) ? net.party.members.map(String) : []);
+const isMatePid = (pid) => pid != null && String(pid) !== String(net.id) && mateIds().has(String(pid));
 const P = {
   pos: new V3(VILLAGE[0] + 0.5, 30, VILLAGE[1] + 0.5), vel: new V3(), yaw: Math.PI, pitch: -0.2, onGround: false, hw: 0.3, h: 1.8,
   name: 'Hero', model: null, hp: 70, maxHp: 70,
@@ -126,14 +132,29 @@ const shardWon = (z) => { const i = quest.findIndex((q) => q.type === 'boss' && 
 function shardCount() { return SHARD_ZONES.filter(shardWon).length; }
 const dayKey = () => Math.floor((Date.now() / 1000 + dayOffset) / DAY_LEN);
 
-function saveGame() {
-  if (mode !== 'play') return;
+function saveGame(now, unload) {
+  if (mode !== 'play' || resetting) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
     qv: 5, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
   for (const k of R.PERSIST) s[k] = P[k];
-  store.set(SAVE_KEY, JSON.stringify(s));
+  const str = JSON.stringify(s);
+  store.set(cacheKey(), str);
+  // the server keeps the real save; it is sent every 20 s, and right away when asked (quit, tab hidden, page closing)
+  if (account.signedIn && (now || unload || performance.now() - cloudT > 20000)) { cloudT = performance.now(); account.save(str, { now: !!now, unload: !!unload }).catch(() => {}); }
 }
-function loadSave() { try { const s = JSON.parse(store.get(SAVE_KEY)); return s && s.v === 2 && HEROES[s.hero] ? s : null; } catch (e) { return null; } }
+const cacheKey = () => SAVE_KEY + ':' + (account.user || '').toLowerCase();
+function parseSave(v) { try { const s = typeof v === 'string' ? JSON.parse(v) : v; return s && s.v === 2 && HEROES[s.hero] ? s : null; } catch (e) { return null; } }
+function loadSave() { return parseSave(store.get(cacheKey())); }
+// the save to play: the server's, unless this device holds a newer copy (it is uploaded on the next save)
+function pickSave(cloud) {
+  const c = parseSave(cloud), l = loadSave();
+  if (c && l) return (l.t || 0) > (c.t || 0) ? l : c;
+  if (c || l) return c || l;
+  // an adventure from before accounts existed, saved on this device: the first account to log in here takes it
+  const old = parseSave(store.get(SAVE_KEY));
+  if (old) { store.del(SAVE_KEY); toast('Your adventure saved on this device now belongs to your account.', '#9fe0ff'); }
+  return old;
+}
 // saves from before v4: two story steps were added after King Gloop (the King, the Companion), and skills unlock earlier
 function migrateSave(s) {
   if (!s.qv) { const gi = quest.findIndex((q) => q.type === 'boss' && q.zone === 0) - 1; if (P.step > gi + 1) P.step += 2; }
@@ -152,9 +173,9 @@ function applySave(s) {
   migrateSave(s); fogReset(s.fog);
   world.importEdits(s.edits);
 }
-setInterval(saveGame, 5000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
-window.addEventListener('pagehide', () => { saveGame(); net.stop(); });
+setInterval(() => saveGame(), 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(true); });
+window.addEventListener('pagehide', () => { saveGame(true, true); net.stop(); voice.stop(); });
 
 // ------------------------------------------------------------ small UI helpers
 function toast(msg, color) {
@@ -232,6 +253,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyH': toggleMount(); break;
     case 'KeyB': openUI('bag'); break; case 'KeyK': openUI('skills'); break; case 'KeyJ': openUI('quests'); break; case 'KeyG': openUI('guide'); break; case 'KeyN': openUI('book'); break; case 'KeyO': openUI('pet'); break;
     case 'KeyM': openMap(); break;
+    case 'Enter': case 'NumpadEnter': e.preventDefault(); exitLock(); UI.chatOpen(); break;
     case 'KeyV': P.fp = !P.fp; break;
     case 'KeyF': case 'BracketRight': cycleSlot(1); break; case 'BracketLeft': cycleSlot(-1); break;
     case 'Escape': case 'KeyP': openPause(); break;
@@ -439,7 +461,7 @@ function homeSpot() {
 const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
 // waystones wake only once the dimension's guardian has fallen (the city's is always awake)
 const wayOpen = (w) => w.id === 'village' || bossBeaten(w.zone);
-const isMate = (o) => !!(net.party && net.party.members && net.party.members.includes(o.pid));
+const isMate = (o) => isMatePid(o.pid);
 function hurtPlayer(d, src, me, st) {
   if (mode !== 'play' || P.down || P.safeT > 0 || modal === 'dialog' || modal === 'menu' || modal === 'ui') return;
   if (P.rollT > 0 && st !== 'burn') { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Dodged!', '#cfe8ff'); return; }
@@ -458,7 +480,7 @@ function hurtPlayer(d, src, me, st) {
 function downPlayer() {
   P.hp = 0; P.down = true; P.revive = 0; P.spin = null; closeModal(); P.counts.deaths++; stinger('death');
   P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
-  const friends = [...others.values()].some((o) => !o.down);
+  const friends = [...others.values()].some((o) => !o.down && isMate(o));
   P.downT = friends ? 30 : 0;
   $('downText').textContent = friends ? 'You are down! A teammate can revive you by standing next to you.' : `You were defeated! You will wake at ${homeSpot().name}${R.deathCost(P) ? ` and lose ${R.deathCost(P)} coins` : ''}.`;
   show('downed');
@@ -711,6 +733,7 @@ function hitMob(m, dmg, kx, kz, o = {}) {
     else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.resist(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; send(); return; }
   }
   if (m.def.armor && !o.skill && em.tag !== 'weak') { d = Math.max(1, Math.round(d * 0.55)); if (time - (m.arT || 0) > 1.5) { m.arT = time; UI.tip('armor'); } }
+  helped.add(m.id); if (helped.size > 400) helped.delete(helped.values().next().value);
   function send() { if (m.mine) damageMob(m, d, kx, kz, e, o.skill ? 1 : 0, net.id, brk); else net.send({ t: 'dmg', m: m.id, d, kx: r2(kx), kz: r2(kz), e: ELEM_ORDER.indexOf(e), s: o.skill ? 1 : 0, b: brk }); }
   if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true); sfx.weak(); UI.tip('weak'); }
   else if (em.tag === 'resist') { floatText(top, d + ' Resist', '#9aa2b0'); sfx.resist(); UI.tip('resist'); }
@@ -937,7 +960,7 @@ function players() {
 }
 // heroes standing near a point (me included when I am there)
 function partyNear(x, z, r) { let n = Math.hypot(P.pos.x - x, P.pos.z - z) < r ? 1 : 0; for (const o of others.values()) if (Math.hypot(o.pos.x - x, o.pos.z - z) < r) n++; return Math.max(1, n); }
-const inParty = () => { for (const o of others.values()) if (o.pos.distanceTo(P.pos) < 45) return true; return false; };
+const inParty = () => { for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) return true; return false; };
 // party quests count only while at least two heroes are together
 function partyTick(type, v) {
   if (!inParty() && type !== 'revives') return;
@@ -998,7 +1021,7 @@ function checkSplit(m) {
 function killMob(m) {
   fx.burst(_b.set(m.pos.x, m.pos.y + m.h / 2, m.pos.z), m.def.color, m.big ? 40 : 14, m.big ? 8 : 5);
   if (m.practice) { removeMob(m); practiceKill(m); return; }
-  const ev = { t: 'kill', z: m.zone, k: m.code, x: r2(m.pos.x), y: r2(m.pos.y), zz: r2(m.pos.z), xp: m.xp, c: m.coins, ch: m.child ? 1 : 0 };
+  const ev = { t: 'kill', id: m.id, z: m.zone, k: m.code, x: r2(m.pos.x), y: r2(m.pos.y), zz: r2(m.pos.z), xp: m.xp, c: m.coins, ch: m.child ? 1 : 0 };
   if (m.def.death === 'explode') hazard({ s: 'c', x: m.pos.x, y: m.pos.y, z: m.pos.z, r: 2.8 * m.sc, w: 0.9, d: m.dmg * 1.4, e: m.elem, fs: 'fuse', ff: 'explode', c: m.def.accent || m.def.color });
   if (m.def.death === 'split' && !m.child) for (let i = 0; i < 2; i++) {
     const c = makeMob(m.zone, m.code, m.pos.x + (i ? 1 : -1), m.pos.y + 0.5, m.pos.z, true, net.id + ':s' + (++mobSeq), null, { lvl: Math.max(1, m.lvl - 2), elem: m.elem, child: true, hpMul: 0.4 });
@@ -1014,7 +1037,7 @@ function creditKill(ev) {
   if (Math.hypot(ev.x - P.pos.x, ev.zz - P.pos.z) > 55) return;
   const def = mobDef(ev.z, ev.k); if (!def) return;
   const kind = kindOf(ev.k), pos = new V3(ev.x, (ev.y || P.pos.y) + 1, ev.zz), short = def.name.split(',')[0];
-  let mates = 0; for (const o of others.values()) if (o.pos.distanceTo(P.pos) < 45) mates++;
+  let mates = 0; for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) mates++;
   gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * (1 + 0.1 * mates) * (nightF > 0.6 ? 1.25 : 1));
   const coins = Math.round((+ev.c || 0) * (ev.ch ? 0.4 : 1) * (1 + ST.coin / 100));
   spillCoins(pos, coins); bookKill(ev.z, ev.k);
@@ -1763,7 +1786,7 @@ function updateMechanics(dt) {
 }
 
 // ------------------------------------------------------------ other players (co-op)
-const others = new Map();
+const others = new Map(), helped = new Set(); // mob ids I hit: their kills give me credit
 const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
 function peerLook(lk) { lk = Array.isArray(lk) ? lk : []; return { wTier: clamp(num(lk[0]) | 0, 0, 9), wEnh: clamp(num(lk[1]) | 0, 0, 10), aTier: clamp(num(lk[2], -1) | 0, -1, 9), elem: ELEM_ORDER[lk[3]] || 'none', harmony: !!lk[4], wGuardian: !!lk[5], aStyle: lk[6] ? 'g' : 'm', aEnh: 0 }; }
 function syncPeers() {
@@ -1771,7 +1794,7 @@ function syncPeers() {
   for (const pid in net.peers) {
     const s = net.peers[pid]; if (!s || !HEROES[s.h]) continue;
     let o = others.get(pid);
-    if (!o) { o = { pid, hero: null, model: null, tag: null, pos: new V3(num(s.x), num(s.y), num(s.z)), tgt: new V3(), yaw: 0, tyaw: 0, atkT: 0, ac: s.ac, t: 0, lk: '', mount: null, mk: '' }; others.set(pid, o); toast(`${String(s.n).slice(0, 12)} joined the party`, '#9fe0ff'); }
+    if (!o) { o = { pid, hero: null, model: null, tag: null, pos: new V3(num(s.x), num(s.y), num(s.z)), tgt: new V3(), yaw: 0, tyaw: 0, atkT: 0, ac: s.ac, t: 0, lk: '', mount: null, mk: '' }; others.set(pid, o); }
     const lk = JSON.stringify(s.lk || []), nm = String(s.n || 'Hero').slice(0, 12);
     if (o.hero !== s.h || o.name !== nm || o.lk !== lk) {
       if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); }
@@ -1785,7 +1808,8 @@ function syncPeers() {
     // shared quest progress
     if (mode === 'play') {
       // live progress (one step) is shared by everyone; a bigger catch-up only flows from the party's host
-      if (s.q === P.step + 1 || (s.q > P.step && s.ho && !net.host)) adoptStep(s.q);
+      if (!isMatePid(pid)) { /* only party members share quest progress */ }
+      else if (s.q === P.step + 1 || (s.q > P.step && s.ho && !net.host)) adoptStep(s.q);
       else if (s.q === P.step && s.kc > P.kc && quest[P.step] && quest[P.step].type === 'kill') { P.kc = s.kc; if (P.kc >= quest[P.step].n) advance(); }
     }
     for (const a of Array.isArray(s.m) ? s.m : []) {
@@ -1798,7 +1822,7 @@ function syncPeers() {
     }
   }
   for (const m of mobs.slice()) if (!m.mine && !seenMobs.has(m.id)) removeMob(m);
-  for (const [pid, o] of others) if (!net.peers[pid]) { removePeerPet(o); if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); } if (o.mount) scene.remove(o.mount); others.delete(pid); toast(`${o.name} left the party`); }
+  for (const [pid, o] of others) if (!net.peers[pid]) { removePeerPet(o); if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); } if (o.mount) scene.remove(o.mount); others.delete(pid); }
 }
 function updateOthers(dt) {
   for (const o of others.values()) {
@@ -1817,7 +1841,7 @@ function netState() {
   for (const x of mobs) if (x.mine) m.push([x.id, x.zone, x.code, r2(x.pos.x), r2(x.pos.y), r2(x.pos.z), r2(x.yaw), Math.max(0, Math.round(x.hp)), x.maxHp, x.anim, x.lvl, ELEM_ORDER.indexOf(x.elem)]);
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
-    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
+    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
     lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0], m };
 }
 function onNetEvents(list) {
@@ -1843,7 +1867,8 @@ function netEvent(d, from) {
     case 'slam': fx.ring(d.x, d.y, d.z, d.r, d.c); sfx.boom(); if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 30) shake = Math.max(shake, 0.5); if (!P.down && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < d.r && Math.abs(P.pos.y - d.y) < 2.2 && P.onGround) hurtPlayer(num(d.d), d, ELEM_ORDER[d.e]); break;
     case 'mark': fx.marker(num(d.x), num(d.y), num(d.z), clamp(num(d.r, 3), 0.5, 12), num(d.c, 0xffffff), clamp(num(d.d, 1), 0.2, 3)); break;
     case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); break; }
-    case 'kill': creditKill(d); break;
+    case 'kill': if (isMatePid(from) || helped.has(d.id)) creditKill(d); helped.delete(d.id); break;
+    case 'rtc': voice.onSignal(from, d); break;
     case 'pa': { const o = others.get(from); if (o && o.pet) o.pet.act = 1; break; }
     case 'blk': if (!inCity(d.x, d.z)) world.set(d.x, d.y, d.z, d.id); break;
     case 'heal': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 10), 1, 20) && !P.down) { heal(P.maxHp * clamp(num(d.p, 0.3), 0, 1)); fx.aura(P.model, 'heal', 0x7dffc8, 1.2); } break;
@@ -1897,7 +1922,7 @@ function npcMark(n) {
   return m;
 }
 function updateNpcs() {
-  const used = new Set([P.hero]); for (const o of others.values()) used.add(o.hero);
+  const used = new Set([P.hero]); for (const o of others.values()) if (isMate(o)) used.add(o.hero);
   for (const n of npcs) {
     if (n.champ) n.model.visible = !used.has(n.key);
     else if (n.key === 'princess' || n.key === 'princessCell') n.model.visible = !npcHidden(n.key);
@@ -1934,7 +1959,11 @@ function interactables() {
   for (const e in world.temples || {}) { const t = world.temples[e]; add(t.x, t.y, t.z, 4, 'Touch the altar of the ' + TEMPLE_NAME[e], 'TRIAL', () => touchTemple(t, e)); }
   royalInteract(add);
   const hm = world.homes && world.homes[P.hero]; if (hm && hm.bed) add(hm.bed[0], hm.bed[1], hm.bed[2], 2.6, 'Sleep in your own bed (free)', 'SLEEP', restHome);
-  for (const s of world.restSpots || []) { const tz = townAt(s.x, s.z); if (tz >= 0) add(s.x, s.y, s.z, 2.6, `Rent a bed (${innCost(tz)} coins)`, 'REST', () => openTownInn(tz, 'Innkeeper')); }
+  for (const s of world.restSpots || []) {
+    const tz = s.inn !== undefined ? s.inn : townAt(s.x, s.z);
+    if (s.post !== undefined) add(s.x, s.y, s.z, 2.4, 'Rest on the bedroll (free, a short nap)', 'REST', () => { heal(P.maxHp * 0.5); toast('A short nap on the bedroll. Half your health is back.', '#ffe9a0'); });
+    else if (tz >= 1) add(s.x, s.y, s.z, 2.6, `Rent a bed (${innCost(tz)} coins)`, 'REST', () => openTownInn(tz, NPC_NAMES['inn' + tz] || 'Innkeeper'));
+  }
   if (world.homes) for (const k in world.homes) { if (k === P.hero) continue; const h = world.homes[k]; if (h && h.door) add(h.door[0], h.door[1], h.door[2], 2, h.name || 'A cottage', 'LOOK', () => say(h.name || 'Cottage', [`This is ${HEROES[k].name}'s home. Only ${HEROES[k].name} heroes live here.`])); }
   for (const s of world.stashes || []) add(s.x, s.y, s.z, 2.6, 'Open storage', 'STORE', () => openUI('stash'));
   for (const s of world.boards || []) add(s.x, s.y, s.z, 2.8, 'Read the bounty board', 'BOUNTY', () => openUI('board', { zone: s.zone }));
@@ -2274,11 +2303,12 @@ function openPause() {
     { label: 'Monster Book', desc: 'Every monster you have met: health, attacks and weaknesses', btn: 'Open', fn: () => openUI('book') },
     { label: 'Guide', desc: 'How to play: controls, levels, elements, gear, travel', btn: 'Guide', fn: () => openUI('guide') },
     { label: 'Save game', desc: 'Your progress also saves automatically every few seconds.', btn: 'Save', fn: () => { saveGame(); toast('Game saved'); closeModal(); } },
-    ...(net.on ? [{ label: 'Party code: ' + net.room, desc: `${others.size + 1} of 4 heroes. Friends join with this code from the title screen.` }] : []),
+    { label: 'Players and party', desc: net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} heroes online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now', btn: 'Open', fn: () => openUI('social') },
+    { label: 'Account', desc: `Logged in as ${account.user || '?'}. Chat settings, log out, or start over.`, btn: 'Open', fn: () => openUI('account') },
     { label: 'Music', desc: musicOn ? 'On' : 'Off', btn: 'Toggle', cls: 'alt', fn: () => { setMusicOn(!musicOn); openPause(); } },
     { label: 'Graphics', desc: { auto: 'Auto — adjusts to your device', 2: 'High — sharp sunlight shadows', 1: 'Medium — soft shadows, faster', 0: 'Low — fastest, for older phones' }[G.quality()], btn: 'Change', cls: 'alt', fn: () => { const o = ['auto', 2, 1, 0], q = o[(o.indexOf(G.quality()) + 1) % 4]; G.setQuality(q); openPause(); } },
     { label: 'Full screen', btn: 'Toggle', cls: 'alt', fn: () => { goFullscreen(true); closeModal(); } },
-    { label: 'Save and quit to title', btn: 'Quit', cls: 'warn', fn: () => { saveGame(); net.stop(); location.reload(); } },
+    { label: 'Save and quit to title', btn: 'Quit', cls: 'warn', fn: () => { saveGame(true); net.stop(); voice.stop(); account.flush().finally(() => location.reload()); } },
   ], `${P.name} — ${h.name}, ${h.title} · level ${P.level} · ${Math.round(P.playTime / 60)} min played`);
 }
 function setMusicOn(on) { musicOn = on; store.set('aod_music', on ? '1' : '0'); try { Music.setEnabled(on); } catch (e) { /* no music */ } const b = $('bMusic'); if (b) b.textContent = '♪ Music: ' + (on ? 'On' : 'Off'); }
@@ -2336,7 +2366,7 @@ function updateHud() {
   show('bossbar', !!boss);
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
   let ph = '';
-  for (const o of others.values()) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
+  for (const o of others.values()) if (isMate(o)) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
   setHtml('party', ph);
   curInteract = modal || P.down ? null : interactables();
   show('prompt', !!curInteract && !isTouch); show('tUse', !!curInteract && isTouch);
@@ -2389,18 +2419,9 @@ function updateMusic(dt) {
 }
 
 // ------------------------------------------------------------ title, hero select, cutscenes
-let pendingMode = null; // {solo|host|join, code}
+// The title screen holds the login card (ui.js draws it and calls G.auth). Everyone plays in a shared realm.
 function showTitle() {
   mode = 'title'; show('title'); show('loading', false);
-  const s = loadSave();
-  $('pname').value = store.get('aod_name') || (s && s.name) || '';
-  const info = $('saveInfo'); info.innerHTML = '';
-  if (s) {
-    info.append(`Saved adventure: ${HEROES[s.hero].name}, level ${s.level} — it continues when you play. `);
-    const a = document.createElement('a'); a.textContent = 'Start over'; let armed = false;
-    a.addEventListener('click', () => { if (!armed) { armed = true; a.textContent = 'Tap again to erase the save'; return; } store.del(SAVE_KEY); showTitle(); });
-    info.append(a);
-  } else info.textContent = 'A new adventure begins with the story of Leo and Luna.';
   setMusicOn(musicOn); if (AC) setMusic('title');
   // browsers only allow sound after a touch or click: until then a "Tap to begin" button stands in for the menu
   $('title').classList.toggle('locked', !AC || AC.state !== 'running');
@@ -2413,21 +2434,40 @@ $('title').addEventListener('pointerdown', titleSound);
 onTap('tapStart', titleSound);
 addEventListener('keydown', () => { if (mode === 'title' && $('title').classList.contains('locked')) titleSound(); });
 onTap('bMusic', () => { setMusicOn(!musicOn); if (musicOn && mode === 'title') { musicWant = ''; setMusic('title'); } });
-async function startFromTitle(kind) {
-  audioInit(); if (isTouch) goFullscreen(false);
-  const name = ($('pname').value || '').trim().slice(0, 12);
-  store.set('aod_name', name);
-  const code = ($('pcode').value || '').trim().toUpperCase();
-  if (kind === 'join' && code.length !== 4) { $('titleMsg').textContent = 'Enter the 4-letter party code your friend shared.'; return; }
-  pendingMode = { kind, code }; $('titleMsg').textContent = '';
-  const s = loadSave();
-  show('title', false);
-  if (s) { applySave(s); P.name = name || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
-  else startCut(kind === 'solo' ? D.introSlides() : D.partyIntroSlides(), () => showSelect(), kind === 'solo' ? 'intro_solo' : 'intro_party');
+// after logging in: join a realm, then load the hero or begin the story
+let entering = false;
+async function enterWorld() {
+  if (entering || mode !== 'title') return { ok: false, msg: 'Please wait…' };
+  if (!account.signedIn) return { ok: false, msg: 'Please log in first.' };
+  entering = true; audioInit(); if (isTouch) goFullscreen(false);
+  try {
+    const err = await net.start(account.token, 0, null);
+    if (err === 'auth') { await account.logout().catch(() => {}); return { ok: false, msg: 'Please log in again.' }; }
+    if (err === 'full') return { ok: false, msg: 'Every realm is full right now. Please try again in a minute.' };
+    if (err) toast('The game server is not answering — you can play, and other heroes will appear when it is back.', '#ffb0a0');
+    const s = pickSave(authInfo && authInfo.save);
+    show('title', false);
+    if (s) { applySave(s); P.name = account.user || HEROES[s.hero].name; lookKey = ''; recalc(); P.hp = clamp(s.hp, 1, P.maxHp); beginPlay(false); }
+    else startCut(D.partyIntroSlides(), () => showSelect(), 'intro_party');
+    return { ok: true };
+  } finally { entering = false; }
 }
-onTap('bSolo', () => startFromTitle('solo'));
-onTap('bHost', () => startFromTitle('host'));
-onTap('bJoin', () => startFromTitle('join'));
+const authDone = (r) => { if (r && r.ok) authInfo = r; return r; };
+const AUTH = {
+  register: (u, p) => account.register(u, p).then(authDone),
+  login: (u, p) => account.login(u, p).then(authDone),
+  resume: () => account.resume().then(authDone),
+  enter: enterWorld,
+  user: () => account.user || '',
+  async logout() { if (mode === 'play') saveGame(true); await account.logout().catch(() => {}); net.stop(); voice.stop(); authInfo = null; if (mode !== 'title') location.reload(); return { ok: true }; },
+  // "Start over": needs the password; the hero is erased on the server and on this device, then the story begins again
+  async reset(pass) {
+    const r = await account.reset(pass); if (!r.ok) return r;
+    resetting = true; store.del(cacheKey()); store.del(SAVE_KEY); net.stop(); voice.stop();
+    setTimeout(() => location.reload(), 1600);
+    return { ok: true, msg: 'Your hero is erased. A brand-new adventure begins…' };
+  },
+};
 
 function showSelect() {
   mode = 'select'; show('select'); musicWant = ''; setMusic('title');
@@ -2442,22 +2482,17 @@ function newGame(k) {
 }
 async function beginPlay(fresh) {
   show('loading'); $('loading').textContent = 'Entering the dimensions…';
-  if (pendingMode && pendingMode.kind !== 'solo') {
-    let err = null;
-    if (pendingMode.kind === 'host') { for (let i = 0; i < 4; i++) { err = await net.start(Net.code(), true, null); if (err !== 'exists') break; } }
-    else err = await net.start(pendingMode.code, false, null);
-    if (err) {
-      toast({ offline: 'Party server not reachable — playing solo.', noroom: 'No party with that code — playing solo.', full: 'That party is full (4 heroes) — playing solo.' }[err] || 'Could not join — playing solo.', '#ffb0a0');
-    } else { show('roomTag'); $('roomTag').textContent = 'Party ' + net.room; toast(pendingMode.kind === 'host' ? `Party created! Share code ${net.room} with up to 3 friends.` : `Joined party ${net.room}`, '#9fe0ff'); }
-  }
+  if (net.on) { show('roomTag'); $('roomTag').textContent = net.room; }
   teleport(P.pos.x, P.pos.y, P.pos.z);
   mode = 'play'; modal = null; show('hud'); show('touch', isTouch); show('loading', false); show('downed', false);
   drawShards(); hotbarKey = ''; drawHotbar(); curZone = -1; P.safeT = 3; P.down = false; P.riding = false; buildMount();
   refreshCrops(); UI.badges(); musicWant = ''; musicHold = 0; musicT = 0;
   clearLoot(); training = null; buildPet();
-  if (fresh) { flash(); say('Adventure of Dimensions', net.on
-      ? [`${P.name} follows the Beacon's light to a fountain below a tall castle, where the party is gathering.`, 'This is Valley City. Elder Rowan called you all here — find him in his hall in the north-west quarter — and stay close to your friends: you share quests, rewards and danger.']
-      : [`${P.name} tumbles out of the light and lands beside a fountain, below a castle so tall it seems to touch the clouds.`, 'This is Valley City, in the Dimension of Valley. Someone here must know what is going on... the city elder lives in the north-west quarter.'], () => UI.tip('move')); }
+  if (fresh) { flash(); say('Adventure of Dimensions', [
+      `Morning light falls through the window. ${P.name} wakes up in a cosy little house in Valley City: a home of your very own, given to every hero who answers the Beacon.`,
+      'Your bed here is free. Sleep in it any time to heal, and if you fall in battle, you will wake up here.',
+      'Other heroes are arriving from every dimension. Say hello, team up in a party of up to four, and take on the great guardians together.',
+      'First things first: Elder Rowan is waiting in his hall in the north-west quarter of the city.'], () => UI.tip('move')); }
   saveGame(); checkStep();
 }
 
@@ -2481,7 +2516,7 @@ function cutEnd() { const d = cut.done; cut = null; show('cut', false); musicWan
 onTap('bCutNext', () => cutNext(true));
 onTap('bCutSkip', cutEnd);
 function startEnding() {
-  closeModal(); exitLock(); const party = net.on || others.size > 0;
+  closeModal(); exitLock(); const party = partyOthers().length > 0;
   startCut(D.endingSlides(party), () => { mode = 'play'; show('hud'); show('touch', isTouch); const w = world.waystones[0]; teleport(w.x + 1.5, w.y, w.z + 0.5); toast('The world is at peace. Keep exploring with your friends!', '#ffd75e'); saveGame(); }, party ? 'ending_party' : 'ending_solo');
 }
 
@@ -2496,7 +2531,17 @@ const G = {
   sfx(n) { (sfx[n] || sfx.ui)(); },
   portrait: (k) => portraits[k],
   quest: () => ({ steps: quest, step: P.step, kc: P.kc, shards: shardCount(), chapters }),
-  party: () => ({ on: net.on && others.size > 0, size: others.size + 1, quests: (D.PARTY_QUESTS || []).map((q) => { const [have, need] = R.partyProgress(P, q); return { id: q.id, name: q.name, text: q.text, have, need, state: R.partyState(P, q), reward: q.reward }; }) }),
+  auth: AUTH,
+  chat(ch, text) { if (!net.on) { toast('Chat is offline right now.'); return false; } return net.chat(ch, text); },
+  players: playersPublic,
+  partyInvite(pid) { net.partyInvite(pid); }, partyAccept(id) { net.partyAccept(id); }, partyDecline(id) { net.partyDecline(id); },
+  partyLeave() { net.partyLeave(); }, partyKick(pid) { net.partyKick(pid); },
+  mute(pid, b) { pid = String(pid); if (b) muted.add(pid); else muted.delete(pid); store.set('aod_muted', JSON.stringify([...muted].slice(-200))); applyVoiceMutes(); },
+  muted: (pid) => muted.has(String(pid)),
+  voice: () => voice.state(),
+  async voiceToggle() { if (voice.on) { voice.stop(); return { ok: true }; } const r = await voice.start(); if (r && r.ok) { voice.update(partyOthers()); applyVoiceMutes(); toast('Voice chat on: your party can hear you.', '#9fe0ff'); } else if (r && r.msg) toast(r.msg, '#ffb0a0'); return r; },
+  voiceMute(b) { voice.setMuted(b === undefined ? !voice.muted : !!b); },
+  party: () => ({ ...partyPublic(), on: !!(net.party && net.party.members && net.party.members.length > 1), size: net.party && net.party.members ? net.party.members.length : 1, quests: (D.PARTY_QUESTS || []).map((q) => { const [have, need] = R.partyProgress(P, q); return { id: q.id, name: q.name, text: q.text, have, need, state: R.partyState(P, q), reward: q.reward }; }) }),
   claimParty(id) { const r = R.claimParty(P, id, ST); if (r.ok) { stinger('quest'); sfx.coin(); announce(r, 'Party quest complete!'); recalc(); saveGame(); } return r; },
   track(id) { P.track = id || null; saveGame(); }, tracked: () => P.track || null,
   setQuality(q) { store.set('aod_gfx', String(q)); if (skyFx && skyFx.setQuality) skyFx.setQuality(q); },
@@ -2509,10 +2554,73 @@ const G = {
   onOpen() { modal = 'ui'; exitLock(); }, onClose() { if (modal === 'ui') modal = null; P.safeT = Math.max(P.safeT, 0.5); },
 };
 const UI = initUI(G);
+// ------------------------------------------------------------ realm: players, party, chat, voice
+const muted = new Set((() => { try { return JSON.parse(store.get('aod_muted') || '[]').map(String); } catch (e) { return []; } })());
+const partyOthers = () => (net.party && net.party.members ? net.party.members.map(String).filter((p) => p !== String(net.id)) : []);
+function applyVoiceMutes() { for (const pid in voice.links || {}) { const l = voice.links[pid]; if (l && l.audio) l.audio.muted = muted.has(String(pid)); } }
+function partyPublic() {
+  const pt = net.party; if (!pt || !Array.isArray(pt.members)) return { members: [], leader: false, invites: net.invites.slice() };
+  const members = pt.members.map((pid) => {
+    const me = String(pid) === String(net.id), r = net.roster[pid] || {}, o = others.get(pid) || others.get(String(pid));
+    return { pid, me, leader: String(pt.leader) === String(pid), name: me ? P.name : (pt.names && pt.names[pid]) || r.name || net.names[pid] || 'Hero', hero: me ? P.hero : r.hero || (o && o.hero) || 'leo', lvl: me ? P.level : r.lvl || (o && o.lv) || 1, zone: me ? curZone : r.zone, online: me || !!r.name };
+  });
+  return { members, leader: String(pt.leader) === String(net.id), invites: net.invites.slice() };
+}
+function playersPublic() {
+  const l = [];
+  for (const pid in net.roster) {
+    if (String(pid) === String(net.id)) continue;
+    const r = net.roster[pid], o = others.get(pid);
+    l.push({ pid, name: r.name, hero: HEROES[r.hero] ? r.hero : 'leo', lvl: r.lvl || 1, zone: r.zone, dist: o ? o.pos.distanceTo(P.pos) : null, party: isMatePid(pid) });
+  }
+  return l;
+}
+let lastParty = [];
+net.onChat((c) => {
+  const me = String(c.from) === String(net.id);
+  if (!me && muted.has(String(c.from))) return;
+  UI.chatAdd({ ch: c.ch, name: me ? P.name : c.name, m: c.m, me, pid: c.from });
+  if (c.ch === 'say' && !me) { const o = others.get(c.from) || others.get(String(c.from)); if (o) chatBubble(o, c.m); }
+  if (c.ch === 'say' && me && P.model) chatBubble(P, c.m);
+});
+net.onInvite((v) => { UI.invite({ id: v.id, name: v.name }); sfx.ui(); });
+net.onPartyError((code, msg) => toast(msg, '#ffb0a0'));
+net.onParty((pt) => {
+  const now = pt && Array.isArray(pt.members) ? pt.members.map(String) : [];
+  const name = (pid) => (pt && pt.names && pt.names[pid]) || net.names[pid] || 'A hero';
+  if (mode === 'play') {
+    for (const pid of now) if (!lastParty.includes(pid) && pid !== String(net.id) && lastParty.length) toast(`${name(pid)} joined your party`, '#9fe0ff');
+    for (const pid of lastParty) if (!now.includes(pid) && pid !== String(net.id) && now.length) toast(`${net.names[pid] || 'A hero'} left your party`, '#9fe0ff');
+    if (now.length > 1 && lastParty.length <= 1) { toast('You are in a party! You share quests and rewards. Chat with the Party channel.', '#9fe0ff'); stinger('quest'); }
+    if (now.length <= 1 && lastParty.length > 1) toast('You are no longer in a party.', '#9fe0ff');
+  }
+  lastParty = now;
+  if (now.length > 1) voice.update(partyOthers()); else if (voice.on) voice.stop();
+  applyVoiceMutes(); UI.partyChanged();
+});
+// a speech bubble over a hero's head for "Nearby" chat
+function chatBubble(o, text) {
+  const host = o === P ? P.model : o.model; if (!host) return;
+  if (o.bubble) { host.remove(o.bubble); o.bubble.material.map.dispose(); o.bubble.material.dispose(); }
+  const t = String(text).slice(0, 60), c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = 'bold 26px sans-serif'; const w = Math.min(560, g.measureText(t).width + 28); c.width = w; c.height = 44;
+  g.fillStyle = 'rgba(255,255,255,0.92)'; if (g.roundRect) { g.beginPath(); g.roundRect(0, 0, w, 44, 12); g.fill(); } else g.fillRect(0, 0, w, 44);
+  g.font = 'bold 26px sans-serif'; g.fillStyle = '#222'; g.textBaseline = 'middle'; g.fillText(t, 14, 23);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, fog: false }));
+  sp.scale.set(w / 44 * 0.42, 0.42, 1); sp.position.y = 2.85; sp.renderOrder = 5; host.add(sp); o.bubble = sp;
+  const mine = sp; later(6, () => { if (o.bubble === mine) { host.remove(mine); mine.material.map.dispose(); mine.material.dispose(); o.bubble = null; } });
+}
 
 // ------------------------------------------------------------ main loop
 let last = performance.now(), netRev = 0, miniT = 0, slowT = 0;
 const _o = {};
+async function reconnect() {
+  if (net.on || resetting || !account.signedIn) return;
+  const err = await net.start(account.token, net.realm || 0, null);
+  if (!err) { toast('Back online!', '#7dff8a'); show('roomTag'); $('roomTag').textContent = net.room; }
+  else if (err === 'auth') { resetting = true; say('Adventure of Dimensions', ['Your login has run out.', 'Log in again to keep playing.'], () => location.reload()); }
+  else setTimeout(reconnect, 10000);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.033, (now - last) / 1000); last = now; time += dt;
@@ -2548,7 +2656,12 @@ function frame(now) {
   fogReveal(dt); updatePet(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
-  if (net.on && net.fail > 25) { net.on = false; toast('Lost connection to the party — continuing solo', '#ffb0a0'); show('roomTag', false); for (const o of others.values()) { if (o.model) scene.remove(o.model); if (o.mount) scene.remove(o.mount); } others.clear(); for (const m of mobs.slice()) if (!m.mine) removeMob(m); }
+  if (net.on && net.fail > 25) {
+    net.on = false; show('roomTag', false); voice.stop();
+    for (const o of others.values()) { removePeerPet(o); if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); } if (o.mount) scene.remove(o.mount); } others.clear(); for (const m of mobs.slice()) if (!m.mine) removeMob(m);
+    if (net.err === 'kicked' || net.err === 'auth') { saveGame(); resetting = true; say('Adventure of Dimensions', [net.err === 'kicked' ? 'Your account was opened on another device, so this one stopped.' : 'Your login has run out.', 'Log in again to keep playing.'], () => location.reload()); }
+    else { toast('Lost connection to the game server — trying again…', '#ffb0a0'); reconnect(); }
+  }
   world.update(P.pos.x, P.pos.z, 1);
   updateMusic(dt);
   slowT -= dt; if (slowT <= 0) { slowT = 0.5; updateNpcs(); refreshCrops(); }
