@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Quill, the beginner coach (docs/BEGINNER_COACH.md)</title>
+<style>
+  :root { --gold: #ffd75e; --ink: #1d1a2e; --cream: #fff6dc; --panel: #1b2140; --line: #3a4478; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 600 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0c0f1d; color: #e8ecff; }
+  header { padding: 10px 16px 4px; } header h1 { margin: 0; font-size: 18px; color: var(--gold); } header p { margin: 2px 0 0; color: #a8b0d8; font-weight: 500; }
+  .wrap { display: flex; gap: 16px; padding: 10px 16px 20px; align-items: flex-start; flex-wrap: wrap; }
+  .side { width: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .side h3 { margin: 6px 0 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+  .side button { font: inherit; font-size: 13px; padding: 6px 9px; border-radius: 8px; border: 2px solid var(--line); background: #232a52; color: #fff; cursor: pointer; text-align: left; }
+  .side button.on { border-color: var(--gold); background: #3a3510; }
+  .side label { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+  .side .log { font: 500 12px/1.4 ui-monospace, monospace; background: #10142a; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; height: 140px; overflow: auto; white-space: pre-wrap; color: #b8c2f0; }
+  .scen { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .scen button { font-size: 12px; padding: 5px 7px; }
+  .frame { position: relative; width: 844px; height: 390px; border-radius: 26px; border: 10px solid #222634; box-shadow: 0 10px 40px rgba(0,0,0,.6); overflow: hidden; transform-origin: 0 0; flex: none; }
+  .holder { flex: none; }
+
+  /* ---------- the fake game ---------- */
+  #stage { position: absolute; inset: 0; background: linear-gradient(#8fc8ff 0 38%, #b6e08a 38% 42%, #5fae4a 42%); overflow: hidden; user-select: none; }
+  #stage.night { background: linear-gradient(#1d2450 0 38%, #3c5a40 38% 42%, #2c5030 42%); }
+  .castle { position: absolute; left: 330px; top: 78px; width: 200px; height: 90px; background: linear-gradient(#6a6f80, #4a4f5e); clip-path: polygon(0 30%, 10% 30%, 10% 0, 20% 0, 20% 30%, 45% 30%, 45% 10%, 55% 10%, 55% 30%, 80% 30%, 80% 0, 90% 0, 90% 30%, 100% 30%, 100% 100%, 0 100%); opacity: .8; }
+  .hero { position: absolute; left: 400px; top: 200px; width: 44px; height: 70px; }
+  .hero i { position: absolute; left: 8px; top: 0; width: 28px; height: 26px; background: #f0c890; border-radius: 6px; box-shadow: inset 0 8px 0 #e0b030; }
+  .hero b { position: absolute; left: 4px; top: 26px; width: 36px; height: 32px; background: #4a7a3a; border-radius: 6px; }
+  .hero u { position: absolute; left: 8px; top: 56px; width: 28px; height: 14px; background: #5a3a22; border-radius: 3px; }
+  .mob { position: absolute; left: 196px; top: 190px; width: 62px; height: 44px; background: radial-gradient(circle at 40% 30%, #d8f8a8, #6ac24a 60%, #3a8a2a); border-radius: 50% 50% 40% 40%; }
+  .mob::before, .mob::after { content: ''; position: absolute; top: 14px; width: 8px; height: 10px; border-radius: 50%; background: #10200a; } .mob::before { left: 18px; } .mob::after { left: 36px; }
+  .mobbar { position: absolute; left: 172px; top: 160px; width: 110px; text-align: center; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; }
+  .mobbar .b { height: 6px; margin-top: 2px; background: #300; border: 1px solid #000; } .mobbar .b i { display: block; height: 100%; width: 80%; background: #e2504a; }
+  .mobbar .el { display: inline-block; width: 10px; height: 10px; transform: rotate(45deg); background: #c8f0ff; border: 1px solid #000; margin-right: 4px; }
+  .tele { position: absolute; left: 160px; top: 232px; width: 140px; height: 40px; border-radius: 50%; background: rgba(255,40,40,.35); border: 2px dashed #ff6a5a; display: none; }
+  .loot { position: absolute; left: 520px; top: 262px; width: 18px; height: 18px; background: radial-gradient(circle, #fff6a0, #ffb020); border-radius: 50%; box-shadow: 0 0 10px #ffd75e; display: none; }
+
+  /* HUD replica: positions measured on the live game at 844x390 (docs/BEGINNER_COACH.md 4.5) */
+  .h { position: absolute; border: 2px solid #c8a040; border-radius: 10px; background: rgba(20,24,48,.82); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
+  .round { border-radius: 50%; }
+  #stats { left: 8px; top: 6px; width: 196px; height: 59px; background: rgba(16,20,40,.9); display: block; }
+  #hpBar { position: absolute; left: 54px; top: 7px; width: 134px; height: 17px; background: linear-gradient(#ff5a5a, #c82020); border: 2px solid #000; border-radius: 4px; color: #fff; font-size: 11px; text-align: center; line-height: 13px; }
+  #xpBar { position: absolute; left: 54px; top: 27px; width: 134px; height: 6px; background: #203020; border: 1px solid #000; } #xpBar i { display: block; height: 100%; width: 35%; background: #6ade6a; }
+  #lvl { position: absolute; left: 11px; top: 42px; width: 31px; height: 17px; background: #8a5a1a; border-radius: 6px; font-size: 10px; line-height: 17px; text-align: center; }
+  #portrait { position: absolute; left: 6px; top: 4px; width: 42px; height: 40px; border-radius: 8px; background: #3a6ac8; }
+  #coins { position: absolute; left: 55px; top: 36px; width: 31px; height: 17px; border-radius: 9px; background: #000a; font-size: 10px; line-height: 17px; text-align: center; color: #ffd75e; }
+  #spText { position: absolute; left: 88px; top: 35px; width: 33px; height: 19px; border-radius: 9px; background: #000a; font-size: 10px; line-height: 19px; text-align: center; color: #ffd75e; }
+  #quest { left: 8px; top: 76px; width: 196px; height: 89px; background: #f3e2b3; color: #4a2a10; border-color: #8a5a2a; display: block; text-align: left; padding: 6px 8px; font-size: 11px; }
+  #quest small { display: block; margin-top: 4px; color: #b03020; font-weight: 800; }
+  #quill { position: absolute; right: -10px; top: -10px; width: 30px; height: 30px; cursor: pointer; }
+  #quill .dot { position: absolute; right: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; background: #e2504a; border: 2px solid #fff; display: none; }
+  #quill.has .dot { display: block; } #quill.hop svg { animation: hop .5s 2; }
+  #hotbar { left: 216px; top: 6px; width: 352px; height: 40px; background: transparent; border: 0; justify-content: flex-start; gap: 6px; cursor: default; }
+  #hotbar span { width: 40px; height: 38px; border: 2px solid #c8a040; border-radius: 8px; background: rgba(20,24,48,.82); }
+  #bBag { left: 580px; top: 6px; width: 50px; height: 50px; } #bSkills { left: 637px; top: 6px; width: 50px; height: 50px; } #bPause { left: 694px; top: 6px; width: 50px; height: 50px; }
+  #mini { left: 752px; top: 6px; width: 84px; height: 84px; border-radius: 50%; background: radial-gradient(#7ac06a, #3a7a3a); border-color: #c8a040; }
+  #bossbar { left: 296px; top: 49px; width: 252px; height: 44px; display: none; flex-direction: column; gap: 3px; background: rgba(20,10,30,.85); border-color: #b48cff; }
+  #bossbar .b { width: 90%; height: 10px; background: #7a2cc8; border: 1px solid #000; }
+  #joy { left: 20px; top: 252px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.5); }
+  #joy::after { content: ''; width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.55); }
+  #potBelt { left: 198px; top: 268px; width: 82px; height: 38px; border-style: dashed; }
+  #sk0 { left: 417px; top: 324px; width: 54px; height: 54px; } #sk1 { left: 479px; top: 324px; width: 54px; height: 54px; opacity: .55; } #sk2 { left: 541px; top: 324px; width: 54px; height: 54px; opacity: .55; } #sk3 { left: 603px; top: 316px; width: 62px; height: 62px; opacity: .55; border-color: var(--gold); }
+  #tAct { left: 745px; top: 291px; width: 86px; height: 86px; border-color: #ffb0a0; background: rgba(120,30,20,.6); }
+  #tJump { left: 673px; top: 309px; width: 62px; height: 62px; border-color: #9fe0ff; }
+  #tDodge { left: 696px; top: 234px; width: 60px; height: 60px; border-color: #b8f0c0; }
+  #tPow { left: 761px; top: 223px; width: 58px; height: 58px; background: rgba(150,96,10,.75); }
+  #tPot { left: 706px; top: 176px; width: 48px; height: 48px; border-color: #ff9ab0; background: rgba(110,24,50,.6); }
+  #tUse { left: 625px; top: 192px; width: 56px; height: 56px; background: rgba(140,100,10,.85); display: none; }
+  #commBtns { left: 148px; top: 332px; width: 42px; height: 42px; }
+  .desk .round, .desk #joy, .desk #tAct, .desk #tJump, .desk #tDodge, .desk #tPow, .desk #tPot, .desk #tUse { display: none !important; }
+
+  /* fake Bag panel */
+  #panel { position: absolute; inset: 8px; background: rgba(18,22,46,.97); border: 2px solid var(--line); border-radius: 12px; display: none; padding: 10px; }
+  #panel .tabs { display: flex; gap: 6px; } #panel .tabs span { padding: 5px 10px; border-radius: 8px; background: #232a52; font-size: 12px; } #panel .tabs span.on { background: #c8a040; color: #2a1a00; }
+  #panel .pn-x { position: absolute; right: 10px; top: 8px; width: 38px; height: 32px; border-radius: 8px; background: #232a52; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; }
+  #panel .col1 { position: absolute; left: 12px; top: 48px; width: 190px; bottom: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  #panel .best-btn { position: absolute; left: 30px; bottom: 30px; width: 130px; height: 30px; border-radius: 8px; background: linear-gradient(#ffe08a, #e0a830); color: #2a1a00; display: flex; align-items: center; justify-content: center; font-weight: 900; cursor: pointer; }
+  #panel .cells { position: absolute; left: 214px; top: 60px; display: grid; grid-template-columns: repeat(5, 42px); gap: 5px; }
+  #panel .cell { width: 42px; height: 42px; border: 2px solid var(--line); border-radius: 8px; background: #161b38; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  #panel .cell.sel { border-color: var(--gold); }
+  #panel .card { position: absolute; right: 12px; top: 48px; width: 300px; bottom: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; }
+  #panel .card .stl { color: #8ef08e; margin-top: 3px; } #panel .card .row { display: flex; justify-content: space-between; border-bottom: 1px solid #2a3260; padding: 3px 0; }
+  #panel .equip { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 34px; border-radius: 8px; background: linear-gradient(#ffe08a, #e0a830); color: #2a1a00; display: none; align-items: center; justify-content: center; font-weight: 900; cursor: pointer; }
+
+  /* ---------- the coach layer (what js/coachui.js builds) ---------- */
+  #coachLayer { position: absolute; inset: 0; pointer-events: none; z-index: 50; }
+  .c-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 2000px rgba(8,10,24,.45); transition: all .25s; display: none; }
+  .c-ring { position: absolute; border: 3px solid var(--gold); border-radius: 12px; box-shadow: 0 0 12px rgba(255,215,94,.8); display: none; animation: pulse 1.2s ease-in-out infinite; }
+  .c-ring.round, .c-hole.round { border-radius: 50%; }
+  .c-hand { position: absolute; width: 34px; height: 34px; display: none; animation: tap 1s ease-in-out infinite; filter: drop-shadow(0 2px 2px #0008); }
+  .c-hand.hold { animation: hold 2s ease-in-out infinite; } .c-hand.drag { animation: drag 1.6s ease-in-out infinite; }
+  .c-key { position: absolute; display: none; padding: 3px 8px; border-radius: 6px; background: #f6f2e4; color: #1d1a2e; border: 2px solid #8a7430; border-bottom-width: 5px; font-weight: 900; font-size: 13px; animation: key 1s ease-in-out infinite; }
+  .c-bub { position: absolute; display: none; max-width: 270px; min-height: 48px; padding: 7px 26px 7px 48px; background: var(--cream); color: var(--ink); border: 3px solid var(--gold); border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.45); font-size: 15px; font-weight: 800; line-height: 1.25; pointer-events: auto; }
+  .c-bub .face { position: absolute; left: 6px; top: 50%; width: 36px; height: 36px; margin-top: -18px; }
+  .c-bub .x { position: absolute; right: 2px; top: 1px; width: 22px; height: 22px; border: 0; background: none; color: #8a7a5a; font-size: 14px; cursor: pointer; }
+  .c-bub .ok { display: inline-block; margin-top: 5px; padding: 4px 14px; min-height: 30px; border-radius: 8px; border: 2px solid #b0801a; background: linear-gradient(#ffe08a, #e0a830); font: inherit; font-size: 13px; color: #2a1a00; cursor: pointer; }
+  .c-bub .dots { display: block; font-size: 8px; letter-spacing: 3px; color: #b0a070; margin-top: 2px; }
+  .c-bub .kc { display: inline-block; padding: 0 5px; margin: 0 1px; border-radius: 4px; border: 1px solid #8a7430; border-bottom-width: 3px; background: #fff; font-size: 12px; }
+  .c-bub .arr { position: absolute; width: 0; height: 0; border: 9px solid transparent; }
+  .c-bub.small { font-size: 13px; min-height: 0; padding: 4px 22px 4px 36px; } .c-bub.small .face { width: 26px; height: 26px; margin-top: -13px; left: 5px; }
+  .c-bub.wow .face { animation: hop .5s 2; }
+  .c-world { position: absolute; display: none; padding: 3px 9px; background: var(--cream); color: var(--ink); border: 2px solid var(--gold); border-radius: 10px; font-size: 12px; font-weight: 800; white-space: nowrap; transform: translate(-50%, -100%); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .c-world::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--gold); }
+  .c-world b.el { display: inline-block; width: 9px; height: 9px; transform: rotate(45deg); background: #c8f0ff; border: 1px solid #000; margin-right: 5px; }
+  .c-check { position: absolute; display: none; font-size: 26px; color: #4ad04a; text-shadow: 0 0 6px #fff; animation: pop .8s ease-out forwards; }
+  @keyframes pulse { 50% { transform: scale(1.12); box-shadow: 0 0 20px rgba(255,215,94,1); } }
+  @keyframes tap { 0%, 100% { transform: translate(0, 0) scale(1); } 45% { transform: translate(-4px, -4px) scale(.9); } }
+  @keyframes hold { 0% { transform: translate(0,0); } 20%, 80% { transform: translate(-4px,-4px) scale(.9); } 100% { transform: translate(0,0); } }
+  @keyframes drag { 0% { transform: translateX(-40px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(60px); opacity: 0; } }
+  @keyframes key { 50% { transform: translateY(3px); border-bottom-width: 2px; } }
+  @keyframes hop { 50% { transform: translateY(-6px); } }
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 30% { transform: scale(1.3); opacity: 1; } 100% { transform: scale(1) translateY(-20px); opacity: 0; } }
+  .calm .c-ring, .calm .c-hand, .calm .c-key, .calm .c-bub.wow .face, .calm #quill.hop svg { animation: none !important; }
+  .calm .c-ring { box-shadow: 0 0 0 3px #000, 0 0 0 6px var(--gold); } .calm .c-hole { transition: none; }
+
+  /* coach notes page */
+  #notes { position: absolute; inset: 8px; background: rgba(18,22,46,.98); border: 2px solid var(--line); border-radius: 12px; display: none; padding: 10px 14px; overflow: auto; z-index: 60; }
+  #notes h2 { margin: 0 0 4px; font-size: 16px; color: var(--gold); } #notes h4 { margin: 10px 0 4px; font-size: 11px; letter-spacing: .08em; color: #a8b0d8; text-transform: uppercase; }
+  #notes .n { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; background: #1e2550; margin-bottom: 4px; }
+  #notes .n .t { flex: 1; } #notes .n small { display: block; font-weight: 500; color: #b8c2f0; } #notes .n.todo { opacity: .6; }
+  #notes .n button, #notes .seg span { font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 7px; border: 2px solid var(--line); background: #2a3266; color: #fff; cursor: pointer; }
+  #notes .seg { display: flex; gap: 6px; margin-bottom: 6px; } #notes .seg span.on { background: #c8a040; color: #2a1a00; }
+  #notes .close { position: absolute; right: 10px; top: 8px; }
+  /* GM card */
+  #gmCard { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(6,8,18,.6); z-index: 61; }
+  #gmCard .box { width: 470px; background: var(--cream); color: var(--ink); border: 3px solid var(--gold); border-radius: 16px; padding: 12px 16px 14px 78px; position: relative; }
+  #gmCard .box .face { position: absolute; left: 12px; top: 14px; width: 54px; height: 54px; }
+  #gmCard .box b { font-size: 16px; } #gmCard .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  #gmCard button { font: inherit; padding: 7px 12px; border-radius: 9px; border: 2px solid #b0801a; background: #fff; cursor: pointer; } #gmCard button.gold { background: linear-gradient(#ffe08a, #e0a830); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Quill, the beginner coach: interactive mockup</h1>
+  <p>844x390 phone landscape HUD replica (real button positions). Pick a scenario, then do what Quill asks: tap the ringed thing. Tap elsewhere to "ignore" it. Design: docs/BEGINNER_COACH.md</p>
+</header>
+<div class="wrap">
+  <div class="holder" id="holder">
+    <div class="frame" id="frame">
+      <div id="stage">
+        <div class="castle"></div>
+        <div class="tele" id="tele"></div>
+        <div class="mob" id="mob"></div>
+        <div class="mobbar" id="mobbar"><span class="el"></span>Lv 2 Field Wasp<div class="b"><i></i></div></div>
+        <div class="hero" id="hero"><i></i><b></b><u></u></div>
+        <div class="loot" id="loot"></div>
+        <!-- HUD -->
+        <div class="h" id="stats"><div id="portrait"></div><div id="hpBar">92 / 92</div><div id="xpBar"><i></i></div><div id="lvl">Lv1</div><div id="coins">0</div><div id="spText">★0</div></div>
+        <div class="h" id="quest">Defeat monsters in the meadows (0/4)<small>▲ 40 m south · city gate</small>
+          <div id="quill" title="Quill: tap to hear the hint, hold for Coach notes"><span class="dot"></span></div></div>
+        <div class="h" id="hotbar"><span></span><span></span></div>
+        <div class="h" id="bBag">Bag</div><div class="h" id="bSkills">Skills</div><div class="h" id="bPause">Menu</div>
+        <div class="h" id="mini">MAP</div>
+        <div class="h" id="bossbar">King Gloop, the Great Slime<div class="b"></div></div>
+        <div class="h" id="joy"></div>
+        <div class="h" id="potBelt">+ +</div>
+        <div class="h round" id="sk0">1</div><div class="h round" id="sk1">2</div><div class="h round" id="sk2">3</div><div class="h round" id="sk3">ULT</div>
+        <div class="h round" id="tPot">HEAL</div><div class="h round" id="tPow">POWER</div><div class="h round" id="tDodge">ROLL</div><div class="h round" id="tJump">JUMP</div><div class="h round" id="tAct">ATTACK</div><div class="h round" id="tUse">TALK</div>
+        <div class="h round" id="commBtns">💬</div>
+        <!-- fake Bag -->
+        <div id="panel">
+          <div class="tabs"><span class="on">Bag</span><span>Skills</span><span>Quests</span><span>Guide</span></div>
+          <div class="pn-x" id="pnx">✕</div>
+          <div class="col1">Hero<div class="best-btn" id="best">★ Equip best</div></div>
+          <div class="cells"><div class="cell" id="cPot" title="Small Potion">🧪</div><div class="cell" id="cArm" title="Copper Mail">🛡</div><div class="cell" id="cWep" title="Copper Pickaxe +1">⛏</div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div></div>
+          <div class="card" id="card"><div id="cardTxt">Tap an item to see what it does.</div><div class="equip" id="equip">Equip</div></div>
+        </div>
+        <div id="notes"></div>
+        <div id="gmCard"><div class="box"><span class="face" data-face></span><b>Hi, game master!</b><div>Do you want Quill's beginner coaching on this hero?</div>
+          <div class="row"><button class="gold" data-gm="coach">Coach me</button><button data-gm="lessons">Skip coaching</button><button data-gm="map1">Skip to chapter 2</button></div></div></div>
+        <!-- the coach layer -->
+        <div id="coachLayer">
+          <div class="c-hole" id="cHole"></div><div class="c-hole" id="cHole2"></div>
+          <div class="c-ring" id="cRing"></div>
+          <svg class="c-hand" id="cHand" viewBox="0 0 34 34"><path d="M12 30c-3-2-7-7-8-10-1-2 1-4 3-3l3 3V6a2.5 2.5 0 0 1 5 0v8l1-1a2.4 2.4 0 0 1 4 1 2.4 2.4 0 0 1 4 1 2.4 2.4 0 0 1 4 2v6c0 4-2 6-4 7z" fill="#ffe2c0" stroke="#3a2a1a" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="c-key" id="cKey"></span>
+          <div class="c-world" id="cWorld"></div>
+          <div class="c-bub" id="cBub" role="status" aria-live="polite"><span class="face" data-face></span><span id="cTxt"></span><span class="dots" id="cDots"></span><button class="x" id="cX" aria-label="Not now">✕</button><i class="arr" id="cArr"></i></div>
+          <span class="c-check" id="cCheck">✔</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <h3>Scenarios</h3>
+    <div class="scen" id="scen"></div>
+    <h3>Settings</h3>
+    <label><input type="checkbox" id="optDesk"> Computer (keys instead of touch)</label>
+    <label><input type="checkbox" id="optCalm"> Calm effects (reduced motion)</label>
+    <label><input type="checkbox" id="optSay"> Read tips aloud</label>
+    <button id="ffIgnore">Fast-forward: player ignores it 20 s</button>
+    <button id="openNotes">Coach notes (Guide tab)</button>
+    <h3>What the coach engine sees</h3>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+<script>
+// ---------------------------------------------------------------- Quill (original art: a little living map scroll)
+const QUILL = `<svg viewBox="0 0 48 48" width="100%" height="100%"><g stroke="#3a2a14" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+<path d="M33 4c4 2 6 7 3 12" fill="none" stroke="#7a5ac8" stroke-width="3"/><path d="M34 5l-3 8M37 8l-5 6" stroke="#b48cff" stroke-width="1.6"/>
+<rect x="9" y="12" width="30" height="28" rx="4" fill="#f6e6b8"/><path d="M9 16c-4 0-4-6 0-6h30c4 0 4 6 0 6" fill="#d8b06c"/><path d="M9 40c-4 0-4-6 0-6M39 40c4 0 4-6 0-6" fill="#d8b06c"/>
+<circle cx="19" cy="25" r="3.2" fill="#1d1a2e" stroke="none"/><circle cx="29" cy="25" r="3.2" fill="#1d1a2e" stroke="none"/><circle cx="20" cy="24" r="1" fill="#fff" stroke="none"/><circle cx="30" cy="24" r="1" fill="#fff" stroke="none"/>
+<path d="M20 31q4 4 8 0" fill="none"/><circle cx="14.5" cy="30" r="2.2" fill="#ff9a9a" stroke="none" opacity=".7"/><circle cx="33.5" cy="30" r="2.2" fill="#ff9a9a" stroke="none" opacity=".7"/></g></svg>`;
+const HALE = `<svg viewBox="0 0 48 48" width="100%" height="100%"><g stroke="#2a1a10" stroke-width="2.2" stroke-linejoin="round"><circle cx="24" cy="24" r="19" fill="#5a7ac8"/><circle cx="24" cy="22" r="11" fill="#f0c890"/><path d="M13 20q11-10 22 0" fill="#7a4a2a"/><circle cx="20" cy="22" r="1.6" fill="#1d1a2e" stroke="none"/><circle cx="28" cy="22" r="1.6" fill="#1d1a2e" stroke="none"/><path d="M19 28q5 3 10 0" fill="none"/></g></svg>`;
+const TILLY = `<svg viewBox="0 0 48 48" width="100%" height="100%"><g stroke="#2a1a10" stroke-width="2.2" stroke-linejoin="round"><circle cx="24" cy="24" r="19" fill="#e0a830"/><circle cx="24" cy="24" r="11" fill="#f6d0a8"/><path d="M12 22q12-14 24 0q-3-4-12-4t-12 4z" fill="#c85a3a"/><circle cx="20" cy="24" r="1.6" fill="#1d1a2e" stroke="none"/><circle cx="28" cy="24" r="1.6" fill="#1d1a2e" stroke="none"/><path d="M19 29q5 3 10 0" fill="none"/></g></svg>`;
+const FACES = { quill: QUILL, hale: HALE, tilly: TILLY };
+document.querySelectorAll('[data-face]').forEach((e) => { e.innerHTML = QUILL; });
+document.getElementById('quill').insertAdjacentHTML('afterbegin', QUILL);
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const W = 844, H = 390;
+let desk = false;
+const logEl = $('log'); const log = (m) => { logEl.textContent = (m + '\n' + logEl.textContent).slice(0, 2000); };
+
+// ---------------------------------------------------------------- the lessons shown in this mockup (subset of docs 6.x)
+// beat: { target: id | fn, round, hand: tap|hold|drag, key, line: [touch, desk], more, mode: spot|nudge|world, ok, until: 'tap' | 'ok' | fn, world: {x,y} }
+const L = {
+  A2: { name: 'A2 Walk (nudge)', speaker: 'quill', setup: () => {}, beats: [
+    { target: 'joy', round: true, hand: 'drag', key: 'W A S D', mode: 'nudge', line: ['Push the stick to walk.', 'Walk with [W][A][S][D].'], more: 'Put your thumb on the circle and push!' } ] },
+  B1: { name: 'B1-B3 HUD (spotlight)', speaker: 'quill', setup: () => {}, beats: [
+    { target: 'hpBar', mode: 'spot', ok: true, line: ['This red bar is your health.', 'This red bar is your health.'] },
+    { target: 'xpBar', target2: 'lvl', mode: 'spot', ok: true, line: ['Beat monsters to fill this green bar. Full bar = LEVEL UP!', 'Beat monsters to fill this green bar. Full bar = LEVEL UP!'] },
+    { target: 'coins', target2: 'spText', mode: 'spot', ok: true, line: ['Coins buy things. Stars (SP) make skills strong.', 'Coins buy things. Stars (SP) make skills strong.'] } ] },
+  B8: { name: 'B8 POWER (Hale, nudge)', speaker: 'hale', setup: () => { $('mob').style.display = ''; }, beats: [
+    { target: 'tPow', round: true, hand: 'hold', key: 'Right mouse: hold', mode: 'nudge', line: ['Hold POWER... let go!', 'Hold the right mouse button... let go!'], more: 'Keep holding till the ring is full, then let go!' } ] },
+  C1: { name: 'C1-C8 Bag, armour (spotlight)', speaker: 'quill', setup: () => { $('quest').firstChild.textContent = 'Open your Bag and put on your new armour and weapon'; }, beats: [
+    { target: 'bBag', hand: 'tap', key: 'B', mode: 'spot', line: ['Tap Bag to see your new things.', 'Press [B] for your Bag.'], more: 'The brown Bag button, up here!', onDone: () => openBag(true) },
+    { target: 'cArm', hand: 'tap', mode: 'spot', line: ['Tap the new armour.', 'Click the new armour.'], onDone: () => selectArm() },
+    { target: 'cardTxt', mode: 'spot', ok: true, line: ['Green ▲ numbers = better! Armour = monsters hurt you less.', 'Green ▲ numbers = better! Armour = monsters hurt you less.'] },
+    { target: 'equip', hand: 'tap', mode: 'spot', line: ['Tap Equip to put it on!', 'Click Equip to put it on!'], onDone: () => { $('cardTxt').innerHTML = '<b>Copper Mail</b><div class="row"><span>Armour</span><span>6 (worn)</span></div>'; $('equip').style.display = 'none'; $('cArm').textContent = ''; } },
+    { target: 'best', hand: 'tap', mode: 'spot', ok: true, line: ['Next time: ★ Equip best does it all in one tap!', 'Next time: ★ Equip best does it all in one click!'] },
+    { target: 'pnx', hand: 'tap', key: 'Esc', mode: 'spot', line: ['Tap ✕ to close.', 'Press [Esc] or click ✕.'], onDone: () => openBag(false) } ] },
+  E2: { name: 'E2-E3 Monster labels (world)', speaker: 'quill', setup: () => { $('mob').style.display = ''; }, beats: [
+    { world: 'mob', mode: 'world', ok: false, look: 4, line: ['Lv 2: same as you. OK!', 'Lv 2: same as you. OK!'] },
+    { world: 'mob', mode: 'world', el: true, look: 5, line: ['Wind! Fire beats Wind.', 'Wind! Fire beats Wind.'] } ] },
+  E4: { name: 'E4 Loot (world)', speaker: 'quill', setup: () => { $('loot').style.display = 'block'; }, beats: [
+    { world: 'loot', mode: 'world', look: 0, until: 'tapWorld', line: ['Walk over it to grab it!', 'Walk over it to grab it!'] } ] },
+  E6: { name: 'E6 HEAL in a fight (nudge, no dim)', speaker: 'quill', combat: true, setup: () => { $('mob').style.display = ''; $('hpBar').style.background = 'linear-gradient(90deg,#ff5a5a 0 38%, #401010 38%)'; $('hpBar').textContent = '35 / 92'; }, beats: [
+    { target: 'tPot', round: true, hand: 'tap', key: 'Q', mode: 'nudge', small: true, line: ['Ouch! Tap HEAL!', 'Ouch! Press [Q]!'] } ] },
+  B9: { name: 'B9 Red mark: ROLL (combat)', speaker: 'hale', combat: true, setup: () => { $('mob').style.display = ''; $('tele').style.display = 'block'; }, beats: [
+    { target: 'tDodge', round: true, hand: 'tap', key: 'C', mode: 'nudge', small: true, line: ['Red mark! Tap ROLL!', 'Red mark! Press [C]!'] } ] },
+  G6: { name: 'G5-G6 Boss bar (boss)', speaker: 'quill', combat: true, boss: true, setup: () => { $('bossbar').style.display = 'flex'; }, beats: [
+    { target: null, mode: 'nudge', small: true, look: 3, line: ['He\'s BIG! The camera steps back.', 'He\'s BIG! The camera steps back.'] },
+    { target: 'bossbar', mode: 'nudge', small: true, look: 4, line: ['His health. Make it empty!', 'His health. Make it empty!'] } ] },
+  F2: { name: 'F2 Tilly: buy (speaker)', speaker: 'tilly', setup: () => { openBag(true); $('panel').querySelector('.tabs').innerHTML = '<span class="on">Buy</span><span>Sell</span>'; $('cardTxt').textContent = 'Tap something to see what it does.'; }, beats: [
+    { target: 'cPot', hand: 'tap', mode: 'spot', line: ['Tap a potion.', 'Click a potion.'], onDone: () => { $('cPot').classList.add('sel'); $('cardTxt').innerHTML = '<b>Small Potion</b> · 14 coins<div class="stl">Heals 35% health</div>'; $('equip').textContent = 'Buy · 14'; $('equip').style.display = 'flex'; } },
+    { target: 'equip', hand: 'tap', mode: 'spot', line: ['Tap Buy!', 'Click Buy!'], onDone: () => { $('equip').style.display = 'none'; $('coins').textContent = '46'; } },
+    { target: 'coins', mode: 'spot', ok: true, line: ['See? Coins went down, potions went up!', 'See? Coins went down, potions went up!'], onDone: () => openBag(false) } ] },
+};
+const ORDER = ['A2', 'B1', 'B8', 'B9', 'C1', 'E2', 'E4', 'E6', 'F2', 'G6'];
+const DONE = {};
+
+// ---------------------------------------------------------------- engine (tiny version of js/lessons.js CoachEngine)
+let cur = null, bi = 0, t0 = 0, ignored = 0, collapsed = false, escal = false, lookT = null;
+function resetStage() {
+  $('mob').style.display = 'none'; $('tele').style.display = 'none'; $('loot').style.display = 'none'; $('bossbar').style.display = 'none';
+  $('hpBar').style.background = ''; $('hpBar').textContent = '92 / 92'; $('coins').textContent = '60'; $('panel').style.display = 'none';
+  $('panel').querySelector('.tabs').innerHTML = '<span class="on">Bag</span><span>Skills</span><span>Quests</span><span>Guide</span>';
+  $('cArm').textContent = '🛡'; $('cPot').classList.remove('sel'); $('cArm').classList.remove('sel'); $('equip').style.display = 'none'; $('equip').textContent = 'Equip'; $('cardTxt').textContent = 'Tap an item to see what it does.';
+  $('quest').firstChild.textContent = 'Defeat monsters in the meadows (0/4)';
+}
+function start(id) {
+  resetStage(); cur = L[id]; bi = 0; cur.id = id; cur.setup(); document.querySelectorAll('#scen button').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
+  beat(); log(`start ${id}: ${cur.name}`);
+}
+function beat() { t0 = performance.now(); ignored = 0; collapsed = false; escal = false; $('quill').classList.remove('has'); clearTimeout(lookT); render();
+  const b = cur && cur.beats[bi]; if (b && b.look) lookT = setTimeout(next, b.look * 1000);
+  if (b && $('optSay').checked && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text(b).replace(/\[|\]/g, '')); u.rate = 0.95; speechSynthesis.speak(u); } }
+function next() {
+  const b = cur.beats[bi]; if (b.onDone) b.onDone(); bi++;
+  check(b); if (bi >= cur.beats.length) { DONE[cur.id] = 1; log(`done ${cur.id} ✓`); cur = null; render(); celebrate(); return; }
+  setTimeout(beat, 350); hideAll();
+}
+function text(b) { return escal && b.more ? b.more : b.line[desk ? 1 : 0]; }
+
+// ---------------------------------------------------------------- placement (docs 4.5): four sides, hard and soft keep-outs
+const R = (id) => { const e = $(id); if (!e || !e.getClientRects().length) return null; const s = stage.getBoundingClientRect(), r = e.getBoundingClientRect(), k = s.width / W; return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k }; };
+const ov = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+function keepouts(combat, boss, tgt) {
+  const hard = ['stats', 'joy'].concat(boss ? ['bossbar'] : []).concat(combat ? ['tAct', 'tPow', 'tDodge', 'tJump', 'tPot'] : []);
+  const soft = ['quest', 'hotbar', 'bBag', 'bSkills', 'bPause', 'mini', 'sk0', 'sk1', 'sk2', 'sk3', 'potBelt', 'commBtns', 'tAct', 'tPow', 'tDodge', 'tJump', 'tPot'];
+  const out = []; for (const id of hard) if (id !== tgt) { const r = R(id); if (r && r.w) out.push([r, 1e6]); }
+  for (const id of soft) if (id !== tgt && !hard.includes(id)) { const r = R(id); if (r && r.w) out.push([r, 20]); }
+  if (combat) out.push([{ x: 345, y: 180, w: 160, h: 120 }, 1e6]); // the hero during a fight
+  return out;
+}
+function place(bub, tr, combat, boss, tgtId) {
+  const bw = bub.offsetWidth, bh = bub.offsetHeight, G = 16, ko = keepouts(combat, boss, tgtId);
+  const cands = [];
+  if (!tr) { // free spot: calm = under the hotbar, left of centre; boss = low left
+    const p = boss ? { x: 300, y: 250 } : { x: 230, y: 56 }; return { x: p.x, y: p.y, side: 'none' };
+  }
+  const cx = tr.x + tr.w / 2, cy = tr.y + tr.h / 2;
+  cands.push({ side: 'below', x: cx - bw / 2, y: tr.y + tr.h + G }, { side: 'above', x: cx - bw / 2, y: tr.y - G - bh },
+    { side: 'left', x: tr.x - G - bw, y: cy - bh / 2 }, { side: 'right', x: tr.x + tr.w + G, y: cy - bh / 2 });
+  let best = null;
+  for (const c of cands) {
+    c.x = Math.max(6, Math.min(W - 6 - bw, c.x)); c.y = Math.max(4, Math.min(H - 4 - bh, c.y));
+    const r = { x: c.x, y: c.y, w: bw, h: bh }; let cost = ov(r, tr) * 50 + ({ below: 0, above: 0, left: 300, right: 400 }[c.side]);
+    for (const [k, wgt] of ko) cost += ov(r, k) * wgt;
+    c.cost = cost; if (!best || cost < best.cost) best = c;
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- render
+function hideAll() { for (const id of ['cHole', 'cHole2', 'cRing', 'cHand', 'cKey', 'cBub', 'cWorld']) $(id).style.display = 'none'; }
+function setBox(el, r, pad, round) { el.style.left = (r.x - pad) + 'px'; el.style.top = (r.y - pad) + 'px'; el.style.width = (r.w + pad * 2) + 'px'; el.style.height = (r.h + pad * 2) + 'px'; el.classList.toggle('round', !!round); el.style.display = 'block'; }
+function render() {
+  hideAll(); const b = cur && cur.beats[bi]; if (!b) return;
+  const combat = !!cur.combat, boss = !!cur.boss;
+  if (b.mode === 'world') {
+    const w = $('cWorld'), a = b.world === 'mob' ? R('mobbar') : R('loot');
+    w.innerHTML = (b.el ? '<b class="el"></b>' : '') + text(b); w.style.left = (a.x + a.w / 2) + 'px'; w.style.top = (a.y - 4) + 'px'; w.style.display = 'block';
+    return;
+  }
+  if (collapsed) { // only the ring stays; Quill's face in the quest box has a dot
+    const tr = b.target && R(b.target); if (tr) setBox($('cRing'), tr, 5, b.round); $('quill').classList.add('has'); return;
+  }
+  const tr = b.target ? R(b.target) : null;
+  if (tr) {
+    setBox($('cRing'), tr, 5, b.round);
+    if (b.mode === 'spot' && !combat) { setBox($('cHole'), tr, 6, b.round); if (b.target2) { const t2 = R(b.target2); setBox($('cHole2'), t2, 5, false); $('cHole2').style.boxShadow = 'none'; $('cHole2').style.outline = '3px solid #ffd75e'; } }
+    if (!desk && b.hand) { const h = $('cHand'); h.setAttribute('class', 'c-hand ' + (b.hand === 'hold' ? 'hold' : b.hand === 'drag' ? 'drag' : '')); h.style.left = (tr.x + tr.w * 0.55) + 'px'; h.style.top = (tr.y + tr.h * 0.5) + 'px'; h.style.display = 'block'; }
+    if (desk && b.key) { const k = $('cKey'); k.textContent = b.key; k.style.display = 'block'; k.style.left = (tr.x + tr.w / 2 - 20) + 'px'; k.style.top = (tr.y + tr.h + 4) + 'px'; }
+  }
+  const bub = $('cBub'); bub.querySelector('.face').innerHTML = FACES[cur.speaker] || QUILL;
+  const t = text(b).replace(/\[([^\]]+)\]/g, '<span class="kc">$1</span>');
+  $('cTxt').innerHTML = t + (b.ok ? '<br><button class="ok" id="cOk">OK!</button>' : '');
+  $('cDots').textContent = cur.beats.length > 1 ? cur.beats.map((_, i) => (i < bi ? '●' : i === bi ? '●' : '○')).join('') : '';
+  bub.className = 'c-bub' + (b.small || combat ? ' small' : '') + (escal ? ' wow' : '');
+  bub.style.display = 'block'; bub.style.maxWidth = (combat ? 200 : desk ? 340 : 270) + 'px';
+  const p = place(bub, tr, combat, boss, b.target); bub.style.left = p.x + 'px'; bub.style.top = p.y + 'px';
+  const arr = $('cArr'); arr.style.cssText = '';
+  if (p.side === 'below') arr.style.cssText = `left:${Math.max(10, Math.min(bub.offsetWidth - 28, tr.x + tr.w / 2 - p.x - 9))}px;top:-18px;border-bottom-color:#ffd75e`;
+  else if (p.side === 'above') arr.style.cssText = `left:${Math.max(10, Math.min(bub.offsetWidth - 28, tr.x + tr.w / 2 - p.x - 9))}px;bottom:-18px;border-top-color:#ffd75e`;
+  else if (p.side === 'left') arr.style.cssText = `right:-18px;top:${Math.max(6, tr.y + tr.h / 2 - p.y - 9)}px;border-left-color:#ffd75e`;
+  else if (p.side === 'right') arr.style.cssText = `left:-18px;top:${Math.max(6, tr.y + tr.h / 2 - p.y - 9)}px;border-right-color:#ffd75e`;
+  else arr.style.display = 'none';
+  const ok = $('cOk'); if (ok) ok.onclick = (e) => { e.stopPropagation(); next(); };
+  log(`beat ${cur.id}.${bi + 1}: ${b.mode}${combat ? ' (combat: no dim)' : ''} side=${p.side}`);
+}
+function check(b) { // is the bubble clear of the hard keep-outs? (what questplay.mjs asserts)
+  const bub = $('cBub'); if (bub.style.display === 'none') return;
+  const r = { x: bub.offsetLeft, y: bub.offsetTop, w: bub.offsetWidth, h: bub.offsetHeight };
+  for (const id of ['hpBar', 'joy', 'bossbar']) { const k = R(id); if (k && k.w && ov(r, k) > 0 && b.target !== id) log(`⚠ bubble overlaps #${id}`); }
+}
+function celebrate() { const c = $('cCheck'), q = R('quill') || { x: 180, y: 70 }; c.style.left = (q.x - 4) + 'px'; c.style.top = (q.y + 18) + 'px'; c.style.display = 'block'; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; $('quill').classList.add('hop'); setTimeout(() => $('quill').classList.remove('hop'), 1200); }
+
+// ---------------------------------------------------------------- input: doing the thing finishes the beat; anything else is "ignored"
+stage.addEventListener('pointerdown', (e) => {
+  if (!cur) return; const b = cur.beats[bi]; if (!b) return;
+  if (e.target.closest('#cBub')) return;
+  if (b.mode === 'world' && b.until === 'tapWorld' && e.target.closest('#loot')) { $('loot').style.display = 'none'; next(); return; }
+  const tgt = b.target && $(b.target);
+  if (tgt && (e.target === tgt || tgt.contains(e.target))) { next(); return; }
+  if (e.target.closest('#quill')) { collapsed = false; escal = true; render(); return; }
+  ignored++; log(`tap elsewhere (${ignored})`);
+  if (ignored === 2) { escal = true; render(); } else if (ignored >= 4 && !collapsed) { collapsed = true; log('collapsed: ring + dot on Quill only'); render(); }
+});
+$('cX').addEventListener('click', (e) => { e.stopPropagation(); collapsed = true; log('✕ not now (3 min)'); render(); });
+setInterval(() => { if (!cur || collapsed) return; const s = (performance.now() - t0) / 1000; if (s > 8 && !escal) { escal = true; render(); } if (s > 20) { collapsed = true; render(); } }, 500);
+$('ffIgnore').onclick = () => { if (!cur) return; t0 -= 21000; escal = true; collapsed = true; log('ignored 20 s → collapsed'); render(); };
+
+// ---------------------------------------------------------------- fake Bag helpers
+function openBag(on) { $('panel').style.display = on ? 'block' : 'none'; }
+function selectArm() { $('cArm').classList.add('sel'); $('cardTxt').innerHTML = '<b>Copper Mail</b> · Armour<div class="stl">▲ Armour 0 → 6</div><div class="stl">▲ Health 92 → 104</div><div class="row"><span>Attack</span><span>15</span></div>'; $('equip').style.display = 'flex'; }
+
+// ---------------------------------------------------------------- Coach notes page
+const GROUPS = [['Moving', ['A2']], ['Your hero', ['B1']], ['Fighting', ['B8', 'B9', 'E6']], ['Bag and gear', ['C1', 'E4']], ['Shops and smith', ['F2']], ['Monsters and bosses', ['E2', 'G6']]];
+const NOTE = { A2: 'The stick walks; push it all the way to run.', B1: 'Red = health, green = XP, coins and stars (SP).', B8: 'Hold POWER, let go when the ring is full: a big hit.', B9: 'Red marks show where a big attack lands. ROLL out!', C1: 'Bag: tap an item, read the green ▲, tap Equip.', E4: 'Walk over coins and items to pick them up.', E6: 'HEAL drinks a potion. The number is how many you have.', F2: 'Merchants sell potions and gear, and buy your spare things.', E2: 'Monster bar: level, and the element mark.', G6: 'Guardians have a big health bar at the top.' };
+function notes() {
+  const n = $('notes'); let h = '<button class="close" id="nClose">✕</button><div class="seg"><span class="on">Coach notes</span><span>Guide</span></div><h2>Coach notes</h2>';
+  for (const [g, ids] of GROUPS) { h += `<h4>${g}</h4>`; for (const id of ids) h += `<div class="n ${DONE[id] ? '' : 'todo'}"><span style="width:26px;height:26px">${QUILL}</span><span class="t">${L[id].beats[0].line[desk ? 1 : 0]}<small>${NOTE[id]} ${DONE[id] ? '✓ learned' : '· not tried yet'}</small></span><button data-show="${id}">Show me</button></div>`; }
+  h += '<h4>Settings</h4><div class="seg"><span class="on">Full help</span><span>Quick hints</span><span>Off</span></div><div class="n"><span class="t">Replay the Beginner\'s Road lessons<small>The story is not rewound.</small></span><button>Replay</button></div>';
+  n.innerHTML = h; n.style.display = 'block';
+  $('nClose').onclick = () => { n.style.display = 'none'; };
+  n.querySelectorAll('[data-show]').forEach((b) => b.onclick = () => { n.style.display = 'none'; start(b.dataset.show); });
+}
+$('openNotes').onclick = notes;
+let holdT = 0; $('quill').addEventListener('pointerdown', () => { holdT = setTimeout(notes, 600); }); $('quill').addEventListener('pointerup', () => clearTimeout(holdT));
+
+// ---------------------------------------------------------------- scenarios and options
+const sc = $('scen');
+for (const id of ORDER) { const b = document.createElement('button'); b.textContent = L[id].name; b.dataset.id = id; b.onclick = () => start(id); sc.append(b); }
+{ const b = document.createElement('button'); b.textContent = 'GM: start card'; b.onclick = () => { resetStage(); cur = null; hideAll(); $('gmCard').style.display = 'flex'; }; sc.append(b); }
+$('gmCard').addEventListener('click', (e) => { const k = e.target.dataset && e.target.dataset.gm; if (!k) return; $('gmCard').style.display = 'none'; log(k === 'coach' ? 'GM: coach me' : k === 'lessons' ? 'GM: lessons marked done, story unchanged' : 'GM: skipped to chapter 2 with all map-1 rewards (summary card)'); if (k === 'coach') start('A2'); });
+$('optDesk').onchange = (e) => { desk = e.target.checked; stage.classList.toggle('desk', desk); render(); };
+$('optCalm').onchange = (e) => { stage.classList.toggle('calm', e.target.checked); };
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { $('optCalm').checked = true; stage.classList.add('calm'); }
+// scale the phone to the window
+function fit() { const f = $('frame'), k = Math.min(1, (innerWidth - 360) / 864); f.style.transform = `scale(${Math.max(0.5, k)})`; $('holder').style.width = (864 * Math.max(0.5, k)) + 'px'; $('holder').style.height = (410 * Math.max(0.5, k)) + 'px'; render(); }
+addEventListener('resize', fit); fit();
+start('C1');
+</script>
+</body>
+</html>
