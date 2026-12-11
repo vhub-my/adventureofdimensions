@@ -473,6 +473,20 @@ let gmWays = false, gmGod = false; // game master switches (test mode, this sess
 const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone);
 const isMate = (o) => isMatePid(o.pid);
 
+// ---- looking out from under the water (blue haze) or from inside lava (orange glow)
+const UW_COL = new THREE.Color(0x0d4a7a), LV_COL = new THREE.Color(0xc8400c);
+let fogBase = null;
+function underView() {
+  const f = scene.fog; if (!f) return;
+  const c = camera.position, b = fluidAt(c.x, c.y, c.z);
+  if (b) {
+    if (!fogBase) fogBase = { near: f.near, far: f.far };
+    const deep = b === B.WATER ? clamp((SEA - c.y) / 18, 0, 1) : 1;
+    f.color.copy(b === B.WATER ? UW_COL : LV_COL).multiplyScalar(b === B.WATER ? 1 - deep * 0.6 : 1);
+    f.near = b === B.WATER ? 1 : 0; f.far = b === B.WATER ? 34 - deep * 12 : 5;
+    if (scene.background && scene.background.isColor) scene.background.copy(f.color);
+  } else if (fogBase) { f.near = fogBase.near; f.far = fogBase.far; fogBase = null; }
+}
 // ------------------------------------------------------------ survival potions: flying, water breathing, heat ward
 // The Sunken Abyss, the Sky Isles and the Magma Heart (world.special) can only be reached and survived with these.
 // Effects run on a timer; air runs out underwater (surface or find a bubble vent), heat builds up in the Magma Heart.
@@ -2608,6 +2622,7 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
   skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: ZONE_INFO[curZone], focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000 });
+  underView();
   fx.ambient(curZone, nightF, camera.position, dt, { underground: underground() });
   const night = nightF > 0.6;
   if (night !== wasNight) {
@@ -3490,4 +3505,4 @@ setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 
 buildNpcs();
 requestAnimationFrame(frame);
 window.AOD = { sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
-  stats: () => ST, recalc, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; } };
+  stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; } };
