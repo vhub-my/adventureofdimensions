@@ -9,6 +9,7 @@ import { Net } from './net.js';
 import { Music } from './music.js';
 import { Fx } from './fx.js';
 import { initUI } from './ui.js';
+import { Sky } from './sky.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -35,6 +36,7 @@ const store = {
   del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
 };
 const SAVE_KEY = 'aod_save_v2';
+let skyFx = null; // sunlight, shadows and sky (js/sky.js)
 
 // ------------------------------------------------------------ renderer
 const canvas = $('game');
@@ -44,12 +46,11 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0.53, 0.78, 0.96);
 scene.fog = new THREE.Fog(scene.background.getHex(), 40, 90);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 400);
-const amb = new THREE.AmbientLight(0xffffff, 1.5); scene.add(amb);
-const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(0.5, 1, 0.3); scene.add(sun);
 const portraits = makePortraits(renderer, HERO_ORDER);
 const world = new World(scene);
 world.viewDist = isTouch ? 4 : 6;
 scene.fog.far = world.viewDist * 16 - 6; scene.fog.near = scene.fog.far * 0.55;
+{ const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
 const room = new Room();
 const fx = new Fx(scene, camera, { low: isTouch });
 function resize() {
@@ -99,7 +100,6 @@ let modal = null;  // null | 'dialog' | 'menu' | 'map' | 'ui'
 let time = 0, curZone = 0;
 const quest = D.buildQuest();
 const net = new Net();
-let skyFx = null; const shadowBlobs = true;
 const P = {
   pos: new V3(VILLAGE[0] + 0.5, 30, VILLAGE[1] + 0.5), vel: new V3(), yaw: Math.PI, pitch: -0.2, onGround: false, hw: 0.3, h: 1.8,
   name: 'Hero', model: null, hp: 70, maxHp: 70,
@@ -119,7 +119,7 @@ function recalc() {
 function buildHeroModel() {
   if (awakenAura) { awakenAura.stop(); awakenAura = null; }
   if (P.model) scene.remove(P.model);
-  P.model = heroModel(P.hero, ST.look); scene.add(P.model);
+  P.model = heroModel(P.hero, ST.look); skyFx.prepare(P.model); skyFx.addBlob(P.model, 0.45); scene.add(P.model);
   if (ST.awakened) awakenAura = fx.aura(P.model, 'awaken', 0xffffff, Infinity);
 }
 const shardWon = (z) => { const i = quest.findIndex((q) => q.type === 'boss' && q.zone === z); return i >= 0 && P.step > i; };
@@ -471,7 +471,7 @@ function doRoll() {
 }
 function buildMount() {
   if (mountMesh) { scene.remove(mountMesh); mountMesh = null; }
-  if (P.riding && MD.mountModel) { mountMesh = MD.mountModel(P.mount); scene.add(mountMesh); }
+  if (P.riding && MD.mountModel) { mountMesh = MD.mountModel(P.mount); skyFx.prepare(mountMesh); scene.add(mountMesh); }
 }
 function dismount() { if (!P.riding) return; P.riding = false; buildMount(); }
 function toggleMount() {
@@ -851,8 +851,8 @@ function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
   const st = R.mobStats(lvl, def, kind);
   let elem = o.elem || def.elem; if (elem === 'random' || (def.cycle && !o.elem)) elem = ELEM_ORDER[Math.random() * 4 | 0];
   const model = mobModel({ ...def, elem, mini: kind === 'mini', boss: kind === 'boss' || kind === 'rift' }); scene.add(model);
-  model.traverse((c) => { if (c.isMesh && !c.userData.noShadow) c.castShadow = true; });
-  const fly = def.fly || (def.model === 'flyer' || def.model === 'wisp' ? 'fly' : '');
+  skyFx.prepare(model);
+  const fly = model.userData.fly || def.fly || (def.model === 'flyer' || def.model === 'wisp' ? 'fly' : '');
   const big = kind !== 'mob';
   const m = {
     id, mine, owner, zone, code, kind, def, boss: kind === 'boss', big, name: def.name, lvl, elem, immune: def.immune || null, model,
@@ -871,7 +871,7 @@ function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
   if (o.child) model.scale.multiplyScalar(0.7);
   m.hp = m.maxHp;
   mobs.push(m); mobById.set(id, m);
-  if (shadowBlobs && skyFx && skyFx.addBlob) skyFx.addBlob(model, Math.max(0.5, m.r));
+  skyFx.addBlob(model, Math.max(0.5, m.r * 0.8));
   return m;
 }
 function removeMob(m) {
@@ -1413,6 +1413,15 @@ function updateMob(m, dt) {
     if (m.wind > 0) m.wind -= dt;
   }
   // looks
+  if (m.def.model === 'voidking') {
+    const ph = m.hp < m.maxHp * 0.35 ? 2 : m.hp < m.maxHp * 0.7 ? 1 : 0;
+    if ((m.vph ?? 0) !== ph) {
+      m.vph = ph; const old = m.model; if (m.auraB) { m.auraB.stop(); m.auraB = null; } if (m.auraC) { m.auraC.stop(); m.auraC = null; } if (m.auraS) { m.auraS.stop(); m.auraS = null; }
+      m.model = mobModel({ ...m.def, elem: m.elem, boss: true, phase: ph }); skyFx.removeBlob(old); skyFx.prepare(m.model); skyFx.addBlob(m.model, Math.max(0.5, m.r * 0.8));
+      if (m.bar) { old.remove(m.bar); m.model.add(m.bar); } scene.remove(old); scene.add(m.model); m.h = m.model.userData.h; m.r = m.model.userData.r;
+      fx.ritual('bossArrive', { pos: m.pos, r: 7, color: m.def.accent });
+    }
+  }
   if ((m.anim & 4) && !m.auraB) m.auraB = fx.aura(m.model, 'burn', 0xff7a2c, 30); else if (!(m.anim & 4) && m.auraB) { m.auraB.stop(); m.auraB = null; }
   if ((m.anim & 8) && !m.auraC) m.auraC = fx.aura(m.model, 'chill', 0x7ad8ff, 30); else if (!(m.anim & 8) && m.auraC) { m.auraC.stop(); m.auraC = null; }
   const S = m.state;
@@ -1427,7 +1436,7 @@ function updateMob(m, dt) {
 }
 function hover(m, dt, sx, sz) {
   m.vel.x += (sx - m.vel.x) * Math.min(1, dt * 4); m.vel.z += (sz - m.vel.z) * Math.min(1, dt * 4);
-  const lift = m.fly === 'float' ? 1.3 : m.big ? 2.8 : 2.2;
+  const lift = m.fly === 'float' ? 0.15 : m.big ? 2.8 : 2.2; // floaters are modelled at hover height
   const g = Math.max(world.groundBelow(m.pos.x, Math.min(WH - 2, m.pos.y + 3), m.pos.z), SEA + 1) + lift + Math.sin(m.t * 2) * (m.fly === 'float' ? 0.25 : 0.4);
   m.vel.y = (g - m.pos.y) * 3;
   m.pos.addScaledVector(m.vel, dt);
@@ -1735,11 +1744,11 @@ function syncPeers() {
     if (!o) { o = { pid, hero: null, model: null, tag: null, pos: new V3(num(s.x), num(s.y), num(s.z)), tgt: new V3(), yaw: 0, tyaw: 0, atkT: 0, ac: s.ac, t: 0, lk: '', mount: null, mk: '' }; others.set(pid, o); toast(`${String(s.n).slice(0, 12)} joined the party`, '#9fe0ff'); }
     const lk = JSON.stringify(s.lk || []), nm = String(s.n || 'Hero').slice(0, 12);
     if (o.hero !== s.h || o.name !== nm || o.lk !== lk) {
-      if (o.model) scene.remove(o.model);
-      o.hero = s.h; o.name = nm; o.lk = lk; o.model = heroModel(s.h, peerLook(s.lk)); o.tag = nameSprite(nm, '#9fe0ff'); o.tag.position.y = 2.4; o.model.add(o.tag); scene.add(o.model);
+      if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); }
+      o.hero = s.h; o.name = nm; o.lk = lk; o.model = heroModel(s.h, peerLook(s.lk)); o.tag = nameSprite(nm, '#9fe0ff'); o.tag.position.y = 2.4; o.model.add(o.tag); skyFx.prepare(o.model); skyFx.addBlob(o.model, 0.45); scene.add(o.model);
     }
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
-    if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) scene.add(o.mount); }
+    if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
     o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || '';
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; }
@@ -1759,7 +1768,7 @@ function syncPeers() {
     }
   }
   for (const m of mobs.slice()) if (!m.mine && !seenMobs.has(m.id)) removeMob(m);
-  for (const [pid, o] of others) if (!net.peers[pid]) { if (o.model) scene.remove(o.model); if (o.mount) scene.remove(o.mount); others.delete(pid); toast(`${o.name} left the party`); }
+  for (const [pid, o] of others) if (!net.peers[pid]) { if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); } if (o.mount) scene.remove(o.mount); others.delete(pid); toast(`${o.name} left the party`); }
 }
 function updateOthers(dt) {
   for (const o of others.values()) {
@@ -1819,7 +1828,7 @@ function netEvent(d, from) {
 const npcs = [];
 function addNpc(key, name, spot, model) {
   const m = model || npcModel(key); m.position.set(spot[0], spot[1], spot[2]);
-  const tag = nameSprite(name, '#ffe9a0'); tag.position.y = 2.35; m.add(tag); scene.add(m);
+  const tag = nameSprite(name, '#ffe9a0'); tag.position.y = 2.35; m.add(tag); skyFx.prepare(m); skyFx.addBlob(m, 0.45); scene.add(m);
   const n = { key, name, model: m, pos: m.position, tag, mark: null, markKey: '', champ: false }; npcs.push(n); return n;
 }
 const CHAMP_HOME = { kael: 4, rokh: 2, ignis: 7, nerissa: 3, zia: 6, yuki: 5 };
@@ -2206,14 +2215,6 @@ const DAY_LEN = 720; // seconds for a full day
 function dayPhase() { return ((Date.now() / 1000 + dayOffset) % DAY_LEN) / DAY_LEN; } // 0 = sunrise
 let dayOffset = 0, nightF = 0, wasNight = false;
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const skyT = new THREE.Color(), lightCur = { v: 1 }, duskC = new THREE.Color(1.0, 0.55, 0.3), nightC = new THREE.Color(0.006, 0.01, 0.035);
-const sky = new THREE.Group(); scene.add(sky);
-const sunM = new THREE.Mesh(new THREE.BoxGeometry(26, 26, 1), new THREE.MeshBasicMaterial({ color: 0xfff2b0, fog: false }));
-const moonM = new THREE.Mesh(new THREE.BoxGeometry(18, 18, 1), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, fog: false }));
-const starGeo = new THREE.BufferGeometry();
-{ const a = []; for (let i = 0; i < 260; i++) { const u = Math.random() * Math.PI * 2, v = Math.random() * 0.95 + 0.05, r = 300; a.push(Math.cos(u) * Math.sqrt(1 - v * v) * r, v * r, Math.sin(u) * Math.sqrt(1 - v * v) * r); } starGeo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); }
-const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
-sky.add(sunM, moonM, stars);
 const sunAngle = (ph) => (ph < 0.65 ? ph / 0.65 * Math.PI : Math.PI + (ph - 0.65) / 0.35 * Math.PI);
 function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   const zn = world.zoneAt(x, z);
@@ -2221,21 +2222,8 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
-  const zi = ZONE_INFO[curZone]; skyT.setRGB(zi.sky[0], zi.sky[1], zi.sky[2]);
-  skyT.lerp(duskC, dusk * 0.55).lerp(nightC, nightF * 0.96);
-  scene.background.lerp(skyT, Math.min(1, dt * 1.5)); scene.fog.color.copy(scene.background);
-  const L = zi.light * (1 - 0.78 * nightF);
-  lightCur.v += (L - lightCur.v) * Math.min(1, dt * 1.5);
-  if (world.matSolid) { world.matSolid.color.setRGB(lightCur.v * (1 + dusk * 0.06), lightCur.v, lightCur.v * (1 + nightF * 0.25)); if (world.matWater) world.matWater.color.copy(world.matSolid.color); }
-  amb.intensity = 1.5 * (0.35 + 0.65 * lightCur.v); sun.intensity = 1.5 * lightCur.v;
-  // sun, moon and stars ride with the camera
-  sky.position.copy(camera.position);
-  const ang = sunAngle(ph);
-  sunM.position.set(Math.cos(ang) * 320, Math.sin(ang) * 320, 60); sunM.lookAt(sky.position);
-  moonM.position.set(-Math.cos(ang) * 320, -Math.sin(ang) * 320, -60); moonM.lookAt(sky.position);
-  sunM.visible = sunM.position.y > -30; moonM.visible = moonM.position.y > -30;
-  stars.material.opacity = nightF * (curZone === 8 ? 0.4 : 0.95); stars.rotation.y = ang * 0.2;
-  fx.ambient(curZone, nightF, camera.position, dt);
+  skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: ZONE_INFO[curZone], focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000 });
+  fx.ambient(curZone, nightF, camera.position, dt, { underground: underground() });
   const night = nightF > 0.6;
   if (night !== wasNight) {
     wasNight = night; try { if (Music.setNight) Music.setNight(night); } catch (e) { /* optional */ }
@@ -2432,5 +2420,5 @@ function frame(now) {
 setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 200);
 buildNpcs();
 requestAnimationFrame(frame);
-window.AOD = { setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
+window.AOD = { sky: skyFx, renderer, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, get mode() { return mode; }, get modal() { return modal; } };

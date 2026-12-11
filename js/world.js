@@ -17,6 +17,10 @@ export const B = {
   MUSHROOM: 64, PACKED_ICE: 65, CLAY_RED: 66, CLAY_ORANGE: 67, ASH: 68, CRATE: 69, BARREL: 70, DUMMY: 71,
   ANVIL: 72, RUNE_EARTH: 73, RUNE_FIRE: 74, RUNE_WATER: 75, RUNE_WIND: 76, VOIDGRASS: 77, GRAVEL: 78,
   MOSSGRASS: 79, DRYGRASS: 80, FLOWERS: 81, PALMLEAF: 82, WOOL_PURPLE: 83, BONE: 84,
+  // v3: mechanic blocks, ritual objects, party sites, caves
+  QUICKSAND: 85, BOUNCE: 86, VENT: 87, WEB: 88, BRAZIER_OFF: 89, BRAZIER_ON: 90, LANTERN_OFF: 91, LANTERN_ON: 92,
+  PYLON_OFF: 93, PYLON_ON: 94, BELL: 95, GONG: 96, GEYSER: 97, PRISM: 98, RIFT_STONE: 99, RUNE_PLATE: 100,
+  SEAL: 101, VAULTSTONE: 102, GLOWSHROOM: 103, DEEPSTONE: 104, MUD: 105, SIGIL: 106, GLOWMOSS: 107,
 };
 
 // tile indices in the atlas
@@ -34,17 +38,22 @@ const T = {
   barrel: 76, barrelTop: 77, dummy: 78, anvil: 79, runeEarth: 80, runeFire: 81, runeWater: 82, runeWind: 83,
   voidgrassTop: 84, voidgrassSide: 85, gravel: 86, mossgrassTop: 87, mossgrassSide: 88, drygrassTop: 89,
   drygrassSide: 90, flowers: 91, palmleaf: 92, woolPurple: 93, bone: 94, soilSide: 95,
+  quicksand: 96, bounceTop: 97, bounceSide: 98, ventTop: 99, ventSide: 100, web: 101, brazierOff: 102, brazierOn: 103,
+  brazierTopOff: 104, brazierTopOn: 105, lanternOff: 106, lanternOn: 107, pylonOff: 108, pylonOn: 109, bell: 110,
+  gong: 111, geyserTop: 112, prism: 113, riftStone: 114, runePlate: 115, seal: 116, vaultstone: 117, glowshroom: 118,
+  deepstone: 119, mud: 120, sigil: 121, glowmoss: 122,
 };
 
-// [name, top, side, bottom, flags]  flags: s=solid o=opaque f=fluid u=unbreakable b=bright
+// [name, top, side, bottom, flags, glow]  flags: s=solid o=opaque f=fluid u=unbreakable b=bright
+// glow = light emitted by the block, 0..1 (used by the mesher's block-light bake)
 const DEF = [];
-function def(id, name, top, side, bottom, flags = 'so') {
+function def(id, name, top, side, bottom, flags = 'so', glow = 0) {
   DEF[id] = {
     name, tiles: [top, side, bottom], solid: flags.includes('s'), opaque: flags.includes('o'),
-    fluid: flags.includes('f'), unbreakable: flags.includes('u'), bright: flags.includes('b'),
+    fluid: flags.includes('f'), unbreakable: flags.includes('u'), bright: flags.includes('b'), glow,
   };
 }
-const def1 = (id, name, t, flags) => def(id, name, t, t, t, flags);
+const def1 = (id, name, t, flags, glow) => def(id, name, t, t, t, flags, glow);
 def(B.AIR, 'Air', 0, 0, 0, '');
 def(B.GRASS, 'Grass', T.grassTop, T.grassSide, T.dirt);
 def1(B.DIRT, 'Dirt', T.dirt);
@@ -130,6 +139,34 @@ def1(B.FLOWERS, 'Flowers', T.flowers);
 def1(B.PALMLEAF, 'Palm Fronds', T.palmleaf);
 def1(B.WOOL_PURPLE, 'Purple Cloth', T.woolPurple);
 def1(B.BONE, 'Bone', T.bone);
+def1(B.QUICKSAND, 'Quicksand', T.quicksand, 'sou');
+def(B.BOUNCE, 'Bounce Cap', T.bounceTop, T.bounceSide, T.bounceSide, 'sou');
+def(B.VENT, 'Wind Vent', T.ventTop, T.ventSide, T.stone, 'sou');
+def1(B.WEB, 'Spider Web', T.web, '');
+def(B.BRAZIER_OFF, 'Sun Brazier', T.brazierTopOff, T.brazierOff, T.brazierOff, 'sou');
+def(B.BRAZIER_ON, 'Lit Sun Brazier', T.brazierTopOn, T.brazierOn, T.brazierOff, 'soub', 1);
+def1(B.LANTERN_OFF, 'Great Lantern', T.lanternOff, 'sou');
+def1(B.LANTERN_ON, 'Lit Great Lantern', T.lanternOn, 'soub', 1);
+def1(B.PYLON_OFF, 'Prism Pylon', T.pylonOff, 'sou');
+def1(B.PYLON_ON, 'Aligned Prism Pylon', T.pylonOn, 'soub', 0.9);
+def1(B.BELL, 'Bell', T.bell, 'soub');
+def1(B.GONG, 'War Gong', T.gong, 'soub');
+def(B.GEYSER, 'Geyser Vent', T.geyserTop, T.basalt, T.basalt, 'sou', 0.3);
+def(B.PRISM, 'Warp Prism', T.prism, T.prism, T.marble, 'soub', 0.7);
+def1(B.RIFT_STONE, 'Rift Stone', T.riftStone, 'soub', 0.6);
+def(B.RUNE_PLATE, 'Rune Plate', T.runePlate, T.brick, T.brick, 'sou', 0.4);
+def1(B.SEAL, 'Twin Seal', T.seal, 'soub', 0.4);
+def1(B.VAULTSTONE, 'Vault Stone', T.vaultstone, 'sou');
+def1(B.GLOWSHROOM, 'Glow Cap', T.glowshroom, 'sob', 0.7);
+def1(B.DEEPSTONE, 'Deepstone', T.deepstone);
+def1(B.MUD, 'Mud', T.mud);
+def(B.SIGIL, 'Ritual Sigil', T.sigil, T.vaultstone, T.vaultstone, 'sou', 0.4);
+def(B.GLOWMOSS, 'Glow Moss', T.glowmoss, T.deepstone, T.deepstone, 'so', 0.35);
+{ // light emitted by the v1/v2 blocks
+  const G = { LAVA: 1, GLOW: 1, MAGMA: 0.6, LANTERN: 0.9, CRYS_PINK: 0.45, CRYS_CYAN: 0.45, CRYS_PURPLE: 0.45, PORTAL: 0.8,
+    WAYSTONE: 0.5, ALTAR: 0.5, ORE_VOID: 0.3, RUNE_EARTH: 0.35, RUNE_FIRE: 0.35, RUNE_WATER: 0.35, RUNE_WIND: 0.35 };
+  for (const k in G) DEF[B[k]].glow = G[k];
+}
 export const BLOCKS = DEF;
 
 // Blocks that give a material item instead of the block itself when dug.
@@ -293,6 +330,35 @@ function makeAtlas() {
   tile(T.flowers, [84, 160, 66], 16, (x, y) => { const fx = (x + (y >> 2)) % 4, fy = y % 4; return fx === 1 && fy === 1 ? [[240, 70, 80], [250, 214, 70], [246, 244, 250], [240, 130, 220]][((x >> 2) + (y >> 2) * 3) % 4] : null; });
   tile(T.palmleaf, [86, 164, 62], 12, (x, y) => ((x + y) % 4 === 0 ? 0.7 : 1));
   tile(T.bone, [232, 226, 206], 6, (x, y) => (edge(x, y) ? 0.8 : 1));
+  // ---- v3 tiles
+  const ring = (x, y) => Math.hypot(x - 7.5, y - 7.5);
+  tile(T.quicksand, [206, 178, 112], 10, (x, y) => { const d = ring(x, y), a = Math.atan2(y - 7.5, x - 7.5); return Math.abs(((d - a * 1.3 + 20) % 4) - 2) < 0.6 ? 0.78 : 1; });
+  tile(T.bounceTop, [232, 86, 170], 8, (x, y) => { const d = ring(x, y); return d < 2.2 ? [255, 240, 150] : (d > 4.5 && d < 6 ? [250, 170, 220] : (edge(x, y) ? 0.8 : 1)); });
+  tile(T.bounceSide, [232, 86, 170], 8, (x, y) => (y > 12 ? [246, 226, 200] : ((x + 2) % 6 < 2 && (y + 1) % 6 < 2 ? [255, 240, 150] : 1)));
+  tile(T.ventTop, [120, 124, 134], 8, (x, y) => { const d = ring(x, y); return d < 5.4 ? ((x + y) % 3 === 0 ? [224, 246, 255] : [40, 46, 60]) : (edge(x, y) ? 0.7 : 1); });
+  tile(T.ventSide, [120, 124, 134], 8, (x, y) => (y < 3 ? [190, 226, 240] : (y % 5 === 0 ? 0.8 : 1)));
+  tile(T.web, [236, 236, 240], 4, (x, y) => (x === y || x === 15 - y || x === 7 || y === 8 || Math.abs(ring(x, y) - 4) < 0.5 || Math.abs(ring(x, y) - 7) < 0.5 ? 1 : 0.86));
+  const bowl = (lit) => (x, y) => (y < 3 ? (lit ? [255, 200 + (x % 3) * 20, 70] : [50, 44, 42]) : (y < 6 ? [196, 150, 60] : (Math.abs(x - 7.5) < 2 + (y > 12 ? 3 : 0) ? [150, 110, 50] : [176, 150, 110])));
+  tile(T.brazierOff, [176, 150, 110], 6, bowl(false)); tile(T.brazierOn, [176, 150, 110], 6, bowl(true));
+  tile(T.brazierTopOff, [196, 150, 60], 6, (x, y) => (ring(x, y) < 5.5 ? [50, 44, 42] : 1));
+  tile(T.brazierTopOn, [196, 150, 60], 6, (x, y, r) => (ring(x, y) < 5.5 ? (r() < 0.4 ? [255, 240, 140] : [255, 150, 40]) : 1));
+  const cage = (lit) => (x, y) => (edge(x, y) || x === 5 || x === 10 || y === 5 || y === 10 ? [70, 58, 40] : (lit ? (ring(x, y) < 4 ? [255, 250, 210] : [255, 206, 96]) : [96, 100, 112]));
+  tile(T.lanternOff, [96, 100, 112], 6, cage(false)); tile(T.lanternOn, [255, 206, 96], 6, cage(true));
+  const pyl = (lit) => (x, y) => { const d = Math.abs(x - 7.5) + Math.abs(y - 7.5); return d < 5 ? (lit ? (d < 2.5 ? [255, 255, 255] : [150, 240, 255]) : (d < 2.5 ? [120, 110, 150] : [92, 84, 120])) : (edge(x, y) ? 0.75 : 1); };
+  tile(T.pylonOff, [206, 204, 216], 4, pyl(false)); tile(T.pylonOn, [226, 230, 244], 4, pyl(true));
+  tile(T.bell, [226, 176, 56], 8, (x, y) => (y < 2 ? [90, 70, 40] : (Math.abs(x - 7.5) > 2.5 + y * 0.4 ? [70, 56, 40] : (y > 12 ? 0.8 : (x === 6 ? 1.25 : 1)))));
+  tile(T.gong, [190, 130, 50], 8, (x, y) => { const d = ring(x, y); return d > 7.6 ? [60, 40, 34] : (d < 2 ? [250, 220, 110] : (Math.abs(d - 5) < 0.6 ? 0.75 : 1)); });
+  tile(T.geyserTop, [62, 58, 64], 12, (x, y) => { const d = ring(x, y); return d < 3 ? [20, 16, 20] : (d < 5 ? [240, 150, 50] : (d < 6 ? [150, 80, 40] : 1)); });
+  tile(T.prism, [232, 230, 240], 4, (x, y) => { const d = Math.abs(x - 7.5) + Math.abs(y - 7.5); return d < 3 ? [255, 255, 255] : (d < 6 ? [[250, 150, 210], [130, 230, 244], [180, 130, 250]][(x + y) % 3] : (edge(x, y) ? 0.8 : 1)); });
+  tile(T.riftStone, [48, 40, 70], 10, (x, y) => { const z = 7.5 + Math.sin(y * 1.3) * 2; return Math.abs(x - z) < 1.3 ? [220, 150, 255] : (Math.abs(x - z) < 2.3 ? [130, 70, 200] : (edge(x, y) ? 0.7 : 1)); });
+  tile(T.runePlate, [142, 140, 146], 8, (x, y) => { const d = ring(x, y); return edge(x, y) ? 0.7 : (Math.abs(d - 5) < 0.7 || (d < 3 && (x === 7 || y === 8)) ? [110, 230, 250] : 1); });
+  tile(T.seal, [70, 66, 92], 8, (x, y) => { const d = ring(x, y); return edge(x, y) ? [220, 190, 90] : (Math.abs(d - 5.5) < 0.7 ? [110, 230, 250] : (d < 3.6 && (Math.abs(x - 5) < 1 || Math.abs(x - 10) < 1) ? [250, 220, 120] : 1)); });
+  tile(T.vaultstone, [86, 84, 104], 8, brickFn(8, 8));
+  tile(T.glowshroom, [70, 210, 200], 10, (x, y) => { const fx = (x + 1) % 6, fy = (y + 4) % 6; return fx < 2 && fy < 2 ? [220, 255, 240] : 1; });
+  tile(T.deepstone, [84, 84, 96], 12, (x, y, r) => (r() < 0.1 ? 0.78 : ((x * 3 + y * 7) % 13 === 0 ? 1.12 : 1)));
+  tile(T.mud, [98, 72, 52], 14, (x, y, r) => (r() < 0.12 ? [120, 150, 70] : (r() < 0.1 ? 0.8 : 1)));
+  tile(T.sigil, [86, 84, 104], 8, (x, y) => { const d = ring(x, y); return Math.abs(d - 6) < 0.7 || (d < 4 && (Math.abs(x - y) < 1 || Math.abs(x + y - 15) < 1)) ? [250, 90, 110] : (edge(x, y) ? 0.7 : 1); });
+  tile(T.glowmoss, [84, 84, 96], 12, (x, y, r) => (r() < 0.45 ? [90, 220, 170] : null));
   atlasCanvas = c;
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
@@ -339,9 +405,19 @@ export const ZONES = [
   { id: 'crystal', c: [1010, 330], camp: [960, 392], altar: [1090, 280], outpost: [1180, 430], elem: 'wind' },
   { id: 'lava', c: [260, 1080], camp: [304, 1012], altar: [196, 1132], outpost: [100, 1000], elem: 'fire' },
   { id: 'shadow', c: [1090, 1090], camp: [1056, 1056], altar: [1175, 1175], outpost: null, elem: 'none' },
+  // zone 9 is underground: a rock massif between Mountains, Sand and Frost (see CAVE below)
+  { id: 'caves', c: [300, 300], camp: [356, 304], altar: [290, 294], outpost: [232, 318], elem: 'earth' },
 ];
-const CAMP_NAMES = ['Valley Village', 'Fernhollow Camp', 'Dune Rest', 'Port Coral', 'Highpass Lodge', 'Snowdrift Haven', 'Prism Hollow', 'Cinder Outpost', 'Rift Landing'];
-const POST_NAMES = ['', 'Mossgate', 'Sunwell Oasis', 'Driftwood Isle', "Eagle's Perch", 'Glacier Watch', 'Echo Terrace', 'Ashfall Ridge'];
+ZONES[0].altar = [496, 614]; // Slime Hollow
+const CAMP_NAMES = ['Valley Village', 'Fernhollow Camp', 'Dune Rest', 'Port Coral', 'Highpass Lodge', 'Snowdrift Haven', 'Prism Hollow', 'Cinder Outpost', 'Rift Landing', 'Lantern Rest'];
+const POST_NAMES = ['', 'Mossgate', 'Sunwell Oasis', 'Driftwood Isle', "Eagle's Perch", 'Glacier Watch', 'Echo Terrace', 'Ashfall Ridge', '', 'Mushroom Grotto'];
+// boss arenas: [name, ritual kind, site radius, clear fighting radius]
+const ARENAS = [
+  ['Slime Hollow', 'touch', 18, 15], ['Heart Grove', 'break', 21, 15], ['Sunken Colosseum', 'light', 22, 14], ['Shipwreck Cove', 'waves', 20, 16],
+  ['Summit Crown', 'touch', 16, 14], ['Frozen Lake', 'break', 20, 16], ['Prism Spire', 'light', 23, 14], ['The Caldera', 'waves', 18, 15],
+  ['Void Throne', 'break', 18, 15], ['The Deep Hall', 'light', 18, 16],
+];
+const SUMMIT = [584, 316], CALDERA = [196, 1132];
 export const PORTAL_POS = [VILLAGE[0] + 16, VILLAGE[1] - 30];
 const VOLCANO = [360, 1165];
 const SHADOW_A = [1060, 1060, 100], SHADOW_B = [1175, 1175, 36];
@@ -355,13 +431,33 @@ function site(kind, name, x, z, r, extra = {}) {
 }
 site('village', 'village', VILLAGE[0], VILLAGE[1], 60, { zone: 0, bl: 12, fixH: 26, onRoad: 1 });
 ZONES.forEach((zn, i) => {
+  if (i === 9) return; // the cave hubs are underground rooms, not surface sites
   if (i > 0) zn.campSite = site('camp', 'camp' + i, zn.camp[0], zn.camp[1], 17, { zone: i, onRoad: 1 });
-  if (zn.altar) zn.altarSite = site('altar', 'altar' + i, zn.altar[0], zn.altar[1], 15, { zone: i, onRoad: 1 });
+  if (zn.altar) zn.altarSite = site('altar', 'altar' + i, zn.altar[0], zn.altar[1], ARENAS[i][2], { zone: i, onRoad: 1, ...(i === 4 ? { fixH: 54, bl: 3 } : i === 7 ? { fixH: 27 } : {}) });
   if (zn.outpost) zn.postSite = site('post', 'post' + i, zn.outpost[0], zn.outpost[1], i === 2 ? 19 : 12, { zone: i, onRoad: 1 });
 });
 ZONES[0].campSite = SITES[0];
 const LAIRS = [null, [900, 810], [215, 560], [535, 1000], [500, 330], [850, 70], [900, 200], [200, 930]];
-LAIRS.forEach((l, i) => { if (l) site('lair', 'lair' + i, l[0], l[1], 11, { zone: i, onRoad: 1 }); });
+LAIRS.forEach((l, i) => { if (l) site('lair', 'lair' + i, l[0], l[1], 11, { zone: i, onRoad: 1, li: 0 }); });
+// v3 sites: [name, kind, x, z, r, zone, hub it hangs off, exit side of that hub]
+const V3_SITES = [
+  ['lair0', 'lair', 700, 800, 11, 0, 'village', 'se'], ['lair0b', 'lair', 472, 530, 11, 0, 'altar0', 'n'], ['rift0', 'rift', 706, 554, 14, 0, 'village', 'ne'],
+  ['lair1b', 'lair', 1028, 860, 11, 1, 'altar1', 's'], ['rift1', 'rift', 932, 866, 14, 1, 'lair1b', 'w'], ['vault1', 'vault', 848, 824, 10, 1, 'rift1', 'w'],
+  ['lair2b', 'lair', 202, 750, 11, 2, 'altar2', 's'], ['rift2', 'rift', 286, 792, 14, 2, 'lair2b', 'e'], ['vault2', 'vault', 106, 678, 10, 2, 'altar2', 'w'],
+  ['lair3b', 'lair', 840, 938, 11, 3, 'temple_water', 'ne'], ['rift3', 'rift', 804, 1160, 14, 3, 'altar3', 'e'], ['vault3', 'vault', 630, 1046, 10, 3, 'camp3', 'sw'],
+  ['lair4b', 'lair', 772, 496, 11, 4, 'temple_wind', 's'], ['rift4', 'rift', 814, 400, 14, 4, 'lair4b', 'ne'], ['vault4', 'vault', 574, 394, 10, 4, 'J4', 'w'],
+  ['lair5b', 'lair', 636, 118, 11, 5, 'camp5', 'n'], ['rift5', 'rift', 468, 196, 14, 5, 'post5', 'se'], ['vault5', 'vault', 798, 214, 10, 5, 'altar5', 'se'],
+  ['lair6b', 'lair', 914, 112, 11, 6, 'lair6', 'n'], ['rift6', 'rift', 998, 64, 14, 6, 'lair6b', 'e'], ['vault6', 'vault', 1160, 520, 10, 6, 'post6', 's'],
+  ['lair7b', 'lair', 124, 888, 11, 7, 'lair7', 'w'], ['rift7', 'rift', 370, 936, 14, 7, 'camp7', 'ne'], ['vault7', 'vault', 460, 930, 10, 7, 'rift7', 'e'],
+  ['lair8', 'lair', 1116, 1068, 11, 8, 'camp8', 'e'], ['lair8b', 'lair', 1044, 1002, 11, 8, 'camp8', 'n'], ['rift8', 'rift', 1010, 1120, 14, 8, 'camp8', 'sw'],
+  ['vault8', 'vault', 1014, 1062, 10, 8, 'camp8', 'w'],
+  // cave mouths (surface end of the two entrance tunnels)
+  ['mouth1', 'mouth', 432, 322, 7, 4, 'post4', 'n'], ['mouth2', 'mouth', 240, 390, 7, 2, 'post2', 'e'],
+];
+V3_SITES.forEach((v) => site(v[1], v[0], v[2], v[3], v[4], { zone: v[5], onRoad: 1, li: v[0].endsWith('b') ? 1 : 0, ...(v[1] === 'mouth' ? { maxH: 34 } : {}) }));
+// off-road extras: two warp-prism spires in Crystal, a bounce-mushroom climb in Woods
+site('spire', 'spire0', 1023, 135, 6, { zone: 6 }); site('spire', 'spire1', 1154, 248, 6, { zone: 6 });
+site('bounce', 'bounce0', 1046, 669, 10, { zone: 1 });
 const TEMPLES = { earth: [1010, 570, 1], fire: [110, 790, 2], water: [790, 1010, 3], wind: [750, 400, 4] };
 for (const e in TEMPLES) site('temple', 'temple_' + e, TEMPLES[e][0], TEMPLES[e][1], 19, { zone: TEMPLES[e][2], elem: e, onRoad: 1 });
 site('node', 'J1', 930, 600, 4, { onRoad: 1 }); site('node', 'J2', 270, 575, 4, { onRoad: 1 });
@@ -394,12 +490,21 @@ const EDGES = [
   ['altar2', 's', 'temple_fire', 'n'], ['camp2', 's', 'camp7', 'n'],
   ['camp3', 's', 'altar3', 'n'], ['camp3', 'e', 'temple_water', 'w'], ['camp3', 'w', 'J3', 0], ['J3', 0, 'lair3', 'e'], ['J3', 0, 'post3', 'n'],
   ['camp4', 'n', 'J4', 0], ['J4', 0, 'altar4', 'e'], ['J4', 0, 'camp5', 's'], ['camp4', 'w', 'post4', 'e'],
-  ['camp4', 'e', 'temple_wind', 'w'], ['altar4', 'w', 'lair4', 'e'],
+  ['camp4', 'e', 'temple_wind', 'w'], ['post4', 'ne', 'lair4', 's'],
   ['camp5', 'e', 'altar5', 's'], ['camp5', 'w', 'post5', 'e'], ['altar5', 'e', 'lair5', 'w'],
   ['camp6', 'e', 'altar6', 's'], ['camp6', 'n', 'lair6', 's'], ['altar6', 'e', 'post6', 'n'],
   ['camp7', 'w', 'J7', 0], ['J7', 0, 'post7', 'e'], ['J7', 0, 'lair7', 's'], ['camp7', 's', 'altar7', 'e'],
-  ['camp8', 's', 'altar8', 'w'],
+  ['camp8', 's', 'altar8', 'w'], ['village', 'nw', 'altar0', 0],
 ];
+{ // the Summit Crown road winds once around the peak (ramps cut through both cliff tiers)
+  const e = EDGES.find((q) => q[0] === 'J4' && q[2] === 'altar4');
+  const P = (d, a) => [Math.round(SUMMIT[0] + Math.cos(a * Math.PI / 180) * d), Math.round(SUMMIT[1] + Math.sin(a * Math.PI / 180) * d)];
+  e[3] = 0; e[4] = [P(52, 36), P(39, 78), P(30, 122), P(29, 168), P(29, 214), P(28, 258), P(24, 298), P(18, 330)];
+}
+V3_SITES.forEach((v) => {
+  const A = SITE_BY[v[6]], dx = A.x - v[2], dz = A.z - v[3];
+  EDGES.push([v[6], v[7], v[0], Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : (dz > 0 ? 's' : 'n')]);
+});
 
 // Explicit terrain shapes. peak/mesa/isle raise the land, basin digs a lake (optionally above sea level).
 const SHAPES = [
@@ -413,6 +518,8 @@ const SHAPES = [
   { t: 'basin', x: 545, z: 100, r: 44, floor: 13, lvl: SEA, fl: 0 },
   { t: 'basin', x: VOLCANO[0], z: VOLCANO[1], r: 11, floor: 46, lvl: 52, fl: 1, rim: 1 },
   { t: 'basin', x: 712, z: 318, r: 15, floor: 0, lvl: 0, fl: 0, rim: 1, auto: 1 },
+  { t: 'tiers', x: SUMMIT[0], z: SUMMIT[1], r: 56, top: 54.4, low: 30 }, // Summit Crown: two 10-block cliff tiers
+  { t: 'basin', x: CALDERA[0], z: CALDERA[1], r: 44, floor: 15, lvl: LAVA_LVL, fl: 1 }, // the Caldera lava lake
 ];
 
 // Carved paths: rivers, lava rivers, the sand canyon and the crystal chasm.
@@ -428,7 +535,7 @@ const CP = [
 
 // ---------------------------------------------------------------- height field
 const BW = 64, KMIN = 0.35, ROAD_K_R = 26, ROAD_W = 2.3, RAIL_W = 3.2, ROAD_SLOPE = 0.25;
-const NZ = ZONES.length;
+const NZ = 9; // surface zones in the Voronoi layout (zone 9, the caves, is a masked region)
 const ZCX = new Float64Array(NZ), ZCZ = new Float64Array(NZ), _zd = new Float64Array(NZ);
 ZONES.forEach((zn, i) => { ZCX[i] = zn.c[0]; ZCZ[i] = zn.c[1]; });
 let _zone = 0, _det = 0, _m2 = 0, _g5 = 0, _tag = 0, _lvl = 0, _fl = 0, _cI = -1, _cD = 99;
@@ -532,6 +639,84 @@ function natural(x, z, k) {
   return h;
 }
 
+// ---- caves (zone 9): a rock massif with a hollow interior described by a precomputed grid
+const CAVE = { x: 300, z: 300, a: 112, b: 84 };
+const caveE = (x, z) => { const ax = (x - CAVE.x) / CAVE.a, az = (z - CAVE.z) / CAVE.b; return Math.sqrt(ax * ax + az * az) + 0.07 * sn2(x / 38, z / 38, 91); };
+const CGX = 168, CGZ = 200, CGW = 280, CGD = 208;
+const CF = new Uint8Array(CGW * CGD), CC = new Uint8Array(CGW * CGD), CWL = new Uint8Array(CGW * CGD), CK = new Uint8Array(CGW * CGD);
+const CK_PATH = 1, CK_CLEAR = 2, CK_MOUTH = 4, CK_SIDE = 8, CK_TRENCH = 16;
+// rooms: [x, z, radius, floor y, clear (no decor) radius]
+const CROOM = {
+  camp: [356, 304, 24, 17, 18], hall: [290, 294, 31, 13, 20], lake: [296, 247, 21, 13, 0], grotto: [232, 318, 19, 15, 13],
+  lairA: [246, 262, 14, 15, 10], lairB: [350, 252, 14, 16, 10], rift: [312, 347, 17, 15, 14], vault: [216, 282, 12, 16, 11],
+};
+const CTUN = [['mouth1', 'camp'], ['mouth2', 'grotto'], ['camp', 'hall'], ['hall', 'grotto'], ['lake', 'lairA'], ['lake', 'lairB'],
+  ['camp', 'lairB'], ['hall', 'rift'], ['rift', 'camp'], ['grotto', 'vault'], ['vault', 'lairA']];
+const CLAKE = [300, 243, 14, 12]; // underground lake: x, z, radius, water level
+ZONES[9].campSite = { x: 356, z: 304, h: 17, r: 17, zone: 9 };
+ZONES[9].altarSite = { x: 290, z: 294, h: 13, r: 18, zone: 9 };
+ZONES[9].postSite = { x: 232, z: 318, h: 15, r: 12, zone: 9 };
+function buildCaveGrid() {
+  const N = CGW * CGD, F = new Float32Array(N), open = new Uint8Array(N);
+  const rooms = Object.values(CROOM);
+  const tun = CTUN.map(([a, b]) => {
+    const m = SITE_BY[a], A = m ? [m.x, m.z, 16, m.h] : CROOM[a], Bm = CROOM[b];
+    const L = Math.hypot(Bm[0] - A[0], Bm[1] - A[1]);
+    return { ax: A[0], az: A[1], ux: (Bm[0] - A[0]) / L, uz: (Bm[1] - A[1]) / L, L, ra: A[2], rb: Bm[2], ha: A[3], hb: Bm[3], mouth: m ? 1 : 0 };
+  });
+  for (let gz = 0; gz < CGD; gz++) for (let gx = 0; gx < CGW; gx++) {
+    const x = CGX + gx, z = CGZ + gz, i = gx + gz * CGW;
+    const wob = 2.4 * sn2(x / 9, z / 9, 95);
+    let isOpen = false, hs = 0, ws = 0, flag = 0, exact = -1;
+    for (const r of rooms) {
+      const d = Math.hypot(x - r[0], z - r[1]);
+      if (d < r[2] + wob) { isOpen = true; exact = r[3]; if (d < r[4]) flag |= CK_CLEAR; }
+      const o = Math.max(0, d - r[2]) + 1.5, w = 1 / (o * o * o); hs += w * r[3]; ws += w;
+    }
+    const mx = 7 * sn2(x / 34, z / 34, 96), mz = 7 * sn2(x / 34, z / 34, 97);
+    for (const t of tun) {
+      // tunnels wander sideways between their ends
+      let s = (x - t.ax) * t.ux + (z - t.az) * t.uz;
+      const tp = smooth(Math.min(s - t.ra, t.L - t.rb - s) / 14);
+      const px = x + mx * tp, pz = z + mz * tp;
+      s = Math.max(0, Math.min(t.L, (px - t.ax) * t.ux + (pz - t.az) * t.uz));
+      const d = Math.hypot(px - t.ax - t.ux * s, pz - t.az - t.uz * s);
+      const hh = lerp(t.ha, t.hb, smooth(Math.max(0, Math.min(1, (s - t.ra) / (t.L - t.ra - t.rb)))));
+      if (d < 4.7 + 0.4 * wob) { isOpen = true; if (t.mouth && s < t.L - t.rb) flag |= CK_MOUTH; }
+      if (d < 1.7) flag |= CK_PATH; else if (d < 3.3) flag |= CK_SIDE;
+      const o = d + 1.5, w = 1 / (o * o * o); hs += w * hh; ws += w;
+    }
+    if (!isOpen || gx < 2 || gz < 2 || gx > CGW - 3 || gz > CGD - 3) continue;
+    if (!(flag & CK_MOUTH) && caveE(x, z) > 0.93) continue;
+    let f = exact >= 0 ? exact : hs / ws;
+    const ld = Math.hypot(x - CLAKE[0], z - CLAKE[1]);
+    if (ld < CLAKE[2]) { f -= 5.4 * smooth(1 - ld / CLAKE[2]); flag &= ~(CK_PATH | CK_SIDE); }
+    open[i] = 1; F[i] = f; CK[i] = flag;
+  }
+  for (let i = 0; i < N; i++) if (open[i]) CF[i] = Math.round(F[i]);
+  // never more than one block of step between neighbouring floor cells
+  for (let pass = 0, ch = true; ch && pass < 40; pass++) {
+    ch = false;
+    for (let i = CGW; i < N - CGW; i++) if (CF[i]) {
+      let m = CF[i];
+      for (const j of [i - 1, i + 1, i - CGW, i + CGW]) if (CF[j] && CF[j] + 1 < m) m = CF[j] + 1;
+      if (m < CF[i]) { CF[i] = m; ch = true; }
+    }
+  }
+  // ceiling: higher the further a cell is from the walls
+  const D = new Uint8Array(N);
+  for (let i = 0; i < N; i++) D[i] = CF[i] ? 60 : 0;
+  for (let i = CGW; i < N - CGW; i++) if (D[i]) D[i] = Math.min(D[i], D[i - 1] + 1, D[i - CGW] + 1);
+  for (let i = N - CGW - 1; i >= CGW; i--) if (D[i]) D[i] = Math.min(D[i], D[i + 1] + 1, D[i + CGW] + 1);
+  for (let gz = 0; gz < CGD; gz++) for (let gx = 0; gx < CGW; gx++) {
+    const i = gx + gz * CGW; if (!CF[i]) continue;
+    const x = CGX + gx, z = CGZ + gz;
+    const hh = 3.2 + 0.62 * D[i] + 2.2 * vnoise(x / 6, z / 6, 98);
+    CC[i] = CF[i] + Math.max(3, Math.min(15, Math.round(hh)));
+    if (CF[i] < CLAKE[3] && Math.hypot(x - CLAKE[0], z - CLAKE[1]) < CLAKE[2] + 2) CWL[i] = CLAKE[3];
+  }
+}
+
 // ---- spatial grids
 const SGN = WORLD >> 5, RGN = WORLD >> 4;
 const SHG = new Array(SGN * SGN).fill(null), STG = new Array(SGN * SGN).fill(null);
@@ -621,13 +806,27 @@ function ground0(x, z, k, gi) {
     if (s.t === 'basin') continue;
     const ax = x - s.x, az = z - s.z;
     if (ax > s.r || ax < -s.r || az > s.r || az < -s.r) continue;
-    const d = Math.sqrt(ax * ax + az * az) * (1 + 0.16 * _det);
+    const d = Math.sqrt(ax * ax + az * az) * (1 + (s.t === 'tiers' ? 0.04 : 0.16) * _det);
     if (d >= s.r) continue;
     const t = 1 - d / s.r;
-    let f;
+    let f, tg;
+    if (s.t === 'tiers') {
+      tg = d < 19 ? s.top : d < 21 ? s.top - 10 * smooth((d - 19) / 2) : d < 37 ? s.top - 10 : d < 39 ? s.top - 10 - 10 * smooth((d - 37) / 2) : s.top - 20 - (d - 39) * 0.45;
+      h = d < 40 ? tg : lerp(tg, Math.max(h, tg), smooth((d - 40) / 14)); _tag = 0;
+      continue;
+    }
     if (s.t === 'peak') f = Math.pow(t, s.pow); else if (s.t === 'mesa') f = smooth(smooth(t * 2.4)); else f = smooth(t * 2.2);
-    const tg = s.low + (s.top - s.low) * f;
+    tg = s.low + (s.top - s.low) * f;
     if (tg > h) { h = tg; if (s.tag) _tag = s.tag; }
+  }
+  // the cave massif (zone 9)
+  if (x > CAVE.x - 135 && x < CAVE.x + 135 && z > CAVE.z - 105 && z < CAVE.z + 105) {
+    const e = caveE(x, z);
+    if (e < 1) {
+      _zone = 9; _m2 = 0; _g5 = 0; _tag = 0;
+      const rg = 1 - Math.abs(sn2(x / 48, z / 48, 92));
+      h = lerp(h, 43.5 + 7 * rg * rg + 2.2 * _det, smooth((1 - e) / 0.15));
+    }
   }
   carveLookup(x, z);
   if (_cI >= 0) { const p = CP[cvP[_cI]]; if (p.up && _cD < p.upR) h += p.up * smooth(1 - _cD / p.upR); }
@@ -679,6 +878,7 @@ function sitePads(x, z, h, gi) {
 }
 
 // ---- init: carve samples, site heights, roads
+const DIR8 = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0], ne: [Math.SQRT1_2, -Math.SQRT1_2], nw: [-Math.SQRT1_2, -Math.SQRT1_2], se: [Math.SQRT1_2, Math.SQRT1_2], sw: [-Math.SQRT1_2, Math.SQRT1_2] };
 const gidx = (x, z) => (Math.max(0, Math.min(WORLD - 1, z | 0)) >> 5) * SGN + (Math.max(0, Math.min(WORLD - 1, x | 0)) >> 5);
 const fluidLevel = (zone) => (zone === 7 ? LAVA_LVL : SEA);
 let RX = new Float32Array(0), RZ = RX, RP = RX;
@@ -739,17 +939,20 @@ export function roadSamples() { return { x: RX, z: RZ, p: RP }; }
       addShape({ t: 'isle', x: s.x, z: s.z, r: s.r + 16, top: lv + 3.6, low: 9 });
       h = carve(s.x, s.z, ground0(s.x, s.z, k, gi), gi);
     }
-    s.h = s.fixH || Math.max(lv + 3, Math.min(50, Math.round(h)));
+    s.h = s.fixH || Math.max(lv + 3, Math.min(s.maxH || 50, Math.round(h)));
     s.natZone = _zone;
   }
   for (const s of SITES) if (!s.noflat) gridAdd(STG, SGN, 5, s, s.x, s.z, s.r + s.bl + 1);
-  // roads
-  const DIR = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+  buildCaveGrid();
+  // roads (diagonal exits start at the rim of the hub instead of its centre)
+  const DIR = DIR8;
   const xs = [], zs = [], ps = [];
   EDGES.forEach((e, ei) => {
     const A = SITE_BY[e[0]], Bs = SITE_BY[e[2]];
+    if (e[1]) (A.exits || (A.exits = [])).push(e[1]);
+    if (e[3]) Bs.entry = e[3];
     const pts = [[A.x, A.z]];
-    if (e[1]) { const d = DIR[e[1]]; pts.push([A.x + d[0] * (A.r + 8), A.z + d[1] * (A.r + 8)]); }
+    if (e[1]) { const d = DIR[e[1]]; if (e[1].length > 1) pts[0] = [A.x + d[0] * (A.r - 1), A.z + d[1] * (A.r - 1)]; pts.push([A.x + d[0] * (A.r + 8), A.z + d[1] * (A.r + 8)]); }
     if (e[4]) for (const v of e[4]) pts.push(v);
     if (e[3]) { const d = DIR[e[3]]; pts.push([Bs.x + d[0] * (Bs.r + 8), Bs.z + d[1] * (Bs.r + 8)]); }
     pts.push([Bs.x, Bs.z]);
@@ -835,8 +1038,19 @@ export function calcColumn(x, z, out) {
     else if (bridge) { if (rd < RAIL_W) { road = 3; deck = Math.round(rp); } }
     else h = lerp(rp, h, smooth((rd - ROAD_W) / (9 - ROAD_W)));
   }
+  // caves: cf/cc = floor and ceiling y of the cavern under this column (0 = solid rock), cw = cave water level
+  let cf = 0, cc = 0, cw = 0, ck = 0;
+  if (qx >= CGX && qx < CGX + CGW && qz >= CGZ && qz < CGZ + CGD) {
+    const gi2 = (qx - CGX) + (qz - CGZ) * CGW;
+    if (CF[gi2] && !flat) {
+      cf = CF[gi2]; cc = CC[gi2]; cw = CWL[gi2]; ck = CK[gi2];
+      if ((ck & CK_MOUTH) && h <= cc + 2.5) { h = cf; cf = 0; cc = 0; ck |= CK_TRENCH; road = 0; } // open cutting at a cave mouth
+      else if (h < cc + 4) h = cc + 4; // always a solid roof
+    }
+  }
   h = Math.round(h);
   h = h < 1 ? 1 : h > WH - 3 ? WH - 3 : h;
+  out.cf = cf; out.cc = cc; out.cw = cw; out.ck = ck;
   out.h = h; out.zone = zone; out.road = road; out.flat = flat; out.site = site; out.deck = deck;
   out.lvl = h < lvl ? lvl : 0; out.fluid = fl; out.rd = rd; out.tag = tag;
   return out;
@@ -878,8 +1092,8 @@ export class World {
     this.cols = new Map();
     this.edits = new Map(); // chunkKey -> Map(index -> id)
     this.texture = makeAtlas();
-    this.matSolid = new THREE.MeshBasicMaterial({ map: this.texture, vertexColors: true });
-    this.matWater = new THREE.MeshBasicMaterial({ map: this.texture, vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+    // lit world materials (see makeWorldMaterials): this.lightU holds the shared lighting uniforms driven by js/sky.js
+    ({ solid: this.matSolid, water: this.matWater, U: this.lightU } = makeWorldMaterials(this.texture));
     this.viewDist = 6;
     this.queue = [];
     this.lastC = null;
@@ -891,6 +1105,8 @@ export class World {
     this.altars = [];
     this.npcSpots = {}; // name -> [x,y,z]
     this.restSpots = []; this.stashes = []; this.boards = []; this.temples = {}; this.lairs = []; this.farmPlots = [];
+    // v3: boss arenas, party sites and map mechanics
+    this.arenas = []; this.rifts = []; this.vaults = []; this.geysers = []; this.warps = []; this.vents = [];
     this.buildStructures();
   }
 
@@ -899,19 +1115,30 @@ export class World {
     const k = key(cx, cz);
     let c = this.cols.get(k);
     if (!c) {
-      c = { h: new Uint8Array(256), zone: new Uint8Array(256), road: new Uint8Array(256), flat: new Uint8Array(256), deck: new Uint8Array(256), lvl: new Uint8Array(256), fluid: new Uint8Array(256), rd: new Uint8Array(256), tag: new Uint8Array(256) };
+      c = { h: new Uint8Array(256), zone: new Uint8Array(256), road: new Uint8Array(256), flat: new Uint8Array(256), deck: new Uint8Array(256), lvl: new Uint8Array(256), fluid: new Uint8Array(256), rd: new Uint8Array(256), tag: new Uint8Array(256), cf: null, cc: null, cw: null, ck: null };
       const o = {};
       for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
         calcColumn(cx * 16 + x, cz * 16 + z, o);
         const i = x + z * 16;
         c.h[i] = o.h; c.zone[i] = o.zone; c.road[i] = o.road; c.flat[i] = o.flat; c.deck[i] = o.deck;
         c.lvl[i] = o.lvl; c.fluid[i] = o.fluid; c.rd[i] = o.rd > 31 ? 255 : o.rd * 8; c.tag[i] = o.tag;
+        if (o.cf || o.ck) { // cave data only exists for chunks that touch the caves
+          if (!c.cf) { c.cf = new Uint8Array(256); c.cc = new Uint8Array(256); c.cw = new Uint8Array(256); c.ck = new Uint8Array(256); }
+          c.cf[i] = o.cf; c.cc[i] = o.cc; c.cw[i] = o.cw; c.ck[i] = o.ck;
+        }
       }
       this.cols.set(k, c);
     }
     return c;
   }
   colH(x, z) { const c = this.colCache(x >> 4, z >> 4); return c.h[(x & 15) + (z & 15) * 16]; }
+  // floor y (top solid block) of the cavern under a column, or -1 where there is no cave
+  caveFloor(x, z) {
+    x = Math.floor(x); z = Math.floor(z);
+    if (x < CGX || z < CGZ || x >= CGX + CGW || z >= CGZ + CGD) return -1;
+    const c = this.colCache(x >> 4, z >> 4);
+    return c.cf && c.cf[(x & 15) + (z & 15) * 16] ? c.cf[(x & 15) + (z & 15) * 16] : -1;
+  }
   zoneAt(x, z) {
     x = Math.max(0, Math.min(WORLD - 1, Math.floor(x))); z = Math.max(0, Math.min(WORLD - 1, Math.floor(z)));
     const c = this.colCache(x >> 4, z >> 4); return c.zone[(x & 15) + (z & 15) * 16];
@@ -932,7 +1159,12 @@ export class World {
         case 'village': this.buildVillage(s, y, add); break;
         case 'camp': this.buildCamp(s, y, add); break;
         case 'post': this.buildOutpost(s, y, add); break;
-        case 'altar': this.buildAltar(s, y, add); break;
+        case 'altar': this.buildArena(s, y, add); break;
+        case 'rift': this.buildRift(s, y, add); break;
+        case 'vault': this.buildVault(s, y, add); break;
+        case 'mouth': this.buildMouth(s, y, add); break;
+        case 'spire': this.buildSpire(s, y, add); break;
+        case 'bounce': this.buildBounce(s, y, add); break;
         case 'lair': this.buildLair(s, y, add); break;
         case 'temple': this.buildTemple(s, y, add); break;
         case 'shrine': this.buildShrine(s, y, add); break;
@@ -943,6 +1175,8 @@ export class World {
         case 'node': this.buildNode(s, y, add); break;
       }
     }
+    this.buildCaves(add);
+    this.buildMechanics(add);
     // waystones: village, camps, then outposts (camps first so "first waystone of a zone" is the camp)
     const rank = (w) => (w.id === 'village' ? 0 : w.id.startsWith('camp') ? 1 : 2);
     this.waystones.sort((a, b) => rank(a) - rank(b) || a.zone - b.zone);
@@ -1206,11 +1440,11 @@ export class World {
 
   buildCamp(s, y, add) {
     const { x: cx, z: cz, zone } = s;
-    const floors = [0, B.PATH, B.SANDSTONE, B.PLANKS, B.COBBLE, B.DARKPLANK, B.MARBLE, B.BRICK, B.OBSIDIAN];
-    const rims = [0, B.MOSSY, B.CLAY_ORANGE, B.BRICK, B.BRICK, B.PACKED_ICE, B.CRYS_CYAN, B.BASALT, B.VOID];
-    const cloths = [0, B.WOOL_GREEN, B.WOOL_RED, B.WOOL_BLUE, B.WOOL_WHITE, B.WOOL_BLUE, B.WOOL_PURPLE, B.WOOL_YELLOW, B.WOOL_PURPLE];
-    const posts = [0, B.LOG, B.LOG, B.LOG, B.LOG, B.LOG, B.WHITELOG, B.BASALT, B.DEADWOOD];
-    const lights = [0, B.LANTERN, B.LANTERN, B.LANTERN, B.LANTERN, B.LANTERN, B.CRYS_PINK, B.MAGMA, B.CRYS_PURPLE];
+    const floors = [0, B.PATH, B.SANDSTONE, B.PLANKS, B.COBBLE, B.DARKPLANK, B.MARBLE, B.BRICK, B.OBSIDIAN, B.COBBLE];
+    const rims = [0, B.MOSSY, B.CLAY_ORANGE, B.BRICK, B.BRICK, B.PACKED_ICE, B.CRYS_CYAN, B.BASALT, B.VOID, B.BRICK];
+    const cloths = [0, B.WOOL_GREEN, B.WOOL_RED, B.WOOL_BLUE, B.WOOL_WHITE, B.WOOL_BLUE, B.WOOL_PURPLE, B.WOOL_YELLOW, B.WOOL_PURPLE, B.WOOL_YELLOW];
+    const posts = [0, B.LOG, B.LOG, B.LOG, B.LOG, B.LOG, B.WHITELOG, B.BASALT, B.DEADWOOD, B.LOG];
+    const lights = [0, B.LANTERN, B.LANTERN, B.LANTERN, B.LANTERN, B.LANTERN, B.CRYS_PINK, B.MAGMA, B.CRYS_PURPLE, B.LANTERN];
     add(cx - 16, cz - 16, cx + 16, cz + 16, y, (set, x0, z0, x1, z1) => {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
         const d = Math.hypot(x - cx, z - cz);
@@ -1231,6 +1465,7 @@ export class World {
         case 5: for (let i = -2; i <= 2; i++) for (let j = -2; j <= 1; j++) for (let k = 0; k <= 2; k++) { const m = Math.max(Math.abs(i), Math.abs(j + 0.5)); if (m + k * 0.9 < 2.9 && (m + k * 0.9 > 1.7)) set(ex + i, y + k, ez + j, B.SNOW); } set(ex, y, ez - 2, B.AIR); set(ex, y + 1, ez - 2, B.AIR); break;
         case 6: column(set, ex, y, y + 4, ez, B.CRYS_PINK); column(set, ex + 1, y, y + 2, ez, B.CRYS_CYAN); column(set, ex, y, y + 1, ez - 1, B.CRYS_PURPLE); set(ex + 3, y, ez, B.CRATE); break;
         case 7: set(ex, y, ez, B.ANVIL); set(ex + 2, y, ez, B.MAGMA); set(ex + 2, y + 1, ez, B.BRICK); set(ex + 3, y, ez, B.BRICK); set(ex + 1, y, ez + 1, B.BARREL); break;
+        case 9: set(ex, y, ez, B.CRATE); set(ex, y + 1, ez, B.LANTERN); set(ex + 1, y, ez, B.ORE_GOLD); set(ex + 2, y, ez, B.ORE_SILVER); set(ex + 2, y, ez + 1, B.ANVIL); set(ex - 1, y, ez, B.BARREL); break;
         default: column(set, ex - 1, y, y + 4, ez, B.OBSIDIAN); column(set, ex + 2, y, y + 4, ez, B.OBSIDIAN); fill(set, ex - 1, y + 5, ez, ex + 2, y + 5, ez, B.VOID); set(ex, y + 5, ez, B.CRYS_PURPLE); set(ex + 1, y + 4, ez, B.CRYS_PURPLE);
       }
     });
@@ -1291,54 +1526,536 @@ export class World {
     this.npcSpots['scout' + zone] = [cx - 3.5, y, cz - 3.5];
   }
 
-  buildAltar(s, y, add) {
-    const { x: cx, z: cz, zone } = s;
-    const mats = [0, B.LOG, B.SANDSTONE, B.BRICK, B.STONE, B.PACKED_ICE, B.CRYS_PURPLE, B.OBSIDIAN, B.VOID];
-    const tops = [0, B.LEAVES, B.GOLD, B.CRYS_CYAN, B.GLOW, B.CRYS_CYAN, B.CRYS_PINK, B.MAGMA, B.CRYS_PURPLE];
-    const floors = [0, B.MOSSY, B.SANDSTONE, B.BRICK, B.COBBLE, B.BRICK, B.MARBLE, B.BASALT, B.OBSIDIAN];
-    add(cx - 14, cz - 14, cx + 14, cz + 14, y, (set, x0, z0, x1, z1) => {
-      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
-        const d = Math.hypot(x - cx, z - cz);
-        if (d < 13.5) set(x, y - 1, z, d > 12.2 || (Math.abs(d - 7) < 0.6) ? mats[zone] : (d < 2.6 ? B.OBSIDIAN : floors[zone]));
+  // ---- v3: boss arenas. Every map has its own place and ritual objects (nodes).
+  buildArena(s, y, add0) {
+    const { x: cx, z: cz, zone } = s, [name, kind, , clear] = ARENAS[zone];
+    // rim decorations never block a road: the first three layers above a road column stay open
+    const add = (x0, z0, x1, z1, yy, fn) => add0(x0, z0, x1, z1, yy, (set, a, b, c, d) => fn((x, yv, z, id, soft) => {
+      if (id && yv >= y && yv < y + 3 && Math.hypot(x - cx, z - cz) > 13 && this.colCache(x >> 4, z >> 4).road[(x & 15) + (z & 15) * 16]) return;
+      set(x, yv, z, id, soft);
+    }, a, b, c, d));
+    const nodes = [];
+    let fy = y, spawn = null;
+    const node = (x, yy, z, on, off) => { const n = { x, y: yy, z }; if (on) { n.on = on; n.off = off; } nodes.push(n); };
+    const disc = (set, x0, z0, x1, z1, R, fn) => {
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const d = Math.hypot(x - cx, z - cz); if (d < R) fn(x, z, d); }
+    };
+    switch (zone) {
+      case 0: { // Slime Hollow: a muddy dell with a pond and the Old Bell
+        const bx = cx - 7, bz = cz + 7, px = cx + 7, pz = cz - 6;
+        node(bx, y + 2, bz);
+        add(cx - 18, cz - 18, cx + 18, cz + 18, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 17.2, (x, z, d) => {
+            const n = hash2(x, z, 120), pd = Math.hypot(x - px, z - pz);
+            set(x, y - 1, z, d > 15.8 ? B.MOSSGRASS : n < 0.55 ? B.MUD : n < 0.8 ? B.MOSSGRASS : B.DIRT);
+            if (pd < 4.3) { set(x, y - 1, z, B.WATER); set(x, y - 2, z, B.MUD); } else if (pd < 5.4 && n < 0.3) set(x, y, z, B.LEAVES);
+          });
+          column(set, bx - 1, y, y + 2, bz, B.LOG); column(set, bx + 1, y, y + 2, bz, B.LOG);
+          for (let i = -1; i <= 1; i++) set(bx + i, y + 3, bz, B.DARKPLANK);
+          set(bx, y + 2, bz, B.BELL);
+          ringPts(7, 15.6, 0.5).forEach(([i, j], a) => { if (Math.abs(i) < 4 || Math.abs(j) < 4 || Math.abs(Math.abs(i) - Math.abs(j)) < 4) return; set(cx + i, y, cz + j, B.MOSSY); if (a % 2) set(cx + i, y + 1, cz + j, B.MOSSY); set(cx + i + 1, y, cz + j, a % 3 ? B.MOSSY : B.BLOOM); });
+          for (let t = 0; t < 4; t++) set(cx - 10 + t, y, cz - 9, B.LOG);
+          set(cx + 3, y, cz + 11, B.MUSHROOM); set(cx - 12, y, cz - 2, B.BLOOM); set(px, y - 1, pz, B.LEAVES);
+        });
+        break;
       }
-      for (let a = 0; a < 8; a++) {
-        const X = Math.round(cx + Math.cos(a * Math.PI / 4 + 0.39) * 11.3), Z = Math.round(cz + Math.sin(a * Math.PI / 4 + 0.39) * 11.3);
-        const hh = 5 + (a % 2) * 2;
-        column(set, X, y, y + hh - 1, Z, mats[zone]);
-        set(X, y + hh, Z, tops[zone]);
+      case 1: { // Heart Grove: a ring of giant trees, roots everywhere, three Corrupted Roots
+        const roots = [[0, -9], [8, 5], [-8, 5]], trees = ringPts(8, 17.5);
+        roots.forEach(([i, j]) => node(cx + i, y, cz + j));
+        add(cx - 24, cz - 24, cx + 24, cz + 24, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 20.5, (x, z) => set(x, y - 1, z, hash2(x, z, 121) < 0.3 ? B.GRASS : B.MOSSGRASS));
+          trees.forEach(([i, j], a) => {
+            const L = 8 + (a % 3) * 2, th = 12 + (a % 3), tx = cx + i, tz = cz + j;
+            for (let t = 0; t <= L; t++) {
+              const X = Math.round(cx + i * (1 - t / 17.5) + Math.sin(t * 0.9 + a) * 1.2), Z = Math.round(cz + j * (1 - t / 17.5) + Math.cos(t * 0.8 + a) * 1.2);
+              set(X, y - 1, Z, B.LOG); if (t < 3) set(X, y, Z, B.LOG);
+            }
+            for (let k = -1; k < th; k++) { set(tx, y + k, tz, B.LOG); if (k < th - 3) for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(tx + p, y + k, tz + q, B.LOG); }
+            for (let k = -3; k <= 3; k++) {
+              const R = 5.6 * Math.sqrt(Math.max(0, 1 - (k * k) / 12));
+              for (let p = -6; p <= 6; p++) for (let q = -6; q <= 6; q++) if (Math.hypot(p, q) < R) set(tx + p, y + th + k, tz + q, hash2(tx + p, tz + q, k + 60) < 0.3 ? B.LEAVES_DARK : B.LEAVES, true);
+            }
+            set(tx - Math.sign(i), y + 3, tz - Math.sign(j), B.LANTERN, true);
+          });
+          for (const [i, j] of roots) set(cx + i, y - 1, cz + j, B.SIGIL);
+          set(cx, y - 1, cz, B.RUNE_EARTH);
+        });
+        break;
       }
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) set(cx + i, y, cz + j, B.OBSIDIAN);
-      set(cx, y + 1, cz, B.ALTAR);
-      if (zone === 8) { // the Void Throne looms behind the altar
-        for (let j = -3; j <= 3; j++) for (let k = 0; k <= 9 - Math.abs(j) * 2 + (Math.abs(j) === 3 ? 3 : 0); k++) set(cx + 9, y + k, cz + j, k > 6 && j === 0 ? B.CRYS_PURPLE : B.VOID);
-        fill(set, cx + 7, y, cz - 2, cx + 8, y, cz + 2, B.OBSIDIAN); fill(set, cx + 8, y + 1, cz - 1, cx + 8, y + 1, cz + 1, B.OBSIDIAN);
-        set(cx + 9, y + 7, cz - 3, B.CRYS_PURPLE); set(cx + 9, y + 7, cz + 3, B.CRYS_PURPLE);
+      case 2: { // Sunken Colosseum: a stepped pit with four Sun Braziers
+        fy = y - 4;
+        const br = [[8, 8], [-8, 8], [8, -8], [-8, -8]];
+        br.forEach(([i, j]) => node(cx + i, fy + 1, cz + j, B.BRAZIER_ON, B.BRAZIER_OFF));
+        add(cx - 22, cz - 22, cx + 22, cz + 22, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 21.6, (x, z, d) => {
+            const L = d < 14.5 ? 4 : d < 16 ? 3 : d < 17.5 ? 2 : d < 19 ? 1 : 0;
+            for (let k = 0; k < L; k++) set(x, y - 1 - k, z, B.AIR);
+            set(x, y - 1 - L, z, L === 4 ? (Math.abs(d - 9) < 0.6 || d < 1.5 ? B.CLAY_RED : B.SAND) : (L === 0 ? B.SANDSTONE : ((x + z) & 1 ? B.SANDSTONE : B.CLAY_ORANGE)));
+            set(x, y - 2 - L, z, B.SANDSTONE);
+          });
+          ringPts(12, 20.3, 0.26).forEach(([i, j], a) => { const hh = 3 + (a * 5 % 4); column(set, cx + i, y, y + hh - 1, cz + j, B.SANDSTONE); set(cx + i, y + hh, cz + j, a % 3 ? B.CLAY_RED : B.GOLD); });
+          for (const [i, j] of br) { set(cx + i, fy, cz + j, B.SANDSTONE); set(cx + i, fy + 1, cz + j, B.BRAZIER_OFF); }
+        });
+        break;
       }
-    });
-    this.altars[zone] = { x: cx + 0.5, y, z: cz + 0.5, zone };
+      case 3: { // Shipwreck Cove: a galleon broken in two on a sandbar, the Ship's Bell on its deck
+        const hz = cz - 8;
+        node(cx + 1, y + 3, hz); spawn = [cx + 0.5, y, cz + 4.5];
+        add(cx - 20, cz - 20, cx + 20, cz + 20, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 19.6, (x, z, d) => {
+            const wet = d > 16.6 && Math.abs(x - cx) > 3 && Math.abs(z - cz) > 3 && Math.abs(Math.abs(x - cx) - Math.abs(z - cz)) > 4;
+            set(x, y - 1, z, wet ? B.WATER : (hash2(x, z, 123) < 0.08 ? B.GRAVEL : B.SAND)); if (wet) set(x, y - 2, z, B.SAND);
+          });
+          for (let i = -12; i <= 12; i++) {
+            if (i === -1 || i === 0) continue; // where the keel snapped
+            const hw = Math.abs(i) > 10 ? 1 : Math.abs(i) > 8 ? 2 : 3, stern = i >= 8;
+            for (let j = -hw; j <= hw; j++) {
+              const side = Math.abs(j) === hw || Math.abs(i) === 12;
+              set(cx + i, y, hz + j, B.DARKPLANK); set(cx + i, y + 1, hz + j, side ? B.DARKPLANK : B.PLANKS);
+              if (stern) { set(cx + i, y + 2, hz + j, B.DARKPLANK); set(cx + i, y + 3, hz + j, side ? B.DARKPLANK : B.PLANKS); if (side && hash2(i, j, 5) > 0.3) set(cx + i, y + 4, hz + j, B.FENCE); }
+              else if (side && j < 0 && hash2(i, j, 6) > 0.25) set(cx + i, y + 2, hz + j, B.DARKPLANK);
+            }
+          }
+          for (const i of [-6, -5, 4, 5]) set(cx + i, y, hz + 4, B.PLANKS); // boarding steps on the lagoon side
+          for (let j = -1; j <= 1; j++) set(cx + 7, y + 2, hz + j, B.PLANKS); // stair to the stern castle
+          column(set, cx - 4, y + 2, y + 11, hz, B.LOG);
+          for (let j = -3; j <= 3; j++) set(cx - 4, y + 9, hz + j, B.LOG);
+          for (let k = 5; k <= 8; k++) for (let j = -3; j <= 3; j++) if (j && hash2(k, j, 7) > 0.35) set(cx - 4, y + k, hz + j, B.WOOL_WHITE);
+          for (let t = 0; t <= 7; t++) set(cx + 2 + t, y, cz + 2 + (t >> 1), B.LOG); // fallen mast
+          set(cx + 1, y + 2, hz, B.FENCE); set(cx + 1, y + 3, hz, B.BELL);
+          set(cx + 10, y + 4, hz, B.BARREL); set(cx - 8, y + 2, hz + 1, B.CRATE); set(cx - 9, y + 2, hz - 1, B.BARREL);
+          set(cx - 9, y, cz + 6, B.ANVIL); set(cx - 10, y, cz + 6, B.FENCE); set(cx + 9, y, cz + 10, B.CRATE); set(cx + 10, y, cz + 10, B.BARREL);
+          set(cx - 5, y, cz + 11, B.CORAL_PINK); set(cx + 4, y, cz + 13, B.CORAL_ORANGE);
+        });
+        break;
+      }
+      case 4: { // Summit Crown: a flat peak above the clouds with the Summit Cairn
+        const kz = cz - 9;
+        node(cx, y + 2, kz);
+        add(cx - 16, cz - 16, cx + 16, cz + 16, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 15.6, (x, z, d) => set(x, y - 1, z, d > 14.2 ? B.MARBLE : (Math.abs(d - 8) < 0.6 ? B.BRICK : hash2(x, z, 124) < 0.5 ? B.SNOW : B.STONE)));
+          ringPts(8, 13.4).forEach(([i, j], a) => { const hh = 2 + (a % 2) * 3; column(set, cx + i, y, y + hh - 1, cz + j, B.STONE); set(cx + i, y + hh, cz + j, B.GLOW); if (a % 2) set(cx + i, y + hh - 1, cz + j + (j > 0 ? -1 : 1), a % 4 === 1 ? B.WOOL_BLUE : B.WOOL_WHITE); });
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) set(cx + i, y, kz + j, i && j ? B.COBBLE : B.STONE);
+          for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]]) set(cx + i, y + 1, kz + j, i || j ? B.COBBLE : B.STONE);
+          set(cx, y + 2, kz, B.RUNE_WIND); set(cx, y + 3, kz, B.FENCE); set(cx, y + 4, kz, B.WOOL_RED); set(cx + 1, y + 4, kz, B.WOOL_RED);
+        });
+        break;
+      }
+      case 5: { // Frozen Lake: wide flat ice ringed by ice spires, three Ice Seals
+        const seals = [[0, -10], [9, 5], [-9, 5]];
+        seals.forEach(([i, j]) => node(cx + i, y, cz + j));
+        add(cx - 21, cz - 21, cx + 21, cz + 21, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 19.6, (x, z, d) => {
+            if (d < 17.3) { set(x, y - 1, z, ((x * 3 + z * 5) % 17 === 0 || (x - z * 2 + 4000) % 23 === 0) ? B.PACKED_ICE : B.ICE); set(x, y - 2, z, B.PACKED_ICE); } else set(x, y - 1, z, B.SNOW);
+          });
+          ringPts(8, 18.3).forEach(([i, j], a) => {
+            const H = 5 + (a * 7 % 6);
+            for (let k = 0; k < H; k++) { const id = k < H * 0.5 ? B.PACKED_ICE : B.ICE; set(cx + i, y + k, cz + j, id); if (k < H * 0.55) for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(cx + i + p, y + k, cz + j + q, id); }
+          });
+          ringPts(4, 18.6, Math.PI / 4).forEach(([i, j], a) => column(set, cx + i, y, y + 2 + a, cz + j, B.ICE));
+          for (const [i, j] of seals) set(cx + i, y - 1, cz + j, B.SIGIL);
+        });
+        break;
+      }
+      case 6: { // Prism Spire: a terraced crystal amphitheatre under a great spire, four Prism Pylons
+        const py = [[7, 7], [-7, 7], [7, -7], [-7, -7]];
+        py.forEach(([i, j]) => node(cx + i, y + 2, cz + j, B.PYLON_ON, B.PYLON_OFF));
+        add(cx - 23, cz - 23, cx + 23, cz + 23, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 22.2, (x, z, d) => {
+            const L = d < 14.5 ? 0 : d < 16 ? 1 : d < 17.5 ? 2 : d < 19 ? 3 : d < 20.5 ? 2 : 1;
+            set(x, y - 1, z, L ? B.MARBLE : (Math.abs(d - 11.5) < 0.6 ? B.CRYS_PURPLE : d < 2.6 ? B.CRYS_CYAN : B.MARBLE));
+            for (let k = 0; k < L; k++) set(x, y + k, z, k === L - 1 ? B.MARBLE : B.CRYS_PURPLE);
+          });
+          for (let k = 0; k <= 15; k++) {
+            const R = 2.7 * (1 - k / 17);
+            for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (Math.hypot(i, j) <= R) set(cx + i, y + 3 + k, cz - 18 + j, k > 12 ? B.GLOW : [B.CRYS_CYAN, B.CRYS_PINK, B.CRYS_PURPLE][(k >> 2) % 3]);
+          }
+          ringPts(8, 18.2).forEach(([i, j], a) => { if (j < -14) return; const hh = 2 + (a * 3 % 4); column(set, cx + i, y + 3, y + 2 + hh, cz + j, a % 2 ? B.CRYS_PINK : B.CRYS_CYAN); });
+          for (const [i, j] of py) { column(set, cx + i, y, y + 1, cz + j, B.MARBLE); set(cx + i, y + 2, cz + j, B.PYLON_OFF); }
+        });
+        break;
+      }
+      case 7: { // The Caldera: an island in a lava lake with the War Gong
+        const gz = cz - 10;
+        node(cx, y + 1, gz);
+        add(cx - 18, cz - 18, cx + 18, cz + 18, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 17.6, (x, z, d) => { const n = hash2(x, z, 125); set(x, y - 1, z, d > 16.2 || Math.abs(d - 6) < 0.6 || Math.abs(d - 12) < 0.6 ? B.OBSIDIAN : n < 0.04 ? B.MAGMA : n < 0.25 ? B.ASH : B.BASALT); });
+          ringPts(8, 16.4).forEach(([i, j], a) => { const H = 3 + (a * 5 % 4); for (let k = 0; k < H; k++) set(cx + i, y + k, cz + j, k === H - 1 ? B.MAGMA : B.OBSIDIAN); set(cx + i + (i > 0 ? -1 : 1), y, cz + j, B.OBSIDIAN); });
+          column(set, cx - 2, y, y + 3, gz, B.BASALT); column(set, cx + 2, y, y + 3, gz, B.BASALT);
+          for (let i = -2; i <= 2; i++) set(cx + i, y + 4, gz, B.BASALT);
+          set(cx, y + 3, gz, B.FENCE); set(cx, y + 2, gz, B.GONG); set(cx, y + 1, gz, B.GONG);
+          set(cx - 2, y + 5, gz, B.MAGMA); set(cx + 2, y + 5, gz, B.MAGMA);
+        });
+        break;
+      }
+      case 8: { // Void Throne: a platform ringed by floating pillars, four Void Anchors
+        const an = [[7, 7], [-7, 7], [7, -7], [-7, -7]];
+        an.forEach(([i, j]) => node(cx + i, y, cz + j));
+        add(cx - 22, cz - 22, cx + 22, cz + 22, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 17.5, (x, z, d) => set(x, y - 1, z, d > 16.2 || Math.abs(d - 8) < 0.6 ? B.VOID : (d < 2.6 ? B.CRYS_PURPLE : ((x + z) % 5 === 0 ? B.VOID : B.OBSIDIAN))));
+          ringPts(8, 14.6).forEach(([i, j], a) => { const H = 6 + (a % 2) * 2; set(cx + i, y + 2, cz + j, B.CRYS_PURPLE); column(set, cx + i, y + 3, y + 2 + H, cz + j, B.VOID); set(cx + i, y + 3 + H, cz + j, B.CRYS_PURPLE); });
+          for (let n = 0; n < 10; n++) {
+            const a = n * 0.63 + 0.3, r = 19.5 + hash2(n, 3, 126) * 2, X = Math.round(cx + Math.cos(a) * r), Z = Math.round(cz + Math.sin(a) * r), yy = y + 5 + Math.floor(hash2(n, 5, 127) * 7);
+            if (Math.abs(X - cx) < 4 && X < cx) continue;
+            set(X, yy, Z, B.VOID); set(X + 1, yy, Z, B.OBSIDIAN); set(X, yy + 1, Z, n % 3 ? B.OBSIDIAN : B.CRYS_PURPLE); set(X, yy - 1, Z, B.VOID);
+          }
+          // the throne looms on the east side
+          for (let j = -3; j <= 3; j++) for (let k = 0; k <= 9 - Math.abs(j) * 2 + (Math.abs(j) === 3 ? 3 : 0); k++) set(cx + 11, y + k, cz + j, k > 6 && j === 0 ? B.CRYS_PURPLE : B.VOID);
+          fill(set, cx + 9, y, cz - 2, cx + 10, y, cz + 2, B.OBSIDIAN); fill(set, cx + 10, y + 1, cz - 1, cx + 10, y + 1, cz + 1, B.OBSIDIAN);
+          set(cx + 11, y + 7, cz - 3, B.CRYS_PURPLE); set(cx + 11, y + 7, cz + 3, B.CRYS_PURPLE);
+          for (const [i, j] of an) set(cx + i, y - 1, cz + j, B.SIGIL);
+        });
+        break;
+      }
+      default: { // The Deep Hall (caves): a huge cavern with stalagmites, three Great Lanterns
+        const ln = [[0, -12], [10, 6], [-10, 6]];
+        ln.forEach(([i, j]) => node(cx + i, y + 2, cz + j, B.LANTERN_ON, B.LANTERN_OFF));
+        add(cx - 20, cz - 20, cx + 20, cz + 20, y, (set, x0, z0, x1, z1) => {
+          disc(set, x0, z0, x1, z1, 17.5, (x, z, d) => set(x, y - 1, z, Math.abs(d - 16.6) < 0.7 || Math.abs(d - 7) < 0.6 ? B.COBBLE : hash2(x, z, 128) < 0.2 ? B.GRAVEL : B.DEEPSTONE));
+          ringPts(9, 18.8, 0.2).forEach(([i, j], a) => {
+            const H = 3 + (a * 5 % 5);
+            for (let k = 0; k < H; k++) { set(cx + i, y + k, cz + j, B.DEEPSTONE); if (k < H * 0.5) for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(cx + i + p, y + k, cz + j + q, B.DEEPSTONE); }
+            if (a % 3 === 0) set(cx + i, y + H, cz + j, B.CRYS_CYAN);
+          });
+          for (const [i, j] of ln) { column(set, cx + i, y, y + 1, cz + j, B.BRICK); set(cx + i, y + 2, cz + j, B.LANTERN_OFF); }
+          set(cx, y - 1, cz, B.RUNE_EARTH);
+        });
+      }
+    }
+    this.arenas[zone] = { x: cx + 0.5, y: fy, z: cz + 0.5, r: clear, kind, name, nodes, spawn: spawn || [cx + 0.5, fy, cz + 0.5], zone };
+    this.altars[zone] = { x: cx + 0.5, y: fy, z: cz + 0.5, zone };
   }
 
+  // ---- v3: mini-boss dens, two per map, each themed to its mini boss. The middle stays clear;
+  // the set piece sits on the side away from the road (a = towards the back, b = sideways).
   buildLair(s, y, add) {
+    const { x: cx, z: cz, zone } = s, li = s.li || 0;
+    const bk = DIRS[backSide(s)], lt = [-bk[1], bk[0]];
+    const X = (a, b) => cx + bk[0] * a + lt[0] * b, Z = (a, b) => cz + bk[1] * a + lt[1] * b;
+    const F1 = [B.MUD, B.MOSSGRASS, B.SAND, B.SAND, B.GRAVEL, B.SNOW, B.MARBLE, B.ASH, B.VOID, B.DEEPSTONE][zone];
+    const F2 = [B.DIRT, B.MOSSY, B.SANDSTONE, B.GRAVEL, B.COBBLE, B.PACKED_ICE, B.CRYS_PURPLE, B.BASALT, B.OBSIDIAN, B.GRAVEL][zone];
+    const key2 = zone * 2 + li;
+    // ring positions in (a, b) that do not sit on a road approach
+    const ringF = (n, d, off) => ringPts(n, d, off).filter(([a, b]) => !approach(s, bk[0] * a + lt[0] * b, bk[1] * a + lt[1] * b));
+    add(cx - 14, cz - 14, cx + 14, cz + 14, y, (set, x0, z0, x1, z1) => {
+      const at = (a, b, k, id, soft) => set(X(a, b), y + k, Z(a, b), id, soft);
+      const col = (a, b, k0, k1, id) => { for (let k = k0; k <= k1; k++) at(a, b, k, id); };
+      const dome = (ca, R, H, idf, mouth) => { // half dome at the back with an opening towards the middle
+        for (let da = -R; da <= R; da++) for (let db = -R - 1; db <= R + 1; db++) for (let dk = 0; dk <= H; dk++) {
+          const e = (da * da) / (R * R) + (db * db) / ((R + 1) * (R + 1)) + (dk * dk) / (H * H);
+          if (e > 1 || ca + da > 13) continue;
+          if (mouth && Math.abs(db) < 2 && dk < 2 && da < 1) { at(ca + da, db, dk, B.AIR); continue; }
+          at(ca + da, db, dk, idf(da, db, dk));
+        }
+      };
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (Math.hypot(x - cx, z - cz) < 12.6) set(x, y - 1, z, hash2(x, z, 77) < 0.3 ? F2 : F1);
+      const hs = (a, b, n) => hash2(cx + a * 7 + n, cz + b * 13, 78);
+      switch (key2) {
+        case 0: // Big Bertha: a boar wallow inside a broken paddock
+          ringF(30, 12).forEach(([a, b]) => { if (hs(a, b, 1) > 0.3) at(a, b, 0, hs(a, b, 2) > 0.85 ? B.LOG : B.FENCE); });
+          for (let b = -2; b <= 2; b++) { at(10, b, 0, B.HAY); if (b % 2 === 0) at(10, b, 1, B.HAY); }
+          at(9, 4, 0, B.BARREL); at(9, -4, 0, B.CRATE); at(9, -5, 0, B.HAY);
+          break;
+        case 1: { // Queen Buzz: a giant hive hanging from a dead tree, honeycomb stacks
+          col(11, 0, 0, 9, B.LOG); at(10, 0, 9, B.LOG); at(9, 0, 9, B.LOG); at(11, 1, 7, B.LOG); at(11, -1, 8, B.LOG);
+          for (let da = -2; da <= 2; da++) for (let db = -2; db <= 2; db++) for (let dk = -2; dk <= 2; dk++) if (da * da + db * db + dk * dk * 0.8 <= 5.5) at(8 + da, db, 6 + dk, (dk + da) & 1 ? B.HAY : B.WOOL_YELLOW);
+          ringF(6, 11).forEach(([a, b], i) => { if (a > 7) return; col(a, b, 0, 1 + (i % 2), i % 2 ? B.WOOL_YELLOW : B.HAY); });
+          ringF(10, 10.4, 0.1).forEach(([a, b]) => { if (a < 7) at(a, b, 0, B.FLOWERS, true); });
+          break;
+        }
+        case 2: // Old Grimfang: a wolf den under a mossy rock, bones and trophy poles
+          dome(10, 3, 4, (da, db, dk) => (hs(da, db, dk) < 0.4 ? B.MOSSY : B.STONE), true);
+          col(7, -6, 0, 3, B.LOG); at(7, -6, 4, B.BONE); at(6, -6, 3, B.WOOL_RED); col(7, 6, 0, 2, B.LOG); at(7, 6, 3, B.BONE);
+          at(5, 8, 0, B.BONE); at(4, -9, 0, B.BONE); at(-2, 10, 0, B.BONE); at(1, -10, 0, B.BONE);
+          break;
+        case 3: { // Mother Weaver: dead trees draped in webs, cocoons
+          const tr = ringF(7, 11.2);
+          tr.forEach(([a, b], i) => {
+            col(a, b, 0, 6 + (i % 3), B.DEADWOOD); at(a, b, 7 + (i % 3), B.WEB, true);
+            const n = tr[(i + 1) % tr.length];
+            if (Math.hypot(n[0] - a, n[1] - b) < 12) for (let t = 1; t < 8; t++) { const pa = Math.round(lerp(a, n[0], t / 8)), pb = Math.round(lerp(b, n[1], t / 8)); for (let k = 3; k <= 5; k++) if (hs(pa, pb, k) < 0.7) at(pa, pb, k, B.WEB, true); }
+            const ia = Math.round(a * 0.84), ib = Math.round(b * 0.84); at(ia, ib, 0, B.WOOL_WHITE, true); if (i % 2) at(ia, ib, 1, B.WOOL_WHITE, true);
+          });
+          ringF(9, 8.6, 0.1).forEach(([a, b]) => at(a, b, 0, B.WEB, true));
+          break;
+        }
+        case 4: // Queen Sting: a burrow mound ringed by giant ribs
+          dome(10, 3, 3, (da, db, dk) => (dk > 1 ? B.CLAY_ORANGE : B.SANDSTONE), true);
+          ringF(10, 11.5, 0.2).forEach(([a, b]) => { if (a > 6) return; col(a, b, 0, 2, B.BONE); at(Math.round(a * 0.9), Math.round(b * 0.9), 3, B.BONE); });
+          break;
+        case 5: // Pharaoh Dustwrap: a tomb front with obelisks and a sarcophagus
+          for (let b = -4; b <= 4; b++) for (let k = 0; k <= 5; k++) at(12, b, k, k === 5 ? B.GOLD : (Math.abs(b) <= 1 && k < 3 ? B.OBSIDIAN : (Math.abs(b) === 4 ? B.CLAY_RED : B.SANDSTONE)));
+          for (const b of [-4, 4]) col(11, b, 0, 4, B.CLAY_ORANGE);
+          for (const b of [-8, 8]) { col(7, b, 0, 5, B.SANDSTONE); at(7, b, 6, B.GOLD); }
+          at(9, 0, 0, B.GOLD); at(9, 1, 0, B.CLAY_RED); at(9, -1, 0, B.CLAY_RED); at(10, 3, 0, B.BONE);
+          break;
+        case 6: // The Kraken's Claw: a deep tide pool in the middle, coral around it
+          for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) {
+            const d = Math.hypot(a, b);
+            if (d < 4.6) { at(a, b, -1, B.WATER); at(a, b, -2, B.WATER); at(a, b, -3, B.SAND); } else if (d < 5.7) at(a, b, -1, hs(a, b, 3) < 0.5 ? B.GRAVEL : B.SAND);
+          }
+          ringF(8, 6.8, 0.1).forEach(([a, b], i) => col(a, b, 0, i % 2, i % 2 ? B.CORAL_PINK : B.CORAL_ORANGE));
+          ringF(6, 11.5).forEach(([a, b], i) => col(a, b, 0, i % 3, i % 2 ? B.MOSSY : B.STONE));
+          break;
+        case 7: // Bosun Barnacle: the bow of a beached wreck, cannon and cargo
+          for (let da = 0; da <= 5; da++) {
+            const hw = da > 3 ? 5 - da : 3;
+            for (let b = -hw; b <= hw; b++) { at(8 + da, b, 0, B.DARKPLANK); if (Math.abs(b) === hw || da === 5) { at(8 + da, b, 1, B.DARKPLANK); if (hs(da, b, 4) > 0.4) at(8 + da, b, 2, B.DARKPLANK); } }
+          }
+          col(10, 0, 1, 7, B.LOG); for (let k = 4; k <= 6; k++) { at(10, 1, k, B.WOOL_WHITE); if (k < 6) at(10, -1, k, B.WOOL_WHITE); }
+          at(7, -5, 0, B.BASALT); at(6, -5, 0, B.BASALT); at(7, 5, 0, B.BARREL); at(8, 6, 0, B.CRATE); at(7, 6, 0, B.CRATE); at(9, 1, 1, B.BARREL);
+          break;
+        case 8: // Stormfeather: a harpy eyrie, a great nest on stone pillars
+          ringF(6, 11.5).forEach(([a, b], i) => { if (a > 6) return; col(a, b, 0, 3 + (i % 3) * 2, B.STONE); at(a, b, 4 + (i % 3) * 2, B.WOOL_WHITE); });
+          for (let da = -1; da <= 1; da++) for (let b = -1; b <= 1; b++) col(10 + da, b, 0, 5, da || b ? B.STONE : B.COBBLE);
+          for (let da = -2; da <= 2; da++) for (let b = -2; b <= 2; b++) { at(10 + da, b, 6, B.HAY); if (Math.abs(da) === 2 || Math.abs(b) === 2) at(10 + da, b, 7, B.LOG); }
+          at(10, 0, 7, B.WOOL_WHITE); at(10, 1, 7, B.WOOL_WHITE); at(9, 0, 7, B.BONE);
+          break;
+        case 9: // Boulderback: a ring of great boulders
+          ringF(7, 11.2).forEach(([a, b], i) => blob(set, X(a, b), y + 1, Z(a, b), 2 + (i % 2) * 0.5, 2 + (i % 3) * 0.5, 2 + (i % 2) * 0.5, (px, py, pz) => (hash2(px + py * 7, pz, 206) < 0.12 ? B.ORE_IRON : hash2(px, pz + py * 5, 207) < 0.25 ? B.GRAVEL : B.STONE)));
+          break;
+        case 10: // Whiteout: a snow den, icicle fangs, old kills
+          dome(10, 3, 4, (da, db, dk) => (dk < 1 ? B.PACKED_ICE : B.SNOW), true);
+          ringF(8, 11.5, 0.2).forEach(([a, b], i) => { if (a > 6) return; col(a, b, 0, 1 + (i % 3), B.ICE); });
+          at(5, 7, 0, B.BONE); at(6, -7, 0, B.BONE); at(-3, 9, 0, B.BONE);
+          break;
+        case 11: // Jack Rime: an ice sculpture garden around a frozen throne
+          ringF(6, 11).forEach(([a, b], i) => { if (a > 7) return; col(a, b, 0, 2, B.PACKED_ICE); at(a, b, 3, B.ICE); at(a + (b > 0 ? 0 : 0), b + (i % 2 ? 1 : -1), 2, B.ICE, true); });
+          for (let b = -1; b <= 1; b++) { at(11, b, 0, B.PACKED_ICE); col(12, b, 0, 3 + (b === 0 ? 1 : 0), B.ICE); }
+          at(11, -1, 1, B.ICE); at(11, 1, 1, B.ICE); at(12, 0, 5, B.GLOW);
+          for (const b of [-6, 6]) { at(8, b, 0, B.SNOW); at(8, b, 1, B.SNOW); at(8, b, 2, B.WOOL_WHITE); }
+          break;
+        case 12: { // The Glass Widow: glass threads strung between crystal pillars, glowing egg sacs
+          const pl = ringF(7, 11.3).filter(([a, b]) => !(b > 7 && Math.abs(a) < 5));
+          pl.forEach(([a, b], i) => {
+            col(a, b, 0, 6, B.CRYS_PURPLE);
+            const n = pl[(i + 1) % pl.length];
+            if (Math.hypot(n[0] - a, n[1] - b) < 12) for (let t = 1; t < 8; t++) { const pa = Math.round(lerp(a, n[0], t / 8)), pb = Math.round(lerp(b, n[1], t / 8)); if (pb > 7 && Math.abs(pa) < 5) continue; at(pa, pb, 5, B.GLASS, true); if (t % 2) at(pa, pb, 4, B.WEB, true); if (t === 4) at(pa, pb, 3, B.WEB, true); }
+            at(Math.round(a * 0.85), Math.round(b * 0.85), 0, B.GLOW, true);
+          });
+          break;
+        }
+        case 13: // Facet, the Twin Mirror: tall mirrors facing the middle over a checkered floor
+          for (let a = -8; a <= 8; a++) for (let b = -8; b <= 8; b++) if (Math.hypot(a, b) < 8.6) at(a, b, -1, (a + b) & 1 ? B.MARBLE : B.OBSIDIAN);
+          ringF(6, 11.6, 0.52).forEach(([a, b]) => {
+            const l = Math.hypot(a, b), ta = Math.round(-b / l), tb = Math.round(a / l);
+            for (let w = -1; w <= 1; w++) { at(a + ta * w, b + tb * w, 0, B.MARBLE); for (let k = 1; k <= 3; k++) at(a + ta * w, b + tb * w, k, B.GLASS); at(a + ta * w, b + tb * w, 4, w ? B.MARBLE : B.CRYS_CYAN); }
+          });
+          break;
+        case 14: // Cinderjaw: a scorched kennel, chain posts, gnawed bones
+          dome(10, 3, 3, (da, db, dk) => (hs(da, db, dk) < 0.15 ? B.MAGMA : dk > 1 ? B.OBSIDIAN : B.BASALT), true);
+          ringF(6, 11.4, 0.2).forEach(([a, b]) => { if (a > 6) return; col(a, b, 0, 2, B.BASALT); at(a, b, 3, B.FENCE); });
+          at(4, 8, 0, B.BONE); at(5, -8, 0, B.BONE); at(-4, 9, 0, B.BONE); at(6, 0, -1, B.MAGMA); at(0, 10, -1, B.MAGMA); at(0, -10, -1, B.MAGMA);
+          break;
+        case 15: // Slag, the Forge Titan: a great furnace and chimney, anvils, slag heaps
+          for (let da = 0; da <= 2; da++) for (let b = -2; b <= 2; b++) for (let k = 0; k <= 3; k++) at(10 + da, b, k, da === 0 && b === 0 && k < 2 ? (k ? B.AIR : B.MAGMA) : B.BRICK);
+          col(12, 0, 4, 8, B.BRICK); at(11, 0, 4, B.MAGMA); at(10, 0, 3, B.BASALT);
+          at(9, 4, 0, B.ANVIL); at(9, -4, 0, B.ANVIL); at(9, -5, 0, B.BARREL);
+          ringF(5, 11.3, 1.2).forEach(([a, b]) => { if (a > 6) return; blob(set, X(a, b), y, Z(a, b), 1.8, 1.6, 1.8, (px, py, pz) => (hash2(px, pz + py, 208) < 0.3 ? B.MAGMA : B.BASALT)); });
+          break;
+        case 16: // The Hollow Twin: a dark mirror of the village fountain, two hero statues
+          for (let da = -2; da <= 2; da++) for (let b = -2; b <= 2; b++) { const m = Math.abs(da) + Math.abs(b); if (m <= 3) at(10 + da, b, 0, m === 3 || Math.max(Math.abs(da), Math.abs(b)) === 2 ? B.OBSIDIAN : B.PORTAL); }
+          col(10, 0, 0, 2, B.OBSIDIAN); at(10, 0, 3, B.CRYS_PURPLE);
+          for (const b of [-6, 6]) { at(8, b, 0, B.OBSIDIAN); at(8, b, 1, B.VOID); at(8, b, 2, B.VOID); at(8, b, 3, B.BONE); }
+          ringF(4, 11.5, Math.PI / 4).forEach(([a, b]) => { col(a, b, 0, 2, B.DEADWOOD); at(a, b, 3, B.CRYS_PURPLE); });
+          break;
+        case 17: // Oculon: a ring of eye monoliths
+          ringF(6, 11.4, 0.52).forEach(([a, b]) => { col(a, b, 0, 4, B.OBSIDIAN); at(a, b, 3, B.PORTAL); at(a, b, 5, B.CRYS_PURPLE); });
+          for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (Math.hypot(a, b) < 2.4) at(a, b, -1, a || b ? B.CRYS_PURPLE : B.GLOW);
+          break;
+        case 18: // Morel, the Fungus King: a ring of giant glowing mushrooms
+          ringF(6, 10.6).forEach(([a, b], i) => {
+            const th = 3 + (i % 3);
+            col(a, b, 0, th - 1, B.WHITELOG);
+            for (let p = -2; p <= 2; p++) for (let q = -2; q <= 2; q++) if (Math.abs(p) + Math.abs(q) < 4) at(a + p, b + q, th, B.GLOWSHROOM);
+          });
+          ringF(8, 9.4, 0.1).forEach(([a, b], i) => at(a, b, 0, i % 2 ? B.MUSHROOM : B.GLOWMOSS, true));
+          break;
+        default: // Old Diggory: a dig site, pit props, spoil heaps and an ore pile
+          for (const b of [-5, 5]) { col(9, b, 0, 3, B.LOG); col(11, b, 0, 3, B.LOG); at(10, b, 3, B.PLANKS); }
+          for (let b = -4; b <= 4; b++) at(9, b, 4, B.PLANKS);
+          at(10, -1, 0, B.ORE_GOLD); at(10, 0, 0, B.ORE_IRON); at(10, 1, 0, B.ORE_COPPER); at(10, 0, 1, B.ORE_SILVER); at(11, 0, 0, B.CRATE); at(11, 1, 0, B.CRATE); at(8, 3, 0, B.ANVIL); at(9, 0, 3, B.LANTERN);
+          ringF(5, 10.8, 1.4).forEach(([a, b]) => { if (a > 6) return; blob(set, X(a, b), y, Z(a, b), 2, 1.7, 2, () => B.DIRT); });
+      }
+    });
+    (this.lairs[zone] || (this.lairs[zone] = []))[li] = { x: cx, y, z: cz, zone };
+  }
+
+  // ---- v3: Storm Rift site: a cracked stone ring on open ground with the Rift Stone in the middle
+  buildRift(s, y, add) {
     const { x: cx, z: cz, zone } = s;
-    const walls = [0, B.MOSSY, B.SANDSTONE, B.MOSSY, B.COBBLE, B.PACKED_ICE, B.CRYS_PURPLE, B.BASALT];
-    const floors = [0, B.MOSSGRASS, B.SAND, B.GRAVEL, B.GRAVEL, B.SNOW, B.MARBLE, B.ASH];
-    const totems = [0, B.LOG, B.DEADWOOD, B.LOG, B.LOG, B.DEADWOOD, B.WHITELOG, B.DEADWOOD];
-    add(cx - 10, cz - 10, cx + 10, cz + 10, y, (set, x0, z0, x1, z1) => {
+    const mat = [B.COBBLE, B.MOSSY, B.SANDSTONE, B.BRICK, B.STONE, B.PACKED_ICE, B.MARBLE, B.BASALT, B.VOID, B.DEEPSTONE][zone];
+    add(cx - 14, cz - 14, cx + 14, cz + 14, y, (set, x0, z0, x1, z1) => {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
         const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
-        if (d >= 9.6) continue;
-        set(x, y - 1, z, hash2(x, z, 77) < 0.35 ? walls[zone] : floors[zone]);
-        if (d > 8.2 && Math.abs(dx) > 2.5 && Math.abs(dz) > 2.5) {
-          const hh = 1 + Math.floor(hash2(x >> 1, z >> 1, 78) * 3.4);
-          if (hash2(x >> 1, z >> 1, 79) > 0.22) column(set, x, y, y + hh - 1, z, walls[zone]);
+        if (d >= 13) continue;
+        const a = Math.atan2(dz, dx) + Math.PI;
+        if (d > 10.8 && d < 12.6) {
+          const g = hash2(Math.floor(a * 5), zone, 130);
+          if (g > 0.3) { set(x, y - 1, z, mat); if (g > 0.72 && Math.abs(dx) > 3 && Math.abs(dz) > 3 && Math.abs(Math.abs(dx) - Math.abs(dz)) > 5) set(x, y, z, mat); }
+        } else if (d < 2.4) set(x, y - 1, z, B.VAULTSTONE);
+        else if (d < 10.8 && Math.abs(((a * 3 + d * 0.33 + zone) % 1.9) - 0.95) < 0.09) set(x, y - 1, z, B.OBSIDIAN);
+      }
+      set(cx, y, cz, B.VAULTSTONE); set(cx, y + 1, cz, B.RIFT_STONE);
+    });
+    this.rifts[zone] = { x: cx, y, z: cz, zone };
+  }
+
+  // ---- v3: Twin Seal vault: two rune plates outside, a sealed door, a treasure chest inside
+  buildVault(s, y, add) {
+    const { x: cx, z: cz, zone } = s;
+    const bk = DIRS[backSide(s)], lt = [-bk[1], bk[0]];
+    const W = (a, b) => [cx + bk[0] * a + lt[0] * b, cz + bk[1] * a + lt[1] * b];
+    const mat = [B.COBBLE, B.MOSSY, B.SANDSTONE, B.BRICK, B.STONE, B.PACKED_ICE, B.MARBLE, B.BASALT, B.VOID, B.DEEPSTONE][zone];
+    const plates = [W(-1, -4), W(-1, 4)], door = W(3, 0), chest = W(7, 0), front = W(1, 0);
+    add(cx - 11, cz - 11, cx + 11, cz + 11, y, (set, x0, z0, x1, z1) => {
+      const at = (a, b, k, id) => { const p = W(a, b); set(p[0], y + k, p[1], id); };
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (Math.hypot(x - cx, z - cz) < 9.7) set(x, y - 1, z, hash2(x, z, 131) < 0.3 ? B.GRAVEL : mat);
+      for (let a = 3; a <= 9; a++) for (let b = -3; b <= 3; b++) {
+        at(a, b, -1, B.VAULTSTONE);
+        for (let k = 0; k <= 4; k++) at(a, b, k, a === 3 || a === 9 || Math.abs(b) === 3 || k === 4 ? B.VAULTSTONE : B.AIR);
+      }
+      at(3, 0, 0, B.SEAL); at(3, 0, 1, B.SEAL); at(3, 0, 2, B.GOLD); at(3, -1, 2, B.GOLD); at(3, 1, 2, B.GOLD);
+      at(7, 0, 0, B.CHEST); at(8, -2, 3, B.LANTERN); at(8, 2, 3, B.LANTERN); at(8, 1, 0, B.GOLD); at(8, -1, 0, B.CRATE);
+      for (const b of [-4, 4]) { at(-1, b, -1, B.RUNE_PLATE); at(-2, b + Math.sign(b), 0, mat); at(-2, b + Math.sign(b), 1, B.GLOW); }
+      for (const b of [-3, 3]) at(3, b, 5, B.GLOW);
+    });
+    this.vaults[zone] = {
+      plates: plates.map((p) => [p[0], y - 1, p[1]]), door: [[door[0], y, door[1]], [door[0], y + 1, door[1]]],
+      chest: { id: 'vault' + zone, x: chest[0], y, z: chest[1], zone }, x: front[0], y, z: front[1], zone,
+    };
+  }
+
+  // cave mouth: lantern posts, banners and a signpost at the surface end of an entrance tunnel
+  buildMouth(s, y, add) {
+    const { x: cx, z: cz } = s;
+    add(cx - 6, cz - 6, cx + 6, cz + 6, y, (set, x0, z0, x1, z1) => {
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (Math.hypot(x - cx, z - cz) < 6.6) set(x, y - 1, z, hash2(x, z, 132) < 0.35 ? B.GRAVEL : B.COBBLE);
+      for (const [i, j] of [[5, 5], [-5, 5], [5, -5], [-5, -5]]) {
+        column(set, cx + i, y, y + 3, cz + j, B.LOG); set(cx + i, y + 4, cz + j, B.LANTERN);
+        set(cx + i - Math.sign(i), y + 3, cz + j, B.WOOL_YELLOW); set(cx + i - Math.sign(i), y + 2, cz + j, B.PLANKS);
+      }
+      set(cx + 4, y, cz + 5, B.CRATE); set(cx - 4, y, cz - 5, B.BARREL); set(cx - 5, y, cz + 4, B.ORE_IRON);
+    });
+  }
+
+  // crystal spire: a tall pillar with a warp prism and a chest on top (reached only through a warp pad)
+  buildSpire(s, y, add) {
+    const { x: cx, z: cz } = s, H = Math.min(12, WH - 5 - y);
+    add(cx - 3, cz - 3, cx + 3, cz + 3, y, (set) => {
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -2; k < H; k++) set(cx + i, y + k, cz + j, [B.CRYS_PINK, B.CRYS_CYAN, B.CRYS_PURPLE][((k + 2) >> 2) % 3]);
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) set(cx + i, y + H, cz + j, B.MARBLE);
+      set(cx, y + H, cz, B.PRISM); set(cx + 2, y + H + 1, cz + 2, B.CHEST); set(cx - 2, y + H + 1, cz - 2, B.GLOW);
+    });
+    this.chest(cx + 2, y + H + 1, cz + 2, s.zone);
+    s.pad = [cx, y + H, cz];
+  }
+
+  // bounce climb: mushroom caps of rising height lead up to a chest
+  buildBounce(s, y, add) {
+    const { x: cx, z: cz } = s;
+    add(cx - 10, cz - 10, cx + 10, cz + 10, y, (set) => {
+      set(cx - 9, y - 1, cz, B.BOUNCE); // a sprout in the ground starts the climb
+      for (const [i, j, th] of [[-6, 0, 3], [-1, -1, 6]]) bounceShroom(set, cx + i, y, cz + j, th);
+      // the last cap is an ordinary giant mushroom that carries the chest
+      for (let k = 0; k < 9; k++) { set(cx + 5, y + k, cz + 2, B.WHITELOG); if (k < 2) for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(cx + 5 + p, y + k, cz + 2 + q, B.WHITELOG); }
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (Math.hypot(i, j) < 3.6) set(cx + 5 + i, y + 9, cz + 2 + j, B.MUSHROOM);
+      set(cx + 5, y + 10, cz + 2, B.CHEST); set(cx - 7, y, cz + 4, B.BLOOM); set(cx + 2, y, cz - 6, B.BLOOM);
+    });
+    this.chest(cx + 5, y + 10, cz + 2, s.zone);
+  }
+
+  // warp prism pad set into the floor; returns the block position of the prism
+  warpPad(add, x, z, y) {
+    add(x - 1, z - 1, x + 1, z + 1, y, (set) => {
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { set(x + i, y - 1, z + j, i || j ? B.MARBLE : B.PRISM); set(x + i, y, z + j, B.AIR); set(x + i, y + 1, z + j, B.AIR); }
+    });
+    return [x, y - 1, z];
+  }
+
+  // ---- v3: everything inside the caves (zone 9)
+  buildCaves(add) {
+    const R = CROOM, mk = (r, extra) => ({ x: r[0], z: r[1], r: r[2], h: r[3], zone: 9, ...extra });
+    this.buildCamp(mk(R.camp), R.camp[3] + 1, add);
+    { // Mushroom Grotto outpost
+      const [cx, cz, , f] = R.grotto, y = f + 1;
+      const shrooms = [[-12, -6, 5], [11, -9, 6], [13, 7, 4], [-11, 10, 6], [2, -14, 4], [-15, 2, 3]];
+      add(cx - 18, cz - 18, cx + 18, cz + 18, y, (set, x0, z0, x1, z1) => {
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const d = Math.hypot(x - cx, z - cz); if (d < 10.6) set(x, y - 1, z, d > 9.4 ? B.BRICK : hash2(x, z, 133) < 0.3 ? B.GLOWMOSS : B.MOSSY); }
+        for (const [i, j, th] of shrooms) {
+          for (let k = -1; k < th; k++) set(cx + i, y + k, cz + j, B.WHITELOG);
+          const cr = th > 4 ? 3 : 2;
+          for (let p = -cr; p <= cr; p++) for (let q = -cr; q <= cr; q++) if (Math.hypot(p, q) < cr + 0.6) { set(cx + i + p, y + th, cz + j + q, B.GLOWSHROOM); if (Math.hypot(p, q) < cr - 0.9) set(cx + i + p, y + th + 1, cz + j + q, B.GLOWSHROOM); }
+        }
+        set(cx - 4, y, cz + 4, B.MAGMA); set(cx - 4, y - 1, cz + 4, B.COBBLE);
+        set(cx - 7, y, cz + 6, B.BED); set(cx - 7, y, cz + 5, B.WOOL_YELLOW);
+        set(cx - 6, y, cz - 6, B.CRATE); set(cx - 7, y, cz - 5, B.BARREL); set(cx - 5, y, cz - 7, B.MUSHROOM);
+        column(set, cx - 7, y, y + 3, cz - 7, B.LOG); set(cx - 6, y + 3, cz - 7, B.WOOL_YELLOW); set(cx - 6, y + 2, cz - 7, B.WOOL_YELLOW);
+      });
+      this.waystone(add, cx + 5, cz + 5, y, 9, 'post9', POST_NAMES[9]);
+      this.lamp(add, cx + 3, cz + 8, y); this.lamp(add, cx - 8, cz - 3, y);
+      this.restSpots.push({ x: cx - 5.5, y, z: cz + 6.5, zone: 9 });
+      this.npcSpots.scout9 = [cx - 3.5, y, cz - 3.5];
+    }
+    this.buildArena(mk(R.hall, { r: 18 }), R.hall[3] + 1, add);
+    this.buildLair(mk(R.lairA, { li: 0, back: 'n' }), R.lairA[3] + 1, add);
+    this.buildLair(mk(R.lairB, { li: 1, back: 'n' }), R.lairB[3] + 1, add);
+    this.buildRift(mk(R.rift), R.rift[3] + 1, add);
+    this.buildVault(mk(R.vault, { back: 'w' }), R.vault[3] + 1, add);
+  }
+
+  // ---- v3: warp prisms (Crystal), geysers (Lava), wind vents (Mountains)
+  buildMechanics(add) {
+    const S = SITE_BY, o = {};
+    // warp prisms: pairs of pads linking far-apart or high places
+    const pad = (name, i, j) => this.warpPad(add, S[name].x + i, S[name].z + j, S[name].h + 1);
+    const framed = (name, a, b) => { const s = S[name], bk = DIRS[backSide(s)]; return this.warpPad(add, s.x + bk[0] * a - bk[1] * b, s.z + bk[1] * a + bk[0] * b, s.h + 1); };
+    this.warps.push({ a: pad('camp6', 11, 10), b: pad('post6', -9, 0) });
+    this.warps.push({ a: pad('altar6', -12, 0), b: S.spire0.pad });
+    this.warps.push({ a: pad('rift6', 6, 6), b: framed('vault6', -4, -7) });
+    this.warps.push({ a: framed('lair6', 0, 10), b: S.spire1.pad });
+    // geysers: vents beside the Lava roads
+    for (const R of ROADS) for (let i = R.i0 + 12, n = 0; i < R.i1 - 12; i += 17, n++) {
+      const tx = RX[i + 2] - RX[i - 2], tz = RZ[i + 2] - RZ[i - 2], tl = Math.hypot(tx, tz) || 1, sd = n % 2 ? 4.6 : -4.6;
+      const x = Math.round(RX[i] - tz / tl * sd), z = Math.round(RZ[i] + tx / tl * sd);
+      calcColumn(x, z, o);
+      if (o.zone !== 7 || o.flat || o.road || o.lvl || o.rd < 3.4 || o.rd > 6.5 || Math.abs(o.h - RP[i]) > 1.2) continue;
+      if (this.geysers.some((g) => Math.hypot(g.x - x, g.z - z) < 12)) continue;
+      const h = o.h;
+      add(x, z, x, z, h + 1, (set) => { set(x, h, z, B.GEYSER); set(x, h + 1, z, B.AIR); set(x, h + 2, z, B.AIR); });
+      this.geysers.push({ x, y: h, z });
+    }
+    // wind vents on the two Summit Crown cliffs: one at the foot throws you onto a ledge half-way up,
+    // a second one on the ledge carries you over the rim (each hop is 5 blocks)
+    for (const rc of [38, 20]) {
+      let cnt = 0;
+      for (let a = 0; a < 16 && cnt < 4; a++) {
+        const an = a * Math.PI / 8 + 0.2, ux = Math.cos(an), uz = Math.sin(an), P = (d) => [Math.round(SUMMIT[0] + ux * d), Math.round(SUMMIT[1] + uz * d)];
+        for (let d = rc + 4; d >= rc - 1; d -= 0.5) {
+          const [ax, az] = P(d), [mx, mz] = P(d - 2), [bx, bz] = P(d - 4.6);
+          if (Math.max(Math.abs(ax - mx), Math.abs(az - mz)) < 2 || Math.max(Math.abs(bx - mx), Math.abs(bz - mz)) < 2) continue;
+          calcColumn(ax, az, o); const ha = o.h;
+          if (o.road || o.flat || o.rd < 10) continue;
+          calcColumn(bx, bz, o);
+          const up = o.h - ha;
+          if (o.road || up < 9 || up > 10) continue;
+          let ok = true;
+          for (let i = -1; i <= 1 && ok; i++) for (let j = -1; j <= 1; j++) { calcColumn(ax + i, az + j, o); if (Math.abs(o.h - ha) > 1) ok = false; calcColumn(bx + i, bz + j, o); if (o.h !== ha + up) ok = false; }
+          if (!ok) continue;
+          if (this.vents.some((v) => Math.hypot(v.x - ax, v.z - az) < 14)) break;
+          const ly = ha + 5;
+          add(ax - 1, az - 1, ax + 1, az + 1, ha + 1, (set) => { set(ax, ha, az, B.VENT); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = i || j ? 2 : 1; k <= 9; k++) set(ax + i, ha + k, az + j, B.AIR); });
+          add(mx - 1, mz - 1, mx + 1, mz + 1, ha + 1, (set) => {
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+              for (let k = ha - 1; k <= ly; k++) set(mx + i, k, mz + j, k === ly ? (i || j ? B.COBBLE : B.VENT) : B.STONE);
+              for (let k = ly + 1; k <= ha + up + 3; k++) set(mx + i, k, mz + j, B.AIR);
+            }
+          });
+          this.vents.push({ x: ax, y: ha, z: az, up: 5, to: [mx, ly + 1, mz] }, { x: mx, y: ly, z: mz, up: up - 5, to: [bx, ha + up + 1, bz] });
+          cnt++; break;
         }
       }
-      // trophy totem and bones
-      column(set, cx + 5, y, y + 3, cz - 5, totems[zone]); set(cx + 5, y + 4, cz - 5, B.BONE); set(cx + 4, y + 3, cz - 5, B.WOOL_RED); set(cx + 4, y + 2, cz - 5, B.WOOL_RED);
-      column(set, cx - 5, y, y + 2, cz - 5, totems[zone]); set(cx - 5, y + 3, cz - 5, B.BONE);
-      set(cx - 6, y, cz + 4, B.BONE); set(cx - 5, y, cz + 5, B.BONE); set(cx + 6, y, cz + 5, B.BONE); set(cx + 4, y, cz + 6, zone === 7 ? B.MAGMA : B.BONE);
-    });
-    this.lairs[zone] = { x: cx + 0.5, y, z: cz + 0.5, zone };
+    }
   }
 
   buildShrine(s, y, add) {
@@ -1547,24 +2264,30 @@ export class World {
     const data = new Uint8Array(16 * 16 * WH);
     const col = this.colCache(cx, cz);
     const X0 = cx * 16, Z0 = cz * 16;
+    const inCave = X0 + 16 > CGX && X0 < CGX + CGW && Z0 + 16 > CGZ && Z0 < CGZ + CGD;
     for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
       const ci = x + z * 16, h = col.h[ci], zone = col.zone[ci], road = col.road[ci], lvl = col.lvl[ci], tag = col.tag[ci];
-      const wx = X0 + x, wz = Z0 + z;
+      const wx = X0 + x, wz = Z0 + z, ck = col.ck ? col.ck[ci] : 0;
       const wet = lvl > 0, beach = h <= SEA + 1;
       let top, sub, deep = B.STONE;
       switch (zone) {
         case 0: top = wet ? (h < SEA - 4 ? B.GRAVEL : B.SAND) : beach ? B.SAND : B.GRASS; sub = beach ? B.SAND : B.DIRT; break;
         case 1: top = wet ? (h < SEA - 4 ? B.GRAVEL : B.SAND) : beach ? B.SAND : (vnoise(wx / 9, wz / 9, 13) > 0.5 ? B.MOSSGRASS : B.GRASS); sub = beach ? B.SAND : B.DIRT; break;
-        case 2: top = !wet && h > SEA + 2 && vnoise(wx / 11, wz / 11, 14) > 0.72 ? B.DRYGRASS : B.SAND; sub = B.SANDSTONE; break;
+        case 2:
+          top = !wet && h > SEA + 2 && vnoise(wx / 11, wz / 11, 14) > 0.72 ? B.DRYGRASS : B.SAND; sub = B.SANDSTONE;
+          if (top === B.SAND && !wet && h > SEA + 2 && !road && !col.flat[ci] && col.rd[ci] > 44 && !tag && vnoise(wx / 13, wz / 13, 23) > 0.74) top = B.QUICKSAND;
+          break;
         case 3: top = h <= SEA + 2 ? (h < 11 ? B.GRAVEL : B.SAND) : B.GRASS; sub = h <= SEA + 2 ? B.SAND : B.DIRT; break;
         case 4: { const n = hash2(wx, wz, 7); top = h > 44 + n * 3 ? B.SNOW : h > 35 + n * 4 ? (n > 0.9 ? B.GRAVEL : B.STONE) : beach ? (wet ? B.GRAVEL : B.SAND) : B.GRASS; sub = h > 35 ? B.STONE : B.DIRT; break; }
         case 5: top = wet ? B.GRAVEL : (h > 33 ? B.SNOW : B.SNOWGRASS); sub = h > 33 ? B.SNOW : B.DIRT; break;
         case 6: top = wet ? B.SAND : B.TURF; sub = B.STONE; break;
         case 7: { const n = hash2(wx, wz, 8); top = n < 0.035 ? B.MAGMA : (vnoise(wx / 10, wz / 10, 15) > 0.6 ? B.ASH : B.BASALT); sub = B.BASALT; deep = B.BASALT; break; }
+        case 9: { const n = hash2(wx, wz, 7); top = h > 47 + n * 3 ? B.SNOW : (n > 0.8 ? B.GRAVEL : n > 0.5 ? B.DEEPSTONE : B.STONE); sub = B.STONE; deep = B.DEEPSTONE; break; }
         default: { const n = hash2(wx, wz, 9); top = wet ? B.VOID : n < 0.025 ? B.OBSIDIAN : (vnoise(wx / 8, wz / 8, 16) > 0.55 ? B.VOIDGRASS : B.VOID); sub = B.VOID; deep = B.VOID; }
       }
       if (tag === TAG_GLACIER) { top = B.SNOW; sub = B.PACKED_ICE; } else if (tag === TAG_RIVER && h <= SEA + 1 && zone !== 7) top = h < SEA - 1 ? B.GRAVEL : B.SAND;
       if (road === 1) top = ROAD_TOP[zone];
+      if ((ck & CK_TRENCH) && (ck & CK_PATH)) top = B.COBBLE;
       data[ci] = B.BEDROCK;
       const hs = h - 3;
       for (let y = 1; y <= hs; y++) data[ci + y * 256] = deep;
@@ -1584,6 +2307,36 @@ export class World {
         const f = col.fluid[ci] ? B.LAVA : B.WATER;
         for (let y = h + 1; y <= lvl; y++) data[ci + y * 256] = f;
         if (zone === 5 && f === B.WATER) data[ci + lvl * 256] = B.ICE;
+      }
+      if (inCave) {
+        const cf = col.cf ? col.cf[ci] : 0;
+        if (cf) { // hollow out the cavern, lay its floor, scatter single-column decor
+          const cc = col.cc[ci], cw = col.cw[ci], n = hash2(wx, wz, 110), H = cc - cf;
+          for (let y = cf + 1; y <= cc; y++) data[ci + y * 256] = B.AIR;
+          const lake = cw && cf < cw;
+          let fb = ck & CK_PATH ? B.COBBLE : (n < 0.14 ? B.GRAVEL : n > 0.9 ? B.GLOWMOSS : B.DEEPSTONE);
+          if (lake) { fb = n < 0.5 ? B.GRAVEL : B.SAND; for (let y = cf + 1; y <= cw; y++) data[ci + y * 256] = B.WATER; }
+          data[ci + cf * 256] = fb;
+          if (hash2(wx, wz, 114) < 0.05) data[ci + (cc + 1) * 256] = hash2(wx, wz, 115) < 0.5 ? B.GLOWMOSS : CAVE_ORE[(n * 4) | 0];
+          if (!lake && !(ck & (CK_PATH | CK_CLEAR))) {
+            const r = hash2(wx, wz, 111), r2 = hash2(wx, wz, 112), b = ci + (cf + 1) * 256;
+            if (ck & CK_SIDE) { if (r < 0.04 && H >= 4) { data[b] = B.FENCE; data[b + 256] = B.FENCE; data[b + 512] = B.LANTERN; } }
+            else if (r < 0.03) { const t = 1 + Math.floor(r2 * Math.min(4, H - 3)); for (let k = 0; k < t; k++) data[b + k * 256] = k === t - 1 && r2 > 0.6 ? B.STONE : B.DEEPSTONE; }
+            else if (r < 0.06 && H >= 6) { const t = 1 + Math.floor(r2 * 3); for (let k = 0; k < t; k++) data[ci + (cc - k) * 256] = B.DEEPSTONE; }
+            else if (r < 0.08 && H >= 4) { data[b] = B.WHITELOG; data[b + 256] = B.GLOWSHROOM; }
+            else if (r < 0.094) { const c = [B.CRYS_CYAN, B.CRYS_PURPLE, B.CRYS_PINK][(r2 * 3) | 0]; data[b] = c; if (r2 * 3 % 1 > 0.5) data[b + 256] = c; }
+            else if (r < 0.112) { data[b] = CAVE_ORE[(r2 * 4) | 0]; if (r2 * 4 % 1 > 0.6 && H >= 4) data[b + 256] = CAVE_ORE[(r2 * 4) | 0]; }
+            else if (r < 0.118) data[b] = B.MUSHROOM;
+          }
+        } else if (zone === 9 && wx > CGX && wz > CGZ && wx < CGX + CGW - 1 && wz < CGZ + CGD - 1) {
+          // ore veins in the cavern walls (the caves are the mining map)
+          const gi = (wx - CGX) + (wz - CGZ) * CGW, nf = CF[gi - 1] || CF[gi + 1] || CF[gi - CGW] || CF[gi + CGW];
+          if (nf) {
+            const r = hash2(wx, wz, 113);
+            if (r < 0.2) { const y = nf + 1 + Math.floor(hash2(wx, wz, 116) * 3), ore = CAVE_ORE[(r * 20) | 0]; data[ci + y * 256] = ore; if (r < 0.07) data[ci + (y + 1) * 256] = ore; }
+            else if (r < 0.26) data[ci + (nf + 2) * 256] = B.GLOWMOSS;
+          }
+        }
       }
       if (road >= 2) {
         const dy = col.deck[ci];
@@ -1610,7 +2363,7 @@ export class World {
       const r = hash2(wx, wz, 31);
       if (r > 0.06) continue;
       const cc = this.colCache(wx >> 4, wz >> 4), ci = (wx & 15) + (wz & 15) * 16;
-      if (cc.flat[ci] || cc.road[ci] || cc.rd[ci] < 28) continue;
+      if (cc.flat[ci] || cc.road[ci] || cc.rd[ci] < 28 || (cc.ck && (cc.ck[ci] & CK_TRENCH))) continue;
       this.feature(set, wx, cc.h[ci] + 1, wz, cc.zone[ci], r, hash2(wx, wz, 32), cc.lvl[ci], cc.tag[ci]);
     }
     // landmark-sized features
@@ -1647,6 +2400,9 @@ export class World {
       const zone = c.zone[ci], wet = c.lvl[ci] > 0, h = c.h[ci], tag = c.tag[ci], r = hash2(mx, mz, 201);
       let ok = !c.flat[ci] && !c.road[ci] && c.rd[ci] > 100 && tag !== TAG_CHASM && tag !== TAG_VOLCANO && tag !== TAG_RIVER && !(tag === TAG_STRATA && h < 29);
       if (ok) { const st = STG[gidx(x, z)]; if (st) for (const s of st) if (Math.hypot(x - s.x, z - s.z) < s.r + 9) ok = false; }
+      if (ok && x > CGX + 8 && z > CGZ + 8 && x < CGX + CGW - 8 && z < CGZ + CGD - 8) {
+        for (let j = -6; j <= 6; j += 6) for (let i = -6; i <= 6; i += 6) if (CK[(x + i - CGX) + (z + j - CGZ) * CGW] & CK_MOUTH) ok = false;
+      }
       if (ok) {
         let type = null;
         if (wet) { if (zone === 3 && r < 0.4 && h < SEA - 3) type = 'stack'; }
@@ -1659,6 +2415,7 @@ export class World {
           case 5: type = r < 0.55 ? 'spikes' : null; break;
           case 6: type = r < 0.65 ? 'cluster' : null; break;
           case 7: type = r < 0.45 ? 'columns' : null; break;
+          case 9: type = r < 0.5 ? 'crag' : null; break;
           default: type = r < 0.6 ? 'spire' : null;
         }
         if (type) m = { x, z, y: h + 1, zone, type, s: hash2(mx, mz, 204) };
@@ -1667,6 +2424,20 @@ export class World {
     if (this.megaCache.size > 6000) this.megaCache.clear();
     this.megaCache.set(k, m);
     return m;
+  }
+
+  // a bounce mushroom you can actually climb: a sprout cap in the ground throws you onto the cap (3 tall)
+  // or onto a side shelf three blocks below the cap (taller ones)
+  bounceFeature(set, x, y, z, th, dir) {
+    bounceShroom(set, x, y, z, th);
+    const [ux, uz] = DIRS4[dir], tall = th > 3;
+    const px = tall ? x + ux * 4 - uz * 2 : x + ux * 3, pz = tall ? z + uz * 4 + ux * 2 : z + uz * 3;
+    const c = this.colCache(px >> 4, pz >> 4), ci = (px & 15) + (pz & 15) * 16;
+    if (c.road[ci] || c.flat[ci] || c.rd[ci] < 36 || c.lvl[ci] || Math.abs(c.h[ci] + 1 - y) > 1) return;
+    if (tall) for (let d = 1; d <= 4; d++) for (let w = -1; w <= 1; w++) {
+      if (d >= 3) set(x + ux * d - uz * w, y + th - 3, z + uz * d + ux * w, B.BOUNCE); else if (!w) set(x + ux * d, y + th - 3, z + uz * d, B.MUSHROOM, true);
+    }
+    set(px, c.h[ci], pz, B.BOUNCE); set(px, c.h[ci] + 1, pz, B.AIR); set(px, c.h[ci] + 2, pz, B.AIR);
   }
 
   feature(set, x, y, z, zone, r, r2, lvl, tag) {
@@ -1698,6 +2469,8 @@ export class World {
         else if (r < 0.031) outcrop(set, x, y, z, B.MOSSY, B.ORE_COPPER, r2);
         else if (r < 0.0325) { const dx = r2 > 0.5 ? 1 : 0; for (let k = -1; k <= 2; k++) set(x + dx * k, y, z + (1 - dx) * k, B.LOG, true); }
         else if (r < 0.034) { set(x, y, z, B.WHITELOG); set(x, y + 1, z, B.MUSHROOM); }
+        else if (r < 0.039) this.bounceFeature(set, x, y, z, 3 + (r2 * 4 | 0), (r2 * 16) & 3);
+        else if (r < 0.0425) { for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) if (hash2(x + i, z + j, 36) < 0.75) set(x + i, y, z + j, B.WEB, true); if (r2 > 0.4) set(x, y + 1, z, B.WEB, true); }
         break;
       case 2:
         if (y <= SEA + 3 && r < 0.03) palmTree(set, x, y, z, 5 + (r2 * 3 | 0));
@@ -1738,6 +2511,11 @@ export class World {
         else if (r < 0.0115) outcrop(set, x, y, z, B.BASALT, B.ORE_GOLD, r2);
         else if (r < 0.0128) outcrop(set, x, y, z, B.OBSIDIAN, B.ORE_VOID, r2);
         else if (r < 0.0136) { set(x, y - 1, z, B.MAGMA); set(x + 1, y, z, B.BASALT); set(x - 1, y, z, B.BASALT); set(x, y, z + 1, B.BASALT); set(x, y, z - 1, B.BASALT); }
+        break;
+      case 9:
+        if (r < 0.006) spire(set, x, y, z, B.DEEPSTONE, 2 + (r2 * 5 | 0), true);
+        else if (r < 0.012) outcrop(set, x, y, z, B.STONE, CAVE_ORE[(r2 * 4) | 0], r2);
+        else if (r < 0.015 && y < 46) pineTree(set, x, y, z, B.LOG, B.SPRUCE, t + 2);
         break;
       default:
         if (r < 0.008) { for (let k = 0; k < t + 1; k++) set(x, y + k, z, B.DEADWOOD); set(x + 1, y + t - 1, z, B.DEADWOOD); set(x - 1, y + t, z, B.DEADWOOD); set(x, y + t - 2, z + 1, B.DEADWOOD); }
@@ -1823,89 +2601,124 @@ export class World {
     if (c.water) { this.scene.remove(c.water); c.water.geometry.dispose(); c.water = null; }
   }
   remeshNow(c) { this.buildMesh(c); }
+  // Baked light at a block cell: { sky: 0..1 (1 = open sky), block: 0..1 (glowing blocks nearby) }.
+  // Reads the light grid the mesher stored for the chunk; falls back to a heightmap guess for unmeshed chunks.
+  lightAt(x, y, z) {
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if (x < 0 || z < 0 || x >= WORLD || z >= WORLD || y >= WH) return { sky: 1, block: 0 };
+    if (y < 0) return { sky: 0, block: 0 };
+    const c = this.chunks.get(key(x >> 4, z >> 4));
+    if (!c || !c.light) {
+      if (!c) return { sky: 1, block: 0 };
+      const info = chunkLightInfo(c);
+      return { sky: y > info.hm[(x & 15) + (z & 15) * 16] ? 1 : 0.35, block: 0 };
+    }
+    let i = (x & 15) + (z & 15) * 16 + y * 256;
+    if (OPAQUE[c.data[i]] && y < WH - 1) i += 256; // inside a block (sunk feet): use the cell above
+    const v = c.light[i];
+    return { sky: (v >> 4) / 15, block: Math.min(1, (v & 15) / LMAX_BLOCK) };
+  }
   buildMesh(c) {
-    const P = World._pad || (World._pad = new Uint8Array(18 * 18 * WH));
+    if (!lightReady) initLight();
+    // padded copy of the 3x3 chunk neighbourhood: x,z in -1..16, y in -1..WH (bedrock below, air above)
+    const P = World._padL || (World._padL = new Uint8Array(PAD_N));
     const { cx, cz, data } = c;
     const X0 = cx * 16, Z0 = cz * 16;
-    // fill padded copy
-    const nbs = [];
+    const nbs = [], nbc = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const ncx = cx + dx, ncz = cz + dz;
-      nbs.push(ncx < 0 || ncz < 0 || ncx >= NCH || ncz >= NCH ? null : (dx === 0 && dz === 0 ? data : this.chunk(ncx, ncz).data));
+      const n = ncx < 0 || ncz < 0 || ncx >= NCH || ncz >= NCH ? null : (dx === 0 && dz === 0 ? c : this.chunk(ncx, ncz));
+      nbc.push(n); nbs.push(n ? n.data : null);
     }
     let maxY = 0;
+    P.fill(B.BEDROCK, 0, 324); P.fill(B.AIR, (WH + 1) * 324);
     for (let y = 0; y < WH; y++) for (let z = -1; z <= 16; z++) {
       const nz = z < 0 ? 0 : z > 15 ? 2 : 1, lz = z & 15;
-      for (let x = -1; x <= 16; x++) {
+      let pi = (z + 1) * 18 + (y + 1) * 324;
+      for (let x = -1; x <= 16; x++, pi++) {
         const nx = x < 0 ? 0 : x > 15 ? 2 : 1;
         const d = nbs[nx + nz * 3];
         const v = d ? d[(x & 15) + lz * 16 + y * 256] : B.AIR;
-        P[(x + 1) + (z + 1) * 18 + y * 324] = v;
+        P[pi] = v;
         if (v && y > maxY) maxY = y;
       }
     }
-    const pos = [], uv = [], colr = [], idx = [];
-    const wpos = [], wuv = [], wcol = [], widx = [];
-    // below the world counts as bedrock so the hidden underside is never meshed
-    const at = (x, y, z) => (y < 0 ? B.BEDROCK : y >= WH ? 0 : P[(x + 1) + (z + 1) * 18 + y * 324]);
-    const op = (x, y, z) => OPAQUE[at(x, y, z)];
-    const AO = [0.52, 0.68, 0.84, 1];
-    const eps = 0.0008, ts = 1 / ATLAS_N;
-    const a = [0, 0, 0, 0];
+    // sky + block light for the padded cells (PS/PB, same layout as P); also stores c.light for lightAt
+    const PS = World._padS || (World._padS = new Uint8Array(PAD_N)), PB = World._padB || (World._padB = new Uint8Array(PAD_N));
+    const hasBlock = bakeLight(c, nbc, nbs, maxY, PS, PB);
+    const S = MB_SOLID.reset(), W = MB_WATER.reset();
+    const AOB = AO_BYTE, ts = 1 / ATLAS_N, eps = 0.0008;
+    const a = [0, 0, 0, 0], ls = [0, 0, 0, 0], lb = [0, 0, 0, 0];
     for (let y = 0; y <= maxY; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
       const id = data[x + z * 16 + y * 256];
       if (!id) continue;
       const d = DEF[id];
       const trans = !d.opaque && !d.solid; // water / portal
+      const pi = (x + 1) + (z + 1) * 18 + (y + 1) * 324;
+      const self = LSELF[id];
       for (let f = 0; f < 6; f++) {
-        const F = FACES[f], dx = F.d[0], dy = F.d[1], dz = F.d[2];
-        const nb = at(x + dx, y + dy, z + dz);
+        const F = FACES[f], FL = FACE_L[f];
+        const ni = pi + FL.o, nb = P[ni];
         if (trans) { if (nb === id || OPAQUE[nb]) continue; if (id === B.WATER && nb !== B.AIR) continue; }
         else if (OPAQUE[nb]) continue;
         const tile = d.tiles[F.t];
         const u0 = (tile % ATLAS_N) * ts + eps, v0 = 1 - (Math.floor(tile / ATLAS_N) + 1) * ts + eps, us = ts - 2 * eps;
-        const p = trans ? wpos : pos, uu = trans ? wuv : uv, cc = trans ? wcol : colr, ii = trans ? widx : idx;
-        const base = p.length / 3;
-        a[0] = a[1] = a[2] = a[3] = 0;
-        const topLow = id === B.WATER && at(x, y + 1, z) !== B.WATER ? 0.14 : 0;
-        for (let k = 0; k < 4; k++) {
-          const C = F.c[k];
-          p.push(X0 + x + C[0], y + C[1] - (C[1] ? topLow : 0), Z0 + z + C[2]);
-          uu.push(u0 + (k === 1 || k === 2 ? us : 0), v0 + (k >= 2 ? us : 0));
-          let br = F.s;
-          if (d.bright) br = 0.92 + F.s * 0.08;
-          else if (!trans) {
-            // ambient occlusion
-            let s1, s2, cn;
-            const ox = C[0] * 2 - 1, oy = C[1] * 2 - 1, oz = C[2] * 2 - 1;
-            if (dx) { s1 = op(x + dx, y + oy, z); s2 = op(x + dx, y, z + oz); cn = op(x + dx, y + oy, z + oz); }
-            else if (dy) { s1 = op(x + ox, y + dy, z); s2 = op(x, y + dy, z + oz); cn = op(x + ox, y + dy, z + oz); }
-            else { s1 = op(x + ox, y, z + dz); s2 = op(x, y + oy, z + dz); cn = op(x + ox, y + oy, z + dz); }
+        const M = trans ? W : S;
+        const base = M.nv;
+        M.grow();
+        const topLow = id === B.WATER && P[pi + 324] !== B.WATER ? 0.14 : 0;
+        let w4 = self;
+        if (trans) {
+          // fluids: flat light from the cell in front; water stores its depth (0..0.5) in w, the portal glows (w = 1)
+          const s0 = PS[ni], b0 = hasBlock ? PB[ni] : 0;
+          for (let k = 0; k < 4; k++) { a[k] = 3; ls[k] = s0 * 4; lb[k] = b0 * 4; }
+          if (id === B.WATER) { let dd = 1; while (dd < 8 && P[pi - dd * 324] === B.WATER) dd++; w4 = dd * 16; }
+          else w4 = 255;
+        } else {
+          for (let k = 0; k < 4; k++) {
+            // classic voxel AO (side1, side2, corner) + smooth light averaged over the open cells around the vertex
+            const o = FL.k[k];
+            const i1 = ni + o[0], i2 = ni + o[1], i3 = ni + o[2];
+            const s1 = OPAQUE[P[i1]], s2 = OPAQUE[P[i2]], cn = s1 && s2 ? 1 : OPAQUE[P[i3]];
             a[k] = s1 && s2 ? 0 : 3 - s1 - s2 - cn;
-            br *= AO[a[k]];
+            let n = 1, sv = PS[ni], bv = hasBlock ? PB[ni] : 0;
+            if (!s1) { n++; sv += PS[i1]; if (hasBlock) bv += PB[i1]; }
+            if (!s2) { n++; sv += PS[i2]; if (hasBlock) bv += PB[i2]; }
+            if (!cn) { n++; sv += PS[i3]; if (hasBlock) bv += PB[i3]; }
+            ls[k] = sv * 4 / n; lb[k] = bv * 4 / n;
+            if (self) a[k] = 3;
           }
-          cc.push(br, br, br);
         }
-        if (a[0] + a[2] < a[1] + a[3]) ii.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
-        else ii.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        const pp = M.pos, uu = M.uv, ll = M.lit, nn = M.nrm;
+        let p3 = base * 3, p2 = base * 2, p4 = base * 4;
+        for (let k = 0; k < 4; k++, p3 += 3, p2 += 2, p4 += 4) {
+          const C = F.c[k];
+          pp[p3] = X0 + x + C[0]; pp[p3 + 1] = y + C[1] - (C[1] ? topLow : 0); pp[p3 + 2] = Z0 + z + C[2];
+          uu[p2] = u0 + (k === 1 || k === 2 ? us : 0); uu[p2 + 1] = v0 + (k >= 2 ? us : 0);
+          ll[p4] = AOB[a[k]]; ll[p4 + 1] = (ls[k] * 4.25 + 0.5) | 0; ll[p4 + 2] = Math.min(255, (lb[k] * LB_SCALE + 0.5) | 0); ll[p4 + 3] = w4;
+          nn[p3] = FL.n[0]; nn[p3 + 1] = FL.n[1]; nn[p3 + 2] = FL.n[2];
+        }
+        // flip the quad diagonal toward the brighter pair so AO/light gradients stay symmetric
+        const q0 = a[0] * 24 + ls[0] + lb[0], q1 = a[1] * 24 + ls[1] + lb[1], q2 = a[2] * 24 + ls[2] + lb[2], q3 = a[3] * 24 + ls[3] + lb[3];
+        const ix = M.idx; let ii = M.ni;
+        if (q0 + q2 < q1 + q3) { ix[ii++] = base + 1; ix[ii++] = base + 2; ix[ii++] = base + 3; ix[ii++] = base + 1; ix[ii++] = base + 3; ix[ii++] = base; }
+        else { ix[ii++] = base; ix[ii++] = base + 1; ix[ii++] = base + 2; ix[ii++] = base; ix[ii++] = base + 2; ix[ii++] = base + 3; }
+        M.ni = ii; M.nv = base + 4;
       }
     }
     this.dispose(c);
-    const mk = (p, u, cl, ix, mat) => {
-      if (!ix.length) return null;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
-      g.setIndex(ix);
+    const mk = (M, mat) => {
+      if (!M.ni) return null;
+      const g = M.geometry();
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat);
       m.matrixAutoUpdate = false;
+      m.castShadow = mat === this.matSolid; m.receiveShadow = true;
       this.scene.add(m);
       return m;
     };
-    c.mesh = mk(pos, uv, colr, idx, this.matSolid) || false;
-    c.water = mk(wpos, wuv, wcol, widx, this.matWater);
+    c.mesh = mk(S, this.matSolid) || false;
+    c.water = mk(W, this.matWater);
     if (c.water) c.water.renderOrder = 2;
     c.dirty = false; c.queued = false;
   }
@@ -1968,12 +2781,295 @@ const FACES = [
   { d: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], s: 0.65, t: 1 },
 ];
 
+// ---------------------------------------------------------------- lighting: baked voxel light + lit materials
+// The mesher bakes per vertex: AO (classic side1/side2/corner), sky light (open sky = 15, flood-filled under
+// cover, -1 per block, leaves -3) and block light (from glowing blocks, ~10 block reach). js/sky.js drives the
+// uniforms in world.lightU and owns the scene lights/shadows.
+const PAD_N = 18 * 18 * (WH + 2);
+const LMAX_BLOCK = 11, LB_SCALE = 255 / (LMAX_BLOCK * 4);
+const AO_BYTE = [0.5, 0.67, 0.83, 1].map((v) => Math.round(v * 255));
+const LEAFY = [B.LEAVES, B.SPRUCE, B.SNOWLEAF, B.LEAVES_GOLD, B.LEAVES_DARK, B.PALMLEAF];
+// fallback glow when a block definition has no `glow` (0..1); unknown `bright` blocks glow 0.5
+const GLOW_DEFAULT = {
+  [B.LAVA]: 1, [B.GLOW]: 1, [B.LANTERN]: 0.95, [B.MAGMA]: 0.55, [B.CRYS_PINK]: 0.6, [B.CRYS_CYAN]: 0.6, [B.CRYS_PURPLE]: 0.6,
+  [B.PORTAL]: 0.8, [B.WAYSTONE]: 0.45, [B.ALTAR]: 0.45, [B.ORE_VOID]: 0.3, [B.GOLD]: 0.2,
+  [B.RUNE_EARTH]: 0.4, [B.RUNE_FIRE]: 0.5, [B.RUNE_WATER]: 0.4, [B.RUNE_WIND]: 0.4,
+};
+const LCOST = new Uint8Array(N_BLOCKS), LEMIT = new Uint8Array(N_BLOCKS), LSELF = new Uint8Array(N_BLOCKS);
+const FACE_L = [];
+let lightReady = 0;
+function initLight() {
+  for (let i = 0; i < N_BLOCKS; i++) {
+    const d = DEF[i];
+    if (!d) { LCOST[i] = 1; continue; }
+    LCOST[i] = d.opaque ? (LEAFY.includes(i) ? 3 : 0) : 1;
+    const g = d.glow !== undefined ? +d.glow : GLOW_DEFAULT[i] !== undefined ? GLOW_DEFAULT[i] : d.bright ? 0.5 : 0;
+    LEMIT[i] = g > 0 ? Math.max(2, Math.round(g * LMAX_BLOCK)) : 0;
+    LSELF[i] = Math.round(255 * Math.min(1, d.bright ? Math.max(0.85, g) : g * 0.8));
+  }
+  for (const F of FACES) {
+    const [dx, dy, dz] = F.d;
+    const k = F.c.map((C) => {
+      const ox = C[0] * 2 - 1, oy = (C[1] * 2 - 1) * 324, oz = (C[2] * 2 - 1) * 18;
+      if (dx) return [oy, oz, oy + oz];
+      if (dy) return [ox, oz, ox + oz];
+      return [ox, oy, ox + oy];
+    });
+    FACE_L.push({ o: dx + dz * 18 + dy * 324, n: [dx * 127, dy * 127, dz * 127], k });
+  }
+  lightReady = 1;
+}
+
+// growable typed vertex buffers (reused between meshes)
+class MeshBuf {
+  constructor() { this.cap = 0; this.nv = 0; this.ni = 0; this.alloc(4096); }
+  alloc(cap) {
+    const o = this;
+    const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2), lit = new Uint8Array(cap * 4), nrm = new Int8Array(cap * 3), idx = new Uint32Array(cap * 1.5);
+    if (o.cap) { pos.set(o.pos); uv.set(o.uv); lit.set(o.lit); nrm.set(o.nrm); idx.set(o.idx); }
+    Object.assign(o, { pos, uv, lit, nrm, idx, cap });
+  }
+  reset() { this.nv = 0; this.ni = 0; return this; }
+  grow() { if (this.nv + 4 > this.cap) this.alloc(this.cap * 2); }
+  geometry() {
+    const g = new THREE.BufferGeometry(), nv = this.nv;
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, nv * 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, nv * 2), 2));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nrm.slice(0, nv * 3), 3, true));
+    g.setAttribute('lit', new THREE.BufferAttribute(this.lit.slice(0, nv * 4), 4, true));
+    g.setIndex(new THREE.BufferAttribute(nv > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)), 1));
+    return g;
+  }
+}
+const MB_SOLID = new MeshBuf(), MB_WATER = new MeshBuf();
+
+// per-chunk heightmap (top opaque y, -1 = none) and emitter list [index, level, ...]; cached by data identity
+function chunkLightInfo(n, force) {
+  let a = n.lx;
+  if (a && a.data === n.data && !force) return a;
+  if (!a) a = n.lx = { data: null, hm: new Int8Array(256), em: [] };
+  const d = n.data, hm = a.hm, em = a.em;
+  hm.fill(-1); em.length = 0;
+  for (let i = 0, N = d.length; i < N; i++) {
+    const id = d[i];
+    if (id === 0) continue;
+    if (OPAQUE[id]) hm[i & 255] = i >> 8;
+    const e = LEMIT[id];
+    if (e) em.push(i, e);
+  }
+  a.data = d;
+  return a;
+}
+
+// Flood-fill sky and block light over the 3x3 chunk neighbourhood (48 x 48 x WH grid), then copy the padded
+// 18 x 18 window around chunk c into PS/PB (mesher layout) and the chunk interior into c.light (sky << 4 | block).
+const LG = 48, LG2 = LG * LG;
+let SKYG = null, BLKG = null, HMG = null;
+const BK = []; for (let i = 0; i < 16; i++) BK.push([]);
+function lightSpread(G, nbs, sky, yMax) {
+  for (let L = 15; L >= 2; L--) {
+    const q = BK[L];
+    for (let qi = 0; qi < q.length; qi++) {
+      const g = q[qi];
+      if (G[g] !== L) continue;
+      const y = (g / LG2) | 0, r = g - y * LG2, gz = (r / LG) | 0, gx = r - gz * LG;
+      for (let s = 0; s < 6; s++) {
+        let nx = gx, ny = y, nz = gz;
+        if (s === 0) { if (gx === LG - 1) continue; nx++; } else if (s === 1) { if (gx === 0) continue; nx--; }
+        else if (s === 2) { if (gz === LG - 1) continue; nz++; } else if (s === 3) { if (gz === 0) continue; nz--; }
+        else if (s === 4) { if (y >= yMax) continue; ny++; } else { if (y === 0) continue; ny--; }
+        const col = nx + nz * LG;
+        if (sky && ny > HMG[col]) continue; // open sky: already full
+        const d = nbs[(nx >> 4) + (nz >> 4) * 3];
+        const cst = LCOST[d ? d[(nx & 15) + ((nz & 15) << 4) + (ny << 8)] : 0];
+        if (!cst) continue;
+        const nl = L - cst, ng = col + ny * LG2;
+        if (nl < 1 || G[ng] >= nl) continue;
+        G[ng] = nl;
+        if (nl >= 2) BK[nl].push(ng);
+      }
+    }
+    q.length = 0;
+  }
+}
+function bakeLight(c, nbc, nbs, maxY, PS, PB) {
+  if (!SKYG) { SKYG = new Uint8Array(LG2 * WH); BLKG = new Uint8Array(LG2 * WH); HMG = new Int8Array(LG2); }
+  let HY = 0, nEm = 0;
+  const infos = [];
+  for (let j = 0; j < 9; j++) {
+    const n = nbc[j], ox = (j % 3) * 16, oz = ((j / 3) | 0) * 16;
+    if (!n) { for (let z = 0; z < 16; z++) HMG.fill(-1, ox + (oz + z) * LG, ox + (oz + z) * LG + 16); infos.push(null); continue; }
+    const info = chunkLightInfo(n, n === c), hm = info.hm;
+    infos.push(info);
+    for (let z = 0; z < 16; z++) {
+      const o = ox + (oz + z) * LG;
+      for (let x = 0; x < 16; x++) { const h = hm[x + z * 16]; HMG[o + x] = h; if (h > HY) HY = h; }
+    }
+    nEm += info.em.length;
+  }
+  // ---- sky: seeds are covered cells next to an open-sky column, and the top of leaf canopies
+  const sky = SKYG;
+  sky.fill(0, 0, (HY + 1) * LG2);
+  for (let gz = 0; gz < LG; gz++) for (let gx = 0; gx < LG; gx++) {
+    const col = gx + gz * LG, h = HMG[col];
+    if (h < 1) continue;
+    const d = nbs[(gx >> 4) + (gz >> 4) * 3];
+    if (!d) continue;
+    const cb = (gx & 15) + ((gz & 15) << 4);
+    const tc = LCOST[d[cb + (h << 8)]];
+    if (tc > 1 && sky[col + h * LG2] < 15 - tc) { sky[col + h * LG2] = 15 - tc; BK[15 - tc].push(col + h * LG2); }
+    let lo = h;
+    if (gx > 0 && HMG[col - 1] < lo) lo = HMG[col - 1];
+    if (gx < LG - 1 && HMG[col + 1] < lo) lo = HMG[col + 1];
+    if (gz > 0 && HMG[col - LG] < lo) lo = HMG[col - LG];
+    if (gz < LG - 1 && HMG[col + LG] < lo) lo = HMG[col + LG];
+    for (let y = lo + 1; y < h; y++) {
+      const cst = LCOST[d[cb + (y << 8)]];
+      if (!cst) continue;
+      // lit only if a horizontal neighbour is open sky at this height
+      if (!((gx > 0 && HMG[col - 1] < y) || (gx < LG - 1 && HMG[col + 1] < y) || (gz > 0 && HMG[col - LG] < y) || (gz < LG - 1 && HMG[col + LG] < y))) continue;
+      const g = col + y * LG2, lv = 15 - cst;
+      if (sky[g] < lv) { sky[g] = lv; BK[lv].push(g); }
+    }
+  }
+  lightSpread(sky, nbs, true, HY);
+  // ---- block light from emitters that can reach the centre chunk
+  let hasBlock = false;
+  if (nEm) {
+    BLKG.fill(0);
+    for (let j = 0; j < 9; j++) {
+      const info = infos[j];
+      if (!info || !info.em.length) continue;
+      const ox = (j % 3) * 16, oz = ((j / 3) | 0) * 16, em = info.em;
+      for (let k = 0; k < em.length; k += 2) {
+        const i = em[k], lv = em[k + 1];
+        const gx = ox + (i & 15), gz = oz + ((i >> 4) & 15), y = i >> 8;
+        const dist = Math.max(0, 15 - gx, gx - 32) + Math.max(0, 15 - gz, gz - 32);
+        if (dist >= lv) continue;
+        const g = gx + gz * LG + y * LG2;
+        if (BLKG[g] < lv) { BLKG[g] = lv; BK[lv].push(g); hasBlock = true; }
+      }
+    }
+    if (hasBlock) lightSpread(BLKG, nbs, false, WH - 1);
+  }
+  // ---- copy out
+  const yLim = hasBlock ? WH - 1 : Math.min(WH - 1, Math.max(maxY + 1, HY + 1));
+  const L = c.light || (c.light = new Uint8Array(16 * 16 * WH));
+  PS.fill(0, 0, 324); PB.fill(0, 0, 324);
+  for (let y = 0; y <= yLim; y++) {
+    const gy = y * LG2;
+    for (let z = -1; z <= 16; z++) {
+      let pi = (z + 1) * 18 + (y + 1) * 324, col = 15 + (z + 16) * LG;
+      for (let x = -1; x <= 16; x++, pi++, col++) {
+        const s = y > HMG[col] ? 15 : sky[col + gy], b = hasBlock ? BLKG[col + gy] : 0;
+        PS[pi] = s; PB[pi] = b;
+        if (x >= 0 && x < 16 && z >= 0 && z < 16) L[x + z * 16 + y * 256] = (s << 4) | b;
+      }
+    }
+  }
+  if (yLim < WH - 1) { PS.fill(15, (yLim + 2) * 324); PB.fill(0, (yLim + 2) * 324); L.fill(15 << 4, (yLim + 1) * 256); }
+  else { PS.fill(15, (WH + 1) * 324); PB.fill(0, (WH + 1) * 324); }
+  return hasBlock;
+}
+
+// Lit world materials: final = albedo x AO x (sky^2 x hemisphere ambient x face shade + sun x N.L x shadow x sky-visibility
+// + block x warm torch) with self-lit glowing blocks; water adds depth tint, fresnel sky reflection and a sun glint.
+function makeWorldMaterials(tex) {
+  const U = {
+    uSkyCol: { value: new THREE.Color(0.55, 0.6, 0.68) }, uGndCol: { value: new THREE.Color(0.34, 0.32, 0.28) },
+    uTorch: { value: new THREE.Color(1.15, 0.78, 0.45) }, uMinAmb: { value: new THREE.Color(0.06, 0.065, 0.08) },
+    uSunComp: { value: 1 }, uSelfK: { value: 1 }, uTime: { value: 0 },
+    uSunDirW: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
+    uHorizon: { value: new THREE.Color(0.6, 0.78, 0.95) },
+  };
+  const VS = [
+    ['#include <common>', '#include <common>\nattribute vec4 lit;\nvarying vec4 vLit;\nvarying vec3 vWN;\nvarying vec3 vWP;'],
+    ['#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vWN = normal;'],
+    ['#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;'],
+  ];
+  const FS_HEAD = `#include <common>
+uniform vec3 uSkyCol, uGndCol, uTorch, uMinAmb, uSunDirW, uSunCol, uHorizon;
+uniform float uSunComp, uSelfK, uTime;
+varying vec4 vLit; varying vec3 vWN; varying vec3 vWP;`;
+  const FS_LIGHT = `#include <aomap_fragment>
+  float lAo = vLit.x, lSk = vLit.y, lBl = vLit.z;
+  vec3 lN = normalize(vWN);
+  float lSh = lN.y > 0.5 ? 1.0 : (lN.y < -0.5 ? 0.62 : (abs(lN.x) > 0.5 ? 0.86 : 0.76));
+  vec3 lAmb = mix(uGndCol, uSkyCol, lN.y * 0.5 + 0.5) * lSh * (lSk * lSk) + uMinAmb;
+  float lB = lBl * lBl * (3.0 - 2.0 * lBl);
+  reflectedLight.indirectDiffuse = diffuseColor.rgb * (lAmb + uTorch * lB) * lAo;
+  reflectedLight.directDiffuse *= uSunComp * smoothstep(0.84, 1.0, lSk) * (0.5 + 0.5 * lAo);`;
+  const OUT = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
+  const patch = (mat, water) => {
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U);
+      for (const [a, b] of VS) sh.vertexShader = sh.vertexShader.replace(a, b);
+      let f = sh.fragmentShader.replace('#include <common>', FS_HEAD).replace('#include <aomap_fragment>', FS_LIGHT);
+      if (!water) f = f.replace(OUT, OUT + '\n  outgoingLight = max(outgoingLight, diffuseColor.rgb * vLit.w * uSelfK);');
+      else {
+        f = f.replace('#include <color_fragment>', `#include <color_fragment>
+  float wDep = vLit.w < 0.75 ? vLit.w * 2.0 : 0.0;
+  diffuseColor.rgb *= mix(1.0, 0.55, wDep);
+  diffuseColor.a = min(1.0, diffuseColor.a * mix(0.92, 1.3, wDep));`);
+        f = f.replace(OUT, OUT + `
+  float wSelf = step(0.75, vLit.w);
+  outgoingLight = max(outgoingLight, diffuseColor.rgb * wSelf * uSelfK);
+  {
+    vec3 V = normalize(cameraPosition - vWP), N = normalize(vWN);
+    if (N.y > 0.5) { vec2 rp = vWP.xz; N = normalize(vec3(sin(rp.x * 1.9 + rp.y * 0.7 + uTime * 1.3) * 0.07 + sin(rp.y * 3.1 - uTime * 1.7) * 0.04, 1.0, cos(rp.y * 1.7 + rp.x * 0.5 - uTime * 1.1) * 0.07)); }
+    float vis = smoothstep(0.7, 0.98, vLit.y) * (1.0 - wSelf);
+    float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0) * vis;
+    outgoingLight = mix(outgoingLight, uHorizon, fr * 0.45);
+    float sp = pow(max(dot(N, normalize(uSunDirW + V)), 0.0), 120.0) * vis;
+    outgoingLight += uSunCol * sp * 2.0;
+    diffuseColor.a = min(1.0, diffuseColor.a + sp + fr * 0.3);
+  }`);
+      }
+      sh.fragmentShader = f;
+    };
+    mat.customProgramCacheKey = () => (water ? 'aod-water-lit' : 'aod-solid-lit');
+    return mat;
+  };
+  const solid = patch(new THREE.MeshLambertMaterial({ map: tex }), false);
+  solid.shadowSide = THREE.FrontSide; // voxel meshes have no back faces: cast from the faces the light sees
+  const water = patch(new THREE.MeshLambertMaterial({ map: tex, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide }), true);
+  return { solid, water, U };
+}
+
 // ---------------------------------------------------------------- surface themes & features
 const MEGA = 48;
-const ROAD_TOP = [B.PATH, B.PATH, B.CLAY_ORANGE, B.PATH, B.COBBLE, B.PATH, B.MARBLE, B.BRICK, B.OBSIDIAN];
-const DECK = [B.PLANKS, B.PLANKS, B.PLANKS, B.PLANKS, B.COBBLE, B.DARKPLANK, B.MARBLE, B.BRICK, B.OBSIDIAN];
-const RAIL = [B.FENCE, B.FENCE, B.FENCE, B.FENCE, B.BRICK, B.FENCE, B.CRYS_PINK, B.BASALT, B.VOID];
-const PILLAR = [B.LOG, B.LOG, B.LOG, B.LOG, B.BRICK, B.LOG, B.MARBLE, B.BASALT, B.VOID];
+const ROAD_TOP = [B.PATH, B.PATH, B.CLAY_ORANGE, B.PATH, B.COBBLE, B.PATH, B.MARBLE, B.BRICK, B.OBSIDIAN, B.COBBLE];
+const DECK = [B.PLANKS, B.PLANKS, B.PLANKS, B.PLANKS, B.COBBLE, B.DARKPLANK, B.MARBLE, B.BRICK, B.OBSIDIAN, B.COBBLE];
+const RAIL = [B.FENCE, B.FENCE, B.FENCE, B.FENCE, B.BRICK, B.FENCE, B.CRYS_PINK, B.BASALT, B.VOID, B.BRICK];
+const PILLAR = [B.LOG, B.LOG, B.LOG, B.LOG, B.BRICK, B.LOG, B.MARBLE, B.BASALT, B.VOID, B.BRICK];
+const CAVE_ORE = [B.ORE_COPPER, B.ORE_IRON, B.ORE_SILVER, B.ORE_GOLD];
+// points on a circle (integer offsets)
+function ringPts(n, d, off = 0.39) {
+  const a = [];
+  for (let i = 0; i < n; i++) a.push([Math.round(Math.cos(i * 2 * Math.PI / n + off) * d), Math.round(Math.sin(i * 2 * Math.PI / n + off) * d)]);
+  return a;
+}
+// which side of a small site its set piece goes on: away from the road that enters it
+function backSide(s) {
+  if (s.back) return s.back;
+  const opp = { n: 's', s: 'n', e: 'w', w: 'e' }, e = s.entry || 's', used = s.exits || [];
+  for (const c of [opp[e], e === 'n' || e === 's' ? 'e' : 'n', e === 'n' || e === 's' ? 'w' : 's']) if (!used.includes(c)) return c;
+  return opp[e];
+}
+// true where a road enters or leaves a site (keep those approaches clear)
+function approach(s, dx, dz) {
+  for (const k of [s.entry, ...(s.exits || [])]) {
+    const v = DIR8[k]; if (!v) continue;
+    if (dx * v[0] + dz * v[1] > 4 && Math.abs(dx * v[1] - dz * v[0]) < 3.6) return true;
+  }
+  return false;
+}
+// giant mushroom with a bouncy cap (jump pad)
+const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function bounceShroom(set, x, y, z, th) {
+  for (let k = 0; k < th; k++) set(x, y + k, z, B.WHITELOG);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.abs(i) + Math.abs(j) < 4) { set(x + i, y + th, z + j, B.BOUNCE); if (Math.abs(i) === 2 || Math.abs(j) === 2) set(x + i, y + th - 1, z + j, B.MUSHROOM, true); }
+}
 const STRATA = [B.CLAY_RED, B.CLAY_RED, B.SANDSTONE, B.CLAY_ORANGE, B.CLAY_ORANGE, B.SANDSTONE, B.CLAY_RED, B.SANDSTONE];
 
 function pineTree(set, x, y, z, trunk, leaf, th) {
@@ -2046,8 +3142,8 @@ function stampMega(set, m) {
       for (let k = -1; k < th; k++) { set(x, y + k, z, B.WHITELOG); if (k < 2) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(x + i, y + k, z + j, B.WHITELOG); }
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
         const d = Math.hypot(i, j);
-        if (d < 4.6) set(x + i, y + th, z + j, B.MUSHROOM, true);
-        if (d < 3.2) set(x + i, y + th + 1, z + j, B.MUSHROOM, true);
+        if (d < 4.6) set(x + i, y + th, z + j, d >= 3.2 ? B.BOUNCE : B.MUSHROOM, true);
+        if (d < 3.2) set(x + i, y + th + 1, z + j, B.BOUNCE, true);
         if (d >= 3.6 && d < 4.6) set(x + i, y + th - 1, z + j, B.MUSHROOM, true);
       }
       break;
@@ -2144,9 +3240,15 @@ function stampMega(set, m) {
 }
 
 // Colour used on the map for a column.
-const MAP_BASE = [[104, 178, 80], [50, 128, 60], [228, 208, 150], [120, 190, 96], [150, 150, 156], [238, 244, 250], [120, 200, 200], [82, 60, 62], [70, 52, 100]];
+const MAP_BASE = [[104, 178, 80], [50, 128, 60], [228, 208, 150], [120, 190, 96], [150, 150, 156], [238, 244, 250], [120, 200, 200], [82, 60, 62], [70, 52, 100], [70, 64, 76]];
 export function mapColor(o) {
   const z = o.zone, h = o.h;
+  if (o.cf) { // caverns are drawn as a light footprint inside the dark massif
+    if (o.cw && o.cf < o.cw) return [70, 130, 190];
+    if (o.ck & CK_PATH) return [214, 190, 132];
+    const s = 0.9 + (o.cf - 12) * 0.025;
+    return [150 * s, 140 * s, 126 * s];
+  }
   if (o.road === 1) return [196, 170, 120];
   if (o.road >= 2) return [150, 106, 66];
   if (o.lvl) {
