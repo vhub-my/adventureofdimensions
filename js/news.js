@@ -3,6 +3,20 @@
 
 export const CHANGELOG = [
   {
+    v: '1.8', date: '11 Dec 2026', title: 'Weapon powers, glowing auras and easy controls',
+    items: [
+      'Hold ATTACK to charge a power attack! A ring fills at your feet — let go at half or full for a huge hit. Every hero has their own move.',
+      'Upgrading your weapon at the smith now unlocks perks at +3, +5, +7 and +10: longer reach, wide sweeps, piercing shots, element strikes and a mighty finisher.',
+      'A new glowing aura grows as you level up: a glimmer at level 10, a star circle at 25, a pillar of light at 45, a halo at 65, element wisps at 85 — and something very special at level 100.',
+      'New controls in Menu → Controls: Classic, Easy (the camera follows you) or Tap to go, plus auto-aim when you hold ATTACK.',
+      'A brand new hero frame and game menu.',
+      'You can now see far across the land instead of a white wall of fog.',
+      'Coins and loot fly to you from much further away — even under water, on slopes or in the sky.',
+      'Smarter monsters: walkers stay out of deep water and lava, flyers stay above water.',
+      'Change your style in the Wardrobe at home (there is a mirror in every cottage).',
+    ],
+  },
+  {
     v: '1.7', date: '11 Dec 2026', title: 'Fishing, cooking and smarter bosses',
     items: [
       'Fishing! Visit Angler Gilly by the moat outside the south gate for your first rod. 31 fish to catch, by day and by night — even through ice and in lava.',

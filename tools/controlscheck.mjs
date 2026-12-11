@@ -153,9 +153,9 @@ ok(proj && !(await ev((id) => AOD.mobs.some((m) => m.id === id), id3)), 'tap a m
 // ---------------- menu → Controls
 await ev(() => { AOD.ctl.scheme = 'easy'; });
 await page.locator('#bPause').tap(); await sleep(300);
-const row = page.locator('#menuBody .mi', { hasText: /^Controls/ });
-ok(await row.count() === 1, 'pause menu has a Controls entry');
-await row.locator('button').tap(); await sleep(300);
+const row = page.locator('button.gt[data-id="controls"]');
+ok(await row.count() === 1, 'game menu has a Controls tile');
+await row.tap(); await sleep(300);
 ok(await ev(() => AOD.modal === 'ctl'), 'Controls entry opens the chooser');
 await page.locator('#ctlPick .ccard[data-k="classic"]').tap();
 await page.locator('#ctlAim').tap();
