@@ -3331,13 +3331,13 @@ function syncPeers() {
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
     { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
-    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.pf = typeof s.pf === 'string' || typeof s.pf === 'number' ? String(s.pf).slice(0, 40) : ''; o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
+    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.gm = !!s.gm; o.pf = typeof s.pf === 'string' || typeof s.pf === 'number' ? String(s.pf).slice(0, 40) : ''; o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; peerSwing(o, s); }
     // shared quest progress
     if (mode === 'play') {
       // live progress (one step) is shared by everyone; a bigger catch-up only flows from the party's host
-      if (!isMatePid(pid)) { /* only party members share quest progress */ }
+      if (!isMatePid(pid) || o.gm || account.test) { /* only party members share quest progress; the game master's story stays apart */ }
       else if (s.q === P.step + 1) adoptStep(s.q);
       else if (s.q > P.step && s.ho && !net.host) askCatchUp(s.q); // a bigger jump: ask first, so a younger player's story isn't skipped silently
       else if (s.q === P.step && s.kc > P.kc && quest[P.step] && quest[P.step].type === 'kill') { P.kc = s.kc; if (P.kc >= quest[P.step].n) advance(); }
@@ -3379,7 +3379,7 @@ function netState() {
   for (const x of mobs) if (x.mine) m.push([x.id, x.zone, x.code, r2(x.pos.x), r2(x.pos.y), r2(x.pos.z), r2(x.yaw), Math.max(0, Math.round(x.hp)), x.maxHp, x.anim, x.lvl, ELEM_ORDER.indexOf(x.elem)]);
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
-    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, pf: net.party && String(net.party.leader) === String(net.id) && focusSet != null ? focusSet : '', zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
+    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, gm: account.test ? 1 : 0, pf: net.party && String(net.party.leader) === String(net.id) && focusSet != null ? focusSet : '', zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
     lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style), gearNet()], wb: wingBits(), fx: auraCode(myAuras()), m };
 }
 function onNetEvents(list) {
@@ -3794,10 +3794,12 @@ function mateObj(pid) { for (const o of others.values()) if (String(o.pid) === S
 function partyFocus() {
   const pt = net.party; if (!pt || !Array.isArray(pt.members) || pt.members.length < 2) return null;
   const meId = String(net.id), leader = String(pt.leader);
-  const stepOf = (pid) => { if (String(pid) === meId) return P.step; const o = mateObj(pid); return o && o.q >= 0 ? o.q : null; };
-  const pick = leader === meId ? focusSet : (mateObj(leader) || {}).pf;
+  // the game master's own story never leads a party: they help, whatever their level or progress
+  const isGmPid = (pid) => (String(pid) === meId ? !!account.test : !!(mateObj(pid) || {}).gm);
+  const stepOf = (pid) => { if (isGmPid(pid)) return null; if (String(pid) === meId) return P.step; const o = mateObj(pid); return o && o.q >= 0 ? o.q : null; };
+  const pick = account.test && focusSet != null ? focusSet : leader === meId ? focusSet : (mateObj(leader) || {}).pf;
   if (pick != null && pick !== '' && pt.members.map(String).includes(String(pick)) && stepOf(pick) != null) return String(pick);
-  let best = meId, bs = P.step;
+  let best = account.test ? null : meId, bs = account.test ? 1e9 : P.step;
   for (const pid of pt.members) { const st = stepOf(pid); if (st != null && st < bs) { bs = st; best = String(pid); } }
   return best;
 }
@@ -3805,17 +3807,17 @@ function helpMate() {
   if (helpOff) return null;
   const pid = partyFocus(); if (pid == null || pid === String(net.id)) return null;
   const o = mateObj(pid); if (!o || !isMate(o)) return null;
-  return o.q >= 0 && o.q < quest.length && o.q < P.step ? o : null;
+  return o.q >= 0 && o.q < quest.length && (o.q < P.step || account.test) ? o : null; // the game master follows anyone
 }
-function behindMates() { const l = []; for (const o of others.values()) if (isMate(o) && o.q >= 0 && o.q < P.step && o.q < quest.length) l.push(o); return l; }
+function behindMates() { const l = []; for (const o of others.values()) if (isMate(o) && !o.gm && o.q >= 0 && (o.q < P.step || account.test) && o.q < quest.length) l.push(o); return l; }
 function toggleHelp() {
   helpOff = !helpOff;
   if (helpOff) toast('Following your own quest', '#ffd75e');
   else { const o = helpMate(); toast(o ? `Following the party: ${o.name || 'your friend'}'s quest` : 'Following the party', '#9fe8a0'); questPeek(8); }
   guideT = 0; guideKey = '';
 }
-function setPartyFocus(pid) { // leader only: whose story the party follows ('' = furthest behind)
-  if (!net.party || String(net.party.leader) !== String(net.id)) return;
+function setPartyFocus(pid) { // leader: whose story the party follows ('' = furthest behind); the game master: whom they help
+  if (!net.party || (String(net.party.leader) !== String(net.id) && !account.test)) return;
   focusSet = pid == null || pid === '' || String(focusSet) === String(pid) ? null : String(pid);
   const o = focusSet && focusSet !== String(net.id) ? mateObj(focusSet) : null;
   toast(focusSet == null ? 'The party follows whoever is furthest behind' : `The party follows ${focusSet === String(net.id) ? 'your' : (o && o.name ? o.name + '\'s' : 'their')} story`, '#9fe8a0');
@@ -3824,6 +3826,7 @@ function setPartyFocus(pid) { // leader only: whose story the party follows ('' 
 // helper rewards: a friend's story step finished while you were with them helping (once per step per friend)
 const HELP_STEP = { kill: 0.12, mini: 0.3, boss: 0.45, trial: 0.3, jewel: 0.45, practice: 0.04, talk: 0.03 };
 function helperTick() {
+  if (account.test) return; // the game master helps for free
   const hm = helpMate();
   if (hm && hm.pos && Math.hypot(hm.pos.x - P.pos.x, hm.pos.z - P.pos.z) < 80) helpNearT.set(String(hm.pid), time);
   for (const o of others.values()) {
@@ -4145,7 +4148,7 @@ function updateGuide(dt) {
   helperTick();
   const hm = helpMate(), fk = hm ? String(hm.pid) + ':' + hm.q : '';
   if (fk && fk !== focusHint && !focusHint.startsWith(String(hm.pid) + ':')) toast(`Party mode: following ${hm.name || 'your friend'}'s quest. Help them to earn helper rewards!`, '#9fe8a0');
-  if (!hm && focusHint && !helpOff) { const o = mateObj(focusHint.split(':')[0]); if (o && isMate(o) && o.q >= P.step) toast(`${o.name || 'Your friend'} caught up with you! Now you share the story.`, '#9fe8a0'); }
+  if (!hm && focusHint && !helpOff && !account.test) { const o = mateObj(focusHint.split(':')[0]); if (o && isMate(o) && o.q >= P.step) toast(`${o.name || 'Your friend'} caught up with you! Now you share the story.`, '#9fe8a0'); }
   focusHint = fk;
   const g = hm ? questWay(hm.q) : s ? questWay() : null;
   let dir = '';
@@ -4352,7 +4355,7 @@ function startEnding() {
 const chapters = [];
 quest.forEach((q, i) => { const c = q.ch ?? 0; let ch = chapters.find((x) => x.ch === c); if (!ch) chapters.push(ch = { ch: c, zone: D.STORY ? D.STORY[c] : c, name: (D.CHAPTER_NAMES && D.CHAPTER_NAMES[c]) || 'Chapter ' + (c + 1), from: i, to: i }); ch.to = i; });
 const G = {
-  P, stats: () => ST, isTouch, toast,
+  P, stats: () => ST, isTouch, toast, isGM: () => !!account.test,
   changed(what) { if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
   useItem(i) { const r = useItem(i); recalc(); UI.badges(); return r; },
   meters: survivalMeters, quickItems, useItemId, quickSlots, pinQuick, useQuick,
@@ -5332,7 +5335,7 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)

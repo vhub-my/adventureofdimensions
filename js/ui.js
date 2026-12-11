@@ -1784,7 +1784,7 @@ export function initUI(G) {
           if (m.mh) { const h = pbar(Math.max(0, Math.round(m.hp || 0)), Math.round(m.mh), ' '); h.classList.add('hp'); mid.append(h); }
           const acts = el('div', 'acts');
           if (m.step >= 0) mid.append(el('span', 'pq', (m.focus ? '★ Party follows · ' : '') + `Story step ${m.step + 1}` + (m.quest ? ': ' + m.quest : '')));
-          if (pt.leader && pt.members.length > 1) acts.append(btn(m.focus ? 'Followed' : 'Follow', m.focus ? 'gold' : '', () => { gcall('partyFocus', m.pid); setTimeout(partyChanged, 80); }));
+          if ((pt.leader || (isFn(G.isGM) && G.isGM() && !m.me)) && pt.members.length > 1) acts.append(btn(m.focus ? 'Followed' : 'Follow', m.focus ? 'gold' : '', () => { gcall('partyFocus', m.pid); setTimeout(partyChanged, 80); }));
           if (m.me) acts.append(confirmBtn('Leave', 'warn', 'Tap to leave', () => { gcall('partyLeave'); setTimeout(partyChanged, 150); }));
           else {
             acts.append(muteBtn(m.pid));
