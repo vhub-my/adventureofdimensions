@@ -3,6 +3,7 @@
 // Game rules live in rpg.js: this file never re-implements one, it calls rpg.* and then G.changed(what).
 import * as D from './data.js';
 import * as rpg from './rpg.js';
+import * as IC from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -120,6 +121,9 @@ function icon(id, px) {
   return c;
 }
 
+// ------------------------------------------------------------------ vector icons (js/icons.js) as elements
+function svgEl(str, cls) { const s = el('span', 'svi' + (cls ? ' ' + cls : '')); s.innerHTML = str; return s; }
+
 // ------------------------------------------------------------------ small shared widgets
 const elemBadge = (e, short) => { const i = D.elemInfo ? D.elemInfo(e) : { name: e, icon: '' }, b = el('span', 'eb', short ? i.icon : `${i.icon} ${i.name}`); b.dataset.elem = D.ELEMENTS[e] ? e : 'none'; return b; };
 function pips(n, max, color, pop) {
@@ -153,13 +157,13 @@ function wheel(o = {}) {
 // ================================================================== initUI
 export function initUI(G) {
   const root = $('panel'), BAD = '#ff9080';
-  const MAIN_TABS = [['bag', 'Bag'], ['skills', 'Skills'], ['quests', 'Quests'], ['guide', 'Guide']];
+  const MAIN_TABS = [['bag', 'Bag'], ['skills', 'Skills'], ['quests', 'Quests'], ['book', 'Monsters'], ['pet', 'Companion'], ['guide', 'Guide']];
   const SLOTS = ['weapon', 'armor', 'accessory'];
   const SLOT_NAME = { weapon: 'weapon', armor: 'armour', accessory: 'accessory' };
   const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', accessory: 'Accessory', consumable: 'Consumable', seed: 'Seeds', material: 'Material', mount: 'Mount' };
   const MOUNT_NAME = { strider: 'Strider', wolf: 'Frostwolf', drake: 'Drake' };
   let cur = null, opts = {}, sel = null, fresh = false;
-  const st = { guide: 0, shop: 'buy', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
+  const st = { bz: null, bm: null, rename: false, guide: 0, shop: 'buy', skill: null, claim: null, pclaim: null, q: 'story', ch: null, pop: null, coins: null, sp: null };
   let bagSeen = null, newIds = new Set(), farmTimer = 0;
   if (G.isTouch) document.body.classList.add('touch');
 
@@ -344,7 +348,7 @@ export function initUI(G) {
     h.skills.forEach((s, i) => {
       const r = P.skills[i], row = el('div', 'lrow' + (r ? '' : ' locked') + (st.skill.t === 's' && st.skill.k === i ? ' sel' : '')); row.dataset.elem = P.elem;
       const tag = el('span', 'tag', s.ult ? 'ULT' : String(i + 1)); if (s.ult && r) { tag.style.color = 'var(--gold)'; tag.style.borderColor = 'var(--gold)'; }
-      add(row, tag, add(el('div', 'mid'), el('b', null, s.name), r ? pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec) : el('span', 'sub', 'Locked')));
+      add(row, tag, svgEl(IC.skillIcon(P.hero, i), 'skic' + (s.ult ? ' ult' : '')), add(el('div', 'mid'), el('b', null, s.name), r ? pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec) : el('span', 'sub', 'Locked')));
       if (r && r < D.MAX_RANK && D.rankCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
       row.addEventListener('click', () => { st.skill = { t: 's', k: i }; G.sfx('ui'); render(); });
       sc2.append(row);
@@ -365,7 +369,7 @@ export function initUI(G) {
     if (st.skill.t === 's') {
       const i = st.skill.k, s = h.skills[i], r = P.skills[i]; card.dataset.elem = P.elem;
       const nm = el('div', 'nm', s.name); nm.style.color = s.ult ? 'var(--gold)' : ec;
-      add(card, add(el('div', 'ttl'), add(el('div'), nm, el('div', 'sub', `${D.SKILL_SLOTS[i]} · recharges in ${r1(rpg.skillCd(P, i, S))}s${G.isTouch ? '' : ` · key ${i + 1}`}`))), el('div', 'desc', s.desc));
+      add(card, add(el('div', 'ttl'), svgEl(IC.skillIcon(P.hero, i), 'skic big' + (s.ult ? ' ult' : '') + (r ? '' : ' off')), add(el('div'), nm, el('div', 'sub', `${D.SKILL_SLOTS[i]} · recharges in ${r1(rpg.skillCd(P, i, S))}s${G.isTouch ? '' : ` · key ${i + 1}`}`))), el('div', 'desc', s.desc));
       if (!r) add(card, el('div', 'lockbox', D.SKILL_SOURCE[i]), el('div', 'sec', 'At rank 1'), ...rpg.skillLines(P.hero, i, 1).map((t) => el('div', 'stl', t)));
       else {
         const pp = pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec, st.pop === 's' + i); pp.classList.add('big');
@@ -668,8 +672,201 @@ export function initUI(G) {
     add(body, c1, c2);
   }
 
+  // ---------------------------------------------------------------- MONSTER BOOK (bestiary)
+  // G.book() -> { seen: { 'z:code': 1 }, kills: { 'z:code': n } }; G.mobInfo(zone, code) -> details (see docs). Both optional.
+  const BOOK_CODES = [0, 1, 2, 3, 11, 16, 10];
+  const KIND_NAME = { mob: 'Monster', mini: 'Mini boss', boss: 'Guardian' };
+  const safe = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
+  const zoneShort = (z) => ((D.ZONE_INFO[z] || {}).name || `Dimension ${z}`).replace(/^Dimension of /, '');
+  function rawMob(z, code) {   // what data.js alone knows: used when G.mobInfo is missing or incomplete
+    const zi = D.ZONE_INFO[z] || {}, m = code === 10 ? zi.boss : code === 11 ? (zi.minis || [])[0] : code === 16 ? (zi.minis || [])[1] : (zi.mobs || [])[code];
+    if (!m) return null;
+    return { name: m.name, kind: code === 10 ? 'boss' : code >= 11 ? 'mini' : 'mob', elem: m.elem, color: m.color != null ? hex(m.color) : '#8a93b8', lair: m.lair || (m.arena && m.arena.name) || '' };
+  }
+  function mobData(z, code) {
+    const raw = rawMob(z, code); if (!raw) return null;
+    const inf = fn('mobInfo') ? safe(() => G.mobInfo(z, code), null) : null;
+    return { ...raw, ...(inf || {}), lair: raw.lair, full: !!inf };
+  }
+  const bookKey = (z, code) => z + ':' + code;
+  function bookState() { const b = fn('book') ? safe(() => G.book(), null) : null; return { seen: (b && b.seen) || {}, kills: (b && b.kills) || {}, ok: !!b }; }
+  const isSeen = (bk, z, code) => !!(bk.seen[bookKey(z, code)] || bk.kills[bookKey(z, code)]);
+  function elemTag(e) {
+    if (e === 'random') { const b = el('span', 'eb', '✦ Shifting'); b.dataset.elem = 'none'; return b; }
+    return elemBadge(e || 'none');
+  }
+  function monPortrait(m, seen, cls) {
+    const box = el('span', 'mport ' + (m.kind || 'mob') + (cls ? ' ' + cls : '') + (seen ? '' : ' unseen'));
+    if (seen && m.img) { const img = el('img'); img.alt = ''; img.src = m.img; box.append(img); } else box.innerHTML = IC.monsterIcon(m.kind, m.color, seen);
+    return box;
+  }
+  function dropChip(drop) {
+    if (!drop) return null;
+    let id = D.ITEMS[drop] ? drop : null;
+    if (!id) for (const k in D.ITEMS) if (D.ITEMS[k].name === drop) { id = k; break; }
+    const ch = el('span', 'chip'); if (id) { ch.style.color = rar(D.ITEMS[id]).css; add(ch, icon(id), D.ITEMS[id].name); } else ch.append(String(drop));
+    return ch;
+  }
+  function pBook(body) {
+    const zones = (D.STORY || D.ZONE_INFO.map((_, i) => i)).filter((z) => D.ZONE_INFO[z]), bk = bookState();
+    if (!zones.includes(st.bz)) { const zn = G.zone ? G.zone() : 0; st.bz = zones.includes(zn) ? zn : zones[0]; st.bm = null; }
+    // dimensions, in story order
+    const c1 = el('div', 'col'), list = el('div', 'scroll glist zlist'); list.dataset.sc = 'bz';
+    let total = 0, seenAll = 0;
+    for (const z of zones) {
+      const n = BOOK_CODES.filter((cd) => rawMob(z, cd) && isSeen(bk, z, cd)).length, of = BOOK_CODES.filter((cd) => rawMob(z, cd)).length; total += of; seenAll += n;
+      const b = btn('', z === st.bz ? 'on' : '', () => { if (st.bz !== z) { st.bz = z; st.bm = null; G.sfx('ui'); render(); } });
+      b.dataset.elem = (D.ZONE_ELEM || [])[z] || 'none';
+      add(b, el('span', 'zn', zoneShort(z)), el('span', 'zc' + (n === of ? ' full' : ''), `${n}/${of}`)); list.append(b);
+    }
+    add(c1, el('div', 'col-h', `Found ${seenAll} / ${total}`), list);
+    // creatures of the chosen dimension
+    const z = st.bz, c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'bm' + z;
+    const codes = BOOK_CODES.filter((cd) => rawMob(z, cd));
+    if (st.bm == null || !codes.includes(st.bm)) st.bm = codes.find((cd) => isSeen(bk, z, cd)) ?? codes[0];
+    let lastKind = '';
+    for (const cd of codes) {
+      const m = rawMob(z, cd), seen = isSeen(bk, z, cd), kills = bk.kills[bookKey(z, cd)] || 0;
+      if (m.kind !== lastKind) { lastKind = m.kind; sc2.append(el('div', 'sec', m.kind === 'mob' ? 'Monsters' : m.kind === 'mini' ? 'Mini bosses' : 'Guardian')); }
+      const row = el('div', 'lrow mrow ' + m.kind + (st.bm === cd ? ' sel' : '') + (seen ? '' : ' unseen'));
+      add(row, monPortrait(m, seen), add(el('div', 'mid'), el('b', null, seen ? m.name : '???'), el('span', 'sub', seen ? (kills ? `Defeated ${kills}` : 'Spotted') : KIND_NAME[m.kind])));
+      if (seen) { const d = el('i', 'edot'); d.dataset.elem = D.ELEMENTS[m.elem] ? m.elem : 'none'; row.firstChild.append(d); }
+      row.addEventListener('click', () => { st.bm = cd; G.sfx('ui'); render(); });
+      sc2.append(row);
+    }
+    add(c2, el('div', 'col-h', (D.ZONE_INFO[z] || {}).name || ''), sc2);
+    // the page itself
+    const c3 = el('div', 'col'), sc3 = el('div', 'scroll'); sc3.dataset.sc = 'bd';
+    const m = mobData(z, st.bm), seen = isSeen(bk, z, st.bm), card = el('div', 'card mpage ' + (m ? m.kind : ''));
+    if (!m) card.append(el('div', 'note', 'Nothing here yet.'));
+    else if (!seen) {
+      add(card, add(el('div', 'ttl'), monPortrait(m, false, 'big'), add(el('div'), el('div', 'nm', '???'), el('div', 'sub', `${KIND_NAME[m.kind]} · ${zoneShort(z)}`))));
+      card.append(el('div', 'desc', m.kind === 'boss' ? `The guardian of the ${(D.ZONE_INFO[z] || {}).name || 'dimension'}. Face it to fill in this page.`
+        : m.kind === 'mini' ? `A mini boss rules this dimension. Rumour says it lairs in ${m.lair || 'a hidden den'}.` : 'An unknown creature. Spot it in the wild to fill in this page.'));
+    } else {
+      const kills = bk.kills[bookKey(z, st.bm)] || 0, nm = el('div', 'nm', m.name); nm.style.color = m.kind === 'boss' ? 'var(--gold)' : '';
+      add(card, add(el('div', 'ttl'), monPortrait(m, true, 'big'), add(el('div'), nm, el('div', 'sub', `${KIND_NAME[m.kind] || 'Monster'} · ${zoneShort(z)}`))));
+      const chips = el('div', 'chips mchips'); chips.append(elemTag(m.elem));
+      if (Array.isArray(m.lvl)) chips.append(el('span', 'chip', m.lvl[0] === m.lvl[1] ? `Lv ${m.lvl[0]}` : `Lv ${m.lvl[0]}–${m.lvl[1]}`));
+      if (m.hp != null) chips.append(el('span', 'chip hp', `♥ ${m.hp} HP`)); if (m.atk != null) chips.append(el('span', 'chip atk', `⚔ ${m.atk} ATK`));
+      chips.append(el('span', 'chip kc', `Defeated ×${kills}`)); card.append(chips);
+      if (m.weak) card.append(add(el('div', 'mline'), el('span', 'note', 'Weak to'), elemTag(m.weak)));
+      else if (m.full) card.append(add(el('div', 'mline'), el('span', 'note', 'Weak to'), el('span', 'note', m.elem === 'random' ? 'whatever beats its current element' : 'nothing in particular')));
+      if (m.drop) card.append(add(el('div', 'mline'), el('span', 'note', 'Drops'), dropChip(m.drop)));
+      if (m.lair) card.append(add(el('div', 'mline'), el('span', 'note', m.kind === 'boss' ? 'Arena' : 'Lair'), el('span', 'stl', m.lair)));
+      if (Array.isArray(m.moves) && m.moves.length) {
+        card.append(el('div', 'sec', 'Moves'));
+        for (const mv of m.moves) {
+          const far = mv.range === 'far', row = el('div', 'move');
+          add(row, add(el('div', 'mh'), el('b', null, mv.name || 'Attack'), el('span', 'rng ' + (far ? 'far' : 'near'), far ? 'FAR' : 'NEAR')), mv.desc ? el('div', 'note', mv.desc) : null);
+          card.append(row);
+        }
+      }
+      if (!m.full) card.append(el('div', 'note', 'More about this creature will appear here soon.'));
+    }
+    if (!bk.ok) sc3.append(el('div', 'note', 'Creatures you meet are recorded here as you explore.'));
+    add(sc3, card); add(c3, el('div', 'col-h', 'Monster page'), sc3);
+    add(body, c1, c2, c3);
+  }
+
+  // ---------------------------------------------------------------- COMPANION
+  // G.pet() -> null (not adopted) or { kind, kindName, name, lvl, maxLvl, xp, need, stage, stageName, elem, desc, stats, abilities, out, treats, trainReady, trainLeft }
+  const STAT_NAME = { atk: 'Attack', hp: 'Health', def: 'Armour', speed: 'Speed', crit: 'Critical', heal: 'Healing', range: 'Range', cd: 'Recharge' };
+  const getPet = () => (fn('pet') ? safe(() => G.pet(), null) : null);
+  function petAct(name, ...args) {
+    if (!fn(name)) { say('Not available yet.'); G.sfx('error'); return; }
+    let r; try { r = G[name](...args); } catch (e) { console.error(e); r = { ok: false, msg: 'Something went wrong.' }; }
+    if (r == null || r === true) r = { ok: true }; else if (r === false) r = { ok: false };
+    say(r.msg, r.ok); G.sfx(r.ok ? 'level' : 'error');
+    if (r.ok && G.changed) G.changed('pet');
+    if (cur) render(); petChip(true);
+  }
+  function pPet(body) {
+    const pet = getPet();
+    if (!pet) {
+      const card = el('div', 'card pet-tease'), row = el('div', 'pet-row');
+      for (const k of IC.PET_ORDER) row.append(svgEl(IC.PET_ICONS[k], 'petmini' + (k === IC.HERO_PET[G.P.hero] ? ' mine' : '')));
+      add(card, svgEl(IC.PET_EGG, 'egg'), el('div', 'nm', 'A magical companion awaits'),
+        el('div', 'desc', 'Adopt a companion at the Companion Grove in the city after defeating King Gloop.'),
+        el('div', 'note', 'Companions fight at your side, learn new tricks as they grow, and change shape twice as they level up. Every hero bonds with a different kind.'), row);
+      body.classList.add('one'); body.append(card); return;
+    }
+    const lvl = pet.lvl || 1, maxLvl = pet.maxLvl || lvl, stage = Math.max(0, Math.min(2, pet.stage || 0));
+    // left: portrait, level, actions
+    const c1 = el('div', 'col'), por = el('div', 'portrait petpor'); por.dataset.elem = pet.elem || 'none';
+    add(por, svgEl(IC.petIcon(pet.kind || pet.kindName), 'pbig' + (pet.out ? '' : ' away')), pet.elem ? elemBadge(pet.elem) : null, el('span', 'lv', `Lv ${lvl}`), el('div', 'who', pet.name || pet.kindName || 'Companion'));
+    const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'pet2';
+    add(sc2, el('div', 'sub', [pet.kindName, pet.stageName].filter(Boolean).join(' · ')));
+    sc2.append(lvl >= maxLvl ? pbar(1, 1, 'Max level!') : pbar(pet.xp || 0, pet.need || 1, `Lv ${lvl} · XP ${pet.xp || 0} / ${pet.need || 1}`));
+    const stg = el('div', 'stages'); for (let i = 0; i < 3; i++) stg.append(el('i', i <= stage ? 'on' : '')); add(sc2, add(el('div', 'mline'), el('span', 'note', 'Growth'), stg, el('span', 'note', `stage ${stage + 1} of 3`)));
+    const sc1 = el('div', 'col petren');
+    if (st.rename) {
+      const inp = el('input'); inp.maxLength = 12; inp.value = pet.name || ''; inp.placeholder = pet.kindName || 'Name';
+      const ok = () => { const v = inp.value.trim(); st.rename = false; if (v && v !== pet.name) petAct('petRename', v); else render(); };
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); if (e.key === 'Escape') { st.rename = false; render(); } });
+      add(sc1, inp, add(el('div', 'acts'), btn('Save', 'gold', ok), btn('Cancel', 'plain', () => { st.rename = false; render(); })));
+      requestAnimationFrame(() => { try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } });
+    }
+    const acts = el('div', 'acts petacts'), treats = pet.treats || 0;
+    const tb = btn(pet.trainReady ? 'Train' : `Train · ${timeLeft(Math.max(0, Math.ceil(pet.trainLeft || 0)))}`, 'gold', () => petAct('petTrain')); tb.disabled = !pet.trainReady || lvl >= maxLvl;
+    const fb = btn(`Feed treat (${treats})`, 'alt', () => petAct('petFeed')); fb.disabled = treats <= 0;
+    add(acts, tb, fb, btn(pet.out ? 'Dismiss' : 'Summon', pet.out ? 'plain' : '', () => petAct('petToggle')), btn('Rename', 'plain', () => { st.rename = !st.rename; G.sfx('ui'); render(); }));
+    add(c1, por, st.rename ? sc1 : acts);
+    // right: growth, about, stats, abilities
+    if (pet.desc) sc2.append(el('div', 'desc', pet.desc));
+    const S = pet.stats || {}, keysS = Object.keys(S);
+    if (keysS.length) { const sheet = el('div', 'sheet'); for (const k of keysS) sheet.append(add(el('div'), el('span', null, STAT_NAME[k] || cap(k)), el('b', null, typeof S[k] === 'number' ? String(r1(S[k])) : String(S[k])))); add(sc2, el('div', 'sec', 'Stats'), sheet); }
+    const abs = Array.isArray(pet.abilities) ? pet.abilities : [];
+    if (abs.length) sc2.append(el('div', 'sec', 'Abilities'));
+    for (const a of abs) {
+      const row = el('div', 'lrow pab' + (a.unlocked ? '' : ' locked')); row.dataset.elem = pet.elem || 'none';
+      const ic = typeof a.icon === 'string' && a.icon.trim().startsWith('<svg') ? a.icon : IC.elemIcon(pet.elem);
+      add(row, svgEl(ic, 'skic'), add(el('div', 'mid'), el('b', null, a.name || 'Ability'), el('span', 'sub', a.desc || '')), el('span', 'tag', a.unlocked ? 'ON' : `Lv ${a.lvl || '?'}`));
+      sc2.append(row);
+    }
+    add(c2, el('div', 'col-h', pet.name ? `About ${pet.name}` : 'About'), sc2);
+    add(body, c1, c2);
+  }
+  // HUD chip: portrait + level of the companion, next to the hero stats
+  const chipEl = $('petChip'); let chipKey = '';
+  function petChip(force) {
+    if (!chipEl) return;
+    const pet = G.P ? getPet() : null, key = pet ? [pet.kind, pet.kindName, pet.name, pet.lvl, pet.out ? 1 : 0, pet.elem, pet.trainReady ? 1 : 0].join('|') : '';
+    if (!force && key === chipKey) return; chipKey = key;
+    chipEl.classList.toggle('hidden', !pet); if (!pet) { chipEl.textContent = ''; return; }
+    chipEl.textContent = ''; chipEl.dataset.elem = pet.elem || 'none'; chipEl.classList.toggle('away', !pet.out); chipEl.classList.toggle('ready', !!pet.trainReady);
+    chipEl.title = `${pet.name || pet.kindName || 'Companion'} · level ${pet.lvl || 1}${pet.out ? '' : ' (resting)'}`;
+    add(chipEl, svgEl(IC.petIcon(pet.kind || pet.kindName), 'pi'), el('b', null, pet.name || pet.kindName || 'Companion'), el('span', 'lv', 'Lv ' + (pet.lvl || 1)));
+  }
+  if (chipEl) {
+    chipEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    chipEl.addEventListener('click', (e) => { e.stopPropagation(); const A = window.AOD; if (cur || (A && (A.mode !== 'play' || (A.modal && A.modal !== 'menu'))) || (G.P && G.P.down)) return; G.sfx('ui'); open('pet'); });
+    setInterval(() => { if (!document.hidden) petChip(false); }, 700);
+  }
+
+  // ---------------------------------------------------------------- HUD icons: skill buttons, touch buttons, element switch
+  let iconHero = null;
+  const setIc = (e, str) => { if (e) { e.classList.add('ico'); e.style.setProperty('--ic', IC.iconUrl(str)); } };
+  function dressHud() {
+    const hero = G.P && G.P.hero; if (!hero || hero === iconHero) return; iconHero = hero;
+    for (let i = 0; i < 4; i++) {
+      const b = $('sk' + i); if (!b) continue;
+      let ic = b.querySelector('.ic'); if (!ic) { ic = el('span', 'ic'); b.prepend(ic); }
+      ic.innerHTML = IC.skillIcon(hero, i);
+    }
+    setIc($('tAct'), IC.weaponIcon(hero));
+  }
+  {
+    setIc($('tJump'), IC.CONTROL_ICONS.jump); setIc($('tDodge'), IC.CONTROL_ICONS.roll); setIc($('tPot'), IC.CONTROL_ICONS.heal); setIc($('tMount'), IC.CONTROL_ICONS.ride);
+    setIc($('tAct'), IC.WEAPON_ICONS.kael);
+    const watch = (id, fnc, o) => { const e = $(id); if (!e || !window.MutationObserver) return; fnc(e); new MutationObserver(() => fnc(e)).observe(e, o || { childList: true, characterData: true, subtree: true }); };
+    watch('tPot', (e) => { const m = /(\d+)/.exec(e.textContent || ''); const n = m ? m[1] : ''; if (e.dataset.n !== n) e.dataset.n = n; e.classList.toggle('empty', n === '0'); });
+    watch('tUse', (e) => { const t = (e.textContent || '').replace(/\s+/g, ''); if (e.dataset.l === t) return; e.dataset.l = t; setIc(e, t === 'TALK' ? IC.CONTROL_ICONS.talk : IC.CONTROL_ICONS.interact); });
+    watch('elemBtn', (e) => { const k = e.dataset.elem || 'none'; if (e.dataset.ice !== k) { e.dataset.ice = k; setIc(e, IC.elemIcon(k)); } }, { attributes: true, attributeFilter: ['data-elem'] });
+  }
+
   // ---------------------------------------------------------------- frame: header, tabs, open / close
-  const PANELS = { bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm };
+  const PANELS = { bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm };
   function titleOf() {
     const zone = opts.zone != null ? opts.zone : (G.zone ? G.zone() : 0), place = (D.ZONE_INFO[zone] || {}).place || '';
     switch (cur) {
@@ -711,7 +908,9 @@ export function initUI(G) {
     if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); }
     if (name === 'shop') st.shop = 'buy';
     root.classList.remove('hidden'); document.body.classList.add('ui-open');
-    clearInterval(farmTimer); farmTimer = name === 'farm' ? setInterval(() => { if (cur === 'farm' && !root.querySelector('.armed')) render(); }, 5000) : 0;
+    clearInterval(farmTimer); farmTimer = name === 'farm' ? setInterval(() => { if (cur === 'farm' && !root.querySelector('.armed')) render(); }, 5000)
+      : name === 'pet' ? setInterval(() => { if (cur !== 'pet' || st.rename || root.querySelector('.armed')) return; const p = getPet(); if (p && !p.trainReady && p.trainLeft > 0) render(); }, 1000) : 0;
+    st.rename = false;
     render();
     if (G.onOpen) G.onOpen(name);
     badges();
@@ -737,7 +936,7 @@ export function initUI(G) {
     if (!bagSeen || cur === 'bag') bagSeen = snapshot(P);
     else { const now = snapshot(P); for (const [id, n] of bagSeen) { const m = now.get(id) || 0; if (m < n) { if (m) bagSeen.set(id, m); else bagSeen.delete(id); } } }   // used-up items do not count as "seen" any more
     setDot('bSkills', canSpend(P)); setDot('bBag', hasNew(P)); const qb = $('quest'); if (qb) qb.classList.toggle('ready', questReady(P).any);
-    dressHotbar();
+    dressHotbar(); dressHud(); petChip(false);
   }
 
   // ---------------------------------------------------------------- hotbar polish: pixel icons, keep the chosen slot in view on phones
@@ -793,7 +992,7 @@ export function initUI(G) {
       if (h.wings) chips.append(el('span', 'chip', 'Double-jumps and glides')); if (h.swim) chips.append(el('span', 'chip', 'Strong swimmer')); if (h.mine) chips.append(el('span', 'chip', 'Fast digger')); if (h.def) chips.append(el('span', 'chip', 'Heavy armour'));
       add(sc, h3, el('div', 't', h.title), el('div', 'blurb', h.blurb), chips);
       for (const [k, label, cls] of [['hp', 'Health', ''], ['atk', 'Attack', 'atk'], ['speed', 'Speed', 'spd']]) { const row = el('div', 'sbar ' + cls), f = el('i'); f.style.width = Math.round((h[k] || 0) / mx(k) * 100) + '%'; add(row, label, add(el('div'), f)); sc.append(row); }
-      h.skills.forEach((s, i) => { const c = el('div', 'sel-sk' + (s.ult ? ' ult' : '')); add(c, el('span', 'slotn', s.ult ? 'ULT' : String(i + 1)), el('b', null, s.name), el('span', 'd', s.desc), el('span', 'src', D.SKILL_SOURCE[i])); sc.append(c); });
+      h.skills.forEach((s, i) => { const c = el('div', 'sel-sk' + (s.ult ? ' ult' : '')); add(c, add(el('span', 'slotn'), svgEl(IC.skillIcon(chosen, i)), s.ult ? 'ULT' : String(i + 1)), el('b', null, s.name), el('span', 'd', s.desc), el('span', 'src', D.SKILL_SOURCE[i])); sc.append(c); });
       const go = btn(`Play as ${h.name}`, 'gold', () => { G.sfx('level'); box.classList.add('hidden'); cb(chosen); });
       add(info, sc, go);
     }

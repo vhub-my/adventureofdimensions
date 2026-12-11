@@ -216,7 +216,7 @@ window.addEventListener('keydown', (e) => {
   if (mode === 'cut') { if (e.code === 'Space' || e.code === 'Enter') cutNext(true); return; }
   if (mode !== 'play') return;
   if (modal === 'dialog') { if (['Space', 'Enter', 'KeyE'].includes(e.code)) dialogNext(); e.preventDefault(); return; }
-  if (modal === 'ui') { if (e.code === 'Escape' || (e.code === 'KeyB' && UI.current === 'bag') || (e.code === 'KeyK' && UI.current === 'skills') || (e.code === 'KeyJ' && UI.current === 'quests') || (e.code === 'KeyG' && UI.current === 'guide')) UI.close(); return; }
+  if (modal === 'ui') { if (e.code === 'Escape' || (e.code === 'KeyB' && UI.current === 'bag') || (e.code === 'KeyK' && UI.current === 'skills') || (e.code === 'KeyJ' && UI.current === 'quests') || (e.code === 'KeyG' && UI.current === 'guide') || (e.code === 'KeyN' && UI.current === 'book') || (e.code === 'KeyO' && UI.current === 'pet')) UI.close(); return; }
   if (modal) { if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyP') closeModal(); return; }
   switch (e.code) {
     case 'Space': input.jumpEdge = true; e.preventDefault(); break;
@@ -227,7 +227,7 @@ window.addEventListener('keydown', (e) => {
     case 'Tab': case 'KeyZ': switchElem(); break;
     case 'KeyC': case 'ControlLeft': case 'ControlRight': doRoll(); break;
     case 'KeyH': toggleMount(); break;
-    case 'KeyB': openUI('bag'); break; case 'KeyK': openUI('skills'); break; case 'KeyJ': openUI('quests'); break; case 'KeyG': openUI('guide'); break;
+    case 'KeyB': openUI('bag'); break; case 'KeyK': openUI('skills'); break; case 'KeyJ': openUI('quests'); break; case 'KeyG': openUI('guide'); break; case 'KeyN': openUI('book'); break; case 'KeyO': openUI('pet'); break;
     case 'KeyM': openMap(); break;
     case 'KeyV': P.fp = !P.fp; break;
     case 'KeyF': case 'BracketRight': cycleSlot(1); break; case 'BracketLeft': cycleSlot(-1); break;
@@ -2157,6 +2157,8 @@ function openPause() {
     { label: 'Bag and equipment', desc: 'Weapon, armour, accessory, items and mounts', btn: 'Bag', fn: () => openUI('bag') },
     { label: 'Skills and elements', desc: P.sp ? `You have ${P.sp} skill points to spend!` : 'Rank up skills and talents with SP', btn: 'Skills', fn: () => openUI('skills') },
     { label: 'Quests', desc: 'Story, side quests and bounties', btn: 'Quests', fn: () => openUI('quests') },
+    { label: 'Companion', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one at the Companion Grove after King Gloop falls', btn: 'Open', fn: () => openUI('pet') },
+    { label: 'Monster Book', desc: 'Every monster you have met: health, attacks and weaknesses', btn: 'Open', fn: () => openUI('book') },
     { label: 'Guide', desc: 'How to play: controls, levels, elements, gear, travel', btn: 'Guide', fn: () => openUI('guide') },
     { label: 'Save game', desc: 'Your progress also saves automatically every few seconds.', btn: 'Save', fn: () => { saveGame(); toast('Game saved'); closeModal(); } },
     ...(net.on ? [{ label: 'Party code: ' + net.room, desc: `${others.size + 1} of 4 heroes. Friends join with this code from the title screen.` }] : []),
@@ -2216,7 +2218,7 @@ function updateHud() {
   const eb = $('elemBtn'); if (eb) { setCls(eb, 'hidden', P.elems.length < 2); if (hudCache.eb !== P.elem) { hudCache.eb = P.elem; eb.dataset.elem = P.elem; eb.textContent = ELEMENTS[P.elem].icon; eb.title = `${ELEMENTS[P.elem].name} — switch element (Tab)`; } }
   const tm = $('tMount'); if (tm) setCls(tm, 'hidden', !P.mount || !isTouch);
   setText('tPot', 'HEAL\n' + pc);
-  if (!isTouch) setText('deskInfo', `E interact · Q potion (${pc}) · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · M map · G guide`);
+  if (!isTouch) setText('deskInfo', `E interact · Q potion (${pc}) · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss);
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
@@ -2368,7 +2370,7 @@ const chapters = [];
 quest.forEach((q, i) => { const c = q.ch ?? 0; let ch = chapters.find((x) => x.ch === c); if (!ch) chapters.push(ch = { ch, zone: D.STORY ? D.STORY[c] : c, name: (D.CHAPTER_NAMES && D.CHAPTER_NAMES[c]) || 'Chapter ' + (c + 1), from: i, to: i }); ch.to = i; });
 const G = {
   P, stats: () => ST, isTouch, toast,
-  changed(what) { recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
+  changed(what) { if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
   useItem(i) { const r = useItem(i); recalc(); UI.badges(); return r; },
   claimBounty() { const g = R.claimBounty(P, ST); if (g.ok) { stinger('quest'); sfx.coin(); announce(g, 'Bounty complete!'); } return g; },
   sfx(n) { (sfx[n] || sfx.ui)(); },

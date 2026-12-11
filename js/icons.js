@@ -1,0 +1,248 @@
+// Adventure of Dimensions — vector icons for the HUD and menus (skills, weapons, controls, elements, companions).
+// Every icon is an inline SVG string on a 48 x 48 grid: bold dark outlines, flat fills, element tints, readable at 40 px.
+// Use: el.innerHTML = skillIcon('leo', 0)   or   el.style.setProperty('--ic', iconUrl(CONTROL_ICONS.jump))
+
+const O = '#10131f';
+const C = {
+  green: '#8fd14f', greenD: '#4f8a24', moss: '#6cbf3c', brown: '#a8713c', brownD: '#6a4420', stone: '#a3a9b8', stoneD: '#646a7c',
+  steel: '#dfe5f0', steelD: '#8f98ad', wood: '#b07a3e', woodD: '#6a4420', gold: '#ffd75e', goldD: '#d0901c',
+  fire: '#ff7a3c', fireL: '#ffd75e', fireD: '#d23c1c', water: '#4cc0ff', waterL: '#bfe8ff', waterD: '#2a78d0',
+  wind: '#cfe8ff', windD: '#7fb4e0', white: '#ffffff', red: '#e2504a', pink: '#ff8ab8', violet: '#b48cff', violetD: '#6f4ad0',
+  dark: '#2a2d3a', ink: O, cyan: '#8ff2ff', blue: '#5a7ac8', blueD: '#34508f',
+};
+const f1 = (n) => Math.round(n * 10) / 10;
+const wrap = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" class="aic" aria-hidden="true"><g fill="none" stroke="${O}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${body}</g></svg>`;
+const p = (d, fill = 'none', ex = '') => `<path d="${d}" fill="${fill}"${ex}/>`;
+const hl = (d, fill = 'rgba(255,255,255,.55)') => `<path d="${d}" fill="${fill}" stroke="none"/>`;
+const c = (x, y, r, fill = 'none', ex = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"${ex}/>`;
+const dot = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="none"/>`;
+const g = (tf, body, ex = '') => `<g transform="${tf}"${ex}>${body}</g>`;
+// a thick outlined stroke ("stick"): handles, beams, arcs. d = path data, col = inner colour, w = inner width
+const stick = (d, col, w = 4) => `<path d="${d}" stroke="${O}" stroke-width="${w + 3.4}" fill="none"/><path d="${d}" stroke="${col}" stroke-width="${w}" fill="none"/>`;
+const line = (x1, y1, x2, y2, col, w) => stick(`M${x1} ${y1}L${x2} ${y2}`, col, w);
+// n-pointed star polygon
+function star(cx, cy, ro, ri, n = 5, rot = -90) {
+  let d = '';
+  for (let i = 0; i < n * 2; i++) { const r = i % 2 ? ri : ro, a = (rot + i * 180 / n) * Math.PI / 180; d += (i ? 'L' : 'M') + f1(cx + r * Math.cos(a)) + ' ' + f1(cy + r * Math.sin(a)); }
+  return d + 'Z';
+}
+// spiral path (whirlpool)
+function spiral(cx, cy, r0, r1, turns, a0 = 0) {
+  let d = ''; const n = Math.round(turns * 28);
+  for (let i = 0; i <= n; i++) { const t = i / n, a = a0 + t * turns * Math.PI * 2, r = r0 + (r1 - r0) * t; d += (i ? 'L' : 'M') + f1(cx + r * Math.cos(a)) + ' ' + f1(cy + r * Math.sin(a)); }
+  return d;
+}
+// canonical arrow along +x from (0,0), length L
+function arrow(x, y, deg, L, head = C.steel, shaft = C.wood, fl = C.red) {
+  return g(`translate(${x} ${y}) rotate(${deg})`, stick(`M3 0L${L - 8} 0`, shaft, 2.6) + p(`M${L - 11} -5.5L${L} 0L${L - 11} 5.5Z`, head) + p('M0 0L-4 -4.5L3 -4.5L7 0L3 4.5L-4 4.5Z', fl));
+}
+// canonical dagger pointing up, centred on (0,0), about 40 tall
+const dagger = (blade = C.steel, guard = C.gold) =>
+  p('M0 -20L4 -12L4 4L-4 4L-4 -12Z', blade) + hl('M0 -17L2 -12L2 2L0 2Z') + line(-8, 6, 8, 6, guard, 3) + line(0, 9, 0, 16, C.wood, 3.4) + c(0, 19, 2.6, guard);
+// canonical pickaxe: handle from lower-left, head at top
+const pick = (head = C.steel) =>
+  line(12, 42, 29, 13, C.wood, 4.4) + p('M8 16Q25 1 43 12L41 17Q26 9 11 21Z', head) + hl('M12 15Q24 6 36 9L35 11Q24 9 13 17Z') + c(28, 12, 2.4, C.goldD);
+const sword = (blade = C.steel) =>
+  p('M-3.5 -21L0 -25L3.5 -21L3.5 6L-3.5 6Z', blade) + hl('M-1 -21L0 -23L1 -21L1 4L-1 4Z') + line(-9, 8, 9, 8, C.gold, 3.2) + line(0, 11, 0, 18, C.wood, 3.4) + c(0, 21, 2.6, C.gold);
+const shieldKite = (fill = C.blue, rim = C.gold) =>
+  p('M0 -18L14 -13Q14 6 0 18Q-14 6 -14 -13Z', fill) + p('M0 -13L9 -9.5Q9 4 0 12Q-9 4 -9 -9.5Z', 'none', ` stroke="${rim}" stroke-width="2"`) + hl('M-11 -11L-3 -14L-3 4Q-9 0 -11 -11Z', 'rgba(255,255,255,.3)');
+const bomb = (x, y, r, spark = true) =>
+  c(x, y, r, C.dark) + hl(`M${x - r * 0.62} ${y - r * 0.15}A${r * 0.7} ${r * 0.7} 0 0 1 ${x - r * 0.1} ${y - r * 0.66}L${x} ${y - r * 0.45}A${r * 0.45} ${r * 0.45} 0 0 0 ${x - r * 0.4} ${y}Z`, 'rgba(255,255,255,.45)') +
+  p(`M${f1(x + r * 0.42)} ${f1(y - r * 0.98)}l${f1(r * 0.36)} ${f1(-r * 0.36)}l${f1(r * 0.3)} ${f1(r * 0.3)}l${f1(-r * 0.36)} ${f1(r * 0.36)}Z`, C.stoneD) +
+  stick(`M${f1(x + r * 0.9)} ${f1(y - r * 1.2)}q${f1(r * 0.3)} ${f1(-r * 0.6)} ${f1(r * 0.8)} ${f1(-r * 0.5)}`, C.wood, 2) +
+  (spark ? p(star(x + r * 1.75, y - r * 1.7, r * 0.62, r * 0.25, 6), C.fireL, ` stroke="${C.fireD}" stroke-width="1.6"`) : '');
+const flame = (s = 1, tx = 0, ty = 0, outer = C.fire, inner = C.fireL, core = '#fff6d0') => g(`translate(${tx} ${ty}) scale(${s})`,
+  p('M24 3Q35 15 34 25Q40 22 38 14Q47 25 43 35Q38 45 24 45Q10 45 6 35Q3 25 13 14Q13 22 18 24Q15 12 24 3Z', outer) +
+  p('M24 18Q31 26 30 33Q34 31 33 27Q38 33 35 38Q32 43 24 43Q16 43 13 38Q11 33 16 28Q17 33 20 34Q19 26 24 18Z', inner, ' stroke="none"') +
+  p('M24 30Q28 35 27 39Q24 42 21 39Q20 35 24 30Z', core, ' stroke="none"'));
+const drop = (x, y, s, fill = C.water) => g(`translate(${x} ${y}) scale(${s})`, p('M0 -20Q14 -2 14 6A14 14 0 0 1 -14 6Q-14 -2 0 -20Z', fill) + hl('M-8 2Q-8 -4 -2 -11Q-4 -2 -4 4Z'));
+const sparkle = (x, y, r, fill = C.white) => p(star(x, y, r, r * 0.32, 4), fill, ' stroke-width="1.6"');
+const snowflake = (x, y, r, col = C.white) => {
+  let d = '';
+  for (let i = 0; i < 3; i++) { const a = i * 60 * Math.PI / 180, dx = Math.cos(a) * r, dy = Math.sin(a) * r; d += `M${f1(x - dx)} ${f1(y - dy)}L${f1(x + dx)} ${f1(y + dy)}`; }
+  for (let i = 0; i < 6; i++) { const a = i * 60 * Math.PI / 180, bx = x + Math.cos(a) * r * 0.62, by = y + Math.sin(a) * r * 0.62; for (const s of [-1, 1]) { const b = a + s * 0.8; d += `M${f1(bx)} ${f1(by)}L${f1(bx + Math.cos(b) * r * 0.32)} ${f1(by + Math.sin(b) * r * 0.32)}`; } }
+  return stick(d, col, 2.2);
+};
+const ground = (top = C.moss, body = C.brown) => p('M0 36Q12 33 24 35Q36 37 48 34V48H0Z', body) + p('M0 36Q12 33 24 35Q36 37 48 34V39Q36 41 24 39Q12 37 0 40Z', top, ' stroke="none"');
+const rock = (d, fill = C.stone) => p(d, fill);
+const slash = (tf, fill = C.white) => g(tf, p('M-17 4Q0 -11 17 -4Q2 -1 -17 4Z', fill, ' stroke-width="2"'));
+const wave = (y, fill = C.water, top = C.waterL) => p(`M0 ${y}Q6 ${y - 6} 12 ${y}T24 ${y}T36 ${y}T48 ${y}V48H0Z`, fill) + p(`M0 ${y}Q6 ${y - 6} 12 ${y}T24 ${y}T36 ${y}T48 ${y}`, 'none', ` stroke="${top}" stroke-width="2.2"`);
+const heart = (x, y, s, fill = C.pink) => g(`translate(${x} ${y}) scale(${s})`, p('M0 8Q-12 0 -12 -6A6 6 0 0 1 0 -8A6 6 0 0 1 12 -6Q12 0 0 8Z', fill) + hl('M-8 -5A3 3 0 0 1 -4 -7L-4 -5Z'));
+const bolt = (d, col = C.fireL) => p(d, col, ' stroke-width="2.2"');
+const rays = (cx, cy, r0, r1, n, col, w = 2.6, rot = 0) => { let d = ''; for (let i = 0; i < n; i++) { const a = (rot + i * 360 / n) * Math.PI / 180; d += `M${f1(cx + Math.cos(a) * r0)} ${f1(cy + Math.sin(a) * r0)}L${f1(cx + Math.cos(a) * r1)} ${f1(cy + Math.sin(a) * r1)}`; } return `<path d="${d}" stroke="${col}" stroke-width="${w}"/>`; };
+const speed = (lines, col = C.white) => lines.map(([x1, y1, x2, y2]) => `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${col}" stroke-width="2.4" opacity=".9"/>`).join('');
+
+// ------------------------------------------------------------------ attack (weapon) icons, one per hero
+export const WEAPON_ICONS = {
+  leo: wrap(pick()),
+  kael: wrap(g('translate(31 22) rotate(40)', sword()) + g('translate(17 28) scale(.85)', shieldKite(C.blue))),
+  rokh: wrap(stick('M15 5Q39 24 15 43', C.wood, 4.2) + '<path d="M15 6L15 42" stroke="#f6f2e4" stroke-width="1.6"/>' + arrow(5, 24, 0, 40, C.steel, C.wood, C.fire)),
+  ignis: wrap(bomb(20, 29, 13)),
+  luna: wrap(line(10, 44, 30, 18, C.wood, 4) + p('M33 2L41 12L33 23L25 12Z', C.wind) + hl('M33 5L37 11L33 12L29 11Z', 'rgba(255,255,255,.8)') + p('M24 18Q33 26 42 18', 'none', ` stroke="${C.gold}" stroke-width="2.4"`) + sparkle(43, 26, 4, C.gold) + sparkle(20, 7, 3.4)),
+  nerissa: wrap(g('rotate(38 24 24)', line(24, 46, 24, 17, C.gold, 3.4) + stick('M14 5L14 16Q14 21 24 21Q34 21 34 16L34 5', C.cyan, 3) + line(24, 21, 24, 3, C.cyan, 3) + p('M10 7L14 0L18 7Z', C.cyan, ' stroke-width="2"') + p('M30 7L34 0L38 7Z', C.cyan, ' stroke-width="2"') + p('M20 4L24 -3L28 4Z', C.cyan, ' stroke-width="2"'))),
+  zia: wrap(p('M13 39L35 39L31 45L17 45Z', C.gold) + c(24, 22, 15, C.violet) + p('M14 26Q20 16 30 18Q24 22 26 30Q20 32 14 26Z', '#d9c4ff', ' stroke="none"') + hl('M15 17A10 10 0 0 1 24 10L24 13A7 7 0 0 0 18 18Z', 'rgba(255,255,255,.75)') + sparkle(41, 8, 4) + sparkle(7, 9, 3, C.cyan)),
+  yuki: wrap(g('translate(24 25) rotate(-35)', dagger(C.waterL)) + g('translate(24 25) rotate(35)', dagger(C.waterL))),
+};
+
+// ------------------------------------------------------------------ control icons
+export const CONTROL_ICONS = {
+  jump: wrap(p('M6 42Q24 38 42 42', 'none', ` stroke="${C.green}" stroke-width="3"`) + p('M24 3L39 19L30 19L30 33L18 33L18 19L9 19Z', C.white) + hl('M24 7L33 17L28 17L28 31L25 31L25 17Z', 'rgba(159,224,255,.65)') + c(12, 41, 3, '#e8e8e8', ' stroke-width="2"') + c(37, 41, 2.6, '#e8e8e8', ' stroke-width="2"')),
+  roll: wrap(stick('M39 26A15 15 0 1 1 25 10', '#b8f0c0', 5) + p('M22 2L34 10L22 18Z', '#b8f0c0') + c(24, 25, 6.5, C.white) + hl('M20 23A4 4 0 0 1 24 20L24 22A2 2 0 0 0 22 24Z', 'rgba(159,224,255,.9)')),
+  heal: wrap(p('M18 3H30V9H18Z', C.wood) + p('M20 9L28 9L28 16Q38 20 38 30A14 14 0 0 1 10 30Q10 20 20 16Z', C.red) + p('M11.5 26Q24 30 36.5 26', 'none', ' stroke="#ff9a9a" stroke-width="2"') + hl('M14 28Q14 22 20 19L21 21Q16 24 16 29Z', 'rgba(255,255,255,.7)') + p('M21 26H27V30H31V36H27V40H21V36H17V30H21Z', C.white, ' stroke-width="2"')),
+  ride: wrap(stick('M14 6L14 22A10 10 0 0 0 34 22L34 6', '#e8c890', 6.5) + dot(14, 12, 1.6, O) + dot(34, 12, 1.6, O) + dot(15.5, 21, 1.6, O) + dot(32.5, 21, 1.6, O) + dot(24, 30, 1.6, O) + p('M9 4H19V8H9Z', C.steel, ' stroke-width="2"') + p('M29 4H39V8H29Z', C.steel, ' stroke-width="2"') + sparkle(40, 36, 4.5, C.gold) + sparkle(8, 34, 3)),
+  talk: wrap(p('M5 9Q5 5 9 5H39Q43 5 43 9V28Q43 32 39 32H21L11 41L13 32H9Q5 32 5 28Z', C.white) + dot(15, 18.5, 3, O) + dot(24, 18.5, 3, O) + dot(33, 18.5, 3, O)),
+  interact: wrap(
+    `<rect x="17" y="5" width="7" height="22" rx="3.5" fill="#ffd7a8"/><rect x="24" y="10" width="7" height="18" rx="3.5" fill="#ffd7a8"/><rect x="31" y="13" width="6.5" height="16" rx="3.25" fill="#ffd7a8"/><rect x="37.5" y="17" width="6" height="13" rx="3" fill="#ffd7a8"/>` +
+    p('M17 24H43.5V33Q43.5 44 32 44H25Q18 44 14 37L8 29Q7 25.5 10.5 24.5Q13.5 24 17 28Z', '#ffd7a8', ' stroke="none"') + p('M43.5 28V33Q43.5 44 32 44H25Q18 44 14 37L8 29Q7 25.5 10.5 24.5Q13.5 24 17 28', 'none') +
+    hl('M19 8A2 2 0 0 1 22 8V20H19Z', 'rgba(255,255,255,.6)') + sparkle(8, 9, 5, C.gold) + sparkle(42, 6, 3.4, C.gold)),
+};
+
+// ------------------------------------------------------------------ element icons
+export const ELEMENT_ICONS = {
+  earth: wrap(p('M3 41L17 14L24 25L31 17L45 41Z', C.green) + p('M17 14L21 21L17 25L13 21Z', '#e9ffd0', ' stroke="none"') + p('M17 14L24 25L19 41H3Z', C.greenD, ' stroke="none" opacity=".45"') + p('M3 41L17 14L24 25L31 17L45 41Z') + p('M8 41Q14 34 20 41', C.brown) + p('M27 41Q33 33 41 41', C.brown)),
+  fire: wrap(flame()),
+  water: wrap(drop(24, 25, 1.2)),
+  wind: wrap(stick('M5 17H27A6 6 0 1 0 21 11', C.wind, 4) + stick('M5 28H35A6 6 0 1 1 29 34', C.wind, 4) + stick('M9 38H20', C.wind, 4)),
+  none: wrap(p(star(24, 24, 19, 7, 4), C.white) + hl(star(24, 24, 9, 3, 4, -45), 'rgba(200,210,240,.8)')),
+};
+
+// ------------------------------------------------------------------ skill icons: SKILL_ICONS[hero][slot]
+export const SKILL_ICONS = {
+  leo: [
+    // Quake Smash: a heavy blow cracks the ground and a shockwave rolls out
+    wrap(stick('M3 30Q8 20 16 22', C.green, 3.6) + stick('M45 30Q40 20 32 22', C.green, 3.6) + ground() + p('M24 34L19 39L25 42L21 48M24 34L31 40L28 45M24 34L13 37', 'none', ' stroke-width="2.6"') +
+      p(star(24, 25, 15, 6, 8, -90), C.fireL) + p(star(24, 25, 8, 3.4, 8, -67.5), '#fff6d0', ' stroke="none"') + rock('M5 8L11 5L13 11L7 13Z') + rock('M37 4L43 6L41 12L35 10Z') + rock('M17 2L21 1L22 5L18 6Z')),
+    // Boulder Toss: a mossy boulder flies through the air
+    wrap(speed([[3, 34, 14, 28], [6, 42, 18, 35], [12, 46, 22, 40]], C.wind) + rock('M15 20L19 9L32 5L43 13L44 27L35 37L21 37L14 29Z') + p('M19 9L32 5L43 13L36 14L28 10L22 13Z', C.moss) + p('M24 18L29 22L27 28', 'none', ' stroke-width="2"') + p('M36 22L39 28', 'none', ' stroke-width="2"') + hl('M18 22L21 13L25 15L21 24Z', 'rgba(255,255,255,.4)')),
+    // Whirling Pick: a spinning pickaxe inside green swooshes
+    wrap(stick('M6 30A18 18 0 0 1 18 6', C.green, 4) + stick('M42 18A18 18 0 0 1 30 42', C.green, 4) + p('M15 2L21 6L14 10Z', C.green) + p('M33 46L27 42L34 38Z', C.green) + g('translate(24 24) rotate(15) scale(.72) translate(-26 -24)', pick())),
+    // Earthshatter: rock spikes burst from the ground
+    wrap(rays(24, 30, 18, 23, 7, C.gold, 2.4, 200) + ground(C.moss, C.brownD) + p('M6 41L12 20L19 41Z', C.green) + p('M16 41L25 4L34 41Z', C.green) + p('M29 41L37 17L43 41Z', C.green) + p('M25 4L28 41H25Z', C.greenD, ' stroke="none" opacity=".5"') + p('M12 20L14 41H12Z', C.greenD, ' stroke="none" opacity=".5"') + p('M37 17L39 41H37Z', C.greenD, ' stroke="none" opacity=".5"') + hl('M25 9L22 30L20 30Z', 'rgba(255,255,255,.55)') + rock('M3 27L7 25L8 29L4 30Z') + rock('M41 9L45 8L45 12L41 12Z')),
+  ],
+  kael: [
+    // Shield Bash
+    wrap(speed([[2, 14, 9, 14], [1, 24, 7, 24], [2, 34, 9, 34]], C.white) + g('translate(22 24)', shieldKite(C.blue)) + p(star(40, 22, 8, 3.4, 6), C.fireL, ' stroke-width="2"')),
+    // Iron Guard
+    wrap(p('M24 2L42 8Q43 32 24 46Q5 32 6 8Z', 'none', ` stroke="${C.green}" stroke-width="3" opacity=".8"`) + p('M24 6L38 11Q38 31 24 42Q10 31 10 11Z', C.steel) + p('M24 6V42M10.5 19H37.5', 'none', ` stroke="${C.steelD}" stroke-width="3"`) + dot(14, 13, 1.6, O) + dot(34, 13, 1.6, O) + dot(17, 31, 1.6, O) + dot(31, 31, 1.6, O) + hl('M12 12L22 8L22 18L12 18Z', 'rgba(255,255,255,.5)')),
+    // Blade Cyclone
+    wrap(stick('M6 30A18 7 0 0 1 42 30', C.green, 3) + g('translate(24 26)', sword()) + stick('M42 30A18 7 0 0 1 6 30', C.green, 3) + p('M39 37L45 33L44 39Z', C.green, ' stroke-width="2"')),
+    // Aegis of the Mountain
+    wrap(p('M1 44L15 18L21 25L30 9L47 44Z', C.stone) + p('M30 9L35 19L31 18L28 22L25 18Z', C.white, ' stroke-width="2"') + p('M15 18L18 24L14 23L12 25Z', C.white, ' stroke-width="2"') + rays(24, 30, 15, 21, 8, C.gold, 2.4, 22) + p('M24 18L34 22Q34 35 24 43Q14 35 14 22Z', C.gold) + p('M24 23L29 25Q29 33 24 38Q19 33 19 25Z', C.goldD, ' stroke="none"') + hl('M16 23L22 20L22 30Q17 28 16 23Z', 'rgba(255,255,255,.55)')),
+  ],
+  rokh: [
+    // Arrow Storm
+    wrap(arrow(6, 42, -72, 38, C.fireL, C.wood, C.fire) + arrow(6, 42, -45, 42, C.fireL, C.wood, C.fire) + arrow(6, 42, -18, 38, C.fireL, C.wood, C.fire) + sparkle(41, 6, 3.4, C.fireL)),
+    // Blast Arrow
+    wrap(arrow(4, 44, -45, 32, C.steel, C.wood, C.fire) + p(star(33, 15, 14, 6, 9), C.fire) + p(star(33, 15, 8, 3.6, 7, -60), C.fireL, ' stroke="none"') + dot(33, 15, 3, '#fff6d0')),
+    // Hunter's Focus
+    wrap(c(24, 24, 18, 'none', ` stroke="${C.fire}" stroke-width="3.6"`) + c(24, 24, 18, 'none', ' stroke-width="1.4"') + p('M24 1V10M24 38V47M1 24H10M38 24H47', 'none', ' stroke-width="3"') + p('M10 24Q24 11 38 24Q24 37 10 24Z', C.white) + c(24, 24, 6.5, C.fire) + dot(24, 24, 2.8, O) + dot(26, 22, 1.4, C.white)),
+    // Rain of Arrows
+    wrap(p('M6 20Q2 13 9 10Q11 3 19 5Q24 0 31 4Q40 3 41 11Q47 14 43 20Z', '#5b5a7a') + p('M8 18Q24 23 41 18', 'none', ` stroke="${C.fire}" stroke-width="2.4"`) + arrow(12, 22, 90, 22, C.fireL, C.wood, C.fire) + arrow(24, 22, 90, 24, C.fireL, C.wood, C.fire) + arrow(36, 22, 90, 22, C.fireL, C.wood, C.fire)),
+  ],
+  ignis: [
+    // Inferno
+    wrap(flame(1.04, -1, -2) + sparkle(6, 10, 3, C.fireL) + sparkle(42, 6, 3, C.fireL)),
+    // Cluster Bombs
+    wrap(bomb(14, 34, 9) + bomb(33, 36, 8) + bomb(23, 17, 8)),
+    // Blazing Aura
+    wrap((() => { let s = ''; for (let i = 0; i < 8; i++) s += g(`rotate(${i * 45} 24 24)`, p('M20 9Q24 -1 28 9Z', C.fire, ' stroke-width="2"')); return s; })() + c(24, 24, 14, 'none', ` stroke="${C.fire}" stroke-width="5"`) + c(24, 24, 16.5, 'none', ' stroke-width="1.6"') + c(24, 24, 11.5, 'none', ' stroke-width="1.6"') + c(24, 24, 8, C.fireL) + dot(24, 24, 4, '#fff6d0')),
+    // Meteor Strike
+    wrap(p('M8 30L38 2L46 10L18 40Z', C.fire, ' stroke-width="2.2"') + p('M13 31L39 7L42 10L17 35Z', C.fireL, ' stroke="none"') + rock('M5 30L11 23L20 25L24 32L20 41L11 43L5 38Z', '#7a4a3a') + dot(13, 33, 2.4, C.fire) + dot(18, 37, 1.6, C.fire) + sparkle(30, 40, 3.6, C.fireL) + sparkle(4, 16, 3, C.fireL)),
+  ],
+  luna: [
+    // Starburst
+    wrap(rays(24, 24, 14, 22, 8, C.wind, 3, 22.5) + p(star(24, 24, 15, 6, 4), C.gold) + p(star(24, 24, 9, 3.6, 4, -45), '#fff4b8', ' stroke="none"') + dot(24, 24, 2.6, C.white)),
+    // Healing Light
+    wrap(c(24, 24, 20, '#c8ffd8', ' stroke="none" opacity=".45"') + c(24, 24, 15, '#9af58a') + p('M20 11H28V20H37V28H28V37H20V28H11V20H20Z', C.white) + sparkle(41, 8, 4, C.gold) + sparkle(7, 40, 3.4, C.gold)),
+    // Gale Wings
+    wrap((() => { const w = p('M24 26Q16 8 2 8Q6 13 4 17Q10 18 7 23Q13 24 11 29Q17 30 16 34Q21 32 24 26Z', C.wind) + p('M20 22Q12 14 6 13M18 27Q12 22 8 21', 'none', ` stroke="${C.windD}" stroke-width="1.8"`); return w + g('translate(48 0) scale(-1 1)', w); })() + c(24, 27, 4, C.gold) + speed([[14, 40, 20, 44], [34, 40, 28, 44]], C.wind)),
+    // Starfall
+    wrap(speed([[44, 2, 34, 12], [32, 0, 24, 8], [46, 18, 38, 26]], C.wind) + p(star(28, 16, 7, 3, 5), C.gold, ' stroke-width="2"') + p(star(16, 30, 9, 3.8, 5), C.gold) + p(star(36, 32, 6, 2.6, 5), C.gold, ' stroke-width="2"') + p(star(9, 12, 4, 1.8, 5), C.white, ' stroke-width="1.8"') + speed([[30, 18, 38, 10]], C.gold)),
+  ],
+  nerissa: [
+    // Healing Tide
+    wrap(wave(34) + p('M4 30Q10 22 18 27', 'none', ` stroke="${C.white}" stroke-width="2.2"`) + heart(24, 17, 1.3) + sparkle(41, 9, 3.4) + sparkle(8, 10, 3)),
+    // Tidal Lance
+    wrap(stick('M2 36Q14 46 26 34Q34 26 44 30', C.water, 4) + line(7, 42, 34, 15, C.gold, 3.4) + p('M31 12L44 4L36 17Z', C.cyan) + p('M29 14L34 19', 'none', ' stroke-width="3"') + stick('M10 20Q20 10 30 6', C.waterL, 2.4) + drop(42, 40, 0.3, C.waterL) + drop(16, 8, 0.26, C.waterL)),
+    // Whirlpool
+    wrap(c(24, 24, 21, C.waterD) + stick(spiral(24, 24, 2, 18, 2.4, 0.4), C.waterL, 3) + dot(24, 24, 3, C.white)),
+    // Leviathan's Call
+    wrap(stick('M32 46Q40 30 28 22', '#3fb8a8', 8) + p('M29 23Q24 11 11 12Q6 15 9 20Q16 23 25 28Z', '#3fb8a8') + p('M14 19Q20 21 25 27', 'none', ' stroke-width="1.8"') + p('M26 14L30 6L32 15Z', C.cyan, ' stroke-width="2"') + p('M33 22L40 16L38 25Z', C.cyan, ' stroke-width="2"') + dot(17, 15, 2.2, C.gold) + dot(17, 15, 1, O) + wave(38) + sparkle(42, 8, 3.4)),
+  ],
+  zia: [
+    // Prism Ray
+    wrap('<path d="M1 27L17 24" stroke="#fff" stroke-width="4"/>' + '<path d="M30 23L47 13" stroke="#ff6a6a" stroke-width="3"/><path d="M30 24L47 20" stroke="#ffd75e" stroke-width="3"/><path d="M30 25L47 27" stroke="#8fd14f" stroke-width="3"/><path d="M30 26L47 34" stroke="#4cc0ff" stroke-width="3"/><path d="M30 27L47 41" stroke="#b48cff" stroke-width="3"/>' + p('M23 6L38 34L8 34Z', 'rgba(207,240,255,.85)') + hl('M22 12L15 28L19 28Z', 'rgba(255,255,255,.85)')),
+    // Chain Spark
+    wrap(bolt('M9 36L20 22L18 28L25 14L22 24L27 22L23 31L35 22L33 28L40 30L31 30Z', C.fireL) + c(8, 37, 5, C.violet) + c(25, 13, 5, C.violet) + c(40, 31, 5, C.violet) + dot(7, 35.5, 1.6, C.white) + dot(24, 11.5, 1.6, C.white) + dot(39, 29.5, 1.6, C.white)),
+    // Crystal Barrier
+    wrap(p('M24 3L42 13V35L24 45L6 35V13Z', 'rgba(143,242,255,.75)') + p('M24 3V45M6 13L42 35M42 13L6 35', 'none', ' stroke="#3a8ab0" stroke-width="1.4"') + p('M24 12L33 17V31L24 36L15 31V17Z', 'rgba(255,255,255,.5)', ' stroke-width="2"') + hl('M10 15L22 8L22 14L12 20Z', 'rgba(255,255,255,.75)')),
+    // Prismatic Storm
+    wrap((() => { const cols = ['#ff6a6a', '#ffd75e', '#8fd14f', '#4cc0ff', '#b48cff', '#ff8ab8']; let s = stick('M24 6A18 18 0 0 1 42 24', C.wind, 2.4) + stick('M24 42A18 18 0 0 1 6 24', C.wind, 2.4); cols.forEach((col, i) => { const a = (i * 60 - 80) * Math.PI / 180, x = f1(24 + Math.cos(a) * 16), y = f1(24 + Math.sin(a) * 16); s += g(`translate(${x} ${y}) rotate(${i * 60 + 10})`, p('M0 -7L4 0L0 7L-4 0Z', col, ' stroke-width="2"')); }); return s; })() + p(star(24, 24, 9, 3.6, 4), C.white) + dot(24, 24, 2.4, C.violet)),
+  ],
+  yuki: [
+    // Blink Dash: a dagger streaks forward, leaving an icy trail
+    wrap(p('M2 24Q14 12 30 18L30 30Q14 36 2 24Z', 'rgba(159,216,255,.45)', ' stroke="none"') + p('M8 24Q18 17 30 20L30 28Q18 31 8 24Z', 'rgba(207,240,255,.8)', ' stroke="none"') + speed([[2, 10, 16, 10], [6, 38, 18, 38], [1, 17, 8, 17]], C.wind) + g('translate(28 24) rotate(90)', dagger(C.waterL)) + sparkle(8, 30, 3)),
+    // Frost Fan
+    wrap((() => { let s = ''; for (const a of [-56, -28, 0, 28, 56]) s += g(`translate(24 42) rotate(${a})`, p('M0 -6L4 -24L0 -36L-4 -24Z', C.waterL) + hl('M0 -10L1.6 -24L0 -32Z', 'rgba(255,255,255,.9)')); return s; })() + c(24, 42, 4.5, C.water)),
+    // Winter's Edge
+    wrap(snowflake(14, 14, 11, C.waterL) + g('translate(28 28) rotate(45)', dagger(C.waterL))),
+    // Thousand Cuts
+    wrap(slash('translate(24 12) rotate(-12)', C.waterL) + slash('translate(18 24) rotate(28)', C.white) + slash('translate(30 26) rotate(-38)', C.waterL) + slash('translate(24 36) rotate(8)', C.white) + slash('translate(12 36) rotate(-60) scale(.7)', C.waterL) + slash('translate(38 12) rotate(60) scale(.7)', C.white) + sparkle(41, 38, 3.4) + sparkle(7, 10, 3)),
+  ],
+};
+
+// ------------------------------------------------------------------ companion portraits (original creatures)
+const eyes = (lx, rx, y, r = 3.6, iris = O, shine = C.white) => c(lx, y, r, iris, ' stroke-width="1.8"') + dot(lx + r * 0.35, y - r * 0.38, r * 0.36, shine) + c(rx, y, r, iris, ' stroke-width="1.8"') + dot(rx + r * 0.35, y - r * 0.38, r * 0.36, shine);
+const blush = (lx, rx, y) => dot(lx, y, 2.4, 'rgba(255,120,150,.6)') + dot(rx, y, 2.4, 'rgba(255,120,150,.6)');
+export const PET_ICONS = {
+  // Pebble: a stone armadillo, banded rock shell
+  pebble: wrap(p('M5 34Q4 12 24 9Q44 12 43 34Q34 40 24 40Q14 40 5 34Z', '#a39a8c') + p('M10 20Q24 13 38 20M7 27Q24 20 41 27', 'none', ' stroke="#5a5448" stroke-width="2.2"') + p('M15 32Q15 24 24 24Q33 24 33 32Q33 41 24 43Q15 41 15 32Z', '#e3c9a0') + p('M20 41Q24 46 28 41Z', '#c9a77a', ' stroke-width="2"') + eyes(20, 28, 31, 2.8) + dot(24, 38, 1.5, O) + p('M10 12L13 6L17 11Z', '#a39a8c', ' stroke-width="2"') + dot(14, 18, 2, C.moss) + dot(36, 16, 1.6, C.moss)),
+  // Skyclaw: a fluffy griffin chick
+  skyclaw: wrap(p('M6 26Q2 18 8 16Q8 26 14 30Z', '#f2e2b8') + p('M42 26Q46 18 40 16Q40 26 34 30Z', '#f2e2b8') + c(24, 27, 16, '#ffe9a8') + p('M18 11Q22 2 24 9Q27 1 30 11', '#ffe9a8', ' stroke-width="2"') + p('M14 36Q24 46 34 36Q24 40 14 36Z', '#fff6dc', ' stroke="none"') + eyes(18, 30, 24, 3.6) + p('M20 29L28 29L24 36Z', C.gold) + blush(13, 35, 31)),
+  // Cinder: an ember fox
+  cinder: wrap(p('M8 6L18 16L9 22Z', C.fire) + p('M40 6L30 16L39 22Z', C.fire) + p('M10 9L15 15L11 18Z', '#ffd0a0', ' stroke="none"') + p('M38 9L33 15L37 18Z', '#ffd0a0', ' stroke="none"') + p('M7 22Q8 12 24 12Q40 12 41 22Q42 34 24 42Q6 34 7 22Z', C.fire) + p('M8 26Q16 28 24 42Q12 38 8 26ZM40 26Q32 28 24 42Q36 38 40 26Z', '#fff2dc', ' stroke="none"') + eyes(17, 31, 25, 3.2) + p('M21 33L27 33L24 37Z', O) + p('M24 12Q20 4 24 0Q28 4 26 8Q30 6 28 13Z', C.fireL, ' stroke-width="2"')),
+  // Fizzle: a fire salamander with a flame crest
+  fizzle: wrap(p('M14 12Q18 2 22 10Q24 0 28 10Q32 2 34 12Z', C.fireL, ' stroke-width="2"') + p('M5 28Q5 12 24 11Q43 12 43 28Q43 40 24 41Q5 40 5 28Z', '#ff5a4a') + dot(12, 18, 2, '#ffb030') + dot(36, 17, 2.4, '#ffb030') + dot(40, 30, 1.8, '#ffb030') + eyes(15, 33, 23, 4.2, O) + p('M12 31Q24 39 36 31', 'none', ' stroke-width="2.4"') + blush(10, 38, 30) + dot(21, 28, 1.1, O) + dot(27, 28, 1.1, O)),
+  // Nimbus: a cloud owl
+  nimbus: wrap(p('M6 30Q2 22 9 19Q8 9 18 10Q22 3 30 8Q40 6 40 16Q47 20 43 29Q44 40 32 40H16Q4 40 6 30Z', '#eef6ff') + p('M10 12L14 4L18 11Z', '#eef6ff', ' stroke-width="2"') + p('M30 11L34 4L38 12Z', '#eef6ff', ' stroke-width="2"') + c(17, 23, 7, '#cfe2ff', ' stroke-width="2"') + c(31, 23, 7, '#cfe2ff', ' stroke-width="2"') + eyes(17, 31, 23, 4.2, '#203060') + p('M21 29L27 29L24 34Z', C.gold) + p('M12 36Q16 40 20 36M28 36Q32 40 36 36', 'none', ` stroke="${C.windD}" stroke-width="1.8"`)),
+  // Shelly: a tide turtle peeking from its shell
+  shelly: wrap(p('M3 38Q2 16 24 14Q46 16 45 38Z', '#2e9ab0') + p('M24 14V38M13 17L17 38M35 17L31 38M4 28H44', 'none', ' stroke="#1c6a7c" stroke-width="2"') + p('M3 38H45', 'none') + c(24, 30, 10, '#9ee09a') + eyes(20, 28, 28, 2.8) + p('M20 34Q24 37 28 34', 'none', ' stroke-width="2"') + blush(16, 32, 33) + p(`M4 10Q10 4 16 10`, 'none', ` stroke="${C.waterL}" stroke-width="2.2"`) + drop(40, 8, 0.25, C.water)),
+  // Glint: a crystal moth
+  glint: wrap(p('M22 22Q8 2 3 12Q2 24 20 26Z', '#e8a8ff') + p('M26 22Q40 2 45 12Q46 24 28 26Z', '#e8a8ff') + p('M21 28Q6 32 9 42Q16 44 22 32Z', '#b48cff') + p('M27 28Q42 32 39 42Q32 44 26 32Z', '#b48cff') + p('M8 12L14 16L12 22M40 12L34 16L36 22', 'none', ' stroke="#fff" stroke-width="1.6"') + `<ellipse cx="24" cy="27" rx="5" ry="10" fill="#fff0ff"/>` + eyes(22, 26, 24, 1.8) + p('M22 17Q18 8 14 6M26 17Q30 8 34 6', 'none', ' stroke-width="2"') + p(star(14, 6, 2.8, 1.1, 4), C.cyan, ' stroke-width="1.4"') + p(star(34, 6, 2.8, 1.1, 4), C.cyan, ' stroke-width="1.4"')),
+  // Sleet: a frost wolf cub
+  sleet: wrap(p('M8 4L18 16L8 20Z', '#e6f2fa') + p('M40 4L30 16L40 20Z', '#e6f2fa') + p('M10 8L15 15L10 17Z', '#9fd8ff', ' stroke="none"') + p('M38 8L33 15L38 17Z', '#9fd8ff', ' stroke="none"') + p('M6 24Q6 12 24 12Q42 12 42 24Q42 36 24 42Q6 36 6 24Z', '#e6f2fa') + p('M17 30Q24 26 31 30Q31 40 24 42Q17 40 17 30Z', '#ffffff', ' stroke-width="2"') + eyes(17, 31, 24, 3.4, '#2a78d0') + p('M21 31L27 31L24 35Z', O) + p('M18 12L21 6L24 12L27 6L30 12', '#ffffff', ' stroke-width="2"')),
+};
+export const PET_ORDER = ['pebble', 'skyclaw', 'cinder', 'fizzle', 'nimbus', 'shelly', 'glint', 'sleet'];
+// hero -> companion kind (one kind per hero), used when only the hero is known
+export const HERO_PET = { leo: 'pebble', kael: 'skyclaw', rokh: 'cinder', ignis: 'fizzle', luna: 'nimbus', nerissa: 'shelly', zia: 'glint', yuki: 'sleet' };
+export const PET_EGG = wrap(p('M24 4Q38 6 40 28Q40 44 24 44Q8 44 8 28Q10 6 24 4Z', '#e8dcc8') + p('M10 26L16 22L22 27L28 21L34 26L39 23', 'none', ' stroke="#a08a6a" stroke-width="2"') + dot(18, 14, 2.4, C.violet) + dot(30, 34, 3, C.water) + dot(16, 36, 2, C.fire) + dot(32, 15, 1.8, C.green) + hl('M14 14Q16 8 22 7L21 10Q17 11 16 16Z', 'rgba(255,255,255,.7)'));
+
+// ------------------------------------------------------------------ monster portraits: a creature glyph per kind, tinted
+export function monsterIcon(kind, color = '#8a93b8', seen = true) {
+  const body = seen ? color : '#0b0e1c', o = seen ? '' : ' stroke="#2a3360"';
+  const face = seen ? eyes(18, 30, 25, kind === 'boss' ? 3.4 : 3.8, O) + p('M18 33Q24 37 30 33', 'none', ' stroke-width="2.2"') : `<text x="24" y="33" text-anchor="middle" font-size="18" font-weight="900" fill="#3a4470" stroke="none" font-family="system-ui,sans-serif">?</text>`;
+  if (kind === 'boss') return wrap(p('M12 12L16 2L21 9L24 1L27 9L32 2L36 12Z', seen ? C.gold : body, o) + p('M5 30Q5 12 24 12Q43 12 43 30Q43 44 24 45Q5 44 5 30Z', body, o) + (seen ? hl('M10 22Q12 15 20 14L19 17Q14 18 13 24Z', 'rgba(255,255,255,.35)') + p('M13 21L20 24M35 21L28 24', 'none', ' stroke-width="2.6"') : '') + face);
+  if (kind === 'mini') return wrap(p('M9 18L5 4L17 13Z', seen ? '#f2e8d0' : body, o) + p('M39 18L43 4L31 13Z', seen ? '#f2e8d0' : body, o) + p('M6 32Q6 13 24 13Q42 13 42 32Q42 44 24 44Q6 44 6 32Z', body, o) + (seen ? hl('M11 24Q13 17 20 16L19 19Q15 20 14 26Z', 'rgba(255,255,255,.35)') : '') + face);
+  return wrap(p('M6 36Q6 14 24 12Q42 14 42 36Q42 42 36 42H12Q6 42 6 36Z', body, o) + (seen ? hl('M11 26Q13 18 20 16L19 19Q15 21 14 27Z', 'rgba(255,255,255,.35)') : '') + face);
+}
+
+// ------------------------------------------------------------------ helpers
+export function skillIcon(hero, slot) { const s = SKILL_ICONS[hero]; return (s && s[slot]) || ELEMENT_ICONS.none; }
+export function weaponIcon(hero) { return WEAPON_ICONS[hero] || WEAPON_ICONS.kael; }
+export function elemIcon(e) { return ELEMENT_ICONS[e] || ELEMENT_ICONS.none; }
+// pet icon by kind key ("pebble"), by a kind name ("Pebble the Stone Armadillo"), or by hero key
+export function petIcon(kind) {
+  if (!kind) return PET_EGG;
+  const k = String(kind).toLowerCase();
+  if (PET_ICONS[k]) return PET_ICONS[k];
+  if (HERO_PET[k]) return PET_ICONS[HERO_PET[k]];
+  for (const n in PET_ICONS) if (k.includes(n)) return PET_ICONS[n];
+  return PET_EGG;
+}
+// CSS url() for an icon string (for backgrounds and ::before)
+const urlCache = new Map();
+export function iconUrl(svgStr) {
+  let u = urlCache.get(svgStr);
+  if (!u) { u = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}")`; urlCache.set(svgStr, u); }
+  return u;
+}
