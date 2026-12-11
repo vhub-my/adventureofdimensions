@@ -103,7 +103,7 @@ const OPTS = [
   { k: 'num', t: 'Damage numbers', now: 'every', o: [['every', 'Every hit'], ['merged', 'Merged'], ['big', 'Big hits only'], ['off', 'Off']], p: 'Merged adds fast hits into one counting total beside the boss. Critical and power hits still pop big.' },
   { k: 'flash', t: 'Hit flash', now: 'full', o: [['full', 'Full body'], ['soft', 'Soft'], ['off', 'Off']], p: 'Soft is a short light glow, at most 3 a second, so the boss never turns into a white or pink blob.' },
   { k: 'tag', t: 'Name tag above boss', now: 'show', o: [['show', 'Show'], ['hide', 'Hide']], p: 'The bar at the top already shows the boss name and health.' },
-  { k: 'boss', t: 'Boss to test', o: [['gummy', 'Gummy giant'], ['crab', 'Rock crab'], ['ray', 'Sky ray']], p: 'Tall, wide and flying bosses frame differently.' },
+  { k: 'boss', t: 'Boss to test', o: [['gummy', 'Gummy giant'], ['crab', 'Rock crab'], ['ray', 'Sky ray'], ['neck', 'Tower longneck']], p: 'Tall, wide, flying and very tall bosses frame differently. Try the longneck with the close camera.' },
   { k: 'auto', t: 'Auto attack', o: [['off', 'Off'], ['on', 'On']], p: 'Keeps swinging while in reach, so you can just watch.' },
 ];
 const PRESET = { today: { cam: 'close', num: 'every', flash: 'full', tag: 'show' }, new: { cam: 'far', num: 'merged', flash: 'soft', tag: 'hide' } };
@@ -173,6 +173,14 @@ const BOSSES = {
     box(0.4, 0.4, 0.4, 0x101010, -0.6, 2.9, 1.2, g); box(0.4, 0.4, 0.4, 0x101010, 0.6, 2.9, 1.2, g);
     for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 2.0, 1.6, 1.2); g.add(a); box(0.6, 0.6, 1.6, 0xd8743a, 0, 0, 0.6, a); box(1.4, 1.0, 1.2, 0xe88a4a, 0, 0.1, 1.7, a); b.arms.push(a); }
   } },
+  neck: { name: 'Skyneck, the Tower Longneck', h: 9.5, r: 2.2, fly: 0, make(g, b) {
+    for (const [x, z] of [[-0.9, -1.2], [0.9, -1.2], [-0.9, 1.2], [0.9, 1.2]]) box(0.8, 2.2, 0.8, 0x6a9a4a, x, 1.1, z, g);
+    box(2.6, 1.8, 3.8, 0x8ac060, 0, 2.9, 0, g); box(1.8, 0.4, 3.0, 0xd8e8a0, 0, 2.0, 0, g); box(0.5, 0.5, 2.6, 0x6a9a4a, 0, 2.6, -2.8, g);
+    const n = new THREE.Group(); n.position.set(0, 3.4, 1.4); g.add(n);
+    for (let i = 0; i < 6; i++) box(0.8 - i * 0.04, 1.0, 0.8 - i * 0.04, i % 2 ? 0x7ab056 : 0x8ac060, 0, 0.5 + i * 0.95, 0.12 * i, n);
+    box(1.0, 0.8, 1.5, 0x8ac060, 0, 6.1, 1.2, n); box(0.2, 0.24, 0.1, 0x101010, -0.3, 6.25, 1.96, n); box(0.2, 0.24, 0.1, 0x101010, 0.3, 6.25, 1.96, n);
+    b.anim = (wind, slam, t) => { n.rotation.x = -0.45 * wind + 0.7 * slam + Math.sin(t * 1.3) * 0.04; };
+  } },
   ray: { name: 'Skyray, the Storm Glider', h: 1.4, r: 2.4, fly: 3.2, make(g, b) {
     box(1.6, 0.6, 3.0, 0x3a7ad8, 0, 0.5, 0, g); box(1.2, 0.3, 2.2, 0xd8e8ff, 0, 0.2, 0.2, g);
     box(0.3, 0.3, 0.1, 0xffffff, -0.4, 0.7, 1.5, g); box(0.3, 0.3, 0.1, 0xffffff, 0.4, 0.7, 1.5, g);
@@ -182,7 +190,7 @@ const BOSSES = {
 };
 function makeBoss() {
   if (boss.g) scene.remove(boss.g);
-  const d = BOSSES[S.boss], g = new THREE.Group(); boss.arms = []; d.make(g, boss);
+  const d = BOSSES[S.boss], g = new THREE.Group(); boss.arms = []; boss.anim = null; d.make(g, boss);
   Object.assign(boss, { g, h: d.h, r: d.r, fly: d.fly, name: d.name, hp: boss.max, st: 'idle', t: 2.5, flash: 0 });
   boss.pos.set(0, 0, 0); scene.add(g); boss.mats = []; g.traverse((o) => o.material && boss.mats.push(o));
   $('bName').textContent = 'Stage 1 · ' + d.name.split(',')[0]; $('tagN').textContent = d.name.split(',')[0] + ' · Lv 19';
@@ -259,7 +267,7 @@ $('joy').addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) mo
 function moveJoy(e) { let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const l = Math.hypot(dx, dy), m = 40; if (l > m) { dx *= m / l; dy *= m / l; } joy.x = dx / m; joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
 
 // ---------------------------------------------------------------- loop
-const camPos = V(0, 4, 12), camLook = V(0, 2, 0); let camK = 0;
+const camPos = V(0, 4, 12), camLook = V(0, 2, 0); let camK = 0, aimP = -0.15;
 const tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), tA = V(0, 0, 0), tB = V(0, 0, 0), lA = V(0, 0, 0), lB = V(0, 0, 0);
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 const ro = new ResizeObserver(resize); ro.observe(stage);
@@ -300,6 +308,7 @@ function frame(now) {
   } else if (boss.st === 'slam' && boss.t <= 0) { boss.st = 'idle'; boss.t = 2.6 + Math.random() * 1.6; }
   hero.hp = Math.min(1, hero.hp + dt * 0.03);
   const wind = boss.st === 'wind' ? 1 - boss.t / 1.1 : 0, slam = boss.st === 'slam' ? boss.t / 0.35 : 0;
+  if (boss.anim) boss.anim(wind, slam, time);
   boss.arms.forEach((a, i) => {
     if (S.boss === 'ray') a.rotation.z = (i ? -1 : 1) * (Math.sin(time * 3) * 0.25 + wind * 0.7 - slam * 0.5);
     else a.rotation.x = -2.6 * wind + slam * 0.8 + Math.sin(time * 2 + i) * 0.08;
@@ -319,10 +328,14 @@ function frame(now) {
   for (const s of sparks) { if (s.l <= 0) continue; s.l -= dt; s.v.y -= 14 * dt; s.m.position.addScaledVector(s.v, dt); if (s.l <= 0) s.m.position.y = -9; }
   // camera: lock on behind the hero, facing the boss
   const rx = fz, rz = -fx; // right of the hero's view
-  tA.set(hero.pos.x - rx * 0.55, hero.pos.y + 1.75, hero.pos.z - rz * 0.55);
-  lA.set(tA.x + fx * 10, tA.y + 0.4, tA.z + fz * 10);
-  tA.x -= fx * 4.6; tA.z -= fz * 4.6; tA.y += 0.35;
-  const D = Math.min(10, Math.max(7, 4 + boss.h * 0.7 + boss.r * 0.6));
+  // today's game: the camera orbits behind the hero and tilts to aim at the middle of the monster, so a tall boss
+  // close up tilts it up, which swings the camera down near the floor, looking up
+  { const hd = Math.max(0.5, al), dy = boss.fly + boss.h * 0.5 - 1.6, want = Math.max(-0.65, Math.min(0.4, Math.atan2(dy, hd) * 0.7 - 0.16));
+    aimP += (want - aimP) * Math.min(1, dt * 2); }
+  { const cp = Math.cos(aimP), wy = Math.sin(aimP), cx = hero.pos.x - rx * 0.55, cy = hero.pos.y + 1.75, cz = hero.pos.z - rz * 0.55;
+    tA.set(cx - fx * cp * 4.6, cy - wy * 4.6, cz - fz * cp * 4.6); lA.set(cx + fx * cp * 10, cy + wy * 10, cz + fz * cp * 10); }
+  // proposed: pull back by the boss's size, always above the hero's head, looking slightly down past the hero at the boss
+  const D = Math.min(14, Math.max(7, 4 + boss.h * 0.75 + boss.r * 0.6));
   tB.set(hero.pos.x - fx * D - rx * 1.1, hero.pos.y + 2 + D * 0.3 + boss.fly * 0.4, hero.pos.z - fz * D - rz * 1.1);
   lB.set(hero.pos.x + (boss.pos.x - hero.pos.x) * 0.55, 1.2 + (boss.fly + boss.h * 0.5 - 1.2) * 0.6, hero.pos.z + (boss.pos.z - hero.pos.z) * 0.55);
   camK += ((S.cam === 'far' ? 1 : 0) - camK) * Math.min(1, dt * 2.2);
