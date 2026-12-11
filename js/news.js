@@ -14,6 +14,13 @@ export const CHANGELOG = [
       'Story quests give extra XP if you fall behind, rewards give potions that fit your level, and many fixes to hints and the Guide.',
       'Your progress is safer: a daily backup of every hero, and an old phone left open can no longer overwrite newer progress.',
       'The Bag and other windows no longer flash when you tap an item.',
+      'Sound effects for every hero, attack, skill, power attack and boss. Set the volume in Menu, Settings, Sound effects.',
+      'Hits feel stronger: your blow lands when the weapon reaches the monster, which flinches, flashes and gets knocked back, with sparks.',
+      'Damage numbers above monsters, with big gold CRITICAL hits.',
+      'Help a friend: in a party, tap your quest box and then Help to follow a friend\'s earlier quest. Beating a story boss together counts for everyone nearby.',
+      'Bosses stay in their own area and no longer get stuck in the hills.',
+      'Messages now show at the edge of the screen instead of the middle.',
+      'When a new version comes out, an Update button appears in your game. Tap it to save and update.',
     ],
   },
   {
