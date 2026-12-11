@@ -4,7 +4,7 @@ import {
   HEROES, ITEMS, ELEMENTS, ELEM_ORDER, MASTERY_XP, PASSIVES, MAX_RANK, rankCost, passiveCost, BAG_SIZE, STASH_SIZE, MAX_ENH, ENH_STEP, SELL_RATE,
   ENH_ORE, SHOP_EXTRA, ZONE_INFO, AVATARS, FEARS, SIDE, STAT_LABEL, STAT_UNIT, MAX_LEVEL, xpNeed, zoneLevel,
   CHAPTER, STORY, spForLevel, rankLevel, MASTERY_PER, PARTY_QUESTS, TIER_COUNT,
-  COMPANIONS, HERO_PET, PET_NAMES, PET_MAX, petNeed, petStage,
+  COMPANIONS, HERO_PET, PET_NAMES, PET_MAX, petNeed, petStage, GRADES, gradeFor, healId, BREWS,
 } from './data.js';
 
 const ok = (msg = '') => ({ ok: true, msg });
@@ -81,7 +81,14 @@ export function statLines(s) {
   group(s.res, (n, v) => `-${Math.round(v * 100)}% damage from ${n === 'all elements' ? 'all elements' : n}`);
   return out;
 }
-export function useText(it) {
+// how well a graded potion works for this hero: full strength up to its level, weaker for much stronger heroes
+export function potency(P, it) { return it && it.lvl && P ? Math.max(0.2, Math.min(1, (it.lvl + 15) / (P.level + 15))) : 1; }
+export function useText(it, P) {
+  if (it.type === 'consumable' && it.lvl && P) {
+    if (P.level < it.lvl) return `Needs level ${it.lvl}.`;
+    const f = potency(P, it); if (f < 0.98) return `Made for level ${it.lvl}: only ${Math.round(f * 100)}% as strong for you. Look for a stronger grade.`;
+    return it.lvl > 1 ? `Made for level ${it.lvl}+: full strength for you.` : '';
+  }
   if (it.type === 'seed') return 'Plant it in a farm plot in Valley Village.';
   if (it.type === 'mount') return 'Use to learn this mount.';
   return '';
@@ -137,7 +144,7 @@ export function discard(P, bagIdx) { if (!P.bag[bagIdx]) return no('Nothing ther
 // the best potion in the bag (used by the quick HEAL button): prefers the smallest one that fully heals the missing health
 export function bestPotion(P, missingFrac) {
   let best = -1, bestScore = 1e9;
-  P.bag.forEach((e, i) => { const it = itemOf(e); if (!it || !it.potion) return; const h = it.use.heal, score = h >= missingFrac ? h - missingFrac : 10 + missingFrac - h; if (score < bestScore) { bestScore = score; best = i; } });
+  P.bag.forEach((e, i) => { const it = itemOf(e); if (!it || !it.potion || (it.lvl || 0) > P.level) return; const h = it.use.heal * potency(P, it), score = h >= missingFrac ? h - missingFrac : 10 + missingFrac - h; if (score < bestScore) { bestScore = score; best = i; } });
   return best;
 }
 export const potionCount = (P) => P.bag.reduce((n, e) => n + (e && ITEMS[e.id].potion ? e.n : 0), 0);
@@ -151,10 +158,16 @@ export function shopStock(P, zone, progress = 0) {
   const t = zone === 0 ? clamp(progress, 0, TIER_COUNT - 1) : CHAPTER[zone], out = [];
   const gear = (k) => { out.push(`w_${P.hero}_${k}`, `a_${k}_m`, `a_${k}_g`); };
   if (zone === 0) { gear(0); if (t > 0) gear(t); } else gear(t);
+  // potions: the city shop brews for the hero's own level, every other merchant for its dimension's monsters
+  const L = zone === 0 ? P.level : zoneLevel(zone), g = gradeFor(L);
+  out.push(healId(L)); if (g > 0) out.push(healId(GRADES[g - 1].lvl));
+  const fams = ['mend', 'might', 'iron', 'swift', 'flask', ...SPECIALTY[zone % SPECIALTY.length]];
+  for (const f of fams) if (BREWS[f]) out.push(`${f}_${g + 1}`);
+  if (CHAPTER[zone] >= 4 || (zone === 0 && P.level >= 50)) out.push('phoenix');
   for (const id of SHOP_EXTRA[zone] || []) out.push(id);
-  if (zone === 0 && t >= 2) out.push('potion_m'); if (zone === 0 && t >= 5) out.push('potion_l', 'elixir_atk', 'elixir_guard');
   return [...new Set(out)];
 }
+const SPECIALTY = [['scholar', 'lucky'], ['keen', 'focus'], ['blood', 'rune'], ['focus', 'scholar'], ['keen', 'blood'], ['rune', 'lucky']];
 export function buy(P, id, n = 1) {
   const it = ITEMS[id]; if (!it) return no('Unknown item.');
   if (it.type === 'mount' && P.mounts.includes(it.mount)) return no('You already own that mount.');
@@ -190,7 +203,7 @@ export function masteryLevel(P, e) { const x = P.mastery[e] || 0; let l = 0; whi
 // a kill made with element e; returns the new mastery level when it rises, else 0
 export function addMastery(P, e) { if (!ELEMENTS[e]) return 0; const a = masteryLevel(P, e); P.mastery[e] = (P.mastery[e] || 0) + 1; const b = masteryLevel(P, e); return b > a ? b : 0; }
 export function buffValue(P, k) { let v = 0; for (const b of P.buffs) if (b.k === k && b.t > 0) v = Math.max(v, b.v); return v; }
-export function addBuff(P, k, v, t) { const b = P.buffs.find((x) => x.k === k); if (!b) P.buffs.push({ k, v, t }); else if (v > b.v) { b.v = v; b.t = t; } else if (v === b.v) b.t = Math.max(b.t, t); }
+export function addBuff(P, k, v, t) { const b = P.buffs.find((x) => x.k === k); if (!b) P.buffs.push({ k, v, t, d: t }); else if (v > b.v) { b.v = v; b.t = t; b.d = t; } else if (v >= b.v * 0.999) { b.t = Math.max(b.t, t); b.d = Math.max(b.d || 0, b.t); } }
 export function tickBuffs(P, dt) { let ch = false; for (let i = P.buffs.length - 1; i >= 0; i--) { P.buffs[i].t -= dt; if (P.buffs[i].t <= 0) { P.buffs.splice(i, 1); ch = true; } } return ch; }
 export function calcStats(P) {
   const h = HEROES[P.hero], g = { atk: 0, hp: 0, def: 0, crit: 0, speed: 0, cdr: 0, lifesteal: 0, xp: 0, coin: 0, regen: 0 };
@@ -201,9 +214,11 @@ export function calcStats(P) {
     for (const e in s.res || {}) res[e] += s.res[e];
     for (const e in s.elemDmg || {}) elemDmg[e] += s.elemDmg[e];
   }
+  g.crit += buffValue(P, 'crit'); g.cdr += buffValue(P, 'cdr') * 100; g.lifesteal += buffValue(P, 'lifesteal') * 100;
   const pa = petAura(P); for (const k in pa) if (k in g) g[k] += pa[k];
   const aw = isAwakened(P), awM = aw ? 1.1 : 1;
-  for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * MASTERY_PER + (aw ? 0.1 : 0); res[e] = Math.min(0.6, res[e]); }
+  const be = buffValue(P, 'elem');
+  for (const e of ELEM_ORDER) { elemDmg[e] += masteryLevel(P, e) * MASTERY_PER + (aw ? 0.1 : 0) + be; res[e] = Math.min(0.6, res[e]); }
   const w = itemOf(P.equip.weapon), a = itemOf(P.equip.armor);
   const maxHp = Math.round((80 + 14 * (P.level - 1) + g.hp) * h.hp * (1 + P.passives.vit * PASSIVES.vit.per) * awM);
   return {
@@ -212,8 +227,8 @@ export function calcStats(P) {
     def: g.def + (h.def || 0),
     crit: 8 + g.crit + P.passives.focus * PASSIVES.focus.per,              // percent
     speed: 1 + g.speed / 100 + buffValue(P, 'speed'),                      // multiplier
-    cdr: Math.min(50, g.cdr + P.passives.haste * PASSIVES.haste.per) / 100, // 0..0.5
-    lifesteal: g.lifesteal / 100, xp: g.xp + buffValue(P, 'xp'), coin: g.coin,
+    cdr: Math.min(60, g.cdr + P.passives.haste * PASSIVES.haste.per) / 100, // 0..0.5
+    lifesteal: g.lifesteal / 100, xp: g.xp + buffValue(P, 'xp'), coin: g.coin + buffValue(P, 'coin'),
     regen: g.regen + buffValue(P, 'regen') * maxHp,                        // health per second
     guard: buffValue(P, 'guard'),                                           // 0..0.9 damage reduction
     res, elemDmg, awakened: aw,
@@ -345,23 +360,27 @@ export function mobStats(L, def = {}, kind = 'mob') {
   if (kind === 'totem') { hp *= 3; dmg *= 0.6; xp *= 2; coins = 0; spd = 0; }
   return { hp: Math.round(hp), dmg, xp: Math.round(xp), coins: Math.round(coins), spd: Math.max(1.2, spd) };
 }
-const potFor = (t) => (t < 2 ? 'potion_s' : t < 5 ? 'potion_m' : 'potion_l');
+const BREW_DROP = ['mend', 'might', 'iron', 'swift', 'focus', 'keen', 'blood', 'rune', 'scholar', 'lucky', 'flask'];
+const brewDrop = (zone, rnd) => `${BREW_DROP[Math.floor(rnd() * BREW_DROP.length)]}_${gradeFor(zoneLevel(zone)) + 1}`;
 // loot for the player from one kill: [{id, n}] (coins are separate, see mobStats)
 export function rollDrops(P, def, zone, kind = 'mob', rnd = Math.random) {
-  const out = [], t = CHAPTER[zone] ?? 0, pot = potFor(t);
+  const out = [], t = CHAPTER[zone] ?? 0, pot = healId(zoneLevel(zone));
   if (def.drop && rnd() < (kind === 'mob' ? 0.45 : 1)) out.push({ id: def.drop, n: kind === 'mob' ? 1 : 3 });
   if (kind === 'mob') {
     if (rnd() < 0.05) out.push({ id: pot, n: 1 });
+    if (rnd() < 0.04) out.push({ id: brewDrop(zone, rnd), n: 1 });
     if (rnd() < 0.03) out.push({ id: ENH_ORE[t], n: 1 });
     if (rnd() < 0.02) out.push({ id: rnd() < 0.5 ? `w_${P.hero}_${t}` : `a_${t}_${rnd() < 0.5 ? 'm' : 'g'}`, n: 1 });
   } else if (kind === 'mini' || kind === 'avatar') {
-    out.push({ id: 'm_trophy', n: 1 }, { id: pot, n: 2 }, { id: ENH_ORE[t], n: 3 });
+    out.push({ id: 'm_trophy', n: 1 }, { id: pot, n: 2 }, { id: ENH_ORE[t], n: 3 }, { id: brewDrop(zone, rnd), n: 1 });
     if (rnd() < 0.35) out.push({ id: rnd() < 0.5 ? `w_${P.hero}_${t}` : `a_${t}_${HEROES[P.hero].gear}`, n: 1 });
   } else if (kind === 'titan') {
-    out.push({ id: pot, n: 3 }, { id: ENH_ORE[t], n: 6 }, { id: 'm_trophy', n: 1 });
+    out.push({ id: pot, n: 3 }, { id: ENH_ORE[t], n: 6 }, { id: 'm_trophy', n: 1 }, { id: brewDrop(zone, rnd), n: 2 }, { id: brewDrop(zone, rnd), n: 2 });
+    if (rnd() < 0.3) out.push({ id: 'phoenix', n: 1 });
     if (rnd() < 0.35) out.push({ id: `w_${P.hero}_${t}g`, n: 1 });
   } else if (kind === 'boss') {
-    out.push({ id: pot, n: 3 }, { id: ENH_ORE[t], n: 5 });
+    out.push({ id: pot, n: 3 }, { id: ENH_ORE[t], n: 5 }, { id: brewDrop(zone, rnd), n: 2 });
+    if (rnd() < 0.15) out.push({ id: 'phoenix', n: 1 });
     if (rnd() < 0.25) out.push({ id: `w_${P.hero}_${t}g`, n: 1 });
   } else if (kind === 'totem') {
     if (rnd() < 0.5) out.push({ id: ENH_ORE[t], n: 1 });
@@ -369,25 +388,25 @@ export function rollDrops(P, def, zone, kind = 'mob', rnd = Math.random) {
   return out;
 }
 export function chestLoot(P, zone, rnd = Math.random) {
-  const t = CHAPTER[zone] ?? 0, items = [potFor(t) + '*' + (1 + (rnd() < 0.4 ? 1 : 0))];
+  const t = CHAPTER[zone] ?? 0, items = [healId(zoneLevel(zone)) + '*' + (1 + (rnd() < 0.4 ? 1 : 0))];
   const r = rnd();
   if (r < 0.3) items.push(ENH_ORE[t] + '*' + (2 + Math.floor(rnd() * 3)));
   else if (r < 0.45) items.push(rnd() < 0.5 ? 'W:' + t : 'A:' + t);
-  else if (r < 0.55) items.push(['elixir_atk', 'elixir_guard', 'scroll_home', 'seed_starfruit', 'antidote*2'][Math.floor(rnd() * 5)]);
+  else if (r < 0.55) items.push([brewDrop(zone, rnd), brewDrop(zone, rnd) + '*2', 'scroll_home', 'seed_starfruit', 'antidote*2'][Math.floor(rnd() * 5)]);
   return { coins: 20 + 30 * t + Math.floor(rnd() * 12), xp: Math.round(xpNeed(zoneLevel(zone)) * 0.12), items };
 }
 // party treasures. full = first Storm Rift of the day in that dimension (later ones give a little less)
 export function riftLoot(P, zone, full = true, rnd = Math.random) {
-  const t = CHAPTER[zone] ?? 0, L = zoneLevel(zone), items = ['m_riftcore', ENH_ORE[t] + '*4', potFor(t) + '*2'];
+  const t = CHAPTER[zone] ?? 0, L = zoneLevel(zone), items = ['m_riftcore', ENH_ORE[t] + '*4', healId(L) + '*2', brewDrop(zone, rnd) + '*2'];
   if (full) {
     items.push(rnd() < 0.5 ? 'W:' + t : 'A:' + t);
-    const r = rnd(); items.push(r < 0.04 && P.level >= 70 ? 'acc_heart' : r < 0.18 && P.level >= 40 ? 'acc_rift' : r < 0.4 ? 'acc_storm' : 'elixir_atk*2');
+    const r = rnd(); items.push(r < 0.04 && P.level >= 70 ? 'acc_heart' : r < 0.18 && P.level >= 40 ? 'acc_rift' : r < 0.4 ? 'acc_storm' : brewDrop(zone, rnd) + '*3');
   }
   return { coins: Math.round((60 + 90 * t) * (full ? 1 : 0.4)), xp: Math.round(xpNeed(L + 5) * (full ? 0.6 : 0.25)), sp: full ? 1 : 0, items };
 }
 export function vaultLoot(P, zone, rnd = Math.random) {
   const t = CHAPTER[zone] ?? 0;
-  const items = [rnd() < 0.5 ? 'W:' + t : 'A:' + t, ENH_ORE[t] + '*5', potFor(t) + '*3'];
+  const items = [rnd() < 0.5 ? 'W:' + t : 'A:' + t, ENH_ORE[t] + '*5', healId(zoneLevel(zone)) + '*3', brewDrop(zone, rnd) + '*2'];
   if (rnd() < 0.5) items.push('acc_twin'); else items.push(['acc_fang', 'acc_boots', 'acc_tooth', 'acc_locket'][Math.floor(rnd() * 4)]);
   return { coins: 120 + 120 * t, xp: Math.round(xpNeed(zoneLevel(zone) + 3) * 0.5), sp: 1, items };
 }

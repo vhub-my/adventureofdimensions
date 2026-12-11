@@ -135,7 +135,7 @@ const dayKey = () => Math.floor((Date.now() / 1000 + dayOffset) / DAY_LEN);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 6, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
+    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -174,6 +174,8 @@ function applySave(s) {
     ended: !!s.ended, playTime: s.playTime || 0, yaw: s.yaw || 0 });
   P.pos.set(s.x, s.y, s.z);
   P.arena = s.arena && typeof s.arena === 'object' ? { w: s.arena.w | 0, l: s.arena.l | 0 } : { w: 0, l: 0 };
+  for (const k in effects) delete effects[k];
+  if (s.fx && typeof s.fx === 'object') for (const k in EFFECT_NAME) { const v = +s.fx[k]; if (v > 0 && v < 3600) { effects[k] = v; effTotal[k] = v; } }
   migrateSave(s); fogReset(s.fog);
   world.importEdits(s.edits);
 }
@@ -443,20 +445,27 @@ function useItem(i) {
   if (it.type === 'mount') { R.learnMount(P, it.mount); P.bag[i] = null; sfx.level(); return { ok: true, msg: `${it.name} learned! Press ${isTouch ? 'MOUNT' : 'H'} to ride.` }; }
   if (it.type === 'seed') return { ok: false, msg: 'Plant seeds in a farm plot in Valley Village.' };
   if (it.type !== 'consumable') return { ok: false, msg: 'That cannot be used.' };
-  const u = it.use;
+  if (it.lvl && P.level < it.lvl) return { ok: false, msg: `${it.name} needs level ${it.lvl}.` };
+  const u = it.use, f = R.potency(P, it), weak = f < 0.98 ? ` (only ${Math.round(f * 100)}% strength at your level)` : '';
   if (u.pet) { if (!P.pet) return { ok: false, msg: 'You have no Companion to feed yet.' }; if (P.pet.lvl >= D.PET_MAX) return { ok: false, msg: `${P.pet.name} is already at the highest level.` }; e.n--; if (e.n <= 0) P.bag[i] = null; if (pet) { pet.act = 1; fx.aura(pet.model, 'heal', 0x9fe0ff, 1); } petXp(D.petNeed(P.pet.lvl) * u.pet); pickSound('item'); return { ok: true, msg: `${P.pet.name} loved the ${it.name}!` }; }
   if (u.heal && !u.buff && P.hp >= P.maxHp) return { ok: false, msg: 'You are already at full health.' };
   if (u.home) { const w = homeSpot(); if (UI.isOpen()) UI.close(); flash(); teleport(w.x, w.y, w.z); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); }
   if (u.cure) { if (!(P.deb.poison > 0 || P.deb.burn > 0 || P.deb.slow > 0 || P.deb.root > 0) && !u.heal) return { ok: false, msg: 'Nothing to cure.' }; P.deb.poison = P.deb.burn = P.deb.slow = P.deb.root = 0; }
-  if (u.heal) heal(P.maxHp * u.heal);
+  if (u.blast) { // Thunder Flask: a thunderclap around the hero
+    let n = 0; for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < 7 + m.r && Math.abs(m.pos.y - P.pos.y) < 5) { hitMob(m, ST.atk * u.blast * f, dx / (d || 1) * 0.8, dz / (d || 1) * 0.8, { elem: P.elem, skill: true }); n++; } }
+    fx.ring(P.pos.x, P.pos.y, P.pos.z, 7, 0x9fe0ff); fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xffe066, 24, 6); shake = Math.max(shake, 0.4); sfx.boss();
+    e.n--; if (e.n <= 0) P.bag[i] = null;
+    return { ok: true, msg: n ? `Thunderclap! ${n} monster${n > 1 ? 's' : ''} hit${weak}.` : 'Thunderclap! (no monsters were close enough)' };
+  }
+  if (u.heal) heal(P.maxHp * u.heal * f);
   if (u.effect) {
     addEffect(u.effect, u.dur); e.n--; if (e.n <= 0) P.bag[i] = null; sfx.level();
-    const how = u.effect === 'fly' ? (isTouch ? 'Hold JUMP to rise, DOWN to sink.' : 'Hold SPACE to rise, SHIFT to sink.') : u.effect === 'breath' ? 'Breathe underwater: no air needed.' : 'Heat and lava cannot burn you.';
+    const how = u.effect === 'phoenix' ? 'If you are defeated, you rise again once.' : u.effect === 'fly' ? (isTouch ? 'Hold JUMP to rise, DOWN to sink.' : 'Hold SPACE to rise, SHIFT to sink.') : u.effect === 'breath' ? 'Breathe underwater: no air needed.' : 'Heat and lava cannot burn you.';
     return { ok: true, msg: `${it.name}: ${EFFECT_NAME[u.effect]} for ${Math.round(effects[u.effect])} s. ${how}` };
   }
-  if (u.buff) { for (const k of ['atk', 'guard', 'speed', 'regen', 'xp']) if (u.buff[k]) R.addBuff(P, k, u.buff[k], u.buff.dur); recalc(); fx.aura(P.model, 'buff', 0xffd75e, 1.5); }
+  if (u.buff) { for (const k in u.buff) if (k !== 'dur' && u.buff[k]) R.addBuff(P, k, u.buff[k] * f, u.buff.dur); recalc(); }
   e.n--; if (e.n <= 0) P.bag[i] = null; sfx.coin();
-  return { ok: true, msg: `Used ${it.name}.` };
+  return { ok: true, msg: `Used ${it.name}${weak}.` };
 }
 const wayById = (id) => world.waystones.find((w) => w.id === id) || world.waystones[0];
 // where you wake: your own home in the city, or the last inn you paid to sleep in
@@ -491,9 +500,9 @@ function underView() {
 // The Sunken Abyss, the Sky Isles and the Magma Heart (world.special) can only be reached and survived with these.
 // Effects run on a timer; air runs out underwater (surface or find a bubble vent), heat builds up in the Magma Heart.
 const AIR_MAX = 15, HEAT_FILL = 12, FEATHER_T = 6;
-const EFFECT_ITEM = { breath: 'potion_breath', fly: 'potion_fly', heat: 'potion_heat' };
-const EFFECT_NAME = { breath: 'Water breathing', fly: 'Flying', heat: 'Heat ward' };
-const EFFECT_COL = { breath: 0x4cc0ff, fly: 0xe8f6ff, heat: 0xff7a3c };
+const EFFECT_ITEM = { breath: 'potion_breath', fly: 'potion_fly', heat: 'potion_heat', phoenix: 'phoenix' };
+const EFFECT_NAME = { breath: 'Water breathing', fly: 'Flying', heat: 'Heat ward', phoenix: 'Phoenix blessing' };
+const EFFECT_COL = { breath: 0x4cc0ff, fly: 0xe8f6ff, heat: 0xff7a3c, phoenix: 0xff9a3c };
 const QUICK_ITEMS = ['potion_breath', 'potion_fly', 'potion_heat'];
 const effects = {}, effTotal = {};
 const SURV = { air: AIR_MAX, heat: 0, hurtT: 0, feather: 0, down: false, under: false, hot: false, vent: false, said: {} };
@@ -513,7 +522,8 @@ function addEffect(k, dur) {
 function effectEnded(k) {
   if (k === 'fly') { SURV.feather = FEATHER_T; toast('Your flight is over. You float gently down…', '#cfe8ff'); }
   else if (k === 'breath') toast(SURV.under ? 'Water breathing is over: swim up for air!' : 'Water breathing has worn off.', '#ff9080');
-  else toast(SURV.hot ? 'Heat ward is over: get out of the heat!' : 'Heat ward has worn off.', '#ff9080');
+  else if (k === 'heat') toast(SURV.hot ? 'Heat ward is over: get out of the heat!' : 'Heat ward has worn off.', '#ff9080');
+  else if (k === 'phoenix') toast('The Phoenix blessing has faded.', '#ffd75e');
   sfx.error();
 }
 // harm from the surroundings (drowning, heat): armour does not help
@@ -586,6 +596,11 @@ function hurtPlayer(d, src, me, st) {
 }
 function downPlayer() {
   if (arenaFight()) { arenaKO(); return; }
+  if (hasFx('phoenix')) { // Phoenix Feather: rise again at once
+    delete effects.phoenix; P.hp = Math.round(P.maxHp * 0.5); P.safeT = 3; resetSurvival();
+    fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.6, 0xff9a3c, 26); fx.ring(P.pos.x, P.pos.y, P.pos.z, 5, 0xffd75e); sfx.level();
+    banner('Phoenix Feather!', 'You rise again'); return;
+  }
   P.hp = 0; P.down = true; P.revive = 0; P.spin = null; closeModal(); P.counts.deaths++; stinger('death');
   P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
   const friends = [...others.values()].some((o) => !o.down && isMate(o));
@@ -2558,7 +2573,7 @@ const hudCache = {};
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; const e = $(id); if (e) e.textContent = v; } }
 function setHtml(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; const e = $(id); if (e) e.innerHTML = v; } }
 function setCls(el, c, on) { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); }
-const BUFF_NAME = { atk: 'ATK', guard: 'GUARD', speed: 'SPEED', regen: 'REGEN', xp: 'XP' };
+const BUFF_NAME = { atk: 'ATK', guard: 'GUARD', speed: 'SPEED', regen: 'MEND', xp: 'XP', cdr: 'FOCUS', crit: 'CRIT', lifesteal: 'LIFE', elem: 'RUNE', coin: 'LUCK' };
 const skEls = [0, 1, 2, 3].map((i) => { const el = $('sk' + i); return el ? { el, nm: el.querySelector('.nm'), cd: el.querySelector('.cd'), key: el.querySelector('.key') } : null; });
 function updateHud() {
   show('bSkipTut', !!account.test && !trainingDone());
@@ -3004,6 +3019,7 @@ function openGM() {
     { label: 'Pass all four temple trials', desc: 'Learn every element and Awaken', btn: 'Pass', fn: () => { for (const e of ELEM_ORDER) R.passTrial(P, e); done('All elements learned'); } },
     { label: 'Coins +5000', btn: '+5000', fn: () => { P.coins += 5000; done('+5000 coins'); } },
     { label: 'Large potions ×10', btn: 'Give', fn: () => { R.addItem(P, 'potion_l', 10); done('10 large potions'); } },
+    { label: 'Every brew for my level ×3', desc: 'Healing, Mending, Might, Ironskin, Swiftness, Focus, Keen Eye, Lifeblood, Rune Oil, Scholar, Lucky, Thunder Flask, Phoenix', btn: 'Give', fn: () => { R.addItem(P, D.healId(P.level), 3); for (const k in D.BREWS) R.addItem(P, D.brewId(k, P.level), 3); R.addItem(P, 'phoenix', 1); done('Brews added'); } },
     { label: 'Survival potions ×5 each', desc: 'Bubble Brew, Cloudwalk Draught and Ember Ward Tonic', btn: 'Give', fn: () => { for (const id of QUICK_ITEMS) R.addItem(P, id, 5); done('Survival potions added'); } },
     ...['abyss', 'sky', 'magma'].filter((k) => world.special && world.special[k]).map((k) => {
       const a = world.special[k], p = k === 'sky' ? a.launch : a.entrance || [a.x, a.y || SEA, a.z];

@@ -102,6 +102,7 @@ function shade(c, f) { // f > 0 towards white, f < 0 towards black
 function iconSpec(id) {
   if (ICON[id]) { const [spr, a, x, pal] = ICON[id]; return { spr, a, x, pal }; }
   const it = D.ITEMS && D.ITEMS[id]; if (!it) return { spr: 'unknown', a: '#8a93b8' };
+  if (it.icon) { const [spr, a, x, pal] = it.icon; return { spr, a, x, pal, glow: it.grade >= 3 ? ((D.RARITY || [])[it.rarity] || {}).css || null : null }; }
   const tcol = (D.TIER_COLORS || [])[it.tier || 0], tc = hex(tcol == null ? 0xc8d0dc : tcol);
   if (it.type === 'weapon') { const ze = (D.ZONE_ELEM || [])[it.tier]; return { spr: HERO_SPR[it.hero] || 'blade', a: tc, glow: it.guardian ? ((D.ELEMENTS[ze] || {}).css || '#d9a0ff') : null }; }
   if (it.type === 'armor') return { spr: it.style === 'g' ? 'garb' : 'mail', a: tc, x: it.style === 'g' ? shade(tc, -0.45) : '#f2c230' };
@@ -119,6 +120,10 @@ function iconMaster(id) {
     const im = g.getImageData(0, 0, 16, 16), d = im.data, solid = (px, py) => px >= 0 && py >= 0 && px < 16 && py < 16 && d[(py * 16 + px) * 4 + 3] > 200, edge = [];
     for (let py = 0; py < 16; py++) for (let px = 0; px < 16; px++) if (!solid(px, py) && (solid(px - 1, py) || solid(px + 1, py) || solid(px, py - 1) || solid(px, py + 1))) edge.push([px, py]);
     g.fillStyle = sp.glow; g.globalAlpha = 0.9; for (const [px, py] of edge) g.fillRect(px, py, 1, 1); g.globalAlpha = 1;
+  }
+  const it = D.ITEMS && D.ITEMS[id];
+  if (it && it.grade != null) { // potion grade: 1 to 5 little gold pips down the right edge
+    for (let i = 0; i <= it.grade; i++) { g.fillStyle = '#10131f'; g.fillRect(14, 13 - i * 3, 2, 3); g.fillStyle = '#ffd75e'; g.fillRect(14, 14 - i * 3, 2, 2); }
   }
   iconCache.set(id, c); return c;
 }
@@ -257,7 +262,7 @@ export function initUI(G) {
       }
     }
     if (it.desc) card.append(el('div', 'desc', it.desc));
-    const ut = rpg.useText ? rpg.useText(it) : ''; if (ut && it.type !== 'mount') card.append(el('div', 'note', ut));
+    const ut = rpg.useText ? rpg.useText(it, G.P) : ''; if (ut && it.type !== 'mount') card.append(el('div', 'note', ut));
     if (o.price === 'buy') card.append(add(el('div', 'note'), 'Price: ', el('span', 'price', it.price)));
     else if (o.price !== 'none') card.append(add(el('div', 'note'), 'Merchants pay ', el('span', 'price', rpg.sellPrice(entry)), entry.n > 1 ? ' each' : ''));
     return card;

@@ -232,12 +232,16 @@ acc('acc_rift', 'Riftwalker Band', 3, 1800, { speed: 10, lifesteal: 4, xp: 10 },
 acc('acc_heart', 'Heart of the Storm', 4, 4000, { elemDmg: ALL4(0.15), hp: 300, atk: 30 }, 'The core of a Rift Horror. Only the bravest parties ever see one.', 70);
 acc('acc_twin', 'Twin Seal Signet', 3, 1600, { crit: 8, def: 8, coin: 15 }, 'Opens doors meant for two. Found in Twin Seal vaults.', 20);
 // --- consumables, food, seeds, materials, mounts
-item('potion_s', { type: 'consumable', name: 'Small Potion', price: 14, use: { heal: 0.35 }, potion: true, desc: 'Restores 35% health.' });
-item('potion_m', { type: 'consumable', name: 'Potion', price: 34, rarity: 1, use: { heal: 0.6 }, potion: true, desc: 'Restores 60% health.' });
-item('potion_l', { type: 'consumable', name: 'Grand Potion', price: 80, rarity: 2, use: { heal: 1 }, potion: true, desc: 'Restores all health.' });
+// healing potions come in five grades. A grade made for a lower level works less well on a stronger hero
+// (rpg.potency): drink the potion that matches your level.
+item('potion_s', { type: 'consumable', name: 'Small Potion', price: 14, lvl: 1, use: { heal: 0.35 }, potion: true, desc: 'Restores 35% health.' });
+item('potion_m', { type: 'consumable', name: 'Potion', price: 34, rarity: 1, lvl: 20, use: { heal: 0.5 }, potion: true, desc: 'Restores 50% health.' });
+item('potion_l', { type: 'consumable', name: 'Grand Potion', price: 80, rarity: 2, lvl: 40, use: { heal: 0.65 }, potion: true, desc: 'Restores 65% health.' });
+item('potion_xl', { type: 'consumable', name: 'Superior Potion', price: 170, rarity: 2, lvl: 60, use: { heal: 0.8 }, potion: true, icon: ['potL', '#4cc0ff', '#bfe8ff'], desc: 'Restores 80% health.' });
+item('potion_xxl', { type: 'consumable', name: 'Legendary Potion', price: 320, rarity: 3, lvl: 80, use: { heal: 1 }, potion: true, icon: ['potL', '#ffd75e', '#ffffff'], desc: 'Restores all health.' });
 item('antidote', { type: 'consumable', name: 'Antidote', price: 20, use: { cure: true, heal: 0.1 }, desc: 'Cures poison, burns, slows and roots.' });
-item('elixir_atk', { type: 'consumable', name: 'Elixir of Might', price: 60, rarity: 1, use: { buff: { atk: 0.25, dur: 90 } }, desc: '+25% attack for 90 seconds.' });
-item('elixir_guard', { type: 'consumable', name: 'Elixir of Stone', price: 60, rarity: 1, use: { buff: { guard: 0.3, dur: 90 } }, desc: 'Take 30% less damage for 90 seconds.' });
+item('elixir_atk', { type: 'consumable', name: 'Elixir of Might', price: 60, rarity: 1, lvl: 20, use: { buff: { atk: 0.25, dur: 90 } }, desc: '+25% attack for 90 seconds.' });
+item('elixir_guard', { type: 'consumable', name: 'Elixir of Stone', price: 60, rarity: 1, lvl: 20, use: { buff: { guard: 0.3, dur: 90 } }, desc: 'Take 30% less damage for 90 seconds.' });
 item('scroll_home', { type: 'consumable', name: 'Waystone Scroll', price: 40, rarity: 1, use: { home: true }, desc: 'Whisks you to the last waystone you rested at.' });
 item('carrot', { type: 'consumable', name: 'Carrot', price: 6, use: { heal: 0.15 }, desc: 'Crunchy. Restores 15% health.' });
 item('pumpkin', { type: 'consumable', name: 'Pumpkin Pie', price: 18, use: { heal: 0.3, buff: { regen: 0.02, dur: 30 } }, desc: 'Restores 30% health and mends you for a while.' });
@@ -245,6 +249,39 @@ item('pumpkin', { type: 'consumable', name: 'Pumpkin Pie', price: 18, use: { hea
 item('potion_breath', { type: 'consumable', name: 'Bubble Brew', price: 45, rarity: 1, use: { effect: 'breath', dur: 120 }, desc: 'Breathe underwater for 2 minutes. Sold at Port Coral.' });
 item('potion_fly', { type: 'consumable', name: 'Cloudwalk Draught', price: 70, rarity: 1, use: { effect: 'fly', dur: 60 }, desc: 'Fly for 1 minute: hold JUMP to rise, DOWN to sink. You float gently down when it ends. Sold at Highpass Lodge.' });
 item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, rarity: 1, use: { effect: 'heat', dur: 120 }, desc: 'Shrug off volcano heat and wade through lava for 2 minutes. Sold at Cinder Outpost.' });
+// ---- brews: timed potions in five grades (ids family_1 .. family_5). Each shows an aura on the hero while it works.
+export const GRADES = [{ name: 'Minor', lvl: 1 }, { name: '', lvl: 20 }, { name: 'Greater', lvl: 40 }, { name: 'Superior', lvl: 60 }, { name: 'Legendary', lvl: 80 }];
+export const gradeFor = (level) => (level >= 80 ? 4 : level >= 60 ? 3 : level >= 40 ? 2 : level >= 20 ? 1 : 0);
+const GRADE_PRICE = [1, 3, 7, 14, 26];
+const pc = (v) => Math.round(v * 100) + '%';
+// buff: the stat it raises (rpg.calcStats), v: value per grade, dur: seconds (grades last a little longer)
+export const BREWS = {
+  mend: { name: 'Mending Brew', buff: 'regen', v: [0.02, 0.025, 0.03, 0.035, 0.04], dur: 20, price: 24, icon: ['potM', '#5ad86a', '#d8ffd0'], txt: (v, d) => `Heals ${pc(v)} of your health every second for ${d} s.` },
+  might: { name: 'Might Tonic', buff: 'atk', v: [0.15, 0.2, 0.25, 0.3, 0.4], dur: 90, price: 40, icon: ['elixir', '#ff6a3c', '#ffd0a0'], txt: (v, d) => `+${pc(v)} attack for ${d} s.` },
+  iron: { name: 'Ironskin Tonic', buff: 'guard', v: [0.1, 0.14, 0.18, 0.22, 0.28], dur: 90, price: 40, icon: ['elixir', '#6a9ad8', '#d8e8ff'], txt: (v, d) => `Take ${pc(v)} less damage for ${d} s.` },
+  swift: { name: 'Swiftness Brew', buff: 'speed', v: [0.15, 0.18, 0.22, 0.26, 0.3], dur: 60, price: 30, icon: ['potS', '#7af0ff', '#ffffff'], txt: (v, d) => `Run ${pc(v)} faster for ${d} s.` },
+  focus: { name: 'Focus Brew', buff: 'cdr', v: [0.15, 0.2, 0.25, 0.3, 0.35], dur: 60, price: 45, icon: ['potM', '#a86aff', '#e8d8ff'], txt: (v, d) => `Skills recharge ${pc(v)} faster for ${d} s.` },
+  keen: { name: 'Keen Eye Tonic', buff: 'crit', v: [8, 10, 12, 15, 20], dur: 90, price: 40, icon: ['elixir', '#ffd75e', '#fff6c0'], txt: (v, d) => `+${v}% critical hit chance for ${d} s.` },
+  blood: { name: 'Lifeblood Draught', buff: 'lifesteal', v: [0.04, 0.05, 0.06, 0.08, 0.1], dur: 60, price: 45, icon: ['potS', '#c0203c', '#ffb0c0'], txt: (v, d) => `Your hits heal you for ${pc(v)} of the damage for ${d} s.` },
+  rune: { name: 'Rune Oil', buff: 'elem', v: [0.1, 0.14, 0.18, 0.24, 0.3], dur: 90, price: 45, icon: ['drop', '#fff0b0', '#ffffff'], txt: (v, d) => `+${pc(v)} elemental damage for ${d} s.` },
+  scholar: { name: 'Scholar\'s Tea', buff: 'xp', v: [10, 15, 20, 25, 30], dur: 300, price: 50, icon: ['potM', '#9fe0ff', '#ffffff'], txt: (v, d) => `+${v}% XP for ${Math.round(d / 60)} minutes.` },
+  lucky: { name: 'Lucky Clover Tea', buff: 'coin', v: [15, 20, 25, 30, 40], dur: 300, price: 50, icon: ['potM', '#9ad84a', '#f2ff9a'], txt: (v, d) => `+${v}% coins from monsters for ${Math.round(d / 60)} minutes.` },
+  flask: { name: 'Thunder Flask', blast: [3, 3.5, 4, 4.5, 5], price: 30, icon: ['bomb', '#4cc0ff', '#ffe066'], txt: (v) => `Throw it: a thunderclap hits every monster near you for ${Math.round(v * 100)}% of your attack.` },
+};
+export const BREW_IDS = [];
+for (const k in BREWS) {
+  const b = BREWS[k];
+  for (let g = 0; g < 5; g++) {
+    const id = `${k}_${g + 1}`, gr = GRADES[g], dur = b.dur ? Math.round(b.dur * (1 + 0.1 * g)) : 0;
+    item(id, { type: 'consumable', name: (gr.name ? gr.name + ' ' : '') + b.name, price: b.price * GRADE_PRICE[g], rarity: Math.min(3, g), lvl: gr.lvl, brew: k, grade: g, icon: b.icon,
+      use: b.blast ? { blast: b.blast[g] } : { buff: { [b.buff]: b.v[g], dur } }, desc: b.blast ? b.txt(b.blast[g]) : b.txt(b.v[g], dur) });
+    BREW_IDS.push(id);
+  }
+}
+// the brew a merchant / monster of this level hands out
+export const brewId = (fam, level) => `${fam}_${gradeFor(level) + 1}`;
+export const healId = (level) => ['potion_s', 'potion_m', 'potion_l', 'potion_xl', 'potion_xxl'][gradeFor(level)];
+item('phoenix', { type: 'consumable', name: 'Phoenix Feather', price: 900, rarity: 3, use: { effect: 'phoenix', dur: 600 }, icon: ['feather', '#ff9a3c', '#ffd75e'], desc: 'For 10 minutes: if you are defeated, you rise again at once with half your health (once).' });
 item('starfruit', { type: 'consumable', name: 'Starfruit', price: 40, rarity: 2, use: { buff: { xp: 20, dur: 300 } }, desc: '+20% XP for five minutes.' });
 item('cactus_fruit', { type: 'consumable', name: 'Cactus Fruit', price: 7, use: { heal: 0.12 }, desc: 'Juicy. Restores 12% health.' });
 item('glowcap', { type: 'consumable', name: 'Glowcap Stew', price: 30, rarity: 1, use: { heal: 0.4, buff: { speed: 0.15, dur: 60 } }, desc: 'Restores 40% health and quickens your step.' });
@@ -279,16 +316,16 @@ export const ENH_ORE = ['ore_copper', 'ore_copper', 'ore_iron', 'ore_iron', 'ore
 
 // merchant stock per zone id (the hero's weapon and both armours of that dimension's tier are added by rpg.shopStock)
 export const SHOP_EXTRA = [
-  ['potion_s', 'antidote', 'carrot', 'seed_wheat', 'seed_carrot', 'seed_pumpkin', 'scroll_home', 'acc_vigor'],
-  ['potion_s', 'potion_m', 'antidote', 'scroll_home', 'acc_fang', 'acc_boots', 'acc_earth'],
-  ['potion_s', 'potion_m', 'antidote', 'elixir_atk', 'scroll_home', 'acc_lens', 'acc_coin', 'acc_fire'],
-  ['potion_m', 'potion_breath', 'antidote', 'elixir_guard', 'scroll_home', 'acc_locket', 'acc_water', 'seed_starfruit'],
-  ['potion_m', 'potion_l', 'potion_fly', 'antidote', 'elixir_atk', 'scroll_home', 'acc_wind', 'acc_tooth'],
-  ['potion_m', 'potion_l', 'antidote', 'elixir_guard', 'scroll_home', 'acc_glass', 'mount_wolf'],
-  ['potion_l', 'antidote', 'elixir_atk', 'elixir_guard', 'scroll_home', 'acc_emblem'],
-  ['potion_l', 'potion_heat', 'antidote', 'elixir_atk', 'elixir_guard', 'scroll_home', 'acc_fury', 'mount_drake'],
-  ['potion_l', 'antidote', 'elixir_atk', 'elixir_guard'],
-  ['potion_m', 'potion_l', 'antidote', 'glowcap', 'elixir_guard', 'scroll_home', 'acc_lantern'],
+  ['antidote', 'carrot', 'seed_wheat', 'seed_carrot', 'seed_pumpkin', 'scroll_home', 'acc_vigor'],
+  ['antidote', 'scroll_home', 'acc_fang', 'acc_boots', 'acc_earth'],
+  ['antidote', 'scroll_home', 'acc_lens', 'acc_coin', 'acc_fire'],
+  ['potion_breath', 'antidote', 'scroll_home', 'acc_locket', 'acc_water', 'seed_starfruit'],
+  ['potion_fly', 'antidote', 'scroll_home', 'acc_wind', 'acc_tooth'],
+  ['antidote', 'scroll_home', 'acc_glass', 'mount_wolf'],
+  ['antidote', 'scroll_home', 'acc_emblem'],
+  ['potion_heat', 'antidote', 'scroll_home', 'acc_fury', 'mount_drake'],
+  ['antidote'],
+  ['antidote', 'glowcap', 'scroll_home', 'acc_lantern'],
 ];
 
 // ------------------------------------------------------------------ dimensions & monsters
