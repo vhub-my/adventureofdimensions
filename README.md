@@ -35,6 +35,16 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
   titan boss for a party; the camp keepers of the Water, Mountains and Lava dimensions give quests
   and starter potions, merchants there sell more, and the
   timers, air bubbles and heat meter show on the HUD with a quick potion belt.
+- Potions and brews in five grades (made for levels 1, 20, 40, 60 and 80; a grade works at full
+  strength until the next one unlocks, then fades): healing potions, Mending Brew, Might,
+  Ironskin, Swiftness, Focus (faster skills), Keen Eye (crits), Lifeblood, Rune Oil, Scholar's Tea,
+  Lucky Clover Tea, the Thunder Flask and the rare Phoenix Feather. Each shows its own aura on the
+  hero, blinking and fading in its last ten seconds; monsters drop them and merchants buy and sell
+  them at the grade for their land.
+- Wardrobe: choose skin, hair colour, hair style, outfit, trim and eye colours for your hero (at
+  hero select or any time from the menu or Bag); other players see your style.
+- Christmas season (December): Valley City is decorated with a great tree, lights, wreaths and
+  snow, and five classic carols play in the city (preview any time with ?xmas=1).
 - Eight heroes (four boys, four girls), each with a weapon line, three skills and an ultimate.
   Trainer Hale teaches each hero their first skill and lets them try it on practice monsters in the training yard; the rest unlock along the story and rank up with skill points (SP).
 - Valley City: a walled, safe city (no monsters, no digging) with four gates and bridges over a
