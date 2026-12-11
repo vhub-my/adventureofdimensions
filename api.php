@@ -13,8 +13,9 @@
  *   register {user, pass}        -> {ok, token, user, pid} | {err:'taken'|'baduser'|'badpass'|'limit'}
  *   login    {user, pass}        -> {ok, token, user, pid, save: string|null} | {err:'wrong'|'limit'}
  *   session  {token}             -> {ok, user, pid, save} | {err:'expired'}
- *   save     {token, save}       -> {ok} | {err:'expired'|'big'|'badsave'}   (save = JSON string, <= 1 MB;
- *                                   the previous save is kept as a backup in users.save_prev)
+ *   save     {token, save, own}  -> {ok, rev} | {err:'expired'|'big'|'badsave'|'stale'}   (save = JSON string,
+ *                                   <= 1 MB; the previous save is kept in users.save_prev, a daily copy in save_bak;
+ *                                   'stale': a newer login/session owns the save, see auth.php)
  *   reset    {token, pass}       -> {ok} | {err:'wrong'|'limit'|'expired'}   (deletes the save; old one -> backup)
  *   logout   {token}             -> {ok}
  *   password {token, old, new}   -> {ok} | {err:'wrong'|'badpass'|'limit'|'expired'} (signs out other devices)
