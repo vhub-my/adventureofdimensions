@@ -337,7 +337,7 @@ export function mobStats(L, def = {}, kind = 'mob') {
   hp *= def.hp || 1; if (def.small) { hp *= 0.75; xp *= 0.9; } spd += def.spd || 0; if (def.armor) dmg *= 1.05;
   if (['shot', 'spread', 'lob', 'beam'].includes(def.atk)) hp *= 0.85;
   if (kind === 'mini') { hp *= 9; dmg *= 1.5; xp *= 10; coins *= 10; spd += 0.4; }
-  if (kind === 'boss') { hp *= 18; dmg *= 1.8; xp *= 25; coins *= 20; spd = 3.9 + Math.min(1, L * 0.01); }
+  if (kind === 'boss') { hp *= 52; dmg *= 2.5; xp *= 40; coins *= 35; spd = 3.9 + Math.min(1, L * 0.01); } // built for a party of three or four
   if (kind === 'avatar') { hp *= 10; dmg *= 1.6; xp *= 8; coins *= 8; spd = 3.8; }
   if (kind === 'rift') { hp *= 14; dmg *= 1.6; xp *= 15; coins *= 15; spd = 3.6; }
   if (kind === 'totem') { hp *= 3; dmg *= 0.6; xp *= 2; coins = 0; spd = 0; }

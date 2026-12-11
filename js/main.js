@@ -129,7 +129,7 @@ const dayKey = () => Math.floor((Date.now() / 1000 + dayOffset) / DAY_LEN);
 function saveGame() {
   if (mode !== 'play') return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 4, chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
+    qv: 4, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
   for (const k of R.PERSIST) s[k] = P[k];
   store.set(SAVE_KEY, JSON.stringify(s));
 }
@@ -147,7 +147,7 @@ function applySave(s) {
   Object.assign(P, { hp: s.hp, blocks: s.blocks || {}, slot: s.slot || 0, home: s.home || 'village', ways: s.ways || ['village'], chests: s.chests || {}, step: s.step || 0, kc: s.kc || 0,
     ended: !!s.ended, playTime: s.playTime || 0, yaw: s.yaw || 0 });
   P.pos.set(s.x, s.y, s.z);
-  migrateSave(s);
+  migrateSave(s); fogReset(s.fog);
   world.importEdits(s.edits);
 }
 setInterval(saveGame, 5000);
@@ -418,7 +418,7 @@ function useItem(i) {
   const u = it.use;
   if (u.pet) { if (!P.pet) return { ok: false, msg: 'You have no Companion to feed yet.' }; if (P.pet.lvl >= D.PET_MAX) return { ok: false, msg: `${P.pet.name} is already at the highest level.` }; e.n--; if (e.n <= 0) P.bag[i] = null; if (pet) { pet.act = 1; fx.aura(pet.model, 'heal', 0x9fe0ff, 1); } petXp(D.petNeed(P.pet.lvl) * u.pet); pickSound('item'); return { ok: true, msg: `${P.pet.name} loved the ${it.name}!` }; }
   if (u.heal && !u.buff && P.hp >= P.maxHp) return { ok: false, msg: 'You are already at full health.' };
-  if (u.home) { const w = wayById(P.home); if (UI.isOpen()) UI.close(); flash(); teleport(w.x + 1.5, w.y, w.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); }
+  if (u.home) { const w = homeSpot(); if (UI.isOpen()) UI.close(); flash(); teleport(w.x, w.y, w.z); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); }
   if (u.cure) { if (!(P.deb.poison > 0 || P.deb.burn > 0 || P.deb.slow > 0 || P.deb.root > 0) && !u.heal) return { ok: false, msg: 'Nothing to cure.' }; P.deb.poison = P.deb.burn = P.deb.slow = P.deb.root = 0; }
   if (u.heal) heal(P.maxHp * u.heal);
   if (u.buff) { for (const k of ['atk', 'guard', 'speed', 'regen', 'xp']) if (u.buff[k]) R.addBuff(P, k, u.buff[k], u.buff.dur); recalc(); fx.aura(P.model, 'buff', 0xffd75e, 1.5); }
@@ -426,6 +426,18 @@ function useItem(i) {
   return { ok: true, msg: `Used ${it.name}.` };
 }
 const wayById = (id) => world.waystones.find((w) => w.id === id) || world.waystones[0];
+// where you wake: your own home in the city, or the last inn you paid to sleep in
+function homeSpot() {
+  const m = /^inn(\d+)$/.exec(P.home || ''), t = m && world.towns && world.towns[m[1]];
+  if (t && t.bed) return { x: t.bed[0], y: t.bed[1], z: t.bed[2], name: `the inn at ${t.name || ZONE_INFO[m[1]].place}` };
+  const h = world.homes && world.homes[P.hero];
+  if (h && h.bed) return { x: h.bed[0], y: h.bed[1], z: h.bed[2], name: h.name || 'your home' };
+  const w = world.waystones[0]; return { x: w.x + 1.5, y: w.y, z: w.z + 0.5, name: 'Valley City' };
+}
+const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
+// waystones wake only once the dimension's guardian has fallen (the city's is always awake)
+const wayOpen = (w) => w.id === 'village' || bossBeaten(w.zone);
+const isMate = (o) => !!(net.party && net.party.members && net.party.members.includes(o.pid));
 function hurtPlayer(d, src, me, st) {
   if (mode !== 'play' || P.down || P.safeT > 0 || modal === 'dialog' || modal === 'menu' || modal === 'ui') return;
   if (P.rollT > 0 && st !== 'burn') { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Dodged!', '#cfe8ff'); return; }
@@ -446,15 +458,15 @@ function downPlayer() {
   P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
   const friends = [...others.values()].some((o) => !o.down);
   P.downT = friends ? 30 : 0;
-  $('downText').textContent = friends ? 'You are down! A teammate can revive you by standing next to you.' : `You were defeated! You will wake at ${wayById(P.home).name}${R.deathCost(P) ? ` and lose ${R.deathCost(P)} coins` : ''}.`;
+  $('downText').textContent = friends ? 'You are down! A teammate can revive you by standing next to you.' : `You were defeated! You will wake at ${homeSpot().name}${R.deathCost(P) ? ` and lose ${R.deathCost(P)} coins` : ''}.`;
   show('downed');
 }
 function respawn() {
   P.down = false; show('downed', false);
   P.coins -= R.deathCost(P); recalc(); P.hp = P.maxHp;
-  const w = wayById(P.home);
-  teleport(w.x + 1.5, w.y, w.z + 0.5);
-  P.safeT = 3; toast('You wake beside the waystone');
+  const w = homeSpot();
+  teleport(w.x, w.y, w.z);
+  P.safeT = 3; toast(`You wake up in ${w.name}`);
 }
 onTap('bRespawn', respawn);
 function teleport(x, y, z) {
@@ -850,6 +862,7 @@ function arenaOf(z) {
 let safeList = null;
 function inSafe(x, z, pad = 0) {
   if (inCity(x, z) || inCity(x - pad, z) || inCity(x + pad, z) || inCity(x, z - pad) || inCity(x, z + pad)) return true;
+  if (townAt(x, z, pad) >= 0) return true;
   if (!safeList) {
     safeList = [[VILLAGE[0], VILLAGE[1], world.villageR || 58]];
     for (const w of world.waystones) if (w.id !== 'village') safeList.push([w.x, w.z, String(w.id || '').startsWith('post') ? 13 : 17]);
@@ -1917,7 +1930,9 @@ function interactables() {
   for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v && v.chest) add(v.chest.x + 0.5, v.chest.y, v.chest.z + 0.5, 2.8, P.vaults[z] ? 'Vault chest (empty)' : 'Open the vault chest', 'OPEN', () => openVaultChest(z)); }
   for (const e in world.temples || {}) { const t = world.temples[e]; add(t.x, t.y, t.z, 4, 'Touch the altar of the ' + TEMPLE_NAME[e], 'TRIAL', () => touchTemple(t, e)); }
   royalInteract(add);
-  for (const s of world.restSpots || []) add(s.x, s.y, s.z, 2.8, 'Rest here', 'REST', () => rest());
+  const hm = world.homes && world.homes[P.hero]; if (hm && hm.bed) add(hm.bed[0], hm.bed[1], hm.bed[2], 2.6, 'Sleep in your own bed (free)', 'SLEEP', restHome);
+  for (const s of world.restSpots || []) { const tz = townAt(s.x, s.z); if (tz >= 0) add(s.x, s.y, s.z, 2.6, `Rent a bed (${innCost(tz)} coins)`, 'REST', () => openTownInn(tz, 'Innkeeper')); }
+  if (world.homes) for (const k in world.homes) { if (k === P.hero) continue; const h = world.homes[k]; if (h && h.door) add(h.door[0], h.door[1], h.door[2], 2, h.name || 'A cottage', 'LOOK', () => say(h.name || 'Cottage', [`This is ${HEROES[k].name}'s home. Only ${HEROES[k].name} heroes live here.`])); }
   for (const s of world.stashes || []) add(s.x, s.y, s.z, 2.6, 'Open storage', 'STORE', () => openUI('stash'));
   for (const s of world.boards || []) add(s.x, s.y, s.z, 2.8, 'Read the bounty board', 'BOUNTY', () => openUI('board', { zone: s.zone }));
   (world.farmPlots || []).forEach((p, i) => { const pl = P.farm[i], st = R.cropState(pl); add(p.x + 0.5, p.y, p.z + 0.5, 1.7, !pl ? 'Plant seeds' : st.ready ? 'Harvest ' + st.crop : 'Check the ' + st.crop, !pl ? 'PLANT' : st.ready ? 'HAR\nVEST' : 'CROP', () => usePlot(i)); });
@@ -1977,6 +1992,7 @@ function talk(n) {
       : [`You carry ${shardCount()} of the eight shards.`, 'Follow the roads from the plaza. Each camp keeper will guide you to a guardian\'s arena.']);
   } else if (k === 'smith') openUI('smith', { npc: n.name });
   else if (k === 'inn') openInn();
+  else if (/^inn\d+$/.test(k)) openTownInn(+k.slice(3), n.name);
   else if (k.startsWith('merchant')) openUI('shop', { zone: +k.slice(8), npc: n.name });
   else if (k === 'stable') say(n.name, P.mount ? [`Your mount comes when you ${isTouch ? 'tap MOUNT' : 'press H'}.`, 'Faster beasts are sold far away: a frostwolf in the Frost camp, a drake in the Lava outpost.'] : ['A hero on foot is a tired hero. You will find a strider in the Dimension of Sand — or bring me hides and I will lend you one.']);
   else if (k === 'trainer') say(n.name, ['Water beats Fire. Fire beats Wind. Wind beats Earth. Earth beats Water.', P.trials.length >= 4 ? 'You have Awakened. Now sharpen your skills.' : `You have passed ${P.trials.length} of the four temple trials.`, 'Spend your skill points wisely.'], () => openUI('skills'));
@@ -1988,19 +2004,33 @@ function talk(n) {
     say(n.name, !open.length ? [`${ms.map((m) => m.name.split(',')[0]).join(' and ')} are beaten — for now. Beasts like that always come back, and they guard good loot.`, 'Rest by the fire before you go.']
       : open.map((m) => `${m.name.split(',')[0]} lurks in ${m.lair || 'its den'}. Look for the red ✖ on your map.`).concat(['Mini bosses hit hard. Bring friends if you can.']));
   } else if (k === 'keeper8') {
-    say(n.name, !s ? ['The shadow is lifting. You did it.'] : ['This is the last safe fire in all the dimensions.', 'Malgrath changes his element as he fights — watch the element shown beside his name and switch yours to beat it.', 'Rest, mend your gear, and go together if you can.'], () => { if (P.hp < P.maxHp) { heal(P.maxHp); toast('You rest by the fire'); } });
+    say(n.name, !s ? ['The shadow is lifting. You did it.'] : ['This is the last safe town in all the dimensions. Rest at the inn before you go.', 'Malgrath changes his element as he fights — watch the element shown beside his name and switch yours to beat it.', 'Rest, mend your gear, and go together if you can.']);
   } else if (k.startsWith('keeper')) {
     const z = +k.slice(6), zi = ZONE_INFO[z];
     const beaten = P.step > questIdx((q) => q.type === 'boss' && q.zone === z);
     const early = P.step < questIdx((q) => q.type === 'talk' && q.npc === k);
     say(n.name, beaten ? [`${zi.boss.name.split(',')[0]} is gone and the ${zi.shard} is yours. Thank you, hero.`, 'Rest here whenever you like.']
       : early ? ['You look a little green for these parts.', 'Finish what Elder Rowan and the other keepers asked of you first.']
-      : [zi.boss.arena ? `${zi.boss.arena.text} to call out ${zi.boss.name.split(',')[0]}.` : `Go to the arena to call out ${zi.boss.name.split(',')[0]}.`, 'The arena is marked on your map.'], () => { if (P.hp < P.maxHp) { heal(P.maxHp); toast('You rest by the fire'); } });
+      : [zi.boss.arena ? `${zi.boss.arena.text} to call out ${zi.boss.name.split(',')[0]}.` : `Go to the arena to call out ${zi.boss.name.split(',')[0]}.`, 'The arena is marked on your map.']);
   } else say(n.name, ['Safe travels, hero.']);
 }
+const innCost = (z) => Math.round(6 + 2.2 * D.zoneLevel(z));
+function payRest(z, where) {
+  const c = innCost(z);
+  if (P.coins < c) { toast(`A room costs ${c} coins — you have ${P.coins}.`, '#ffb0a0'); sfx.error(); return false; }
+  P.coins -= c; P.home = 'inn' + z; closeModal(); rest(); toast(`You paid ${c} coins. You will wake here at ${where} if you fall.`, '#ffe9a0'); musicHold = 7; setMusic('inn'); return true;
+}
+function openTownInn(z, keeper) {
+  const t = (world.towns || {})[z] || {}, where = t.name || ZONE_INFO[z].place;
+  openMenu(`${keeper} — ${where} Inn`, [
+    { label: 'Rent a bed', desc: `Sleep until morning: restores all health, and you will wake here if you fall. ${innCost(z)} coins.`, btn: 'Rest', fn: () => payRest(z, where) },
+    { label: 'Storage chest', desc: 'Every inn and camp chest opens the same storage.', btn: 'Open', fn: () => openUI('stash') },
+  ], `You have ${P.coins} coins. Your own bed in Valley City is always free.`);
+}
+function restHome() { P.home = 'home'; rest(); setMusic('home'); toast('Home sweet home. You will wake here if you fall.', '#ffe9a0'); }
 function openInn() {
   openMenu('Mira the Innkeeper', [
-    { label: 'Rest by the hearth', desc: 'Restores all health — free for heroes', btn: 'Rest', fn: () => { closeModal(); rest(); } },
+    { label: 'Rest by the hearth', desc: `Restores all health — ${innCost(0)} coins. (Your own bed at home is free!)`, btn: 'Rest', fn: () => payRest(0, 'Mira\'s inn') },
     { label: 'Storage chest', desc: 'Keep spare gear and materials safe. Every camp chest opens the same storage.', btn: 'Open', fn: () => openUI('stash') },
     { label: 'Supplies', desc: 'Potions, food and seeds from Tilly the Trader next door', btn: 'Shop', fn: () => openUI('shop', { zone: 0, npc: 'Village supplies' }) },
   ], `You have ${P.coins} coins.`);
@@ -2010,13 +2040,14 @@ function rest() {
   fx.aura(P.model, 'heal', 0x7dffc8, 1.6); musicHold = 7; setMusic('rest'); saveGame();
 }
 function useWaystone(w) {
+  if (!wayOpen(w)) { say(w.name, ['The waystone is cold and silent.', `It will only wake once ${ZONE_INFO[w.zone].boss.name.split(',')[0]}, the guardian of the ${ZONE_INFO[w.zone].name}, has fallen.`, 'Until then you must travel on foot.']); sfx.error(); return; }
   if (!P.ways.includes(w.id)) { P.ways.push(w.id); toast(`Waystone awakened: ${w.name}`, '#9fe0ff'); sfx.level(); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); }
-  P.home = w.id; P.hp = P.maxHp; saveGame(); UI.tip('way');
-  const known = world.waystones.filter((x) => P.ways.includes(x.id)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
+  saveGame(); UI.tip('way');
+  const known = world.waystones.filter((x) => P.ways.includes(x.id) && wayOpen(x)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
   openMenu('Waystone — ' + w.name, known.map((t) => ({
     label: t.name, desc: ZONE_INFO[t.zone].name, btn: t.id === w.id ? 'Here' : 'Travel', enabled: t.id !== w.id,
-    fn: () => { closeModal(); flash(); teleport(t.x + 1.5, t.y, t.z + 0.5); P.home = t.id; fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
-  })), 'You are healed, and will wake here if you fall. Waystones you have touched are linked.');
+    fn: () => { closeModal(); flash(); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
+  })), 'Waystones wake when a dimension\'s guardian falls. Awake waystones you have touched are linked.');
 }
 function openChest(c) {
   P.chests[c.id] = 1; P.counts.chests++; sfx.coin(); stinger('chest');
@@ -2117,39 +2148,109 @@ function drawMini() {
   const g = $('miniC').getContext('2d'), S = $('miniC').width, span = 150; // blocks across
   g.imageSmoothingEnabled = false; g.fillStyle = '#16365a'; g.fillRect(0, 0, S, S);
   g.drawImage(mapImg, (P.pos.x - span / 2) / 4, (P.pos.z - span / 2) / 4, span / 4, span / 4, 0, 0, S, S);
+  g.imageSmoothingEnabled = true; g.drawImage(fogCanvas(), (P.pos.x - span / 2) / 16, (P.pos.z - span / 2) / 16, span / 16, span / 16, 0, 0, S, S); g.imageSmoothingEnabled = false;
   const dot = (x, z, c, r = 3) => { let dx = (x - P.pos.x) / span * S, dz = (z - P.pos.z) / span * S; const l = Math.hypot(dx, dz), m = S / 2 - 6; if (l > m) { dx *= m / l; dz *= m / l; } g.fillStyle = c; g.beginPath(); g.arc(S / 2 + dx, S / 2 + dz, r, 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); };
-  for (const w of world.waystones) if (Math.hypot(w.x - P.pos.x, w.z - P.pos.z) < span / 2) dot(w.x, w.z, P.ways.includes(w.id) ? '#40e0ff' : '#9aa', 3);
+  for (const w of world.waystones) if (Math.hypot(w.x - P.pos.x, w.z - P.pos.z) < span / 2) dot(w.x, w.z, P.ways.includes(w.id) && wayOpen(w) ? '#40e0ff' : '#777', 3);
   for (const m of mobs) if (Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < span / 2) dot(m.pos.x, m.pos.z, m.big ? '#c040ff' : '#ff4040', m.big ? 4 : 2);
   for (const o of others.values()) dot(o.pos.x, o.pos.z, '#40c8ff', 4);
   const t = questTarget(); if (t) dot(t[0], t[1], '#ffd75e', 4.5);
   g.save(); g.translate(S / 2, S / 2); g.rotate(-P.yaw); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(0, 3); g.lineTo(-5, 6); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
+// ---- fog of war: the map stays dark until you have been near a place (16-block cells); the city is always known
+const FOGN = WORLD / 16, fogBits = new Uint8Array(FOGN * FOGN), fogImg = document.createElement('canvas'); fogImg.width = fogImg.height = FOGN;
+const fogCtx = fogImg.getContext('2d'), fogData = fogCtx.createImageData(FOGN, FOGN);
+let fogDirty = true, fogT = 0;
+function fogReset(str) {
+  fogBits.fill(0);
+  if (str) { try { const b = atob(str); for (let i = 0; i < b.length && i * 8 < fogBits.length; i++) { const v = b.charCodeAt(i); for (let k = 0; k < 8; k++) if (v & (1 << k)) fogBits[i * 8 + k] = 1; } } catch (e) { /* bad save field */ } }
+  const c = world.city; if (c) for (let z = Math.floor(c.z0 / 16) - 1; z <= Math.ceil(c.z1 / 16); z++) for (let x = Math.floor(c.x0 / 16) - 1; x <= Math.ceil(c.x1 / 16); x++) if (x >= 0 && z >= 0 && x < FOGN && z < FOGN) fogBits[z * FOGN + x] = 1;
+  fogDirty = true;
+}
+function fogString() { let out = ''; for (let i = 0; i < fogBits.length; i += 8) { let v = 0; for (let k = 0; k < 8; k++) if (fogBits[i + k]) v |= 1 << k; out += String.fromCharCode(v); } return btoa(out); }
+const fogKnown = (x, z) => { const cx = Math.floor(x / 16), cz = Math.floor(z / 16); return cx >= 0 && cz >= 0 && cx < FOGN && cz < FOGN && fogBits[cz * FOGN + cx] === 1; };
+function fogReveal(dt) {
+  fogT -= dt; if (fogT > 0) return; fogT = 0.5;
+  const R0 = 4, px = Math.floor(P.pos.x / 16), pz = Math.floor(P.pos.z / 16);
+  for (let z = pz - R0; z <= pz + R0; z++) for (let x = px - R0; x <= px + R0; x++) {
+    if (x < 0 || z < 0 || x >= FOGN || z >= FOGN || (x - px) ** 2 + (z - pz) ** 2 > R0 * R0 + 1) continue;
+    const i = z * FOGN + x; if (!fogBits[i]) { fogBits[i] = 1; fogDirty = true; }
+  }
+}
+function fogCanvas() {
+  if (fogDirty) { fogDirty = false; const d = fogData.data; for (let i = 0; i < fogBits.length; i++) { d[i * 4] = 6; d[i * 4 + 1] = 8; d[i * 4 + 2] = 16; d[i * 4 + 3] = fogBits[i] ? 0 : 255; } fogCtx.putImageData(fogData, 0, 0); }
+  return fogImg;
+}
+// ---- world map with pan and zoom (drag, pinch, mouse wheel, + / − buttons)
+const mapView = { x: WORLD / 2, z: WORLD / 2, zoom: 1, ptrs: new Map(), pinch: 0 };
 function openMap() {
   if (mode !== 'play' || modal || P.down) return;
   modal = 'map'; exitLock(); show('mapview');
-  const cv = $('bigmap'), g = cv.getContext('2d'), k = cv.width / WORLD; // canvas pixels per block
-  g.imageSmoothingEnabled = false; g.drawImage(mapImg, 0, 0, cv.width, cv.height);
-  g.textAlign = 'center'; g.lineJoin = 'round';
-  const label = (x, z, t, c, f = 'bold 14px sans-serif') => { g.font = f; g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(t, x * k, z * k); g.fillStyle = c; g.fillText(t, x * k, z * k); };
-  const shape = (x, z, c, pts) => { g.fillStyle = c; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(x * k + p[0], z * k + p[1]) : g.moveTo(x * k + p[0], z * k + p[1]))); g.closePath(); g.fill(); g.stroke(); };
-  ZONES.forEach((zn, i) => label(zn.c[0], zn.c[1] - 44, ZONE_INFO[i].name.replace('Dimension of ', '').toUpperCase(), '#fff'));
-  for (let z = 0; z < ZONE_INFO.length; z++) { const a = arenaOf(z); if (a) { shape(a.x, a.z, P.bosses[z] ? '#8a60a0' : '#c040ff', [[0, -8], [7, 6], [-7, 6]]); } }
-  (world.rifts || []).forEach((r) => { if (r) label(r.x, r.z + 5 / k, '⚡', '#b48cff', 'bold 14px sans-serif'); });
-  for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v) label(v.x, v.z + 5 / k, '◈', P.vaults[z] ? '#888' : '#ffd75e', 'bold 13px sans-serif'); }
-  for (const e in world.temples || {}) { const t = world.temples[e]; shape(t.x, t.z, elemCss(e), [[0, -7], [7, 0], [0, 7], [-7, 0]]); if (P.trials.includes(e)) label(t.x, t.z + 2.5 / k, '✓', '#000', 'bold 10px sans-serif'); }
-  for (let z = 0; z < ZONE_INFO.length; z++) lairList(z).forEach((l, i) => label(l.x, l.z + 2 / k, '✖', P.minis[z + '-' + i] ? '#a08080' : '#ff5040', 'bold 13px sans-serif'));
-  const cell = world.npcSpots && world.npcSpots.princessCell; if (cell && P.side.royal4 && !P.side.royal4.f) label(cell[0], cell[2] + 2 / k, '♛', '#ffb0ff', 'bold 15px sans-serif');
-  if (world.city) label(world.city.cx, world.city.cz + 2 / k, '♜', '#ffd75e', 'bold 16px sans-serif');
-  for (const w of world.waystones) {
-    const on = P.ways.includes(w.id), big = !w.id.startsWith('post'), s = big ? 4 : 3;
-    shape(w.x, w.z, on ? '#40e0ff' : '#888', [[-s, -s], [s, -s], [s, s], [-s, s]]);
-    if (on) label(w.x, w.z - 8 / k, w.name, '#e8f8ff', '11px sans-serif');
-  }
-  const t = questTarget(); if (t) { g.fillStyle = '#ffd75e'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(t[0] * k, t[1] * k, 8, 0, 7); g.fill(); g.stroke(); label(t[0], t[1] + 4.5 / k, '!', '#000', 'bold 13px sans-serif'); }
-  for (const o of others.values()) { g.fillStyle = '#40c8ff'; g.strokeStyle = '#000'; g.beginPath(); g.arc(o.pos.x * k, o.pos.z * k, 5, 0, 7); g.fill(); g.stroke(); }
-  g.save(); g.translate(P.pos.x * k, P.pos.z * k); g.rotate(-P.yaw); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
-  label(WORLD / 2, WORLD - 10 / k, '■ waystone   ▲ guardian altar   ◆ element temple   ✖ elite lair   ● quest', '#fff', 'bold 11px sans-serif');
+  mapView.x = P.pos.x; mapView.z = P.pos.z; if (mapView.zoom < 1.5) mapView.zoom = 2;
+  renderMap();
 }
+function mapSize() { const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), w = Math.max(64, Math.round(r.width * dpr)), h = Math.max(64, Math.round(r.height * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return { cv, w, h, dpr }; }
+function mapClamp() { mapView.zoom = clamp(mapView.zoom, 1, 10); const half = WORLD / 2 / mapView.zoom; mapView.x = clamp(mapView.x, half, WORLD - half); mapView.z = clamp(mapView.z, half, WORLD - half); }
+function renderMap() {
+  if (modal !== 'map') return;
+  mapClamp();
+  const { cv, w, h, dpr } = mapSize(), g = cv.getContext('2d'), base = Math.min(w, h) / WORLD, k = base * mapView.zoom; // canvas pixels per block
+  const ox = w / 2 - mapView.x * k, oz = h / 2 - mapView.z * k, X = (x) => ox + x * k, Z = (z) => oz + z * k;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060810'; g.fillRect(0, 0, w, h);
+  g.imageSmoothingEnabled = false; g.drawImage(mapImg, X(0), Z(0), WORLD * k, WORLD * k);
+  g.imageSmoothingEnabled = true; g.drawImage(fogCanvas(), X(0), Z(0), WORLD * k, WORLD * k);
+  const fs = (n) => `bold ${Math.round(n * dpr)}px sans-serif`;
+  g.textAlign = 'center'; g.lineJoin = 'round';
+  const seen = (x, z) => fogKnown(x, z);
+  const label = (x, z, t, c, f = fs(14)) => { g.font = f; g.lineWidth = 3 * dpr; g.strokeStyle = '#000'; g.strokeText(t, X(x), Z(z)); g.fillStyle = c; g.fillText(t, X(x), Z(z)); };
+  const shape = (x, z, c, pts) => { g.fillStyle = c; g.strokeStyle = '#000'; g.lineWidth = 1.5 * dpr; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(x) + p[0] * dpr, Z(z) + p[1] * dpr) : g.moveTo(X(x) + p[0] * dpr, Z(z) + p[1] * dpr))); g.closePath(); g.fill(); g.stroke(); };
+  ZONES.forEach((zn, i) => { if (seen(zn.c[0], zn.c[1]) || i === 0) label(zn.c[0], zn.c[1] - 44, ZONE_INFO[i].name.replace('Dimension of ', '').toUpperCase(), '#fff', fs(14)); });
+  for (let z = 0; z < ZONE_INFO.length; z++) { const a = arenaOf(z); if (a && seen(a.x, a.z)) shape(a.x, a.z, P.bosses[z] ? '#8a60a0' : '#c040ff', [[0, -8], [7, 6], [-7, 6]]); }
+  (world.rifts || []).forEach((r) => { if (r && seen(r.x, r.z)) label(r.x, r.z + 5 / k, '⚡', '#b48cff'); });
+  for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v && seen(v.x, v.z)) label(v.x, v.z + 5 / k, '◈', P.vaults[z] ? '#888' : '#ffd75e', fs(13)); }
+  for (const e in world.temples || {}) { const t = world.temples[e]; if (!seen(t.x, t.z)) continue; shape(t.x, t.z, elemCss(e), [[0, -7], [7, 0], [0, 7], [-7, 0]]); if (P.trials.includes(e)) label(t.x, t.z + 2.5 / k, '✓', '#000', fs(10)); }
+  for (let z = 0; z < ZONE_INFO.length; z++) lairList(z).forEach((l, i) => { if (seen(l.x, l.z) || questTargetIs(l.x, l.z)) label(l.x, l.z + 2 / k, '✖', P.minis[z + '-' + i] ? '#a08080' : '#ff5040', fs(13)); });
+  const cell = world.npcSpots && world.npcSpots.princessCell; if (cell && P.side.royal4 && !P.side.royal4.f) label(cell[0], cell[2] + 2 / k, '♛', '#ffb0ff', fs(15));
+  if (world.city) label(world.city.cx, world.city.cz + 2 / k, '♜ Valley City', '#ffd75e', fs(14));
+  for (const zz in world.towns || {}) { const t = world.towns[zz]; if (t && seen(t.x, t.z)) label(t.x, t.z - 10 / k, '⌂ ' + (t.name || 'Town'), '#ffe9a0', fs(12)); }
+  for (const w of world.waystones) {
+    if (!seen(w.x, w.z)) continue;
+    const on = wayOpen(w), big = !w.id.startsWith('post'), s = big ? 4 : 3;
+    shape(w.x, w.z, on ? '#40e0ff' : '#666', [[-s, -s], [s, -s], [s, s], [-s, s]]);
+    if (on && mapView.zoom > 1.6) label(w.x, w.z - 8 / k, w.name, '#e8f8ff', fs(11));
+  }
+  const t = questTarget(); if (t) { g.fillStyle = '#ffd75e'; g.strokeStyle = '#000'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X(t[0]), Z(t[1]), 8 * dpr, 0, 7); g.fill(); g.stroke(); label(t[0], t[1] + 4.5 * dpr / k, '!', '#000', fs(13)); }
+  for (const o of others.values()) { g.fillStyle = isMate(o) ? '#40ff90' : '#40c8ff'; g.strokeStyle = '#000'; g.beginPath(); g.arc(X(o.pos.x), Z(o.pos.z), 5 * dpr, 0, 7); g.fill(); g.stroke(); }
+  g.save(); g.translate(X(P.pos.x), Z(P.pos.z)); g.rotate(-P.yaw); g.scale(dpr, dpr); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
+  g.textAlign = 'left'; g.font = fs(11); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - 20 * dpr, w, 20 * dpr); g.fillStyle = '#fff';
+  g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
+}
+const questTargetIs = (x, z) => { const t = questTarget(); return !!t && Math.hypot(t[0] - x, t[1] - z) < 8; };
+function mapZoomBy(f, cx, cy) {
+  const { cv, w, h } = mapSize(), r = cv.getBoundingClientRect(), base = Math.min(w, h) / WORLD;
+  if (cx !== undefined) { const px = (cx - r.left) * (w / r.width), pz = (cy - r.top) * (h / r.height), k0 = base * mapView.zoom, wx = mapView.x + (px - w / 2) / k0, wz = mapView.z + (pz - h / 2) / k0; mapView.zoom *= f; mapClamp(); const k1 = base * mapView.zoom; mapView.x = wx - (px - w / 2) / k1; mapView.z = wz - (pz - h / 2) / k1; }
+  else mapView.zoom *= f;
+  renderMap();
+}
+(() => {
+  const cv = $('bigmap'); if (!cv) return;
+  cv.style.touchAction = 'none';
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); mapView.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); mapView.pinch = 0; });
+  const end = (e) => { mapView.ptrs.delete(e.pointerId); mapView.pinch = 0; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointermove', (e) => {
+    const p = mapView.ptrs.get(e.pointerId); if (!p) return;
+    const { w, h } = mapSize(), r = cv.getBoundingClientRect(), k = Math.min(w, h) / WORLD * mapView.zoom * (r.width / w);
+    if (mapView.ptrs.size === 1) { mapView.x -= (e.clientX - p.x) / k; mapView.z -= (e.clientY - p.y) / k; p.x = e.clientX; p.y = e.clientY; renderMap(); return; }
+    p.x = e.clientX; p.y = e.clientY;
+    const [a, b] = [...mapView.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (mapView.pinch > 0 && d > 0) mapZoomBy(d / mapView.pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    mapView.pinch = d;
+  });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); mapZoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+  const btn = (id, fn) => { const b = $(id); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); };
+  btn('mapZoomIn', () => mapZoomBy(1.4)); btn('mapZoomOut', () => mapZoomBy(1 / 1.4)); btn('mapCenter', () => { mapView.x = P.pos.x; mapView.z = P.pos.z; renderMap(); });
+  addEventListener('resize', () => renderMap());
+})();
 function openPause() {
   if (mode !== 'play' || modal || P.down) return;
   const h = hero();
@@ -2260,7 +2361,14 @@ function updateMusic(dt) {
   if (musicHold > 0) { musicHold -= dt; return; }
   musicT -= dt; if (musicT > 0) return; musicT = 0.5;
   let want = 'zone' + curZone;
-  if (inCity(P.pos.x, P.pos.z)) { const gr = world.city.grove; want = gr && Math.hypot(P.pos.x - gr[0], P.pos.z - gr[2]) < 16 ? 'grove' : 'castle'; }
+  if (inCity(P.pos.x, P.pos.z)) {
+    const c = world.city, gr = c.grove, hm = world.homes && world.homes[P.hero], ck = c.castle;
+    want = nightF > 0.6 ? 'citynight' : 'city';
+    if (ck && Math.abs(P.pos.x - ck.x) < 18 && Math.abs(P.pos.z - ck.z) < 18) want = 'castle';
+    if (gr && Math.hypot(P.pos.x - gr[0], P.pos.z - gr[2]) < 16) want = 'grove';
+    if (hm && hm.bed && Math.hypot(P.pos.x - hm.bed[0], P.pos.z - hm.bed[2]) < 6) want = 'home';
+  } else if (townAt(P.pos.x, P.pos.z) >= 0) want = 'town';
+  if (!Music.has || !Music.has(want)) { if (want === 'citynight' || want === 'city' || want === 'home') want = 'castle'; else if (want === 'town') want = 'zone' + curZone; }
   let big = null;
   if (rift && riftOf(rift.z) && Math.hypot(P.pos.x - riftOf(rift.z).x, P.pos.z - riftOf(rift.z).z) < 60) want = 'rift';
   for (const m of mobs) if (m.big && m.kind !== 'totem' && m.pos.distanceTo(P.pos) < 60 && (!big || m.boss)) { big = m; want = m.kind === 'boss' ? 'boss' + m.zone : m.kind === 'mini' ? 'miniboss' : m.kind === 'rift' ? 'rift' : 'trial'; }
@@ -2315,10 +2423,10 @@ function showSelect() {
   UI.showSelect((k) => { show('select', false); newGame(k); });
 }
 function newGame(k) {
-  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'village', ways: ['village'], chests: {}, step: 0, kc: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0] });
+  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0] });
   P.name = (store.get('aod_name') || '').trim() || HEROES[k].name;
   lookKey = ''; recalc(); P.hp = P.maxHp; P.yaw = 0; P.pitch = -0.15;
-  P.pos.set(world.spawn[0], world.spawn[1], world.spawn[2]);
+  const hs = homeSpot(); P.pos.set(hs.x, hs.y, hs.z); fogReset();
   beginPlay(true);
 }
 async function beginPlay(fresh) {
@@ -2426,7 +2534,7 @@ function frame(now) {
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
-  updatePet(dt); updateTraining(dt); updateLoot(dt); updatePlates(dt);
+  fogReveal(dt); updatePet(dt); updateTraining(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) { net.on = false; toast('Lost connection to the party — continuing solo', '#ffb0a0'); show('roomTag', false); for (const o of others.values()) { if (o.model) scene.remove(o.model); if (o.mount) scene.remove(o.mount); } others.clear(); for (const m of mobs.slice()) if (!m.mine) removeMob(m); }
@@ -2459,6 +2567,7 @@ function frame(now) {
 // ------------------------------------------------------------ v4: the walled city, companions, ground loot, monster name plates, monster book
 const COMP = D.COMPANIONS || {};
 const inCity = (x, z) => !!(world.inCity && world.inCity(x, z));
+function townAt(x, z, pad = 0) { const T = world.towns; if (T) for (const k in T) { const t = T[k]; if (t && Math.hypot(x - t.x, z - t.z) < t.r + pad) return +k; } return -1; }
 const pickSound = (k) => { if (AC && musicOn) stinger(k); else sfx.coin(); };
 // ---- monster book: what each monster does, for the bestiary page
 const MOVE_INFO = {
