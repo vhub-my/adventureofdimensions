@@ -55,10 +55,10 @@ export const CHAINS = [
   // then wear the charm
   { id: 'shop', when: (c) => c.shopReady, steps: [
     { id: 'go', sel: null, goal: 'merchant', text: 'You have coins! Visit the merchant to buy a potion and your first charm. Follow the gold arrow!', done: (c) => c.ui === 'shop' || (c.did('buypot') && c.did('buyacc')) },
-    { id: 'pot', sel: (c) => c.cellOf('potion'), text: 'Tap a potion', tap: true, keep: true, done: (c) => c.did('buypot') },
-    { id: 'buypot', sel: btnText('#panel', /^Buy/), text: 'Tap Buy: potions heal you in a fight', done: (c) => c.did('buypot') },
-    { id: 'charm', sel: (c) => c.cellOf('charm'), text: 'Now tap a charm: it gives you extra power', tap: true, keep: true, done: (c) => c.did('buyacc') },
-    { id: 'buyacc', sel: btnText('#panel', /^Buy/), text: 'Tap Buy', done: (c) => c.did('buyacc') },
+    { id: 'pot', sel: (c) => c.cellOf('potion'), text: 'Tap a potion', done: (c) => c.did('buypot') || c.selKind() === 'potion' },
+    { id: 'buypot', sel: btnText('#panel', /^Buy ·/), text: 'Tap Buy: potions heal you in a fight', done: (c) => c.did('buypot') },
+    { id: 'charm', sel: (c) => c.cellOf('charm'), text: 'Now tap a charm: it gives you extra power', done: (c) => c.did('buyacc') || c.selKind() === 'charm' },
+    { id: 'buyacc', sel: btnText('#panel', /^Buy ·/), text: 'Tap Buy', done: (c) => c.did('buyacc') },
     { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.ui !== 'shop' },
     { id: 'bag', sel: q('#bBag'), text: 'Tap Bag to wear your charm', done: (c) => c.ui === 'bag' || c.charm },
     { id: 'equip', sel: q('#panel .best-btn'), text: 'Tap ★ Equip best to wear your charm', done: (c) => c.charm },

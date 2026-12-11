@@ -4425,6 +4425,7 @@ function tourTick() {
     busy: (!!modal && modal !== 'map' && modal !== 'ui' && !gm) || !!$('catchPop') || P.down,
     fighting: time - arFightT < 2.5, charm: !!P.equip.accessory, enhanced: ['weapon', 'armor'].some((sl) => P.equip[sl] && P.equip[sl].enh > 0),
     shopReady: shopReady(), smithReady: trainingDone() && coachCtx().canEnhance,
+    selKind: () => { const e = document.querySelector('#panel .pcell .cell.sel[title]'), it = e && ITEM_BY_NAME[e.title]; return !it ? '' : it.potion ? 'potion' : it.type === 'accessory' ? 'charm' : 'other'; },
     cellOf: (k) => [...document.querySelectorAll('#panel .pcell .cell[title]')].find((e) => { const it = ITEM_BY_NAME[e.title]; return it && (k === 'potion' ? it.potion : it.type === 'accessory') && !e.closest('.pcell').classList.contains('poor'); }) || null,
   }, Date.now());
   tourCounts = invCounts();
