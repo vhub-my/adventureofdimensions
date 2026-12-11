@@ -791,7 +791,7 @@ function effectEnded(k) {
 // harm from the surroundings (drowning, heat): armour does not help
 function envHurt(d, why) {
   if (gmGod || mode !== 'play' || P.down || P.safeT > 0 || modal === 'menu') return;
-  d = Math.max(1, Math.round(d)); P.hp -= d; P.hurtT = 0.35; sfx.hurt(); shake = Math.max(shake, 0.2);
+  d = Math.max(1, Math.round(d)); P.hp -= d; P.hurtT = 0.35; P.calmT = 0; sfx.hurt(); shake = Math.max(shake, 0.2);
   $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180);
   floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), '-' + d, why === 'air' ? '#9fe0ff' : '#ff9a4c');
   if (P.hp <= 0) downPlayer();
@@ -858,7 +858,7 @@ function hurtPlayer(d, src, me, st) {
   d *= R.elemDefMult(ST, P.elem, me) * (1 - ST.guard);
   d = Math.max(1, Math.round(d - ST.def));
   if (P.barrier > 0) { const ab = Math.min(P.barrier, d); P.barrier -= ab; d -= ab; if (d <= 0) { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Blocked', '#cfe8ff'); return; } }
-  P.hp -= d; P.hurtT = 0.35; sfx.hurt(); shake = Math.max(shake, 0.25);
+  P.hp -= d; P.hurtT = 0.35; P.calmT = 0; sfx.hurt(); shake = Math.max(shake, 0.25);
   if (P.riding) dismount();
   $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180);
   floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), '-' + d, '#ff7a6a');
@@ -946,6 +946,9 @@ function updatePlayer(dt) {
     return;
   }
   if (ST.regen > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + ST.regen * dt);
+  // out of a fight for 6 s: health slowly comes back (about 3% a second); not near a boss / mini boss, not in the arena
+  P.calmT = (P.calmT || 0) + dt;
+  if (P.calmT > 6 && P.hp < P.maxHp && !P.down && !arenaFight() && !mobs.some((m) => m.big && Math.abs(m.pos.x - P.pos.x) < 40 && Math.abs(m.pos.z - P.pos.z) < 40)) P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.03 * dt);
   if (!autoCam() || P.yaw !== yawSeen) camYaw = P.yaw; // classic, or something else turned the hero (teleport, load)
   let mx = 0, my = 0;
   if (!modal) {
@@ -2999,7 +3002,8 @@ function syncPeers() {
     if (mode === 'play') {
       // live progress (one step) is shared by everyone; a bigger catch-up only flows from the party's host
       if (!isMatePid(pid)) { /* only party members share quest progress */ }
-      else if (s.q === P.step + 1 || (s.q > P.step && s.ho && !net.host)) adoptStep(s.q);
+      else if (s.q === P.step + 1) adoptStep(s.q);
+      else if (s.q > P.step && s.ho && !net.host) askCatchUp(s.q); // a bigger jump: ask first, so a younger player's story isn't skipped silently
       else if (s.q === P.step && s.kc > P.kc && quest[P.step] && quest[P.step].type === 'kill') { P.kc = s.kc; if (P.kc >= quest[P.step].n) advance(); }
     }
     for (const a of Array.isArray(s.m) ? s.m : []) {
@@ -3433,6 +3437,19 @@ function checkStep() {
   const done = (s.type === 'do' && s.what === 'equip' && !!P.equip.armor) || (s.type === 'do' && s.what === 'skill' && (P.skills.some((r) => r > 1) || Object.values(P.passives).some((v) => v > 0))) || (s.type === 'trial' && P.trials.includes(s.elem))
     || (s.type === 'mini' && (P.minis[s.zone + '-' + (s.i || 0)] || 0) > 0); // beaten on the way there: no need to wait for it to come back
   if (done) later(0.4, () => { if (quest[P.step] === s) advance(); });
+}
+// joining a party that is further along in the story: offer to skip ahead (once per party), or keep your own story
+let catchUp = { party: null, ans: null };
+function askCatchUp(n) {
+  const key = net.partyId || net.room || 'p';
+  if (catchUp.party !== key) catchUp = { party: key, ans: null };
+  if (catchUp.ans === 'yes') { adoptStep(n); return; }
+  if (catchUp.ans || $('catchPop') || mode !== 'play') return;
+  catchUp.ans = 'asking';
+  const gap = Math.min(n, quest.length) - P.step, d = document.createElement('div'); d.id = 'catchPop';
+  d.innerHTML = `<div class="news-card"><h2>Your party is further in the story</h2><p>Your friends are ${gap} quest${gap === 1 ? '' : 's'} ahead of you. You can skip ahead and play their part of the story together, or keep your own story and play the missed quests yourself.</p><div class="row"><button class="gold" data-a="yes">Skip ahead</button><button data-a="no">Keep my story</button></div></div>`;
+  d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sfx.ui(); catchUp.ans = b.dataset.a; d.remove(); if (catchUp.ans === 'yes') adoptStep(n); else toast('You keep your own story. You can still fight together!', '#9fe0ff'); });
+  exitLock(); document.body.append(d);
 }
 function adoptStep(n) { n = Math.min(n, quest.length); if (n <= P.step) return; while (P.step < n) advance(true); toast('Your party\'s quest moved forward', '#ffd75e'); }
 function drawShards() {
