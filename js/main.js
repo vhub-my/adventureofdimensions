@@ -12,6 +12,7 @@ import { Music } from './music.js';
 import { Fx } from './fx.js';
 import { initUI } from './ui.js';
 import { Sky } from './sky.js';
+import { Auras } from './auras.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -1068,6 +1069,7 @@ function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
   };
   if (o.child) model.scale.multiplyScalar(0.7);
   m.hp = m.maxHp;
+  { const sk = world.specialAt && world.specialAt(x, y + 0.5, z); m.roofed = sk === 'magma' || sk === 'abyss'; }
   mobs.push(m); mobById.set(id, m);
   skyFx.addBlob(model, Math.max(0.5, m.r * 0.8));
   return m;
@@ -1379,7 +1381,7 @@ function summonMinions(m, n) {
   const codes = m.def.summon || [0, 1];
   for (let i = 0; i < Math.min(n, cap - minions); i++) {
     const a = rand(Math.PI * 2), x = m.pos.x + Math.sin(a) * 4, z = m.pos.z + Math.cos(a) * 4, code = codes[i % codes.length], d = mobDef(m.zone, code); if (!d) continue;
-    const y = d.swim || d.sky ? m.pos.y + 1 : groundAt(x, m.pos.y + 3, z) + (d.fly ? 2 : 0);
+    const y = d.swim || d.sky ? m.pos.y + 1 : m.roofed ? world.groundBelow(x, m.pos.y + 1, z) + (d.fly ? 2 : 0) : groundAt(x, m.pos.y + 3, z) + (d.fly ? 2 : 0);
     const mm = makeMob(m.zone, code, x, y, z, true, net.id + ':' + (++mobSeq), null, { bound: true, rift: m.rift });
     mm.aggro = true; mm.rift = m.rift; fx.mobFx('summon', { pos: mm.pos, color: m.def.accent });
   }
@@ -1646,7 +1648,7 @@ function updateMob(m, dt) {
 function hover(m, dt, sx, sz) {
   m.vel.x += (sx - m.vel.x) * Math.min(1, dt * 4); m.vel.z += (sz - m.vel.z) * Math.min(1, dt * 4);
   const lift = m.fly === 'float' ? 0.15 : m.big ? 2.8 : 2.2; // floaters are modelled at hover height
-  const floor = Math.max(world.groundBelow(m.pos.x, Math.min(WH - 2, m.pos.y + 3), m.pos.z), SEA + 1) + lift;
+  const floor = Math.max(world.groundBelow(m.pos.x, Math.min(WH - 2, m.pos.y + (m.roofed ? 1 : 3)), m.pos.z), m.roofed ? 0 : SEA + 1) + lift;
   const g = (m.def.sky ? Math.max(floor, clamp(m.tgtY != null ? m.tgtY + 1.2 : m.home.y, 4, WH - 4)) : floor) + Math.sin(m.t * 2) * (m.fly === 'float' ? 0.25 : 0.4);
   m.vel.y = (g - m.pos.y) * 3;
   m.pos.addScaledVector(m.vel, dt);
@@ -2027,6 +2029,22 @@ function updateMechanics(dt) {
 
 // ------------------------------------------------------------ other players (co-op)
 const others = new Map(), helped = new Set(); // mob ids I hit: their kills give me credit
+// ---- potion auras: every active potion shows on the hero (auras.js), and other players see yours
+const AURA_LIST = ['heal_regen', 'atk', 'guard', 'speed', 'cdr', 'crit', 'lifesteal', 'xp', 'coin', 'elem', 'phoenix', 'breath', 'fly', 'heat'];
+const auras = new Auras(scene);
+function myAuras() {
+  const l = [];
+  for (const b of P.buffs) if (b.t > 0) l.push({ k: b.k === 'regen' ? 'heal_regen' : b.k, left: b.t, total: b.d || b.t, elem: P.elem });
+  for (const k in effects) if (effects[k] > 0) l.push({ k, left: effects[k], total: effTotal[k] || effects[k] });
+  return l;
+}
+const auraCode = (l) => l.map((a) => [AURA_LIST.indexOf(a.k), Math.ceil(a.left), Math.ceil(a.total)]).filter((a) => a[0] >= 0);
+const auraFrom = (v) => (Array.isArray(v) ? v.slice(0, 16) : []).filter((a) => Array.isArray(a) && AURA_LIST[a[0]]).map((a) => ({ k: AURA_LIST[a[0]], left: clamp(num(a[1]), 0, 7200), total: clamp(num(a[2]), 1, 7200) }));
+function updateAuras(dt) {
+  if (mode === 'play' && P.model) auras.set(P.model, P.down ? [] : myAuras());
+  for (const o of others.values()) if (o.model) auras.set(o.model, o.down ? [] : o.fx || []);
+  auras.update(dt, time);
+}
 const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
 function peerLook(lk) { lk = Array.isArray(lk) ? lk : []; return { wTier: clamp(num(lk[0]) | 0, 0, 9), wEnh: clamp(num(lk[1]) | 0, 0, 10), aTier: clamp(num(lk[2], -1) | 0, -1, 9), elem: ELEM_ORDER[lk[3]] || 'none', harmony: !!lk[4], wGuardian: !!lk[5], aStyle: lk[6] ? 'g' : 'm', aEnh: 0, style: MD.styleFrom(lk[7]) }; }
 function syncPeers() {
@@ -2042,7 +2060,7 @@ function syncPeers() {
     }
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
-    o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
+    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; }
     // shared quest progress
@@ -2082,7 +2100,7 @@ function netState() {
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
     q: P.step, kc: P.kc, ho: net.host ? 1 : 0, zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
-    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style)], m };
+    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style)], fx: auraCode(myAuras()), m };
 }
 function onNetEvents(list) {
   for (const { d, f } of list) {
@@ -3104,7 +3122,7 @@ function frame(now) {
   const js = quest[P.step]; const showJ = !!js && js.type === 'jewel', ja = world.altars[8];
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
-  updateCamera(); updateSky(dt); fx.update(dt, time);
+  updateCamera(); updateSky(dt); fx.update(dt, time); updateAuras(dt);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
