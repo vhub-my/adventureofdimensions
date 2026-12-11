@@ -89,7 +89,7 @@ export function applyHints(quest, world) {
       case 'boss': {
         const a = world.arenas[z], p = a ? pt(a) : city, ar = ZONE_INFO[z].boss.arena || {};
         where = `${ar.name || 'the arena'}, ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of ' + CITY_NAME : near(p, z)}`;
-        hint = `${ar.name || 'The arena'} is ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of the city' : near(p, z)} (the purple ▲ on your map). ${ritualHow(z)} Then defeat ${short(ZONE_INFO[z].boss.name)}.${immuneTip(z) || elemTip(z)}`;
+        hint = `${ar.name || 'The arena'} is ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of the city' : near(p, z)} (the purple ▲ on your map). ${ritualHow(z)} Then defeat ${short(ZONE_INFO[z].boss.name)}.${immuneTip(z)}${elemTip(z)}`;
         stuck = [`Guardians are very strong. Rest at an inn first, carry potions, and roll away from the red marks.${immuneTip(z)}`, `${levelTip(zoneLevel(z) + 5)} If you lose, the guardian goes back to sleep: just call it again.`];
         break;
       }
