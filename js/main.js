@@ -6013,9 +6013,9 @@ function removePeerPet(o) { if (o && o.pet) { scene.remove(o.pet.model); skyFx.r
 
 // ------------------------------------------------------------ Pet Synergy (docs/PET_SYNERGY.md)
 // The Synergy bar (P.pet.syn) fills from hits taken and given and is only emptied by a transformation. One tap on the
-// Companion portrait (tSyn, key X) turns the Companion into its hero form (js/petforms.js) for PS.synDuration seconds:
+// Companion portrait (tSyn, key T) turns the Companion into its hero form (js/petforms.js) for PS.synDuration seconds:
 // it fights by itself about once a second for 80% of the hero's hit, can't be hurt, and gives two skills (tFs1 / tFs2,
-// keys T / Y). Numbers: js/petsyn.js. Other players see the form (netState pt[2]) and its skills ('sfs' events).
+// keys Y / U). Numbers: js/petsyn.js. Other players see the form (netState pt[2]) and its skills ('sfs' events).
 const syn = { on: false, t: 0, dur: 0, cd: [0, 0], form: null, base: 1, grow: 0, act: 0, hitDone: false, atkT: 0, thinkT: 0, target: null, pose: 0, poseT: 0, used: 0, shrink: null, hitT: -9, lastPct: 0 };
 let synTrain = null; // Synergy training in the Grove ring: { mob, done }
 const SYN_RANGED = new Set(['cinder', 'nimbus', 'glint']); // these forms fight from a few steps away

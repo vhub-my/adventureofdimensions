@@ -32,6 +32,12 @@ What changed from the draft while building:
 - The lessons are three side quests from Keeper Fen (`petgear`, `petsp`, `petsyn`) before First Lessons (`pet1`), so the
   story steps are unchanged.
 - Game masters: Menu > GM > "Fill the Synergy bar".
+- Phone layout: the Synergy portrait sits right beside ATTACK; while the form lasts its two skill buttons take the RIDE
+  and TALK spots (both hidden then, since riding ends the form), so nothing covers the monsters' names in the middle of
+  the screen. On a computer the buttons stay in the action bar.
+- The form grows beside the hero, then fights from the target's side (ranged forms from beside the hero), never between
+  the camera and the fight. Its knock-backs push foes away from the hero. The Companion itself follows at the hero's
+  right side, where its aura can be seen.
 
 ## 1. Synergy bar
 
