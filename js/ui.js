@@ -1733,6 +1733,8 @@ export function initUI(G) {
           const mid = add(el('div', 'mid'), add(el('b', null, String(m.name || 'Hero')), m.me ? el('small', null, '(you)') : null, m.leader ? el('small', null, 'Leader') : null), el('span', null, `${heroName(m.hero)} · Lv ${m.lvl || 1}`));
           if (m.mh) { const h = pbar(Math.max(0, Math.round(m.hp || 0)), Math.round(m.mh), ' '); h.classList.add('hp'); mid.append(h); }
           const acts = el('div', 'acts');
+          if (m.quest) mid.append(el('span', 'pq', (m.behind ? 'Earlier quest: ' : 'Quest: ') + m.quest));
+          if (m.behind && !m.me) acts.append(btn(m.helping ? 'Stop helping' : 'Help', m.helping ? '' : 'gold', () => { gcall('helpMate', m.pid); setTimeout(partyChanged, 50); }));
           if (m.me) acts.append(confirmBtn('Leave', 'warn', 'Tap to leave', () => { gcall('partyLeave'); setTimeout(partyChanged, 150); }));
           else {
             acts.append(muteBtn(m.pid));

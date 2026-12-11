@@ -294,6 +294,8 @@ body.xmas #titleBox .frame, body.xmas #titleBox > div:first-child { border-top-c
 .qarrow { display: inline-block; width: 17px; height: 17px; margin-right: 5px; border-radius: 50%; background: #a8281c; border: 1px solid #3a0a04; color: #ffe9a0; font-style: normal; font-size: 10px; line-height: 15px; text-align: center; vertical-align: -3px; transition: transform .25s; }
 #questHint { display: block; color: #1f3c78; font-size: 12px; font-weight: 700; margin-top: 4px; padding-left: 6px; border-left: 3px solid rgba(31,60,120,.45); line-height: 1.25; } #questHint:empty { display: none; }
 #questSub { display: block; color: #5a3a14; font-size: 12px; margin-top: 4px; padding-top: 3px; border-top: 2px dashed rgba(90,58,20,.4); font-weight: 800; } #questSub:empty { display: none; }
+.prow .pq { display: block; font-size: 11px; line-height: 13px; opacity: .85; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bHelp { display: block; margin-top: 6px; font-size: 12px; padding: 3px 9px; min-height: 0; background: #2f8a4a; border-radius: 5px; pointer-events: auto; } #bHelp.hidden { display: none; }
 #bSkipTut { margin-top: 6px; font-size: 12px; padding: 3px 9px; min-height: 0; background: #6a4bb8; border-radius: 5px; }
 body:not(.touch) #quest { position: fixed; right: calc(10px + var(--sr)); top: calc(170px + var(--st)); width: min(270px, 26vw); }
 /* ---- top right: minimap (tap = world map) and the three quick buttons */
@@ -454,7 +456,7 @@ body.touch #stats:has(#statRow) #heroMain { padding-bottom: 19px; }
 body.touch .hc { height: 17px; padding: 0 5px 0 2px; gap: 2px; border-width: 1px; } body.touch .hc::before { width: 12px; height: 12px; }
 body.touch #buffs, body.touch #debuffs { margin-top: 2px; } body.touch .buff { font-size: 10px; line-height: 14px; padding: 0 4px; }
 body.touch #quest.qmin { width: max-content; max-width: min(330px, 42vw); padding: 4px 8px 4px 7px; margin-top: 2px; border-width: 2px; border-radius: 14px; font-size: 12px; }
-body.touch #quest.qmin::before, body.touch #quest.qmin > b, body.touch #quest.qmin #questHint, body.touch #quest.qmin #questSub, body.touch #quest.qmin #bSkipTut { display: none; }
+body.touch #quest.qmin::before, body.touch #quest.qmin > b, body.touch #quest.qmin #questHint, body.touch #quest.qmin #questSub, body.touch #quest.qmin #bSkipTut, body.touch #quest.qmin #bHelp { display: none; }
 body.touch #quest.qmin #questDir { margin: 0; font-size: 12px; }
 body.touch #quest.qmin:not(:has(#questDir:empty)) #questText { display: none; }
 body.touch #quest.qmin #questText { -webkit-line-clamp: 1; font-size: 12px; }
@@ -967,7 +969,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
       <div id="survival" class="hidden"><div id="effects"></div><div id="airMeter" class="hidden" role="img"></div><div id="heatMeter" class="hidden" role="img"><span class="ti"></span><span class="tb2"><i></i></span></div></div>
       <div id="petChip" class="hidden" role="button" aria-label="Companion"></div>
     </div>
-    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training</button></div>
+    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training</button><button id="bHelp" class="hidden"></button></div>
     <div id="party"></div>
   </div>
   <div id="mini"><canvas id="miniC" width="116" height="116"></canvas><span id="miniTag">Map<kbd>M</kbd></span></div>

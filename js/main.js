@@ -3597,8 +3597,8 @@ function claimJewel() { const s = quest[P.step]; if (s && s.type === 'jewel') ad
 // ------------------------------------------------------------ quest
 // where the current story step wants the hero to go: { x, y, z, label } (y may be undefined), or null.
 // Steps that can be done anywhere (the tutorial "do" steps) have none.
-function questGoal() {
-  const s = quest[P.step]; if (!s) return null;
+function questGoal(step = P.step) {
+  const s = quest[step]; if (!s) return null;
   const at = (p, label) => (p ? (Array.isArray(p) ? { x: p[0], y: p.length > 2 ? p[1] : undefined, z: p.length > 2 ? p[2] : p[1], label } : { x: p.x, y: p.y, z: p.z, label }) : null);
   if (s.type === 'talk') { const n = npcs.find((x) => x.key === s.npc); return n ? { x: n.pos.x, y: n.pos.y, z: n.pos.z, label: n.name } : null; }
   if (s.type === 'kill') {
@@ -3623,8 +3623,8 @@ function questGoal() {
 // in the caves, below the rock roof?
 const caveSpot = (x, y, z) => y !== undefined && world.caveFloor && world.caveFloor(x, z) > 0 && y < world.colH(Math.floor(x), Math.floor(z)) - 3;
 // the goal as the hero should walk to it now: a goal down in the caves (or up out of them) leads to the best cave mouth first
-function questWay() {
-  const g = questGoal(); if (!g) return null;
+function questWay(step = P.step) {
+  const g = questGoal(step); if (!g) return null;
   const gIn = caveSpot(g.x, g.y, g.z), pIn = caveSpot(P.pos.x, P.pos.y, P.pos.z), M = world.caveMouths;
   if (gIn === pIn || !M || !M.length) return g;
   let best = null, bd = 1e9;
@@ -3632,7 +3632,23 @@ function questWay() {
   if (!pIn && Math.hypot(best.x - P.pos.x, best.z - P.pos.z) < 5) return g; // at the mouth: now follow the tunnel down
   return { x: best.x, y: best.y, z: best.z, label: pIn ? 'cave mouth (the way out)' : 'cave mouth (the way down)' };
 }
-function questTarget() { const g = questWay(); return g ? [g.x, g.z] : null; }
+function questTarget() { const h = helpMate(), g = questWay(h ? h.q : P.step); return g ? [g.x, g.z] : null; }
+// helping a party member who is on an earlier story step: the compass, map and quest box follow their goal instead
+let helpPid = null; const helpHinted = new Set();
+function helpMate() {
+  if (helpPid == null) return null;
+  if (!isMatePid(helpPid)) { helpPid = null; return null; } // they left the party
+  const o = others.get(helpPid); if (!o) return null; // out of sync for a moment
+  if (!(o.q >= 0 && o.q < quest.length && o.q < P.step)) return null; // they caught up (or not synced yet)
+  return o;
+}
+function behindMates() { const l = []; for (const o of others.values()) if (isMate(o) && o.q >= 0 && o.q < P.step && o.q < quest.length) l.push(o); return l; }
+function toggleHelp(pid) {
+  const o = pid != null ? others.get(pid) : behindMates()[0];
+  if (helpPid != null && (pid == null || String(helpPid) === String(pid))) { helpPid = null; toast('Back to your own quest', '#ffd75e'); }
+  else if (o && isMate(o) && o.q >= 0 && o.q < P.step) { helpPid = o.pid; toast(`Helping ${o.name || 'your friend'}: the compass now points to their quest`, '#9fe8a0'); questPeek(8); }
+  guideT = 0; guideKey = '';
+}
 function advance(silent) {
   const s = quest[P.step]; if (!s) return;
   P.step++; P.kc = 0; P.stepT = 0; stuckLvl = 0;
@@ -3884,6 +3900,8 @@ function updateHud() {
   setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
   const s = quest[P.step];
   if (s && hudCache.qStep !== P.step) { hudCache.qStep = P.step; questPeek(7); } // a new step: show the full card for a moment
+  const hm = helpMate(), bm = hm ? null : behindMates()[0];
+  if (hm) setText('questText', `🤝 ${hm.name || 'Friend'}: ${quest[hm.q].text}`); else
   setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' || (s.type === 'do' && s.n) ? ` (${P.kc}/${s.n})` : '') : 'The world is whole again! More to do: side quests (Quests), the Journal, the titans, rematches, fishing.');
   let sub = '';
   if (P.bounty) sub = `Bounty: ${P.bounty.name.replace(/ \(.*/, '')} (${P.bounty.n}/${P.bounty.need})` + (P.bounty.n >= P.bounty.need ? ' — claim at a board' : '');
@@ -3892,7 +3910,9 @@ function updateHud() {
     if (tp) { const [x, y] = R.partyProgress(P, tp); sub = `★ ${tp.name}: ${x}/${y}` + (x >= y ? ' — claim in the quest book' : others.size ? '' : ' (party)'); }
     else { const a = ts || R.activeSides(P)[0]; if (a) { const [x, y] = R.sideProgress(P, a); sub = (ts ? '★ ' : '') + `${a.name}: ${x}/${y}` + (x >= y ? ' — return for your reward' : ''); } }
   }
+  if (hm && s) sub = `Your quest: ${s.text}`;
   setText('questSub', sub);
+  { const lbl = hm ? 'Back to my quest' : bm ? `Help ${bm.name || 'friend'}` : ''; if (hudCache.helpLbl !== lbl) { hudCache.helpLbl = lbl; setText('bHelp', lbl); show('bHelp', !!lbl); } }
   for (let i = 0; i < 4; i++) {
     const k = skEls[i]; if (!k) continue;
     const rank = P.skills[i], cd = Math.max(0, P.cds[i]), sk = hero().skills[i], tot = R.skillCd(P, i, ST);
@@ -3932,7 +3952,10 @@ function updateGuide(dt) {
     else if (lvl === 2 && time - stuckToastT > 240 && !modal && !P.down) { stuckToastT = time; toast('💡 ' + s.stuck[1], '#ffe9a0'); }
   }
   guideT -= dt; if (guideT > 0) return; guideT = 0.25;
-  const g = s ? questWay() : null;
+  const hm = helpMate();
+  if (helpPid != null && !hm) { const o = others.get(helpPid); if (o && isMate(o) && o.q >= P.step) { helpPid = null; toast(`${o.name || 'Your friend'} caught up with you!`, '#9fe8a0'); } }
+  if (!hm) for (const o of behindMates()) if (!helpHinted.has(o.pid)) { helpHinted.add(o.pid); toast(`${o.name || 'A friend'} is on an earlier quest. Tap your quest box, then Help, to show their goal`, '#9fe8a0'); break; }
+  const g = hm ? questWay(hm.q) : s ? questWay() : null;
   let dir = '';
   if (g) {
     const dx = g.x - P.pos.x, dz = g.z - P.pos.z, d = Math.hypot(dx, dz);
@@ -3940,11 +3963,11 @@ function updateGuide(dt) {
       camera.getWorldDirection(_gv);
       let rel = Math.atan2(_gv.x, _gv.z) - Math.atan2(dx, dz); rel = Math.atan2(Math.sin(rel), Math.cos(rel)); // arrow relative to where the camera looks
       const deg = Math.round(rel * 18 / Math.PI) * 10;
-      dir = `<i class="qarrow" style="transform:rotate(${deg}deg)">▲</i>${d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} ${compass(dx, dz)} · ${escapeHtml(g.label || '')}`;
+      dir = `<i class="qarrow" style="transform:rotate(${deg}deg)">▲</i>${d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} ${compass(dx, dz)} · ${hm ? escapeHtml((hm.name || 'Friend') + '’s quest: ') : ''}${escapeHtml(g.label || '')}`;
     }
   }
   // the hint shows for the first moments of a step and again when stuck; tap the quest box for the whole story
-  const hint = !s ? '' : stuckLvl ? '💡 ' + s.stuck[stuckLvl - 1] : P.stepT < 30 && s.hint ? s.hint : '';
+  const hint = !s || hm ? '' : stuckLvl ? '💡 ' + s.stuck[stuckLvl - 1] : P.stepT < 30 && s.hint ? s.hint : '';
   const k = dir + '|' + hint; if (k !== guideKey) { if (hint && hint !== hudCache.questHint) questPeek(8); guideKey = k; setHtml('questDir', dir); setText('questHint', hint); }
   { const q = $('quest'); if (q) setCls(q, 'qmin', isTouch && time > questOpenT); }
   // short travel tips while walking: the way, a dimension above your level, a potion-only place, a waystone
@@ -4156,6 +4179,7 @@ const G = {
   voice: () => voice.state(),
   async voiceToggle() { if (voice.on) { voice.stop(); return { ok: true }; } const r = await voice.start(); if (r && r.ok) { voice.update(partyOthers()); applyVoiceMutes(); toast('Voice chat on: your party can hear you.', '#9fe0ff'); } else if (r && r.msg) toast(r.msg, '#ffb0a0'); return r; },
   voiceMute(b) { voice.setMuted(b === undefined ? !voice.muted : !!b); },
+  helpMate: (pid) => toggleHelp(pid),
   party: () => ({ ...partyPublic(), on: !!(net.party && net.party.members && net.party.members.length > 1), size: net.party && net.party.members ? net.party.members.length : 1, quests: (D.PARTY_QUESTS || []).map((q) => { const [have, need] = R.partyProgress(P, q); return { id: q.id, name: q.name, text: q.text, have, need, state: R.partyState(P, q), reward: q.reward }; }) }),
   claimParty(id) { const r = R.claimParty(P, id, ST); if (r.ok) { stinger('quest'); sfx.coin(); announce(r, 'Party quest complete!'); recalc(); saveGame(); } return r; },
   track(id) { P.track = id || null; saveGame(); }, tracked: () => P.track || null,
@@ -4201,7 +4225,7 @@ function partyPublic() {
   const pt = net.party; if (!pt || !Array.isArray(pt.members)) return { members: [], leader: false, invites: net.invites.slice() };
   const members = pt.members.map((pid) => {
     const me = String(pid) === String(net.id), r = net.roster[pid] || {}, o = others.get(pid) || others.get(String(pid));
-    return { pid, me, leader: String(pt.leader) === String(pid), name: me ? P.name : (pt.names && pt.names[pid]) || r.name || net.names[pid] || 'Hero', hero: me ? P.hero : r.hero || (o && o.hero) || 'leo', lvl: me ? P.level : r.lvl || (o && o.lv) || 1, zone: me ? curZone : r.zone, online: me || !!r.name };
+    return { pid, me, leader: String(pt.leader) === String(pid), name: me ? P.name : (pt.names && pt.names[pid]) || r.name || net.names[pid] || 'Hero', hero: me ? P.hero : r.hero || (o && o.hero) || 'leo', lvl: me ? P.level : r.lvl || (o && o.lv) || 1, zone: me ? curZone : r.zone, online: me || !!r.name, quest: !me && o && o.q >= 0 && quest[o.q] ? quest[o.q].text : '', behind: !me && !!o && o.q >= 0 && o.q < P.step, helping: !me && helpPid != null && String(helpPid) === String(pid) };
   });
   return { members, leader: String(pt.leader) === String(net.id), invites: net.invites.slice() };
 }
@@ -4552,6 +4576,7 @@ function skipTraining() {
   toast('Training skipped. The city gates are open.', '#9fe0ff'); saveGame();
 }
 onTap('bSkipTut', (e) => { e.stopPropagation(); skipTraining(); });
+onTap('bHelp', (e) => { e.stopPropagation(); toggleHelp(); });
 async function reconnect() {
   if (net.on || resetting || !account.signedIn) return;
   const err = await net.start(account.token, net.realm || 0, null);
