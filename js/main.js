@@ -275,10 +275,10 @@ function toast(msg, color) {
 let bannerT = 0;
 function banner(big, small) { $('banner').innerHTML = ''; $('banner').append(big); if (small) { const s = document.createElement('small'); s.textContent = small; $('banner').append(s); } $('banner').style.opacity = 1; bannerT = 2.6; }
 const floats = [];
-function floatText(pos, text, color = '#fff', big = false) {
+function floatText(pos, text, color = '#fff', big = false, crit = false) {
   if (floats.length > 34) { floats[0].el.remove(); floats.shift(); }
-  const el = document.createElement('div'); el.className = 'ftext' + (big ? ' big' : ''); el.textContent = text; el.style.color = color;
-  $('floats').appendChild(el); floats.push({ el, pos: pos.clone().add(_j.set(rand(-0.3, 0.3), 0, rand(-0.3, 0.3))), life: big ? 1.2 : 0.9 });
+  const el = document.createElement('div'); el.className = 'ftext' + (big ? ' big' : '') + (crit ? ' crit' : ''); el.textContent = text; el.style.color = color;
+  $('floats').appendChild(el); floats.push({ el, pos: pos.clone().add(_j.set(rand(-0.45, 0.45), rand(0, 0.3), rand(-0.45, 0.45))), life: crit ? 1.35 : big ? 1.2 : 1 });
 }
 const _pv = new V3(), _j = new V3();
 function updateFloats(dt) {
@@ -1446,7 +1446,7 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   if (m.rival) { if (!o.pet) pvpHit(m, dmg, kx, kz, o); return; }
   if (m.burrow || (m.anim & 32) || m.hp <= 0) return;
   m.hitT = time; if (!o.pet) lastHitMob = m;
-  const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + m.h + 0.4, m.pos.z);
+  const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + (m.big ? m.h * 0.72 : m.h + 0.4), m.pos.z);
   if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.block(); UI.tip('immune'); } return; }
   const crit = Math.random() * 100 < ST.crit;
   let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1))), brk = 0;
@@ -1457,9 +1457,9 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   if (m.def.armor && !o.skill && em.tag !== 'weak') { d = Math.max(1, Math.round(d * 0.55)); if (time - (m.arT || 0) > 1.5) { m.arT = time; UI.tip('armor'); } }
   helped.add(m.id); if (helped.size > 400) helped.delete(helped.values().next().value);
   function send() { if (m.mine) damageMob(m, d, kx, kz, e, o.skill ? 1 : 0, net.id, brk); else net.send({ t: 'dmg', m: m.id, d, kx: r2(kx), kz: r2(kz), e: ELEM_ORDER.indexOf(e), s: o.skill ? 1 : 0, b: brk }); }
-  if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true); sfx.weak(m, crit); UI.tip('weak'); }
+  if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true, crit); sfx.weak(m, crit); UI.tip('weak'); }
   else if (em.tag === 'resist') { floatText(top, d + ' Resist', '#9aa2b0'); sfx.resist(); UI.tip('resist'); }
-  else { floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit); sfx.hit(m, crit); }
+  else { floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit, crit); sfx.hit(m, crit); }
   fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15;
   if (ST.lifesteal > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + Math.max(1, d * ST.lifesteal));
   send();

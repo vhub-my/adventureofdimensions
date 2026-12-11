@@ -344,7 +344,14 @@ body.ui-open #toasts { top: calc(54px + var(--st)); } body.ui-open #toasts .toas
 #downed { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(90,0,0,.35), rgba(60,0,0,.7)); font-size: clamp(18px, 5vh, 30px); text-align: center; pointer-events: auto; gap: 12px; padding: 20px; text-shadow: 0 2px 0 #000; }
 #downed small { font-size: .55em; } #bRespawn { font-size: 16px; min-height: 46px; }
 #hurt { inset: 0; box-shadow: inset 0 0 90px 30px rgba(255,0,0,.55); opacity: 0; transition: opacity .25s; }
-.ftext { position: absolute; font-weight: 900; font-size: 16px; text-shadow: 0 2px 0 #000, 0 0 4px #000; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap; }
+#floats { inset: 0; overflow: hidden; }
+.ftext { position: absolute; font-weight: 900; font-size: 19px; line-height: 1; text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 3px 0 #000, 0 0 6px rgba(0,0,0,.7); pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap; animation: fpop .22s cubic-bezier(.2,1.5,.4,1); }
+.ftext.big { font-size: 24px; z-index: 1; }
+.ftext.crit { font-size: 36px; z-index: 2; letter-spacing: .02em; animation: fcrit .4s cubic-bezier(.2,1.8,.35,1); text-shadow: -2px -2px 0 #3a1600, 2px -2px 0 #3a1600, -2px 2px 0 #3a1600, 2px 2px 0 #3a1600, 0 4px 0 #000, 0 0 14px rgba(255,140,30,.85); }
+.ftext.crit::before { content: 'CRITICAL'; display: block; font-size: 11px; letter-spacing: .14em; color: #fff3c4; text-align: center; margin-bottom: 1px; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+@keyframes fpop { 0% { transform: translate(-50%, -50%) scale(.4); } 100% { transform: translate(-50%, -50%) scale(1); } }
+@keyframes fcrit { 0% { transform: translate(-50%, -50%) scale(2.3) rotate(-8deg); } 55% { transform: translate(-50%, -50%) scale(.92) rotate(3deg); } 100% { transform: translate(-50%, -50%) scale(1) rotate(0); } }
+body.touch .ftext { font-size: 17px; } body.touch .ftext.big { font-size: 21px; } body.touch .ftext.crit { font-size: 30px; }
 
 /* action bar (desktop): element switch, skills, hotbar in one row at the bottom centre */
 #actionBar { left: 50%; bottom: calc(30px + var(--sb)); transform: translateX(-50%); display: flex; align-items: flex-end; justify-content: center; gap: 12px; pointer-events: none; }
