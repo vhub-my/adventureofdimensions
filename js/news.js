@@ -3,6 +3,16 @@
 
 export const CHANGELOG = [
   {
+    v: '2.2', date: '11 Dec 2026', title: 'City map and handy hints',
+    items: [
+      'A detailed map of Valley City: open the map inside the city to see every shop, the smith, the inn, the castle, the gates and your own home. Switch between City and World with the tabs.',
+      'Got stronger gear? A green ▲ on the Bag button tells you, and ★ Equip best glows inside the bag.',
+      'Boss fights: the boss bar now says which element works best, and your element button flashes "Use …!" until you switch.',
+      'Inside the castle, a "Leave castle" button takes you straight out of the great door.',
+      'Beat a dimension\'s guardian and the next dimension\'s waystone wakes at once: travel straight there from any waystone.',
+    ],
+  },
+  {
     v: '2.1', date: '11 Dec 2026', title: 'Story together in a party',
     items: [
       'In a party, everyone now follows the story of the friend who is furthest behind, so nobody is left out. Your quest box, compass and map point to their quest.',
