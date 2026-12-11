@@ -3,6 +3,20 @@
 
 export const CHANGELOG = [
   {
+    v: '2.0', date: '11 Dec 2026', title: 'Wings, gear with powers and a cleaner screen',
+    items: [
+      'Wings! Every hero gets glowing wings at level 30 (Luna is born with hers): double jump and float. Aeris the Wingwright in Valley City makes them grow: glide at 50, fly at 70, fly forever at 90.',
+      'Four new gear slots you can see on your hero: helmet, mask, boots and wings. Gear has powers — a lamp for caves, Diving Goggles to breathe underwater, a heat-shield helmet for the volcano, boots that walk on water or lava, and more. Camp merchants sell gear that suits their land.',
+      'Rings and amulets are now called Charms.',
+      'A smaller hero bar and a one-line quest compass on phones. Tap the quest to see the whole card.',
+      'Health slowly comes back when you are out of a fight.',
+      'Joining friends who are further in the story? You can now choose to skip ahead or keep your own story.',
+      'Story quests give extra XP if you fall behind, rewards give potions that fit your level, and many fixes to hints and the Guide.',
+      'Your progress is safer: a daily backup of every hero, and an old phone left open can no longer overwrite newer progress.',
+      'The Bag and other windows no longer flash when you tap an item.',
+    ],
+  },
+  {
     v: '1.9', date: '11 Dec 2026', title: 'POWER button, quick slots and colourful auras',
     items: [
       'New gold POWER button above ATTACK (right mouse button on a computer): hold it to charge your power attack, let go to strike. Holding ATTACK now always does fast quick attacks.',

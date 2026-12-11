@@ -1202,7 +1202,8 @@ export function initUI(G) {
     const P = G.P, keep = {};
     if (!fresh) root.querySelectorAll('[data-sc]').forEach((n) => { keep[n.dataset.sc] = n.scrollTop; });
     root.textContent = ''; root.dataset.panel = cur;
-    const win = el('div', 'pn-win frame' + (cur === 'social' ? ' small' : cur === 'account' ? ' tiny' : cur === 'style' ? ' small' : '')), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
+    const firstDraw = st.popIn; st.popIn = false; // only a newly opened panel pops in; later redraws (a tap on an item) must not flash
+    const win = el('div', 'pn-win frame' + (firstDraw ? '' : ' again') + (cur === 'social' ? ' small' : cur === 'account' ? ' tiny' : cur === 'style' ? ' small' : '')), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
     if (cur === 'social') {
       const tabs = el('div', 'pn-tabs');
       for (const [k, label] of [['party', 'Party'], ['nearby', 'Players nearby']]) {
@@ -1231,7 +1232,7 @@ export function initUI(G) {
   }
   function open(name, o) {
     if (!PANELS[name] || !G.P) return;
-    cur = name; opts = o || {}; hideTip(true); sel = null; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
+    cur = name; opts = o || {}; hideTip(true); sel = null; st.popIn = true; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
     if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); }
     if (name === 'shop') st.shop = 'buy';
     if (name === 'guide' && opts.page) { const gi = (D.GUIDE || []).findIndex((pg) => pg.title === opts.page); if (gi >= 0) st.guide = gi; }

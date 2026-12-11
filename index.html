@@ -564,6 +564,7 @@ body.touch #tipCard { top: calc(50px + var(--st)); max-width: min(250px, 38vw); 
 /* ================================================================== panels (rendered by js/ui.js into #panel) */
 #panel { position: fixed; inset: 0; z-index: 27; background: rgba(4,6,14,.8); display: flex; align-items: center; justify-content: center; padding: calc(4px + var(--st)) calc(6px + var(--sr)) calc(4px + var(--sb)) calc(6px + var(--sl)); touch-action: none; --cell: 42px; font-size: 13px; }
 .pn-win { width: min(1060px, 100%); height: min(680px, 100%); display: flex; flex-direction: column; overflow: hidden; animation: popIn .16s ease-out; }
+.pn-win.again { animation: none; }
 .pn-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 6px 0 8px; min-height: 48px; border-bottom: 3px solid var(--line); background: linear-gradient(rgba(48,58,106,.55), rgba(20,25,48,.3)); }
 .pn-tabs { display: flex; gap: 4px; align-self: flex-end; min-width: 0; }
 .pn-tab { position: relative; min-height: 42px; padding: 0 clamp(10px, 2vw, 22px); border-radius: 7px 7px 0 0; border-bottom: none; background: linear-gradient(#2e3763, #1d2444); color: var(--mute); box-shadow: inset 0 2px 0 rgba(255,255,255,.14); font-size: 14px; }
