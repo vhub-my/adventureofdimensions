@@ -104,6 +104,7 @@ export function initGameMenu(H) {
 
   function render() {
     const P = H.P(), S = sections(), fid = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+    const old = root.querySelector('.gm-board'), keep = old ? old.scrollTop : 0; // a re-render (Music, Sound...) must not jump the board to the top
     flat = []; cols = [];
     const head = `<div class="gm-head">
       <div class="gm-who" data-elem="${esc(P.elem || 'none')}"><span class="gm-por">${H.portrait() ? `<img alt="" src="${H.portrait()}">` : ''}</span>
@@ -127,7 +128,8 @@ export function initGameMenu(H) {
       <button class="gm-quit warn" data-id="quit"><span class="gi">${MENU_ICONS.quit}</span>Save and quit</button></div>`;
     root.innerHTML = `<div class="gm-box frame">${head}<div class="gm-board scroll" style="--n:${S.length}">${board}</div>${foot}</div>`;
     root.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); pick(b); }));
-    if (fid) { const b = root.querySelector(`[data-id="${fid}"]`); if (b) b.focus(); }
+    const g = root.querySelector('.gm-board'); if (g && keep) g.scrollTop = keep;
+    if (fid) { const b = root.querySelector(`[data-id="${fid}"]`); if (b) b.focus({ preventScroll: true }); }
   }
   function pick(b) {
     H.sfx();

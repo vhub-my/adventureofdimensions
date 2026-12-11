@@ -1250,8 +1250,11 @@ export function initUI(G) {
   }
   function render() {
     if (!cur) return;
-    const P = G.P, keep = {};
-    if (!fresh) root.querySelectorAll('[data-sc]').forEach((n) => { keep[n.dataset.sc] = n.scrollTop; });
+    const P = G.P, keep = {}, keepAt = {};
+    // a redraw (a tap on an item, a tab inside the panel) keeps every list where it was; only a newly opened panel starts at the top.
+    // Lists with data-sc are matched by name; other scroll boxes by their place in the panel. `fresh` (new page / tab) resets the unnamed ones.
+    const where = (n) => { let s = ''; for (; n && n !== root; n = n.parentElement) s = n.className + ':' + Array.prototype.indexOf.call(n.parentElement.children, n) + '/' + s; return s; };
+    if (!st.popIn) root.querySelectorAll('*').forEach((n) => { if (n.scrollTop > 0) { if (n.dataset.sc) keep[n.dataset.sc] = n.scrollTop; else if (!fresh) keepAt[where(n)] = n.scrollTop; } });
     root.textContent = ''; root.dataset.panel = cur;
     const firstDraw = st.popIn; st.popIn = false; // only a newly opened panel pops in; later redraws (a tap on an item) must not flash
     const win = el('div', 'pn-win frame' + (firstDraw ? '' : ' again') + (cur === 'social' ? ' small' : cur === 'account' ? ' tiny' : cur === 'style' ? ' small' : '')), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
@@ -1279,6 +1282,7 @@ export function initUI(G) {
     add(hd, res, x); add(win, hd, body); root.append(win);
     try { PANELS[cur](body, opts); } catch (err) { console.error('UI panel "' + cur + '" failed', err); body.append(el('div', 'note bad', 'Something went wrong showing this screen.')); }
     root.querySelectorAll('[data-sc]').forEach((n) => { if (keep[n.dataset.sc]) n.scrollTop = keep[n.dataset.sc]; });
+    if (Object.keys(keepAt).length) root.querySelectorAll('*').forEach((n) => { if (!n.dataset.sc) { const v = keepAt[where(n)]; if (v) n.scrollTop = v; } });
     fresh = false;
   }
   function open(name, o) {
@@ -1289,7 +1293,7 @@ export function initUI(G) {
     if (name === 'guide' && opts.page) { const gi = (D.GUIDE || []).findIndex((pg) => pg.title === opts.page); if (gi >= 0) st.guide = gi; }
     if (name === 'account') st.reset = false;
     if (name === 'social') { const pt = partyNow(); S.pid = opts.pid != null ? opts.pid : null; S.scrolled = false; S.tab = opts.tab || (S.pid != null ? (pt.members.some((m) => String(m.pid) === String(S.pid)) ? 'party' : 'nearby') : (pt.members.length > 1 || pt.invites.length ? 'party' : 'nearby')); }
-    root.classList.remove('hidden'); document.body.classList.add('ui-open');
+    root.classList.remove('hidden'); document.body.classList.add('ui-open'); guardTap();
     clearInterval(farmTimer); farmTimer = name === 'farm' ? setInterval(() => { if (cur === 'farm' && !root.querySelector('.armed')) render(); }, 5000)
       : name === 'social' ? setInterval(() => { if (cur === 'social' && !root.querySelector('.armed') && !root.contains(document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null)) render(); }, 2000)
       : name === 'pet' ? setInterval(() => { if (cur !== 'pet' || st.rename || root.querySelector('.armed')) return; const p = getPet(); if (p && !p.trainReady && p.trainLeft > 0) render(); }, 1000) : 0;
@@ -1305,6 +1309,17 @@ export function initUI(G) {
     if (G.onClose) G.onClose();
     badges(); pumpTips();
   }
+  // A screen opened by a touch that is still going on (the TALK / USE button acts on pointerdown) must not get that
+  // same touch's click: the browser sends it to whatever is now under the finger, the dark backdrop (it closed the
+  // screen at once) or a button of the new screen. guardTap() eats that one click; the next touch disarms it.
+  let tapDown = false, eatUntil = 0;
+  window.addEventListener('pointerdown', () => { tapDown = true; eatUntil = 0; }, true);
+  window.addEventListener('pointercancel', () => { tapDown = false; }, true); // a scroll or drag: no click follows
+  window.addEventListener('click', (e) => {
+    const eat = eatUntil && performance.now() < eatUntil; tapDown = false; eatUntil = 0;
+    if (eat) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  function guardTap() { if (tapDown) eatUntil = performance.now() + 800; }
   // nothing that happens on a panel may reach the game underneath
   for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'wheel', 'touchstart', 'touchmove']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'click' && e.target === root) { G.sfx('ui'); close(); } }, { passive: true });
   window.addEventListener('keydown', (e) => { if (cur && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
@@ -1871,7 +1886,7 @@ export function initUI(G) {
   if ($('mapZoomIn')) $('mapZoomIn').title = 'Zoom in'; if ($('mapZoomOut')) $('mapZoomOut').title = 'Zoom out'; if ($('mapCenter')) $('mapCenter').title = 'Center on me';
 
   const UI = {
-    open, close, tip, showSelect, icon, badges, addPanel, addSprites,
+    open, close, tip, showSelect, icon, badges, addPanel, addSprites, guardTap,
     authShow, chatAdd, chatOpen, chatClose, chatIsOpen: () => C.open, invite, partyChanged, voiceChanged: updMic,
     isOpen: () => !!cur,
     refresh() { if (cur) render(); },

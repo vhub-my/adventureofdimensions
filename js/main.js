@@ -3706,10 +3706,12 @@ function closeModal() {
 // list menu (GM tools, NPC shops, approvals...). Opened from the game menu it gets a Back button.
 let menuBack = false;
 function openMenu(title, items, note = '') {
+  const head = (t) => t.split(/[:—]/)[0], again = modal === 'menu' && !$('menu').classList.contains('gm') && head($('menuT').textContent) === head(title); // a list redrawn after a tap on it (Level +1, Buy bait) keeps its scroll
+  if (modal !== 'menu') UI.guardTap(); // opened by the TALK / USE button's touch: that touch's click must not close it again
   menuBack = modal === 'menu' && (menuBack || $('menu').classList.contains('gm'));
   $('menu').classList.remove('gm'); show('gameMenu', false); show('menuBack', menuBack);
   modal = 'menu'; exitLock(); show('menu'); $('menuT').textContent = title; $('menuNote').textContent = note;
-  const body = $('menuBody'); body.innerHTML = ''; body.scrollTop = 0;
+  const body = $('menuBody'), keep = again ? body.scrollTop : 0; body.innerHTML = ''; body.scrollTop = 0;
   for (const it of items) {
     const row = document.createElement('div'); row.className = it.head ? 'mi head' : 'mi';
     const tx = document.createElement('div'); tx.textContent = it.label; if (it.desc) { const sm = document.createElement('small'); sm.textContent = it.desc; tx.append(sm); }
@@ -3717,6 +3719,7 @@ function openMenu(title, items, note = '') {
     if (it.fn) { const b = document.createElement('button'); b.textContent = it.btn || 'OK'; b.className = it.cls || ''; b.disabled = it.enabled === false; b.addEventListener('click', () => { sfx.ui(); it.fn(); }); row.append(b); }
     body.append(row);
   }
+  if (keep) body.scrollTop = keep;
 }
 function openUI(name, opts) { if (mode !== 'play' || P.down || (modal && modal !== 'menu')) return; if (modal === 'menu') closeModal(); UI.open(name, opts); }
 // announces the result of rpg.grant / claimSide / claimBounty
@@ -4207,6 +4210,7 @@ const GMENU = initGameMenu({
   close: () => closeModal(), isOpen: () => modal === 'menu' && $('menu').classList.contains('gm'), sfx: () => sfx.ui(),
 });
 function showGameMenu() {
+  if (modal !== 'menu') UI.guardTap();
   modal = 'menu'; menuBack = false; exitLock(); show('menu'); $('menu').classList.add('gm'); show('gameMenu'); show('menuBack', false); GMENU.open();
 }
 function openPause() {
