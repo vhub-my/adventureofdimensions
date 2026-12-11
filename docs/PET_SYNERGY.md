@@ -33,16 +33,18 @@ tuned with `tools/balance.mjs` once built.
 - When the timer ends the form shrinks back into the Companion. The bar starts filling from 0 again.
 - Other players in the party see your form and its skills (sent like skill effects).
 
-| Companion | Form | Element | Skill 1 | Skill 2 |
+| Companion | Form | Element | Skill 1 (attack) | Skill 2 (support) |
 |---|---|---|---|---|
-| Pebbles (Stone Armadillo) | Bastion, the Stone Knight | earth | Boulder Crash: leaps and slams the target, stunning it | Fortress Wall: you and friends take 40% less damage for 5 s |
-| Skye (Griffin Chick) | Skye, the Griffin Paladin | earth | Sky Lance: dives onto the target and knocks foes back | Dawn Wings: heals you and friends by 20% |
-| Cinder (Ember Fox) | Cinder, the Nine-Tail Ranger | fire | Foxfire Volley: nine burning arrows, one per tail | Hunter's Blaze: the target takes 25% more damage for 8 s |
-| Fizzle (Spark Salamander) | Fizzle, the Magma Brawler | fire | Magma Uppercut: a huge burning punch | Eruption: fire bursts around the target and burns every foe near it |
-| Nimbus (Cloud Owl) | Nimbus, the Storm Sage | wind | Thunder Spear: lightning that leaps between 5 foes | Healing Rain: heals you and friends 25% over 5 s |
-| Shelly (Tide Turtle) | Shelly, the Tide Guardian | water | Tidal Wave: a wave that crashes through foes and slows them | Coral Bulwark: shields worth 25% health for you and friends |
-| Glint (Crystal Moth) | Glint, the Prism Mage | wind | Prism Beam: a beam of split light that hits 3 times | Time Dust: your skill cooldowns refresh |
-| Sleet (Frost Wolf Cub) | Sleet, the Frost Wolf Warrior | water | Glacier Fang: a twin-blade dash that freezes the target for 2 s | Blizzard Howl: a snowstorm slows and chills every foe nearby |
+| Pebbles (Stone Armadillo) | Bastion, the Stone Knight | earth | Quake Slam: the ground cracks and foes near the target are stunned | Stone Wall: you and friends take 40% less damage for 5 s |
+| Skye (Griffin Chick) | Skye, the Griffin Paladin | earth | Sky Lance Charge: a lance charge that knocks foes back | Dawn Wings: heals you and friends by 20% |
+| Cinder (Ember Fox) | Cinder, the Nine-Tail Ranger | fire | Flame Volley: burning arrows, one from each of nine tails | Nine-Tail Blaze: the target takes 25% more damage for 8 s |
+| Fizzle (Spark Salamander) | Fizzle, the Magma Brawler | fire | Magma Fists: a flurry of burning punches | Eruption Roar: fire erupts and burns every foe nearby |
+| Nimbus (Cloud Owl) | Nimbus, the Storm Sage | wind | Thunderhead: lightning that leaps between 5 foes | Gale Ward: pushes foes back, heals you and friends 25% over 5 s |
+| Shelly (Tide Turtle) | Shelly, the Tide Guardian | water | Tidal Surge: a ring of waves crashes into foes and slows them | Shell Fortress: shields worth 25% health for you and friends |
+| Glint (Crystal Moth) | Glint, the Prism Mage | wind | Prism Beam: a rainbow beam that hits 3 times | Dazzle Burst: dazzles foes and refreshes your skill cooldowns |
+| Sleet (Frost Wolf Cub) | Sleet, the Frost Wolf Warrior | water | Blizzard Fangs: ice-blade strikes that freeze the target for 2 s | Howl of Winter: ice spikes and a snowstorm slow every foe nearby |
+
+Models: `js/petforms.js` (`formModel(kind)`, not wired in yet); preview with `tools/petview.html`.
 
 ## 3. Companion gear
 

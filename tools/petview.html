@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Pet / Synergy form viewer</title>
+<style>html,body{margin:0;background:transparent;color:#fff;font:13px sans-serif}body.bg{background:#2a2438}#wrap{position:relative;display:inline-block}canvas{display:block}#l{position:absolute;inset:0;pointer-events:none}#l div{position:absolute;text-align:center;text-shadow:0 1px 2px #000}#l div small{display:block;opacity:.75;font-size:11px}</style>
+<script type="importmap">{ "imports": { "three": "../js/vendor/three.module.min.js" } }</script>
+</head><body><div id="wrap"><div id="l"></div></div>
+<script type="module">
+// Dev tool: renders companion pets or their Synergy hero forms, one model per cell, for screenshots / sprites.
+//   ?pets=pebble,cinder | all     &stage=0 | 0,1,2   (one cell per pet x stage)
+//   ?forms=pebble,glint | all     &act=0.6 attack pose (0..1)   &skill=1|2 skill pose
+//   &size=384   &cols=4   &yaw=0.6 (radians, 0 faces the camera)   &t=0.8 animation time   &mv=1 walking   &live=1 keeps animating
+//   &bg=1 dark background + labels (contact sheets); without it the canvas is transparent (alpha) for PNG sprites
+// The camera is the same for every pet cell, and the same for every form cell, so sizes compare.
+import * as THREE from 'three';
+import { petModel, animatePet, PET_KINDS } from '../js/models.js';
+import { formModel, FORM_KINDS, FORM_INFO } from '../js/petforms.js';
+const q = new URLSearchParams(location.search), bg = !!+q.get('bg');
+const list = (s, all) => (!s || s === 'all' ? all : s.split(','));
+const forms = q.has('forms'), stages = (q.get('stage') || '0').split(',').map(Number);
+const cellsDef = forms ? list(q.get('forms'), FORM_KINDS).map((k) => ({ k })) : list(q.get('pets'), PET_KINDS).flatMap((k) => stages.map((s) => ({ k, s })));
+const cols = +(q.get('cols') || Math.min(forms ? 4 : 6, cellsDef.length)), size = +(q.get('size') || (forms ? 512 : 384));
+const rows = Math.ceil(cellsDef.length / cols), W = cols * size, H = rows * size;
+if (bg) document.body.classList.add('bg');
+const ren = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+ren.setPixelRatio(1); ren.setSize(W, H); ren.setClearColor(bg ? 0x2a2438 : 0x000000, bg ? 1 : 0); ren.setScissorTest(true);
+ren.domElement.id = 'c'; document.getElementById('wrap').prepend(ren.domElement);
+const act = +(q.get('act') || 0), st = q.get('skill') ? { skill: +q.get('skill') } : null, mv = !!+q.get('mv'), yaw = +(q.get('yaw') ?? 0.6);
+// fixed framing: forms ~3.7 units tall in view, pets ~1.4
+const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+if (forms) { cam.fov = 33; cam.updateProjectionMatrix(); cam.position.set(0, 3.6, 7.7); cam.lookAt(0, 1.45, 0); } else { cam.position.set(0, 1.75, 3.7); cam.lookAt(0, 0.45, 0); }
+const cells = cellsDef.map((c, i) => {
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x554466, 1.6)); const dl = new THREE.DirectionalLight(0xffffff, 1.8); dl.position.set(3, 6, 4); sc.add(dl);
+  const m = forms ? formModel(c.k) : petModel(c.k, c.s); m.rotation.y = yaw; sc.add(m);
+  if (bg) {
+    const lab = document.createElement('div'), u = m.userData;
+    lab.innerHTML = forms ? `${FORM_INFO[c.k].name}<small>${c.k} · h ${u.h.toFixed(2)} · ${u.boxes} boxes${st ? ' · ' + FORM_INFO[c.k].skills[st.skill - 1] : act ? ' · attack' : ''}</small>` : `${c.k} · stage ${c.s}<small>h ${u.h.toFixed(2)}</small>`;
+    lab.style.cssText = `left:${(i % cols) * size}px;top:${Math.floor(i / cols) * size + 6}px;width:${size}px`; document.getElementById('l').appendChild(lab);
+  }
+  return { sc, m, i };
+});
+const draw = (t) => {
+  for (const c of cells) {
+    if (forms) c.m.userData.anim(t, mv, act, st); else animatePet(c.m, t, mv, act, { time: t });
+    const x = (c.i % cols) * size, y = H - (Math.floor(c.i / cols) + 1) * size;
+    ren.setViewport(x, y, size, size); ren.setScissor(x, y, size, size); ren.render(c.sc, cam);
+  }
+};
+const t0 = +(q.get('t') || 0.8); draw(t0);
+if (q.get('live')) { const s = performance.now(); const f = () => { draw(t0 + (performance.now() - s) / 1000); requestAnimationFrame(f); }; f(); }
+window.ready = true;
+</script></body></html>

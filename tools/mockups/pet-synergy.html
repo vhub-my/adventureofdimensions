@@ -57,7 +57,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #9fd8ff;outline-offse
 .burst{position:absolute;width:16cqw;height:16cqw;border-radius:50%;transform:translate(-50%,-50%) scale(.2);background:radial-gradient(circle,#fff 0,var(--el) 35%,transparent 70%);mix-blend-mode:screen;pointer-events:none;animation:burst .6s ease-out forwards}
 @keyframes burst{60%{opacity:1}100%{transform:translate(-50%,-50%) scale(1.4);opacity:0}}
 .pad{position:absolute;border-radius:50%;border:3px solid #000;display:grid;place-items:center;font-weight:900;cursor:pointer;touch-action:manipulation}
-#atk{right:2.2%;bottom:4%;width:10cqw;height:10cqw;background:radial-gradient(circle at 40% 35%,#ffb0a0,#ff6a50);font-size:max(10px,1.3cqw);color:#3a1a00}
+#atk{right:2.2%;bottom:4%;width:10cqw;height:10cqw;background:radial-gradient(circle at 40% 35%,#ffb0a0,#ff6a50);font-size:max(7px,1.3cqw);color:#3a1a00}
 #synBtn{right:14%;bottom:14%;width:8.4cqw;height:8.4cqw;background:conic-gradient(var(--el) calc(var(--p,0)*1%),#2a2f55 0);padding:.45cqw}
 #synBtn .face{width:100%;height:100%;border-radius:50%;background:#1b2348 center/120% no-repeat;border:2px solid #000;display:grid;place-items:end center;overflow:hidden}
 #synBtn .face span{font-size:max(9px,1.15cqw);font-weight:900;background:rgba(0,0,0,.6);width:100%;text-align:center;line-height:1.5}
@@ -80,7 +80,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #9fd8ff;outline-offse
 .btn.red{background:#ff8a78;color:#2a0800}
 .chips{display:flex;gap:8px;flex-wrap:wrap;padding-top:12px}
 .chip{display:flex;align-items:center;gap:6px;min-height:46px;padding:2px 12px 2px 4px;border-radius:12px;border:2px solid #4b58a8;background:#232d5c;cursor:pointer;font-weight:700;font-size:14px}
-.chip img{width:40px;height:40px;object-fit:contain}
+.chip img{width:40px;height:40px;object-fit:cover;transform:scale(1.5)}
 .chip.on{background:var(--gold);color:#2a1800;border-color:#000}
 .lvl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:12px;font-weight:700}
 .lvl input{width:min(360px,70vw);accent-color:var(--gold);height:44px}
@@ -90,7 +90,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #9fd8ff;outline-offse
 .fact b{display:block;font-size:24px;color:var(--gold);line-height:1.1}
 .fact span{font-size:13px;color:var(--dim)}
 /* ---------- aura */
-.aura{position:absolute;left:50%;bottom:4%;width:120%;aspect-ratio:2/1;transform:translate(-50%,40%);pointer-events:none;z-index:0}
+.aura{position:absolute;left:50%;bottom:var(--ab,22%);width:110%;aspect-ratio:1;transform:translate(-50%,50%) scaleY(.42);pointer-events:none;z-index:0}
+#form .aura{--ab:18%;width:80%}
 .aura i{position:absolute;inset:0;border-radius:50%}
 .aura .r1{border:3px solid var(--el);opacity:.85;box-shadow:0 0 10px var(--el),inset 0 0 10px var(--el)}
 .aura .gl{background:radial-gradient(closest-side,color-mix(in srgb,var(--el) 70%,transparent),transparent);opacity:.7}
@@ -101,8 +102,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #9fd8ff;outline-offse
 .motes{position:absolute;left:10%;right:10%;bottom:6%;height:90%;pointer-events:none;z-index:2}
 .motes i{position:absolute;bottom:0;width:6px;height:6px;border-radius:2px;background:var(--el);box-shadow:0 0 6px var(--el);opacity:0;animation:mote 2.4s linear infinite}
 @keyframes mote{10%{opacity:1}100%{transform:translateY(-120%);opacity:0}}
-.halo{position:absolute;left:50%;top:-4%;width:44%;aspect-ratio:3/1;transform:translateX(-50%);border-radius:50%;border:3px solid #fff6c8;box-shadow:0 0 12px var(--el);z-index:2;pointer-events:none}
-.star{position:absolute;left:50%;top:-16%;transform:translateX(-50%);font-size:2em;color:#fff6c8;text-shadow:0 0 10px var(--el),0 0 20px #fff;z-index:2;pointer-events:none;animation:tw 1.4s ease-in-out infinite alternate}
+.halo{position:absolute;left:50%;top:var(--hy,30%);width:44%;aspect-ratio:3/1;transform:translateX(-50%);border-radius:50%;border:3px solid #fff6c8;box-shadow:0 0 12px var(--el);z-index:2;pointer-events:none}
+.star{position:absolute;left:50%;top:calc(var(--hy,30%) - 12%);transform:translateX(-50%);font-size:2em;color:#fff6c8;text-shadow:0 0 10px var(--el),0 0 20px #fff;z-index:2;pointer-events:none;animation:tw 1.4s ease-in-out infinite alternate}
 @keyframes tw{to{transform:translateX(-50%) scale(1.25)}}
 /* ---------- companion page */
 .panel{background:#151c3c;border:3px solid #000;border-radius:16px;box-shadow:0 0 0 2px var(--line) inset;padding:14px;margin-top:8px}
@@ -263,14 +264,14 @@ footer{padding:18px 16px 28px;color:var(--dim);font-size:13px}
 const $ = (id) => document.getElementById(id);
 const ELC = { earth: '#d8b060', fire: '#ff7a3c', water: '#4cc0ff', wind: '#a8f0c8' };
 const PETS = [
-  { k: 'pebble', n: 'Pebbles', sp: 'Stone Armadillo', el: 'earth', f: 'Bastion, the Stone Knight', ab: ['Pebble Nip', 'Rock Roll', 'Stone Skin', 'Tremor'], s: [['Boulder Crash', 'Leaps and slams the target, stunning it.', 8], ['Fortress Wall', 'You and friends take 40% less damage for 5 s.', 16]] },
-  { k: 'skyclaw', n: 'Skye', sp: 'Griffin Chick', el: 'earth', f: 'Skye, the Griffin Paladin', ab: ['Talon Swipe', 'Dive Strike', 'Guardian Wings', 'Roaring Gust'], s: [['Sky Lance', 'Dives onto the target and knocks foes back.', 8], ['Dawn Wings', 'Heals you and friends by 20%.', 16]] },
-  { k: 'cinder', n: 'Cinder', sp: 'Ember Fox', el: 'fire', f: 'Cinder, the Nine-Tail Ranger', ab: ['Ember Bite', "Hunter's Mark", 'Fox Fire', 'Blaze Pounce'], s: [['Foxfire Volley', 'Nine burning arrows, one from each tail.', 7], ["Hunter's Blaze", 'The target takes 25% more damage for 8 s.', 16]] },
-  { k: 'fizzle', n: 'Fizzle', sp: 'Spark Salamander', el: 'fire', f: 'Fizzle, the Magma Brawler', ab: ['Spark Spit', 'Flame Burst', 'Spark Shower', 'Little Volcano'], s: [['Magma Uppercut', 'A huge burning punch.', 7], ['Eruption', 'Fire bursts around the target and burns every foe near it.', 15]] },
-  { k: 'nimbus', n: 'Nimbus', sp: 'Cloud Owl', el: 'wind', f: 'Nimbus, the Storm Sage', ab: ['Wind Feather', 'Gust', 'Soothing Rain', 'Thunderhoot'], s: [['Thunder Spear', 'Lightning that leaps between 5 foes.', 7], ['Healing Rain', 'Heals you and friends 25% over 5 s.', 18]] },
-  { k: 'shelly', n: 'Shelly', sp: 'Tide Turtle', el: 'water', f: 'Shelly, the Tide Guardian', ab: ['Water Squirt', 'Bubble Shield', 'Tidal Splash', 'Healing Spring'], s: [['Tidal Wave', 'A wave crashes through foes and slows them.', 8], ['Coral Bulwark', 'Shields worth 25% health for you and friends.', 18]] },
-  { k: 'glint', n: 'Glint', sp: 'Crystal Moth', el: 'wind', f: 'Glint, the Prism Mage', ab: ['Prism Spark', 'Prism Chain', 'Mana Mote', 'Dazzling Wings'], s: [['Prism Beam', 'A beam of split light that hits 3 times.', 7], ['Time Dust', 'Your skill cooldowns refresh.', 24]] },
-  { k: 'sleet', n: 'Sleet', sp: 'Frost Wolf Cub', el: 'water', f: 'Sleet, the Frost Wolf Warrior', ab: ['Frost Fang', 'Frost Howl', 'Pack Pounce', 'Avalanche Dash'], s: [['Glacier Fang', 'A twin-blade dash that freezes the target for 2 s.', 8], ['Blizzard Howl', 'A snowstorm slows and chills every foe nearby.', 15]] },
+  { k: 'pebble', n: 'Pebbles', sp: 'Stone Armadillo', el: 'earth', f: 'Bastion, the Stone Knight', ab: ['Pebble Nip', 'Rock Roll', 'Stone Skin', 'Tremor'], s: [['Quake Slam', 'Slams its mace down: the ground cracks and foes near the target are stunned.', 8, 's2'], ['Stone Wall', 'Raises its shield: you and friends take 40% less damage for 5 s.', 16, 's1']] },
+  { k: 'skyclaw', n: 'Skye', sp: 'Griffin Chick', el: 'earth', f: 'Skye, the Griffin Paladin', ab: ['Talon Swipe', 'Dive Strike', 'Guardian Wings', 'Roaring Gust'], s: [['Sky Lance Charge', 'Charges with its lance and knocks foes back.', 8, 's1'], ['Dawn Wings', 'Wings of dawn light heal you and friends by 20%.', 16, 's2']] },
+  { k: 'cinder', n: 'Cinder', sp: 'Ember Fox', el: 'fire', f: 'Cinder, the Nine-Tail Ranger', ab: ['Ember Bite', "Hunter's Mark", 'Fox Fire', 'Blaze Pounce'], s: [['Flame Volley', 'Burning arrows, one from each of its nine tails.', 7, 's1'], ['Nine-Tail Blaze', 'Its tails blaze: the target takes 25% more damage for 8 s.', 16, 's2']] },
+  { k: 'fizzle', n: 'Fizzle', sp: 'Spark Salamander', el: 'fire', f: 'Fizzle, the Magma Brawler', ab: ['Spark Spit', 'Flame Burst', 'Spark Shower', 'Little Volcano'], s: [['Magma Fists', 'A flurry of burning punches.', 7, 's1'], ['Eruption Roar', 'Fire erupts around it and burns every foe nearby.', 15, 's2']] },
+  { k: 'nimbus', n: 'Nimbus', sp: 'Cloud Owl', el: 'wind', f: 'Nimbus, the Storm Sage', ab: ['Wind Feather', 'Gust', 'Soothing Rain', 'Thunderhoot'], s: [['Thunderhead', 'Its thundercloud throws lightning that leaps between 5 foes.', 7, 's1'], ['Gale Ward', 'A ring of wind pushes foes back and heals you and friends 25% over 5 s.', 18, 's2']] },
+  { k: 'shelly', n: 'Shelly', sp: 'Tide Turtle', el: 'water', f: 'Shelly, the Tide Guardian', ab: ['Water Squirt', 'Bubble Shield', 'Tidal Splash', 'Healing Spring'], s: [['Tidal Surge', 'A ring of waves crashes into foes and slows them.', 8, 's2'], ['Shell Fortress', 'Shields worth 25% health for you and friends.', 18, 's1']] },
+  { k: 'glint', n: 'Glint', sp: 'Crystal Moth', el: 'wind', f: 'Glint, the Prism Mage', ab: ['Prism Spark', 'Prism Chain', 'Mana Mote', 'Dazzling Wings'], s: [['Prism Beam', 'A rainbow beam that hits 3 times.', 7, 's1'], ['Dazzle Burst', 'A blaze of crystal light dazzles foes and refreshes your skill cooldowns.', 24, 's2']] },
+  { k: 'sleet', n: 'Sleet', sp: 'Frost Wolf Cub', el: 'water', f: 'Sleet, the Frost Wolf Warrior', ab: ['Frost Fang', 'Frost Howl', 'Pack Pounce', 'Avalanche Dash'], s: [['Blizzard Fangs', 'A flurry of ice-blade strikes that freezes the target for 2 s.', 8, 's1'], ['Howl of Winter', 'Ice spikes erupt and a snowstorm slows every foe nearby.', 15, 's2']] },
 ];
 const AB_LV = [1, 5, 15, 30];
 const TIERS = [[0, 'None', 'No aura yet'], [5, 'Spark', 'A soft ring under its feet'], [15, 'Glow', 'The ring glows, light rises'], [25, 'Crest', 'Its element sigil turns'], [35, 'Halo', 'A halo floats above it'], [45, 'Radiance', 'Twin rings and sparkles'], [50, 'Bond Star', 'Prismatic rings and a star']];
@@ -345,18 +346,18 @@ $('synBtn').onclick = () => {
 function useSkill(i) {
   if (!S.on || S.cd[i] > 0) return;
   const sk = P().s[i]; S.cd[i] = sk[2];
-  const fi = $('formImg'); fi.src = img(`form_${P().k}_s${i + 1}`); setTimeout(() => { if (S.on) fi.src = img(`form_${P().k}`); }, 700);
-  call(sk[0] + '!'); burst(i === 0 ? 56 : 36, i === 0 ? 40 : 70);
-  if (i === 0 || /burst|bursts|beam|lightning|wave|arrows|punch|dash/i.test(sk[1])) { const d = Math.round((600 + S.lv * 14) * (1 + 0.15 * rank('f' + (i + 1)) + sum('pow') / 100)); bossHit(d); num(String(d), 62, 26, true, sk[0]); }
+  const fi = $('formImg'); fi.src = img(`form_${P().k}_${sk[3]}`); S.pose = now0(); setTimeout(() => { if (S.on) fi.src = img(`form_${P().k}`); }, 700);
+  call(sk[0] + '!'); if (i === 1) setTimeout(() => num(['Shielded!', 'Healed!', 'Weakened!', 'Burning!', 'Healed!', 'Shielded!', 'Cooldowns ready!', 'Slowed!'][S.pet], 40, 55, true), 200); burst(i === 0 ? 56 : 36, i === 0 ? 40 : 70);
+  if (i === 0) { const d = Math.round((600 + S.lv * 14) * (1 + 0.15 * rank('f' + (i + 1)) + sum('pow') / 100)); bossHit(d); num(String(d), 62, 26, true, sk[0]); }
 }
 $('fs1').onclick = () => useSkill(0); $('fs2').onclick = () => useSkill(1);
-let last = performance.now(), swing = 0;
+let last = performance.now(), swing = 0; const now0 = () => performance.now();
 function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S.on) {
     S.t -= dt; swing -= dt;
     if (swing <= 0) {
-      swing = 0.95; const f = $('form'); f.classList.remove('hit'); void f.offsetWidth; f.classList.add('hit');
+      swing = 0.95; const f = $('form'); f.classList.remove('hit'); void f.offsetWidth; f.classList.add('hit'); if (now - (S.pose || 0) > 800) { const fi = $('formImg'); fi.src = img(`form_${P().k}_atk`); setTimeout(() => { if (S.on && now0() - (S.pose || 0) > 800) fi.src = img(`form_${P().k}`); }, 320); }
       const d = Math.round((90 + S.lv * 4 + sum('atk') * 2) * (0.9 + Math.random() * 0.2)); bossHit(d);
       if (now - (S.accT || 0) < 1500) { S.acc += d; S.accN++; } else { S.acc = d; S.accN = 1; }
       S.accT = now; num(String(S.acc), 62, 34, false, S.accN + ' hits');
@@ -373,7 +374,7 @@ function tick(now) {
 }
 
 // ---------------------------------------------------------------- pickers
-$('chips').innerHTML = PETS.map((p, i) => `<button class="chip" data-i="${i}"><img src="${img('pet_' + p.k + '_0')}" alt="">${esc(p.n)}</button>`).join('');
+$('chips').innerHTML = PETS.map((p, i) => `<button class="chip" data-i="${i}"><img src="${img('pet_' + p.k + '_2')}" alt="">${esc(p.n)}</button>`).join('');
 document.querySelectorAll('.chip').forEach((c) => c.onclick = () => { S.pet = +c.dataset.i; S.ranks = {}; if (S.on) S.t = 0.01; render(); });
 $('lv').oninput = (e) => { S.lv = +e.target.value; render(); };
 document.querySelectorAll('.tab').forEach((t) => t.onclick = () => { document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t)); document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === 'v-' + t.dataset.v)); });
@@ -386,6 +387,7 @@ function render() {
   $('lvOut').textContent = S.lv;
   $('petImg').src = img(`pet_${p.k}_${st}`); $('formImg').src = img(`form_${p.k}`); $('gImg').src = img(`pet_${p.k}_${st}`); $('aImg').src = img(`pet_${p.k}_${st}`);
   $('synFace').style.backgroundImage = `url(${img('pet_' + p.k + '_' + st)})`;
+  for (const id of ['pet', 'gImg', 'aImg']) { const h = id === 'pet' ? $('pet') : $(id).parentNode; h.style.setProperty('--hy', ['44%', '32%', '14%'][st]); } $('form').style.setProperty('--hy', '4%');
   aura($('petAura'), tierOf(S.lv)); aura($('formAura'), Math.max(3, tierOf(S.lv))); aura($('gAura'), tierOf(S.lv)); aura($('aAura'), tier);
   $('facts').innerHTML = [[duration().toFixed(1) + ' s', 'Synergy form time'], ['+' + Math.round((fillMul() - 1) * 100) + '%', 'Synergy fill bonus'], [TIERS[tierOf(S.lv)][1], 'Companion aura'], [['Hatchling', 'Young', 'Grown'][st], 'Growth stage']]
     .map(([b, s]) => `<div class="fact"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
