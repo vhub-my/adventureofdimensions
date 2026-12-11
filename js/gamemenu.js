@@ -2,7 +2,7 @@
 //
 // The menu is one board of sections, so every choice is one tap away and nothing hides behind tabs:
 //   Hero (Wardrobe, Companion) · Adventure (Journal and other activities, Monster Book, Guide) ·
-//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Music, Full screen) ·
+//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Music, Sound effects, Full screen) ·
 //   Game master (GM only: tools, skip training).
 // It never repeats the always-visible quick buttons: Bag and Skills are the top-right buttons, Quests is the quest
 // scroll and Map is the minimap. The footer says so, and their keys (B K J M) also work while the menu is open.
@@ -36,6 +36,8 @@ export const MENU_ICONS = {
   graphics: svg('<rect x="6" y="9" width="36" height="30" rx="3" fill="#4cc0ff"/><circle cx="32" cy="18" r="4.5" fill="#ffd75e"/><path d="M6 33l10-12 9 10 5-5 12 11v2H6z" fill="#8fd14f"/>'),
   music: svg('<path d="M19 33V11l20-5v22" fill="none" stroke-width="3"/><ellipse cx="14" cy="34" rx="6" ry="5" fill="#ff8ab8"/><ellipse cx="34" cy="29" rx="6" ry="5" fill="#ff8ab8"/><path d="M19 15l20-5" stroke-width="3"/>'),
   musicOff: svg('<path d="M19 33V11l20-5v22" fill="none" stroke-width="3" opacity=".45"/><ellipse cx="14" cy="34" rx="6" ry="5" fill="#8a93b8"/><ellipse cx="34" cy="29" rx="6" ry="5" fill="#8a93b8"/><path d="M8 8l32 32" stroke="#e2504a" stroke-width="5"/>'),
+  sound: svg('<path d="M8 19h8l10-8v26l-10-8H8z" fill="#ffd75e"/><path d="M31 18q4 6 0 12M35 14q7 10 0 20" fill="none" stroke-width="3.4"/>'),
+  soundOff: svg('<path d="M8 19h8l10-8v26l-10-8H8z" fill="#8a93b8"/><path d="M8 8l32 32" stroke="#e2504a" stroke-width="5"/>'),
   fullscreen: svg('<rect x="8" y="10" width="32" height="28" rx="3" fill="#2a335e"/><path d="M6 17V8h9M33 8h9v9M42 31v9h-9M15 40H6v-9" fill="none" stroke="#ffd75e" stroke-width="4"/>'),
   gm: svg('<path d="M7 36l-2-21 10 8 9-14 9 14 10-8-2 21z" fill="#ffd75e"/><path d="M7 36h34v5H7z" fill="#d0901c"/><circle cx="24" cy="28" r="3" fill="#e2504a"/><circle cx="14" cy="30" r="2" fill="#4cc0ff"/><circle cx="34" cy="30" r="2" fill="#8fd14f"/>'),
   skip: svg('<path d="M7 11l16 13-16 13z" fill="#b48cff"/><path d="M23 11l16 13-16 13z" fill="#b48cff"/><path d="M39 10v28" stroke-width="4"/>'),
@@ -83,6 +85,8 @@ export function initGameMenu(H) {
         { id: 'gfx', icon: 'graphics', label: 'Graphics', value: { auto: 'Auto', 2: 'High', 1: 'Medium', 0: 'Low' }[q], desc: { auto: 'Fits your device', 2: 'Sharp shadows', 1: 'Soft shadows', 0: 'Fastest' }[q], stay: true,
           fn: () => { const o = ['auto', 2, 1, 0]; H.setQuality(o[(o.indexOf(H.quality()) + 1) % 4]); } },
         { id: 'music', icon: H.musicOn() ? 'music' : 'musicOff', label: 'Music', value: H.musicOn() ? 'On' : 'Off', on: H.musicOn(), stay: true, fn: () => H.setMusic(!H.musicOn()) },
+        ...(H.sfxLevel ? [{ id: 'sfx', icon: H.sfxLevel() ? 'sound' : 'soundOff', label: 'Sound effects', value: H.sfxLevelName(H.sfxLevel()), on: H.sfxLevel() > 0, stay: true,
+          desc: 'Attacks, skills, hits: tap to change', fn: () => H.setSfxLevel((H.sfxLevel() + 1) % 4) }] : []),
         { id: 'full', icon: 'fullscreen', label: 'Full screen', value: H.isFull() ? 'On' : 'Off', on: H.isFull(), fn: () => { H.fullscreen(); H.close(); } },
       ] },
     ];
