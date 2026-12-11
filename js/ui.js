@@ -1317,7 +1317,8 @@ export function initUI(G) {
     if (!G.auth || !isFn(G.auth.resume)) { A.state = 'none'; renderAuth(); return; }
     A.state = 'wait'; renderAuth();
     later().then(() => G.auth.resume()).then((r) => {
-      if (r && r.ok) { A.user = r.user || A.user; A.save = r.save || null; A.state = 'welcome'; } else A.state = 'form';
+      if (r && r.ok) { A.user = r.user || A.user; A.save = r.save || null; A.state = 'welcome'; }
+      else { A.state = 'form'; if (r && (r.err === 'offline' || r.err === 'server')) { A.msg = NET_MSG; A.bad = true; } } // say why, instead of a bare login form
       renderAuth();
     }, () => { A.state = 'form'; A.msg = NET_MSG; A.bad = true; renderAuth(); });
   }

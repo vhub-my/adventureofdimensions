@@ -54,11 +54,15 @@ export class Account {
   get signedIn() { return !!this.token; }
 
   async _post(body, keepalive = false) {
+    // a request that hangs on a flaky phone connection would hold up every later save (they go one at a time):
+    // give up after a while and let the retry send it again
+    const ctl = !keepalive && typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), body.a === 'save' ? 45000 : 20000) : 0;
     try {
-      const r = await fetch(this.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', keepalive, body: JSON.stringify(body) });
+      const r = await fetch(this.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', keepalive, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
       if (!r.ok) return { err: 'server' };
       return await r.json();
-    } catch (e) { return { err: 'offline' }; }
+    } catch (e) { return { err: 'offline' }; } finally { clearTimeout(tm); }
   }
   _signedIn(j) {
     this.token = j.token || this.token; this.user = j.user || this.user; this.pid = j.pid || this.pid; this.test = !!j.test;
