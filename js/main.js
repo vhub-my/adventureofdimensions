@@ -16,6 +16,7 @@ import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities } from './activities.js';
 import { VERSION, renderNews, maybeShowNews } from './news.js';
+import { Horizon } from './horizon.js';
 import { applyHints, TravelTips, compass } from './hints.js';
 import { initGM } from './gm.js';
 
@@ -59,7 +60,7 @@ const PR = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0.53, 0.78, 0.96);
 scene.fog = new THREE.Fog(scene.background.getHex(), 40, 90);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 800);
 const portraits = makePortraits(renderer, HERO_ORDER);
 const world = new World(scene);
 // Christmas: the city is decorated through December (and carols play there), ?xmas=1 previews it
@@ -75,7 +76,21 @@ if (XMAS) {
 }
 let holiday = null; try { if (XMAS) { holiday = new Holiday(scene, world); holiday.build(); } } catch (e) { console.warn('holiday decor', e); holiday = null; }
 world.viewDist = isTouch ? 4 : 6;
-scene.fog.far = world.viewDist * 16 - 6; scene.fog.near = scene.fog.far * 0.55;
+// fog: out in the open it is only a gentle haze far away, because the far landscape (js/horizon.js) fills in past the
+// loaded blocks; underground it closes in again so caves stay dark and mysterious
+const FOG_OPEN = { near: 60, far: 620 }, FOG_CAVE = { near: (world.viewDist * 16 - 6) * 0.55, far: world.viewDist * 16 - 6 };
+scene.fog.near = FOG_OPEN.near; scene.fog.far = FOG_OPEN.far;
+const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: isTouch ? 8 : 4 });
+let horizonT = 0, underground = false; const _hz = {};
+function horizonView(dt) {
+  horizon.build(isTouch ? 6 : 10);
+  if ((horizonT -= dt) <= 0) { horizonT = 0.3; for (const k in _hz) delete _hz[k]; calcColumn(Math.floor(camera.position.x), Math.floor(camera.position.z), _hz); underground = camera.position.y < (_hz.h || 0) - 2; }
+  const lc = world.lastC, vd = world.viewDist;
+  horizon.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, !underground);
+  if (fogBase) return; // underwater / in lava: underView owns the fog
+  const want = underground ? FOG_CAVE : FOG_OPEN, f = scene.fog, k = Math.min(1, dt * 3);
+  f.near += (want.near - f.near) * k; f.far += (want.far - f.far) * k;
+}
 { const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
 const room = new Room();
 const fx = new Fx(scene, camera, { low: isTouch });
@@ -3138,7 +3153,7 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
   skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: ZONE_INFO[curZone], focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000 });
-  underView();
+  horizonView(dt); underView();
   fx.ambient(curZone, nightF, camera.position, dt, { underground: underground() });
   const night = nightF > 0.6;
   if (night !== wasNight) {
