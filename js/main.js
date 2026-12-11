@@ -13,6 +13,7 @@ import { Fx } from './fx.js';
 import { initUI } from './ui.js';
 import { Sky } from './sky.js';
 import { Auras } from './auras.js';
+import { Holiday, isHolidaySeason } from './holiday.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -51,6 +52,9 @@ scene.fog = new THREE.Fog(scene.background.getHex(), 40, 90);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 400);
 const portraits = makePortraits(renderer, HERO_ORDER);
 const world = new World(scene);
+// Christmas: the city is decorated through December (and carols play there), ?xmas=1 previews it
+const XMAS = isHolidaySeason();
+let holiday = null; try { if (XMAS) { holiday = new Holiday(scene, world); holiday.build(); } } catch (e) { console.warn('holiday decor', e); holiday = null; }
 world.viewDist = isTouch ? 4 : 6;
 scene.fog.far = world.viewDist * 16 - 6; scene.fog.near = scene.fog.far * 0.55;
 { const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
@@ -2681,6 +2685,7 @@ function updateMusic(dt) {
     if (ck && Math.abs(P.pos.x - ck.x) < 18 && Math.abs(P.pos.z - ck.z) < 18) want = 'castle';
     if (gr && Math.hypot(P.pos.x - gr[0], P.pos.z - gr[2]) < 16) want = 'grove';
     if (hm && hm.bed && Math.hypot(P.pos.x - hm.bed[0], P.pos.z - hm.bed[2]) < 6) want = 'home';
+    if (XMAS && Music.has && Music.has('xmas')) want = 'xmas'; // carols all around the city in December
   } else if (townAt(P.pos.x, P.pos.z) >= 0) want = 'town';
   if (!Music.has || !Music.has(want)) { if (want === 'citynight' || want === 'city' || want === 'home') want = 'castle'; else if (want === 'town') want = 'zone' + curZone; }
   let big = null;
@@ -3127,7 +3132,7 @@ function frame(now) {
   const js = quest[P.step]; const showJ = !!js && js.type === 'jewel', ja = world.altars[8];
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
-  updateCamera(); updateSky(dt); fx.update(dt, time); updateAuras(dt);
+  updateCamera(); updateSky(dt); fx.update(dt, time); updateAuras(dt); if (holiday) holiday.update(dt, time, camera.position);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
