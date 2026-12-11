@@ -143,7 +143,7 @@ defineMob('riddlepaw', 0xd8b878, 0x2a5a9a, 0x7ae0ff, (X) => {
 // a glowing nose ring, great pale horns and a double-bladed maze axe.
 // ======================================================================================
 defineMob('mazehorn', 0x5a3a2a, 0xf4f0e0, 0xffe060, (X) => {
-  const fur = X.c, furL = shade(fur, 1.35), furD = shade(fur, 0.7), horn = X.acc ?? 0xf4f0e0, hornT = shade(horn, 0.7), bronze = 0xc8823c, bronzeD = shade(bronze, 0.7), ring = 0xffe060, hoof = 0x2a2024, leather = 0x4a3020, steel = 0xd8dce4;
+  const fur = X.c, furL = 0xc8987a, furD = shade(fur, 0.7), horn = X.acc ?? 0xf4f0e0, hornT = shade(horn, 0.7), bronze = 0xc8823c, bronzeD = shade(bronze, 0.7), ring = 0xffe060, hoof = 0x2a2024, leather = 0x4a3020, steel = 0xd8dce4;
   const P = KIT.bipC(X, { lh: 0.6, lw: 0.28, tw: 0.84, th: 0.74, td: 0.48, aw: 0.26, al: 0.74, hw: 0.46, hh: 0.42, hd: 0.46, lx: 0.22, leg: furD, foot: hoof, hz: 0.1, sh: 0.12 });
   const { t: T, head, armL, armR } = P;
   // armour: bronze breastplate with the maze emblem, belt, leather straps
@@ -156,7 +156,7 @@ defineMob('mazehorn', 0x5a3a2a, 0xf4f0e0, 0xffe060, (X) => {
   for (const [ar, s] of [[armL, -1], [armR, 1]]) ar.add(rb(0.38, 0.16, 0.44, bronze, s * 0.04, 0.12, 0, 0.04), rb(0.4, 0.05, 0.46, bronzeD, s * 0.04, 0.04, 0, 0.02), E(0.06, 0.06, 0.04, ring, s * 0.04, 0.14, 0.23),
     rb(0.3, 0.2, 0.3, bronze, 0, -0.42, 0, 0.03), rr(0.3, 0.24, 0.3, furD, 0, -0.66, 0.02, 0.08));
   // axe in the right fist: a long haft with a double crescent blade
-  const axe = pivot(0, -0.68, 0.06, B(0.07, 1.5, 0.07, 0x7a5a36, 0, 0.3, 0), B(0.09, 0.08, 0.09, bronze, 0, -0.42, 0), B(0.11, 0.14, 0.11, bronze, 0, 1.0, 0), B(0.05, 0.2, 0.05, bronze, 0, 1.14, 0));
+  const axe = pivot(0, -0.68, 0.06, B(0.07, 1.4, 0.07, 0x7a5a36, 0, 0.4, 0), B(0.09, 0.08, 0.09, bronze, 0, -0.28, 0), B(0.11, 0.14, 0.11, bronze, 0, 1.0, 0), B(0.05, 0.2, 0.05, bronze, 0, 1.14, 0));
   const blade = [[0, 0.1], [0.2, 0.22], [0.36, 0.34], [0.42, 0], [0.36, -0.34], [0.2, -0.22], [0, -0.1]];
   for (const s of [-1, 1]) axe.add(poly(s > 0 ? blade : blade.map(([x, y]) => [-x, y]).reverse(), 0.05, steel, 0, 0.86, 0), B(0.05, 0.5, 0.06, bronze, s * 0.4, 0.86, 0), E(0.03, 0.4, 0.065, ring, s * 0.44, 0.86, 0));
   axe.rotation.x = 0.5; armR.add(axe);
@@ -196,7 +196,7 @@ defineMob('chompetal', 0x3f9a3a, 0xff5a7a, 0xffe060, (X) => {
   const g = G();
   // ground: dirt mound and a rosette of big leaves
   g.add(rr(0.7, 0.16, 0.7, soil, 0, 0.04, 0, 0.06), rr(0.4, 0.12, 0.4, shade(soil, 1.2), 0.1, 0.1, -0.06, 0.05));
-  for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + 0.3; g.add(KIT.sg(S(a) * 0.16, 0.08, C(a) * 0.16, 0, a, 0, rot(leaf(0.85, 0.42, 0.06, i % 2 ? stem : stemD, 0, 0, 0, 0, 0.55), -PI / 2 + 0.14, 0, 0), rot(B(0.05, 0.03, 0.6, stemL, 0, 0.06, 0.34), -0.12, 0, 0))); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + 0.3; g.add(KIT.sg(S(a) * 0.16, 0.08, C(a) * 0.16, 0, a, 0, rot(leaf(0.85, 0.42, 0.06, i % 2 ? stem : stemD, 0, 0, 0, 0, 0.55), -PI / 2 + 0.14, 0, 0), rot(B(0.05, 0.03, 0.5, stemL, 0, -0.01, 0.32), 0.14, 0, 0))); }
   // stem: three bendy segments
   const s1 = pivot(0, 0.12, 0, rr(0.24, 0.56, 0.24, stem, 0, 0.28, 0, 0.08)), s2 = pivot(0, 0.54, 0, rr(0.2, 0.52, 0.2, stem, 0, 0.26, 0, 0.07)), s3 = pivot(0, 0.5, 0, rr(0.18, 0.36, 0.18, stem, 0, 0.18, 0, 0.06));
   s1.add(rot(leaf(0.4, 0.22, 0.05, stemL, 0.1, 0.36, 0), 0, 0, 2.2), s2); s2.add(rot(leaf(0.36, 0.2, 0.05, stemL, -0.08, 0.3, 0.02), 0, 0, -2.3), s3); g.add(s1);
@@ -215,16 +215,16 @@ defineMob('chompetal', 0x3f9a3a, 0xff5a7a, 0xffe060, (X) => {
   // eyes on stalks on the upper jaw, with grumpy-cute brows
   const eyeP = pivot(0, 0.24, 0.12); up.add(eyeP);
   for (const s of [-1, 1]) {
-    eyeP.add(rr(0.08, 0.16, 0.08, jawD, s * 0.17, 0.06, 0, 0.03), rr(0.2, 0.2, 0.16, jaw, s * 0.17, 0.2, 0, 0.07));
-    eyeW(eyeP, s * 0.17, 0.2, 0.085, 0.14, 0.15, 0x3a8a3a, -s * 0.01);
-    eyeP.add(rot(B(0.16, 0.04, 0.05, stemD, s * 0.17, 0.31, 0.08), 0, 0, s * 0.35));
+    eyeP.add(rr(0.09, 0.16, 0.09, jawD, s * 0.18, 0.06, 0, 0.03), rr(0.26, 0.26, 0.2, jaw, s * 0.18, 0.22, 0, 0.09));
+    eyeW(eyeP, s * 0.18, 0.22, 0.105, 0.19, 0.2, 0x3a8a3a, -s * 0.015);
+    eyeP.add(rot(B(0.2, 0.05, 0.05, stemD, s * 0.18, 0.36, 0.1), 0, 0, s * 0.35));
   }
   headP.add(low, up);
   // two grabbing vines from the base
   const vine = (s) => {
     const a = pivot(s * 0.14, 0.3, 0.08), b2 = pivot(0, 0, 0.34), c2 = pivot(0, 0, 0.3);
-    a.add(rot(B(0.08, 0.08, 0.36, stemD, 0, 0, 0.17), 0, 0, 0), b2); b2.add(B(0.07, 0.07, 0.32, stemD, 0, 0, 0.15), c2);
-    c2.add(B(0.06, 0.06, 0.18, stem, 0, 0, 0.08), rot(leaf(0.22, 0.16, 0.04, stemL, 0, 0, 0.16), -PI / 2, 0, 0), rot(leaf(0.16, 0.12, 0.04, stemL, s * 0.06, 0, 0.12), -PI / 2, s * 0.8, 0));
+    a.add(B(0.11, 0.11, 0.36, stemD, 0, 0, 0.17), b2); b2.add(B(0.1, 0.1, 0.32, stem, 0, 0, 0.15), c2);
+    c2.add(B(0.08, 0.08, 0.18, stemL, 0, 0, 0.08), rot(leaf(0.22, 0.16, 0.04, stemL, 0, 0, 0.16), -PI / 2, 0, 0), rot(leaf(0.16, 0.12, 0.04, stemL, s * 0.06, 0, 0.12), -PI / 2, s * 0.8, 0));
     a.rotation.y = s * 0.7; g.add(a); return [a, b2, c2];
   };
   const vl = vine(-1), vr = vine(1);
@@ -238,7 +238,7 @@ defineMob('chompetal', 0x3f9a3a, 0xff5a7a, 0xffe060, (X) => {
     up.rotation.x = -open * 0.95; low.rotation.x = open * 0.35;
     eyeP.rotation.x = open * 0.7; // eyes stay upright when the mouth gapes
     const reach = Math.max(u, cast * 0.3);
-    for (const [V, s] of [[vl, -1], [vr, 1]]) { const w = S(t * 2 + s) * 0.15; V[0].rotation.x = 0.3 - reach * 0.5 + w * 0.3; V[0].rotation.y = s * (0.7 - reach * 0.55); V[1].rotation.x = 0.5 - reach * 0.6 + w; V[2].rotation.x = 0.6 - reach * 0.7 + w * 0.6 + v * 0.8; V[1].rotation.y = s * w; }
+    for (const [V, s] of [[vl, -1], [vr, 1]]) { const w = S(t * 2 + s) * 0.15; V[0].rotation.x = -0.7 + reach * 0.75 + w * 0.2; V[0].rotation.y = s * (0.8 - reach * 0.6); V[1].rotation.x = 0.7 - reach * 0.7 + w; V[2].rotation.x = 0.9 - reach * 0.9 + w * 0.6 + v * 0.9; V[1].rotation.y = s * w; }
   } };
 }, { s: 1, boss: true });
 
@@ -264,7 +264,7 @@ defineMob('calliope', 0xff7ab8, 0x9fe8f4, 0x9fe8f4, (X) => {
   // golden poles and ghost horses riding up and down
   const horses = [], NP = 4;
   for (let i = 0; i < NP; i++) {
-    const a = i / NP * PI * 2 + PI / 4, r = 0.64, x = S(a) * r, z = C(a) * r;
+    const a = i / NP * PI * 2 + PI / 4, r = 0.72, x = S(a) * r, z = C(a) * r;
     spin.add(B(0.05, cy - 0.22, 0.05, gold, x, 0.22 + (cy - 0.22) / 2, z), B(0.09, 0.06, 0.09, gold, x, cy - 0.05, z), B(0.09, 0.06, 0.09, gold, x, 0.26, z));
     const hp = pivot(x, 0.8, z); hp.rotation.y = a + PI / 2; // horses face along the turning direction
     hp.add(gel(0.6, B(0.2, 0.22, 0.5, ghost, 0, 0, 0), B(0.14, 0.26, 0.14, ghost, 0, 0.18, 0.22), B(0.14, 0.14, 0.26, ghost, 0, 0.3, 0.32), B(0.06, 0.28, 0.06, ghost, -0.06, -0.2, 0.18), B(0.06, 0.28, 0.06, ghost, 0.06, -0.2, 0.18),
@@ -282,6 +282,14 @@ defineMob('calliope', 0xff7ab8, 0x9fe8f4, 0x9fe8f4, (X) => {
     rr(0.2, 0.1, 0.04, 0x2a1a4a, 0, 0.9, fz, 0.04), B(0.06, 0.04, 0.03, 0xff7ab8, 0, 0.87, fz + 0.02), B(0.06, 0.03, 0.03, 0xff9ac8, -0.2, 0.98, fz), B(0.06, 0.03, 0.03, 0xff9ac8, 0.2, 0.98, fz));
   const eyeGlow = pivot(0, 1.13, fz + 0.04, glow(0.42, 0.24, 0.08, ghost, 0, 0, 0, 0.4)); face.add(eyeGlow);
   bob.add(face);
+  // the phantom itself: a little sheet ghost peeking out of a golden crest at the front of the canopy (fixed, faces forward)
+  const boo = pivot(0, cy + 0.02, 1.0), gw = 0xeafcff, dk = 0x2a1a4a;
+  boo.add(rb(0.78, 0.62, 0.06, gold, 0, 0.02, -0.06, 0.03), rb(0.66, 0.5, 0.07, pink, 0, 0.02, -0.03, 0.03), rr(0.5, 0.46, 0.12, gw, 0, 0.06, 0.02, 0.14, 1, 1, 0.25, ghost),
+    rr(0.14, 0.12, 0.1, gw, -0.18, -0.18, 0.02, 0.05, 1, 1, 0.25, ghost), rr(0.14, 0.12, 0.1, gw, 0, -0.2, 0.02, 0.05, 1, 1, 0.25, ghost), rr(0.14, 0.12, 0.1, gw, 0.18, -0.18, 0.02, 0.05, 1, 1, 0.25, ghost),
+    rr(0.1, 0.15, 0.04, dk, -0.1, 0.12, 0.08, 0.04), rr(0.1, 0.15, 0.04, dk, 0.1, 0.12, 0.08, 0.04), B(0.04, 0.04, 0.03, 0xffffff, -0.12, 0.16, 0.1), B(0.04, 0.04, 0.03, 0xffffff, 0.08, 0.16, 0.1),
+    rr(0.08, 0.1, 0.04, dk, 0, -0.03, 0.08, 0.03), B(0.06, 0.03, 0.03, 0xff9ac8, -0.17, 0.03, 0.08), B(0.06, 0.03, 0.03, 0xff9ac8, 0.17, 0.03, 0.08),
+    rot(rb(0.1, 0.16, 0.06, gw, -0.3, 0.02, 0.04, 0.03), 0, 0, 0.9), rot(rb(0.1, 0.16, 0.06, gw, 0.3, 0.02, 0.04, 0.03), 0, 0, -0.9)); // little waving arms
+  const booGlow = glow(0.62, 0.56, 0.2, ghost, 0, 0.04, 0.02, 0.3); boo.add(booGlow); bob.add(boo);
   // music box on top (the weak spot): lid that pops open and a turning winding key
   const mbox = pivot(0, cy + 0.56, 0, rb(0.36, 0.22, 0.28, 0x8a5adb, 0, 0.11, 0, 0.03), B(0.38, 0.04, 0.3, gold, 0, 0.2, 0), E(0.08, 0.08, 0.03, 0xffffff, 0, 0.11, 0.145));
   const lid = pivot(0, 0.22, -0.14, rb(0.38, 0.06, 0.3, pink, 0, 0.03, 0.15, 0.02)), key = pivot(0.2, 0.11, 0, B(0.08, 0.04, 0.04, gold, 0.04, 0, 0), B(0.04, 0.16, 0.06, gold, 0.09, 0.05, 0), B(0.04, 0.16, 0.06, gold, 0.09, -0.05, 0));
@@ -300,6 +308,7 @@ defineMob('calliope', 0xff7ab8, 0x9fe8f4, 0x9fe8f4, (X) => {
     for (let i = 0; i < NP; i++) horses[i].position.y = 0.82 + S(t * 3 + i * PI / 2 + ang) * 0.18;
     face.rotation.y = -0; face.position.y = S(t * 2.5) * 0.02;
     eyeGlow.visible = cast > 0 || u > 0.2 || S(t * 1.1) > 0.92; eyeGlow.scale.setScalar(1 + cast * 0.4);
+    const pk = Math.max(u, cast); boo.position.z = 1.0 + pk * 0.12 + v * 0.1; boo.scale.setScalar(1 + pk * 0.2 + v * 0.15); boo.rotation.z = S(t * 2.2) * 0.08; booGlow.visible = pk > 0.1 || S(t * 1.7) > 0.6;
     lid.rotation.x = -(0.15 + Math.max(cast, u) * 1.4 + S(t * 3) * 0.05); key.rotation.x = ang * 2; dancer.rotation.y = t * 3; dancer.position.y = 0.2 + Math.max(cast, u) * 0.14;
     notes.rotation.y = -t * (0.8 + speed * 0.3); notes.children.forEach((n, i) => { n.position.y = i * 0.18 + S(t * 2.4 + i * 2) * 0.12; n.rotation.y = -notes.rotation.y; });
   } };
