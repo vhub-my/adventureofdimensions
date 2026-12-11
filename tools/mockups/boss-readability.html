@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boss fight readability test</title>
+<meta name="claude:search" content="A playable 3D voxel boss-fight test arena for an action RPG. Hold the sword button to hit a giant boss and switch the camera distance, damage-number style, hit flash and name tag between the current game and a proposed calmer version. Bright blocky arena with a gummy giant, a rock crab and a flying ray to try.">
+<style>
+:root{color-scheme:dark;--bg:#10152b;--panel:#1b2348;--line:#3a4688;--gold:#ffd75e;--ink:#f3f5ff;--dim:#aab3dc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:14px 16px 8px}
+h1{font-size:clamp(24px,4vw,36px);line-height:1.05;margin:0 0 4px;font-weight:900}
+header p{margin:0;color:var(--dim);font-size:15px}
+#stage{position:relative;max-width:1240px;margin:0 auto;aspect-ratio:844/390;max-height:80vh;width:100%;overflow:hidden;background:#7fa8f0;border-block:3px solid #000;touch-action:none;user-select:none;-webkit-user-select:none}
+@media(min-width:1272px){#stage{border:3px solid #000;border-radius:14px}}
+canvas{display:block;width:100%;height:100%}
+.ov{position:absolute;inset:0;pointer-events:none}
+#bar{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:min(46%,420px);text-align:center;font-weight:800;font-size:13px;text-shadow:0 1px 0 #000,0 0 4px #000}
+#bar .tr{height:12px;border:2px solid #000;border-radius:7px;background:#2a1640;overflow:hidden;margin-top:2px}
+#bar .fl{height:100%;width:100%;background:linear-gradient(#c58cff,#8a4ce0);transition:width .15s}
+#bar.shk{animation:shk .18s}
+@keyframes shk{25%{transform:translate(calc(-50% - 3px),1px)}75%{transform:translate(calc(-50% + 3px),-1px)}}
+#me{position:absolute;left:10px;top:8px;background:rgba(14,18,40,.85);border:2px solid #000;border-radius:9px;padding:4px 8px;font-weight:800;font-size:12px;width:150px}
+#me .tr{height:9px;background:#401818;border-radius:5px;overflow:hidden;margin-top:2px}#me .fl{height:100%;background:#ff4b4b;width:100%;transition:width .2s}
+#meter{position:absolute;right:10px;top:8px;background:rgba(14,18,40,.85);border:2px solid #000;border-radius:9px;padding:4px 9px;font-weight:800;font-size:12px}
+#meter b{color:#8fe08a}#meter b.bad{color:#ff6b6b}
+#tag{position:absolute;transform:translate(-50%,-100%);text-align:center;font-weight:800;font-size:12px;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap}
+#tag i{display:block;width:70px;height:6px;margin:2px auto 0;background:#401818;border:1px solid #000;border-radius:3px;overflow:hidden}#tag i b{display:block;height:100%;background:#ff5050}
+.n{position:absolute;font-weight:900;font-size:19px;line-height:1;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:-1.5px -1.5px 0 #000,1.5px -1.5px 0 #000,-1.5px 1.5px 0 #000,1.5px 1.5px 0 #000,0 3px 0 #000;animation:pop .22s cubic-bezier(.2,1.5,.4,1)}
+.n.crit{font-size:32px;color:#ffc93c;z-index:2;text-shadow:-2px -2px 0 #3a1600,2px -2px 0 #3a1600,-2px 2px 0 #3a1600,2px 2px 0 #3a1600,0 4px 0 #000,0 0 14px rgba(255,140,30,.85)}
+.n.crit::before{content:'CRITICAL';display:block;font-size:10px;letter-spacing:.12em;color:#fff3c4;text-align:center}
+.n.sum{font-size:22px}.n.sum.bump{animation:bump .16s}
+.n.sum small{display:block;font-size:10px;color:#dfe6ff;text-align:center;font-weight:800;margin-top:1px}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.4)}}
+@keyframes bump{50%{transform:translate(-50%,-50%) scale(1.18)}}
+#hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-weight:800;font-size:13px;color:#fff;background:rgba(0,0,0,.45);padding:3px 10px;border-radius:99px;white-space:nowrap}
+#joy{position:absolute;left:0;bottom:0;width:38%;height:62%;pointer-events:auto}
+#joy .base{position:absolute;left:28px;bottom:22px;width:96px;height:96px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35)}
+#joy .knob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.55)}
+.pad{position:absolute;pointer-events:auto;border-radius:50%;border:3px solid #000;font:900 12px system-ui;color:#3a1a00;display:grid;place-items:center;touch-action:none}
+#atk{right:22px;bottom:20px;width:84px;height:84px;background:radial-gradient(circle at 40% 35%,#ffb0a0,#ff6a50)}
+#pow{right:118px;bottom:58px;width:62px;height:62px;background:radial-gradient(circle at 40% 35%,#ffe9a0,#f3a91c)}
+#pow.cd{filter:grayscale(1) brightness(.7)}
+.pad svg{width:46%;height:46%}
+#ctl{max-width:1240px;margin:0 auto;padding:14px 16px 4px;display:grid;gap:12px}
+.pre{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pre button{font:800 16px system-ui;min-height:46px;padding:0 18px;border-radius:12px;border:3px solid #000;cursor:pointer}
+.pre [data-p=today]{background:#d8deff;color:#1a1f3d}.pre [data-p=new]{background:var(--gold);color:#2a1800}
+.pre .on{outline:3px solid #fff;outline-offset:2px}
+.pre span{color:var(--dim);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:10px}
+.g{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 12px}
+.g h2{margin:0 0 6px;font-size:14px;color:var(--gold)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:700 14px system-ui;min-height:44px;padding:0 12px;border-radius:9px;border:2px solid #4b58a8;background:#232d5c;color:var(--ink);cursor:pointer;flex:1 1 auto}
+.seg button.on{background:#ffd75e;color:#2a1800;border-color:#000}
+.seg button.now::after{content:' · today';font-weight:600;opacity:.75;font-size:12px}
+button:focus-visible{outline:3px solid #9fd8ff;outline-offset:2px}
+.g p{margin:6px 0 0;font-size:13px;color:var(--dim);line-height:1.4}
+footer{max-width:1240px;margin:0 auto;padding:6px 16px 24px;color:var(--dim);font-size:14px}
+footer b{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){.n,.n.sum.bump,#bar.shk{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Can you see the boss?</h1>
+  <p>Hold the sword button to attack. Switch between today's game and the proposed fix, and watch for the red circle that warns of the boss's slam.</p>
+</header>
+
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div class="ov">
+    <div id="me">Leo · Lv 40<div class="tr"><div class="fl" id="meHp"></div></div></div>
+    <div id="bar"><span id="bName">Stage 1 · Gummaroo</span><div class="tr"><div class="fl" id="bHp"></div></div></div>
+    <div id="meter">Boss flashes: <b id="fps">0</b>/s</div>
+    <div id="tag"><span id="tagN"></span><i><b id="tagB"></b></i></div>
+    <div id="nums"></div>
+    <div id="hint">Drag left side to move · hold sword to attack</div>
+  </div>
+  <div id="joy"><div class="base"><div class="knob" id="knob"></div></div></div>
+  <button class="pad" id="pow" aria-label="Power attack">POWER</button>
+  <button class="pad" id="atk" aria-label="Attack"><svg viewBox="0 0 24 24"><path d="M14.5 3H21v6.5l-9.5 9.5-1.6-1.6L5.6 21.7 2.3 18.4l4.3-4.3L5 12.5z" fill="#3a1a00"/></svg></button>
+</div>
+
+<section id="ctl">
+  <div class="pre">
+    <button data-p="today">Today's game</button>
+    <button data-p="new">Proposed fix</button>
+    <span>or mix the options below</span>
+  </div>
+  <div class="grid" id="opts"></div>
+</section>
+<footer><b>Keyboard:</b> WASD or arrows to move, Space or J to attack, K for a power hit. This is a stand-in arena with simple models, built only to compare the options; the real game's bosses and effects look richer.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const OPTS = [
+  { k: 'cam', t: 'Camera', now: 'close', o: [['close', 'Close'], ['far', 'Pull back for bosses']], p: 'Pull back eases out once when a boss fight starts and stays steady, so the whole boss and its wind-up stay in view.' },
+  { k: 'num', t: 'Damage numbers', now: 'every', o: [['every', 'Every hit'], ['merged', 'Merged'], ['big', 'Big hits only'], ['off', 'Off']], p: 'Merged adds fast hits into one counting total beside the boss. Critical and power hits still pop big.' },
+  { k: 'flash', t: 'Hit flash', now: 'full', o: [['full', 'Full body'], ['soft', 'Soft'], ['off', 'Off']], p: 'Soft is a short light glow, at most 3 a second, so the boss never turns into a white or pink blob.' },
+  { k: 'tag', t: 'Name tag above boss', now: 'show', o: [['show', 'Show'], ['hide', 'Hide']], p: 'The bar at the top already shows the boss name and health.' },
+  { k: 'boss', t: 'Boss to test', o: [['gummy', 'Gummy giant'], ['crab', 'Rock crab'], ['ray', 'Sky ray']], p: 'Tall, wide and flying bosses frame differently.' },
+  { k: 'auto', t: 'Auto attack', o: [['off', 'Off'], ['on', 'On']], p: 'Keeps swinging while in reach, so you can just watch.' },
+];
+const PRESET = { today: { cam: 'close', num: 'every', flash: 'full', tag: 'show' }, new: { cam: 'far', num: 'merged', flash: 'soft', tag: 'hide' } };
+const S = { cam: 'close', num: 'every', flash: 'full', tag: 'show', boss: 'gummy', auto: 'off' };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+$('opts').innerHTML = OPTS.map((g) => `<div class="g"><h2>${esc(g.t)}</h2><div class="seg" data-k="${g.k}">${g.o.map(([v, l]) => `<button data-v="${v}" class="${g.now === v ? 'now' : ''}">${esc(l)}</button>`).join('')}</div><p>${esc(g.p)}</p></div>`).join('');
+function syncUI() {
+  document.querySelectorAll('.seg').forEach((s) => s.querySelectorAll('button').forEach((b) => b.classList.toggle('on', S[s.dataset.k] === b.dataset.v)));
+  for (const p in PRESET) document.querySelector(`.pre [data-p=${p}]`).classList.toggle('on', Object.keys(PRESET[p]).every((k) => PRESET[p][k] === S[k]));
+}
+document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => { const k = b.parentNode.dataset.k; S[k] = b.dataset.v; if (k === 'boss') makeBoss(); clearNums(); syncUI(); }));
+document.querySelectorAll('.pre button').forEach((b) => b.addEventListener('click', () => { Object.assign(S, PRESET[b.dataset.p]); clearNums(); syncUI(); }));
+
+// ---------------------------------------------------------------- scene
+const stage = $('stage'), cv = $('c');
+const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fb4f4); scene.fog = new THREE.Fog(0x8fb4f4, 40, 90);
+const cam = new THREE.PerspectiveCamera(62, 2, 0.1, 200);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a7090, 0.95));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(10, 20, 8); scene.add(sun);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function box(w, h, d, col, x, y, z, par) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: col }));
+  m.position.set(x, y, z); m.userData.base = col; (par || scene).add(m); return m;
+}
+{ // arena: checker floor, wall, crowd stands
+  const t = document.createElement('canvas'); t.width = t.height = 64; const x = t.getContext('2d');
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? '#e8e6ee' : '#d4d2de'; x.fillRect(i * 8, j * 8, 8, 8); }
+  const tex = new THREE.CanvasTexture(t); tex.magFilter = THREE.NearestFilter; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(6, 6);
+  const f = new THREE.Mesh(new THREE.CircleGeometry(24, 48), new THREE.MeshLambertMaterial({ map: tex })); f.rotation.x = -Math.PI / 2; scene.add(f);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(23, 24, 48), new THREE.MeshBasicMaterial({ color: 0xe0b040 })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; scene.add(ring);
+  const cols = [0xd84a4a, 0x3a6ad8, 0xe8c040, 0x7a4ad8, 0x40a860];
+  for (let a = 0; a < 64; a++) {
+    const an = a / 64 * Math.PI * 2;
+    for (let r = 0; r < 3; r++) { const R0 = 25.5 + r * 1.6; box(2.4, 1 + r * 1.2, 1.6, r === 0 ? 0x8a8aa0 : cols[(a + r) % 5], Math.cos(an) * R0, (1 + r * 1.2) / 2, Math.sin(an) * R0).rotation.y = -an; }
+  }
+}
+// hero
+const hero = { g: new THREE.Group(), pos: V(0, 0, 6), hp: 1, swing: 0, flash: 0 };
+{
+  const g = hero.g; scene.add(g);
+  box(0.32, 0.8, 0.34, 0x4a3a2a, -0.2, 0.4, 0, g); box(0.32, 0.8, 0.34, 0x4a3a2a, 0.2, 0.4, 0, g);
+  box(0.8, 0.8, 0.46, 0x3f8a4a, 0, 1.2, 0, g); box(0.62, 0.6, 0.6, 0xf0c8a0, 0, 1.9, 0, g); box(0.7, 0.24, 0.7, 0xe8b830, 0, 2.25, 0, g);
+  box(0.24, 0.7, 0.26, 0x3f8a4a, -0.52, 1.2, 0, g);
+  hero.arm = new THREE.Group(); hero.arm.position.set(0.52, 1.5, 0); g.add(hero.arm);
+  box(0.24, 0.7, 0.26, 0x3f8a4a, 0, -0.3, 0, hero.arm); box(0.12, 1.3, 0.12, 0xd8dde8, 0, -0.65, -0.65, hero.arm).rotation.x = Math.PI / 2;
+  box(0.4, 0.1, 0.14, 0xc8a040, 0, -0.65, -0.05, hero.arm);
+  hero.mats = []; g.traverse((o) => o.material && hero.mats.push(o));
+}
+// bosses
+const boss = { g: null, pos: V(0, 0, 0), yaw: 0, h: 4, r: 1.6, fly: 0, hp: 1, max: 60000, st: 'idle', t: 2.5, flash: 0, fcol: 0xffffff, flinch: 0, arms: [], mats: [], name: '' };
+const BOSSES = {
+  gummy: { name: 'Gummaroo, the Gummy Giant', h: 4.6, r: 1.7, fly: 0, make(g, b) {
+    box(0.9, 1.2, 0.9, 0xe0405a, -0.6, 0.6, 0, g); box(0.9, 1.2, 0.9, 0xe0405a, 0.6, 0.6, 0, g);
+    box(2.4, 2.0, 1.8, 0xff5a72, 0, 2.1, 0, g); box(1.5, 1.4, 0.2, 0xffb0be, 0, 2.0, 0.92, g);
+    box(1.9, 1.6, 1.6, 0xff5a72, 0, 3.8, 0, g); box(0.5, 0.5, 0.3, 0xe0405a, -0.75, 4.7, 0, g); box(0.5, 0.5, 0.3, 0xe0405a, 0.75, 4.7, 0, g);
+    box(0.36, 0.42, 0.1, 0xffffff, -0.42, 3.95, 0.81, g); box(0.36, 0.42, 0.1, 0xffffff, 0.42, 3.95, 0.81, g);
+    box(0.18, 0.24, 0.1, 0x101010, -0.42, 3.9, 0.86, g); box(0.18, 0.24, 0.1, 0x101010, 0.42, 3.9, 0.86, g); box(0.7, 0.4, 0.2, 0xffb0be, 0, 3.45, 0.82, g);
+    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 1.5, 2.9, 0); g.add(a); box(0.8, 1.8, 0.8, 0xe0405a, 0, -0.8, 0, a); b.arms.push(a); }
+  } },
+  crab: { name: 'Boulderclaw, the King Crab', h: 2.6, r: 2.6, fly: 0, make(g, b) {
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) box(1.6, 0.3, 0.3, 0xa85a2a, s * 2.2, 0.5, -0.8 + i * 0.8, g).rotation.z = s * -0.5;
+    box(4.0, 1.4, 3.0, 0xd8743a, 0, 1.4, 0, g); box(3.2, 0.6, 2.4, 0x9a8a7a, 0, 2.3, -0.2, g);
+    box(0.2, 0.8, 0.2, 0xa85a2a, -0.6, 2.4, 1.2, g); box(0.2, 0.8, 0.2, 0xa85a2a, 0.6, 2.4, 1.2, g);
+    box(0.4, 0.4, 0.4, 0x101010, -0.6, 2.9, 1.2, g); box(0.4, 0.4, 0.4, 0x101010, 0.6, 2.9, 1.2, g);
+    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 2.0, 1.6, 1.2); g.add(a); box(0.6, 0.6, 1.6, 0xd8743a, 0, 0, 0.6, a); box(1.4, 1.0, 1.2, 0xe88a4a, 0, 0.1, 1.7, a); b.arms.push(a); }
+  } },
+  ray: { name: 'Skyray, the Storm Glider', h: 1.4, r: 2.4, fly: 3.2, make(g, b) {
+    box(1.6, 0.6, 3.0, 0x3a7ad8, 0, 0.5, 0, g); box(1.2, 0.3, 2.2, 0xd8e8ff, 0, 0.2, 0.2, g);
+    box(0.3, 0.3, 0.1, 0xffffff, -0.4, 0.7, 1.5, g); box(0.3, 0.3, 0.1, 0xffffff, 0.4, 0.7, 1.5, g);
+    box(0.24, 0.24, 3.4, 0x2a5aa8, 0, 0.5, -3, g);
+    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.8, 0.5, 0); g.add(a); box(2.8, 0.2, 2.2, 0x4a8ae8, s * 1.4, 0, 0, a); box(1.2, 0.2, 1.2, 0x5aa0f0, s * 3.2, 0, -0.3, a); b.arms.push(a); }
+  } },
+};
+function makeBoss() {
+  if (boss.g) scene.remove(boss.g);
+  const d = BOSSES[S.boss], g = new THREE.Group(); boss.arms = []; d.make(g, boss);
+  Object.assign(boss, { g, h: d.h, r: d.r, fly: d.fly, name: d.name, hp: boss.max, st: 'idle', t: 2.5, flash: 0 });
+  boss.pos.set(0, 0, 0); scene.add(g); boss.mats = []; g.traverse((o) => o.material && boss.mats.push(o));
+  $('bName').textContent = 'Stage 1 · ' + d.name.split(',')[0]; $('tagN').textContent = d.name.split(',')[0] + ' · Lv 19';
+  hero.pos.set(0, 0, boss.r + 2.4);
+}
+// telegraph ring and sparks
+const tele = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+tele.rotation.x = -Math.PI / 2; tele.visible = false; scene.add(tele);
+const teleF = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.25 }));
+teleF.rotation.x = -Math.PI / 2; teleF.visible = false; scene.add(teleF);
+const sparks = [];
+for (let i = 0; i < 40; i++) { const m = box(0.14, 0.14, 0.14, 0xfff0a0, 0, -9, 0); m.material = new THREE.MeshBasicMaterial({ color: 0xfff0a0 }); sparks.push({ m, v: V(0, 0, 0), l: 0 }); }
+let sparkI = 0;
+function burst(p, n, col) { for (let i = 0; i < n; i++) { const s = sparks[sparkI++ % sparks.length]; s.m.position.copy(p); s.m.material.color.setHex(col); s.v.set(Math.random() * 6 - 3, Math.random() * 5, Math.random() * 6 - 3); s.l = 0.35; } }
+
+// ---------------------------------------------------------------- numbers
+const nums = []; let merge = null;
+const numsEl = $('nums');
+function clearNums() { nums.forEach((n) => n.el.remove()); nums.length = 0; merge = null; }
+function addNum(text, cls, anchor, side) {
+  const el = document.createElement('div'); el.className = 'n ' + cls; el.textContent = text; numsEl.appendChild(el);
+  const n = { el, a: anchor, side, life: cls.includes('crit') ? (side ? 1 : 1.3) : 1, rise: 0, j: V(Math.random() * 0.9 - 0.45, Math.random() * 0.3, Math.random() * 0.9 - 0.45) };
+  nums.push(n);
+  if (side) { const own = nums.filter((x) => x.side); while (own.length > 3) { const o = own.shift(); o.el.remove(); nums.splice(nums.indexOf(o), 1); if (merge === o) merge = null; } }
+  else if (nums.length > 34) { nums[0].el.remove(); nums.shift(); }
+  return n;
+}
+function showDamage(d, crit) {
+  const m = S.num;
+  if (m === 'off') return;
+  if (m === 'every') { addNum((crit ? '✦' : '') + d, crit ? 'crit' : '', 'top', false); return; }
+  if (crit) { addNum('✦' + d, 'crit', 'side', true); return; }
+  if (m === 'big') return;
+  if (merge && merge.life > 0.35 && time - merge.last < 0.7) {
+    merge.v += d; merge.hits++; merge.last = time; merge.life = 1.1;
+    merge.el.innerHTML = merge.v + '<small>' + merge.hits + ' hits</small>';
+    merge.el.classList.remove('bump'); void merge.el.offsetWidth; merge.el.classList.add('bump');
+  } else {
+    merge = addNum(String(d), 'sum', 'side', true); merge.v = d; merge.hits = 1; merge.last = time; merge.life = 1.1;
+  }
+}
+
+// ---------------------------------------------------------------- combat
+let time = 0, atkCd = 0, powCd = 0, hold = false, shake = 0;
+const flashLog = [];
+function hit(power) {
+  const dist = Math.hypot(hero.pos.x - boss.pos.x, hero.pos.z - boss.pos.z) - boss.r;
+  hero.swing = 1;
+  if (dist > 2.6) { $('hint').textContent = 'Get closer to hit'; return; }
+  const crit = power || Math.random() < 0.18, d = Math.round((60 + Math.random() * 25) * (power ? 3.2 : crit ? 1.7 : 1));
+  boss.hp -= d; if (boss.hp <= 0) boss.hp = boss.max;
+  boss.flinch = 1;
+  const p = V((hero.pos.x + boss.pos.x) / 2, boss.fly + Math.min(boss.h * 0.5, 1.6), (hero.pos.z + boss.pos.z) / 2);
+  burst(p, power ? 14 : 6, crit ? 0xffd040 : 0xfff6c8);
+  if (S.flash === 'full') { boss.flash = 0.15; boss.fcol = crit ? 0xffffff : 0xffd0dc; flashLog.push(time); }
+  else if (S.flash === 'soft' && time - (boss.lastF || -9) >= 0.34) { boss.flash = 0.09; boss.lastF = time; flashLog.push(time); }
+  showDamage(d, crit);
+  const b = $('bar'); b.classList.remove('shk'); void b.offsetWidth; b.classList.add('shk');
+  if (power) shake = 0.25;
+}
+const keys = {};
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space' || e.code === 'KeyJ') { hold = true; e.preventDefault(); } if (e.code === 'KeyK') power(); });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Space' || e.code === 'KeyJ') hold = false; });
+function power() { if (powCd > 0) return; powCd = 2; hit(true); }
+const atk = $('atk');
+atk.addEventListener('pointerdown', (e) => { e.preventDefault(); hold = true; atk.setPointerCapture(e.pointerId); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => atk.addEventListener(ev, () => { hold = false; }));
+$('pow').addEventListener('pointerdown', (e) => { e.preventDefault(); power(); });
+// joystick
+const joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 }, knob = $('knob');
+$('joy').addEventListener('pointerdown', (e) => { joy.id = e.pointerId; const r = knob.parentNode.getBoundingClientRect(); joy.ox = r.left + r.width / 2; joy.oy = r.top + r.height / 2; e.currentTarget.setPointerCapture(e.pointerId); moveJoy(e); });
+$('joy').addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) moveJoy(e); });
+['pointerup', 'pointercancel'].forEach((ev) => $('joy').addEventListener(ev, () => { joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; }));
+function moveJoy(e) { let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const l = Math.hypot(dx, dy), m = 40; if (l > m) { dx *= m / l; dy *= m / l; } joy.x = dx / m; joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+
+// ---------------------------------------------------------------- loop
+const camPos = V(0, 4, 12), camLook = V(0, 2, 0); let camK = 0;
+const tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), tA = V(0, 0, 0), tB = V(0, 0, 0), lA = V(0, 0, 0), lB = V(0, 0, 0);
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const ro = new ResizeObserver(resize); ro.observe(stage);
+function project(v) { v.project(cam); return v.z < 1 ? [(v.x + 1) * 50, (1 - v.y) * 50] : null; }
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  // hero movement, relative to the line from boss to hero
+  const ax = boss.pos.x - hero.pos.x, az = boss.pos.z - hero.pos.z, al = Math.hypot(ax, az) || 1, fx = ax / al, fz = az / al;
+  let mx = joy.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
+  let my = -joy.y + ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
+  const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  hero.pos.x += (fx * my - fz * mx) * 6 * dt; hero.pos.z += (fz * my + fx * mx) * 6 * dt;
+  { const dx = hero.pos.x - boss.pos.x, dz = hero.pos.z - boss.pos.z, d = Math.hypot(dx, dz), min = boss.r + 0.9; if (d < min) { hero.pos.x = boss.pos.x + dx / d * min; hero.pos.z = boss.pos.z + dz / d * min; } const R0 = Math.hypot(hero.pos.x, hero.pos.z); if (R0 > 21) { hero.pos.x *= 21 / R0; hero.pos.z *= 21 / R0; } }
+  hero.g.position.copy(hero.pos); hero.g.rotation.y = Math.atan2(fx, fz);
+  // attacks
+  atkCd -= dt; powCd -= dt; $('pow').classList.toggle('cd', powCd > 0);
+  const inReach = Math.hypot(hero.pos.x - boss.pos.x, hero.pos.z - boss.pos.z) - boss.r < 2.6;
+  if ((hold || (S.auto === 'on' && inReach)) && atkCd <= 0) { atkCd = 0.2; hit(false); }
+  if (!hold && inReach) $('hint').textContent = 'Hold the sword button to attack';
+  hero.swing = Math.max(0, hero.swing - dt * 6); hero.arm.rotation.x = -1.6 * Math.sin(hero.swing * Math.PI);
+  hero.flash = Math.max(0, hero.flash - dt);
+  for (const o of hero.mats) o.material.emissive.setHex(hero.flash > 0 ? 0x801010 : 0);
+  // boss brain: walk in, wind up, slam
+  const bx = hero.pos.x - boss.pos.x, bz = hero.pos.z - boss.pos.z, bd = Math.hypot(bx, bz);
+  boss.t -= dt;
+  if (boss.st === 'idle') {
+    const dy = ((Math.atan2(bx, bz) - boss.yaw) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; boss.yaw += Math.max(-dt * 2, Math.min(dt * 2, dy));
+    if (bd > boss.r + 2.2) { boss.pos.x += bx / bd * 1.8 * dt; boss.pos.z += bz / bd * 1.8 * dt; }
+    if (boss.t <= 0) { boss.st = 'wind'; boss.t = 1.1; boss.tc = V(boss.pos.x + Math.sin(boss.yaw) * (boss.r + 1.2), 0.03, boss.pos.z + Math.cos(boss.yaw) * (boss.r + 1.2)); }
+  } else if (boss.st === 'wind') {
+    const k = 1 - boss.t / 1.1; tele.visible = teleF.visible = true; tele.position.copy(boss.tc); teleF.position.copy(boss.tc); teleF.position.y = 0.02;
+    tele.scale.setScalar(3.4); teleF.scale.setScalar(3.4 * k);
+    if (boss.t <= 0) {
+      boss.st = 'slam'; boss.t = 0.35; tele.visible = teleF.visible = false; shake = 0.35; burst(boss.tc.clone().setY(0.3), 14, 0xffffff);
+      if (Math.hypot(hero.pos.x - boss.tc.x, hero.pos.z - boss.tc.z) < 3.4) { hero.hp = Math.max(0.1, hero.hp - 0.18); hero.flash = 0.25; $('hint').textContent = 'Ouch! Step out of the red circle'; }
+    }
+  } else if (boss.st === 'slam' && boss.t <= 0) { boss.st = 'idle'; boss.t = 2.6 + Math.random() * 1.6; }
+  hero.hp = Math.min(1, hero.hp + dt * 0.03);
+  const wind = boss.st === 'wind' ? 1 - boss.t / 1.1 : 0, slam = boss.st === 'slam' ? boss.t / 0.35 : 0;
+  boss.arms.forEach((a, i) => {
+    if (S.boss === 'ray') a.rotation.z = (i ? -1 : 1) * (Math.sin(time * 3) * 0.25 + wind * 0.7 - slam * 0.5);
+    else a.rotation.x = -2.6 * wind + slam * 0.8 + Math.sin(time * 2 + i) * 0.08;
+  });
+  boss.flinch = Math.max(0, boss.flinch - dt * 6);
+  boss.g.position.set(boss.pos.x, boss.fly + (boss.fly ? Math.sin(time * 1.6) * 0.3 : 0), boss.pos.z);
+  boss.g.rotation.y = boss.yaw; boss.g.rotation.x = -boss.flinch * 0.06; boss.g.scale.set(1, 1 - boss.flinch * 0.04, 1);
+  // flash
+  boss.flash = Math.max(0, boss.flash - dt);
+  for (const o of boss.mats) {
+    const m = o.material;
+    if (S.flash === 'full' && boss.flash > 0.075) { m.color.setHex(boss.fcol); m.emissive.setHex(0x606060); }
+    else { m.color.setHex(o.userData.base); const k = S.flash === 'soft' ? boss.flash / 0.09 * 0.32 : 0; m.emissive.setRGB(k, k, k); }
+  }
+  while (flashLog.length && flashLog[0] < time - 1) flashLog.shift();
+  const fps = $('fps'); fps.textContent = flashLog.length; fps.classList.toggle('bad', flashLog.length > 3);
+  for (const s of sparks) { if (s.l <= 0) continue; s.l -= dt; s.v.y -= 14 * dt; s.m.position.addScaledVector(s.v, dt); if (s.l <= 0) s.m.position.y = -9; }
+  // camera: lock on behind the hero, facing the boss
+  const rx = fz, rz = -fx; // right of the hero's view
+  tA.set(hero.pos.x - rx * 0.55, hero.pos.y + 1.75, hero.pos.z - rz * 0.55);
+  lA.set(tA.x + fx * 10, tA.y + 0.4, tA.z + fz * 10);
+  tA.x -= fx * 4.6; tA.z -= fz * 4.6; tA.y += 0.35;
+  const D = Math.min(10, Math.max(7, 4 + boss.h * 0.7 + boss.r * 0.6));
+  tB.set(hero.pos.x - fx * D - rx * 1.1, hero.pos.y + 2 + D * 0.3 + boss.fly * 0.4, hero.pos.z - fz * D - rz * 1.1);
+  lB.set(hero.pos.x + (boss.pos.x - hero.pos.x) * 0.55, 1.2 + (boss.fly + boss.h * 0.5 - 1.2) * 0.6, hero.pos.z + (boss.pos.z - hero.pos.z) * 0.55);
+  camK += ((S.cam === 'far' ? 1 : 0) - camK) * Math.min(1, dt * 2.2);
+  camPos.copy(tA).lerp(tB, camK); camLook.copy(lA).lerp(lB, camK);
+  cam.position.copy(camPos);
+  if (shake > 0) { shake -= dt; cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; }
+  cam.lookAt(camLook);
+  // HUD
+  $('bHp').style.width = (boss.hp / boss.max * 100) + '%'; $('meHp').style.width = (hero.hp * 100) + '%';
+  const tag = $('tag'), tp = project(tmp.set(boss.pos.x, boss.fly + boss.h + 0.5, boss.pos.z));
+  tag.style.display = S.tag === 'show' && tp ? '' : 'none';
+  if (tp) { tag.style.left = tp[0] + '%'; tag.style.top = tp[1] + '%'; $('tagB').style.width = (boss.hp / boss.max * 100) + '%'; }
+  for (let i = nums.length - 1; i >= 0; i--) {
+    const n = nums[i]; n.life -= dt; n.rise += dt * (n.side ? 0.5 : 1.4);
+    if (n.life <= 0) { n.el.remove(); nums.splice(i, 1); if (merge === n) merge = null; continue; }
+    if (n.side) { const k = nums.filter((x) => x.side).indexOf(n); tmp2.set(boss.pos.x - rx * (boss.r + 1.1), boss.fly + boss.h * 0.7 + n.rise, boss.pos.z - rz * (boss.r + 1.1)); }
+    else tmp2.set(boss.pos.x + n.j.x, boss.fly + boss.h + 0.2 + n.j.y + n.rise, boss.pos.z + n.j.z);
+    const p = project(tmp2); if (!p) { n.el.style.display = 'none'; continue; }
+    n.el.style.display = ''; n.el.style.left = p[0] + '%'; n.el.style.top = p[1] + '%'; if (n.side) { const own = nums.filter((x) => x.side); n.el.style.marginTop = -(own.length - 1 - own.indexOf(n)) * 40 + 'px'; } n.el.style.opacity = Math.min(1, n.life * 3);
+  }
+  R.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+makeBoss(); syncUI(); resize(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
