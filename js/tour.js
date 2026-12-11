@@ -124,18 +124,51 @@ export class Tour {
   show(tgt, text) {
     const w = this.el; w.classList.remove('hidden');
     if (this.bub.textContent !== text) this.bub.textContent = text;
-    const W = innerWidth, H = innerHeight;
-    if (!tgt) { // no button: just the bubble, top middle
-      w.className = 'free'; this.bub.style.left = ''; w.style.left = W / 2 + 'px'; w.style.top = Math.round(H * 0.2) + 'px'; return;
+    const W = innerWidth, H = innerHeight, cs = getComputedStyle(document.documentElement), sa = (k) => parseFloat(cs.getPropertyValue(k)) || 0;
+    // the safe box: screen edges minus the notch / home-bar insets
+    const L = 6 + sa('--sl'), R = W - 6 - sa('--sr'), T = 4 + sa('--st'), B = H - 4 - sa('--sb');
+    if (!tgt) { // no button: just the bubble, top middle, under the zone-name banner (it pops up when entering an area)
+      this.side = ''; w.className = 'free'; this.bub.style.left = this.bub.style.top = '';
+      const bn = document.getElementById('banner'), br = bn && bn.textContent ? bn.getBoundingClientRect() : null;
+      w.style.left = Math.round((L + R) / 2) + 'px'; w.style.top = Math.round(Math.max(H * 0.2, br ? br.bottom + 8 : 0)) + 'px'; return;
     }
-    const r = tgt.getBoundingClientRect(), cx = r.left + r.width / 2, below = r.top + r.height / 2 < H * 0.5;
-    // the arrow sits below a target in the top half (pointing up), above one in the bottom half (pointing down)
-    w.className = below ? 'up' : 'down';
-    w.style.left = Math.round(Math.min(W - 8, Math.max(8, cx))) + 'px';
-    w.style.top = Math.round(below ? r.bottom + 2 : r.top - 2) + 'px';
-    // keep the bubble on screen: shift it left/right of the arrow near the edges
-    const bw = this.bub.offsetWidth || 200; let off = -bw / 2;
-    if (cx + off < 6) off = 6 - cx; if (cx + off + bw > W - 6) off = W - 6 - cx - bw;
-    this.bub.style.left = Math.round(off) + 'px';
+    if (w.classList.contains('free')) w.className = 'down'; // measure the bubble at its normal size
+    const r = tgt.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const bw = this.bub.offsetWidth || 200, bh = this.bub.offsetHeight || 40, A = 26, G = 30, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    // the four ways to stand next to the target: arrow (A long, 34 wide) touching it, bubble G past the anchor
+    const at = (side) => {
+      let x, y, bx, by, ar;
+      if (side === 'up' || side === 'down') { // under (pointing up) / over (pointing down) the target
+        x = clamp(cx, L + 17, R - 17); y = side === 'up' ? r.bottom + 2 : r.top - 2;
+        ar = side === 'up' ? [x - 17, y, x + 17, y + A] : [x - 17, y - A, x + 17, y];
+        bx = clamp(x - bw / 2, L, R - bw); by = side === 'up' ? y + G : y - G - bh;
+      } else { // left of the target (pointing right) / right of it (pointing left)
+        y = clamp(cy, T + 17, B - 17); x = side === 'rt' ? r.left - 2 : r.right + 2;
+        ar = side === 'rt' ? [x - A, y - 17, x, y + 17] : [x, y - 17, x + A, y + 17];
+        by = clamp(y - bh / 2, T, B - bh); bx = side === 'rt' ? x - G - bw : x + G;
+      }
+      return { side, x, y, bx, by, rects: [ar, [bx, by, bx + bw, by + bh]] };
+    };
+    // what the bubble and arrow must not cover: the target itself, and the buttons that are really on top (not ones a
+    // panel or the map hides); toasts don't count (they come and go, and would make the arrow jump)
+    const ob = [];
+    for (const e of document.querySelectorAll('button, [role=button], #mini, .sk, #joy')) {
+      if (e === tgt || e.contains(tgt) || tgt.contains(e) || !vis(e)) continue;
+      const o = e.getBoundingClientRect(), hit = document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2);
+      if (hit && (hit === e || e.contains(hit))) ob.push([o.left, o.top, o.right, o.bottom]);
+    }
+    const ov = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const tr = [r.left, r.top, r.right, r.bottom], safe = [L, T, R, B];
+    const cost = (p) => p.rects.reduce((s, q) => s + 20 * ((q[2] - q[0]) * (q[3] - q[1]) - ov(q, safe)) + 20 * ov(q, tr) + ob.reduce((t, o) => t + ov(q, o), 0), 0)
+      + ({ up: 0, down: 0, rt: 600, lt: 700 }[p.side]) + ((p.side === 'up') === (cy < H * 0.5) ? 0 : 300);
+    const all = ['up', 'down', 'rt', 'lt'].map(at), c = all.map(cost);
+    let k = c.indexOf(Math.min(...c));
+    // stay on the same side while it is still good (no jumping about as things move under the bubble)
+    const was = this.side && this.sideOf === tgt ? all.findIndex((p) => p.side === this.side) : -1;
+    if (was >= 0 && c[was] <= c[k] + 800) k = was;
+    const p = all[k]; this.side = p.side; this.sideOf = tgt;
+    if (w.className !== p.side) w.className = p.side;
+    w.style.left = Math.round(p.x) + 'px'; w.style.top = Math.round(p.y) + 'px';
+    this.bub.style.left = Math.round(p.bx - p.x) + 'px'; this.bub.style.top = Math.round(p.by - p.y) + 'px';
   }
 }
