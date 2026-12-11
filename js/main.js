@@ -2137,6 +2137,8 @@ function openMap() {
   for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v) label(v.x, v.z + 5 / k, '◈', P.vaults[z] ? '#888' : '#ffd75e', 'bold 13px sans-serif'); }
   for (const e in world.temples || {}) { const t = world.temples[e]; shape(t.x, t.z, elemCss(e), [[0, -7], [7, 0], [0, 7], [-7, 0]]); if (P.trials.includes(e)) label(t.x, t.z + 2.5 / k, '✓', '#000', 'bold 10px sans-serif'); }
   for (let z = 0; z < ZONE_INFO.length; z++) lairList(z).forEach((l, i) => label(l.x, l.z + 2 / k, '✖', P.minis[z + '-' + i] ? '#a08080' : '#ff5040', 'bold 13px sans-serif'));
+  const cell = world.npcSpots && world.npcSpots.princessCell; if (cell && P.side.royal4 && !P.side.royal4.f) label(cell[0], cell[2] + 2 / k, '♛', '#ffb0ff', 'bold 15px sans-serif');
+  if (world.city) label(world.city.cx, world.city.cz + 2 / k, '♜', '#ffd75e', 'bold 16px sans-serif');
   for (const w of world.waystones) {
     const on = P.ways.includes(w.id), big = !w.id.startsWith('post'), s = big ? 4 : 3;
     shape(w.x, w.z, on ? '#40e0ff' : '#888', [[-s, -s], [s, -s], [s, s], [-s, s]]);
