@@ -4303,7 +4303,7 @@ function updateHud() {
   if (!isTouch) setText('deskInfo', `${flyingNow() ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss); if (hudCache.bossOn !== !!boss) { hudCache.bossOn = !!boss; document.body.classList.toggle('boss-on', !!boss); }
-  if (boss) { setText('bossName', boss.kind === 'arena' && arena.run ? `${boss.name.split(',')[0]} · Stage ${arena.run.s} · Power ×${AR.powerTxt(arena.run.s)}` : `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
+  if (boss) { setText('bossName', boss.kind === 'arena' && arena.run ? `Stage ${arena.run.s} · ${boss.name.split(',')[0]} · Power ×${AR.powerTxt(arena.run.s)}` : `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
   elemHint(boss); { const nw = performance.now(); if (nw - hudSlowT >= 1000) { hudSlowT = nw; gearHint(); castleExitCheck(); coachTick(); } }
   let ph = '';
   for (const o of others.values()) if (isMate(o)) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
@@ -4472,7 +4472,8 @@ function updateGuide(dt) {
   focusHint = fk;
   const g = hm ? questWay(hm.q) : s ? questWay() : null;
   let dir = '';
-  if (g) {
+  if (g && arenaOn()) dir = '🏟️ Battle Arena: quests wait until you leave'; // the compass would point at another dimension
+  else if (g) {
     const dx = g.x - P.pos.x, dz = g.z - P.pos.z, d = Math.hypot(dx, dz);
     if (d > 7) {
       camera.getWorldDirection(_gv);
@@ -4937,9 +4938,10 @@ function arenaExit(why) {
   show('bLeaveArena', false); arena.leaveT = 0; leaveLabel(false);
   arenaToCity();
   const best = arenaBest(), reached = r.won.size ? Math.max(...r.won) : 0;
-  if (why === 'wipe') { banner('Defeated!', reached ? `You won ${r.won.size} stage${r.won.size > 1 ? 's' : ''} this time. Your best: stage ${best}` : `Try again! Your best: stage ${best}`); stinger('death'); }
+  // (a moment later, or the city's "Dimension of Valley" banner would cover it)
+  if (why === 'wipe') { later(0.6, () => banner('Defeated!', reached ? `You won ${r.won.size} stage${r.won.size > 1 ? 's' : ''} this time. Your best: stage ${best}` : `Try again! Your best: stage ${best}`)); stinger('death'); }
   else if (why === 'host') toast('Your party leader left the arena, so the fight is over. You keep everything you won!', '#ffb070');
-  else if (why === 'won') { banner('Arena Legend', 'All 150 stages beaten!'); stinger('quest'); }
+  else if (why === 'won') { later(0.6, () => banner('Arena Legend', 'All 150 stages beaten!')); stinger('quest'); }
   else toast(reached ? `You left the arena after ${r.won.size} win${r.won.size > 1 ? 's' : ''}. Your best: stage ${best}` : 'You left the arena.', '#9fe0ff');
   saveGame();
 }

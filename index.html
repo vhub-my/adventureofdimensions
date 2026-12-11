@@ -382,6 +382,8 @@ body:not(.touch):has(#bLeaveCastle:not(.hidden)) #quest, body:not(.touch):has(#b
 body.boss-on #tipCard { top: calc(96px + var(--st)); } body.touch.boss-on #tipCard { top: calc(88px + var(--st)); }
 /* banner subtitle ("Stage 4 · Power ×5.6") was ~9px on a phone */
 body.touch #banner small { font-size: max(12px, .45em); }
+/* the downed card: no tip card on top of it, and its text wraps in a readable column */
+body:has(#downed:not(.hidden)) #tipCard { display: none; } #downText { max-width: min(560px, 80vw); }
 /* ---- the tour (js/tour.js): a bouncing gold arrow under / over the button to tap, with a bubble */
 #tour { position: fixed; z-index: 200; width: 0; height: 0; pointer-events: none; }
 #tour.hidden { display: none; }
