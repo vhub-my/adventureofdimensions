@@ -1037,7 +1037,6 @@ function hurtPlayer(d, src, me, st) {
   d = Math.max(1, Math.round(d - ST.def));
   if (P.barrier > 0) { const ab = Math.min(P.barrier, d); P.barrier -= ab; d -= ab; if (d <= 0) { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Blocked', '#cfe8ff'); return; } }
   P.hp -= d; P.hurtT = 0.35; P.calmT = 0; sfx.hurt(); shake = Math.max(shake, 0.25);
-  if (huntOn()) did('hroll');
   if (P.riding) dismount();
   $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180);
   floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), '-' + d, '#ff7a6a');
@@ -1151,6 +1150,7 @@ function switchElem() {
 }
 function doRoll() {
   if (mode !== 'play' || modal || P.down || P.rollCd > 0 || P.inFluid) return;
+  if (huntOn()) did('hroll');
   { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'roll') { P.kc++; if (P.kc >= (s.n || 1)) later(0.5, () => { if (quest[P.step] === s) advance(); }); } }
   if (P.riding) dismount();
   let dx = wish.x, dz = wish.z; const l = Math.hypot(dx, dz);

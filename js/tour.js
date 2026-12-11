@@ -33,7 +33,7 @@ export const CHAINS = [
   ] },
   { id: 'bag', when: (c) => c.step && c.step.type === 'do' && c.step.what === 'equip', steps: [
     { id: 'open', sel: q('#bBag'), text: 'Tap Bag', done: (c) => c.ui === 'bag' || c.ui === 'style' || (c.armour && c.f('bag.wardrobe')) },
-    { id: 'wardrobe', sel: q('#panel .wd-open'), text: 'Your Wardrobe! Change your look at your home', look: 4, tap: true, keep: true },
+    { id: 'wardrobe', sel: q('#panel .wd-open'), text: 'Your Wardrobe: change your look at home!', look: 4, tap: true, keep: true },
     { id: 'back', sel: btnText('#panel', /Back to bag/), text: 'Tap to go back to your Bag', when: (c) => c.ui === 'style', optional: true },
     { id: 'equip', sel: q('#panel .best-btn'), text: 'Tap ★ Equip best to put on your armour', done: (c) => c.armour },
     { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.armour && !c.ui },
@@ -128,6 +128,8 @@ export class Tour {
     // the safe box: screen edges minus the notch / home-bar insets
     const L = 6 + sa('--sl'), R = W - 6 - sa('--sr'), T = 4 + sa('--st'), B = H - 4 - sa('--sb');
     if (!tgt) { // no button: just the bubble, top middle, under the zone-name banner (it pops up when entering an area)
+      // ... but not over an open panel, the map or the menu (a "press C" hint floating over the Bag makes no sense)
+      if (document.body.classList.contains('ui-open') || ['menu', 'mapview'].some((id) => { const e = document.getElementById(id); return e && !e.classList.contains('hidden'); })) { w.classList.add('hidden'); return; }
       this.side = ''; w.className = 'free'; this.bub.style.left = this.bub.style.top = '';
       const bn = document.getElementById('banner'), br = bn && bn.textContent ? bn.getBoundingClientRect() : null;
       w.style.left = Math.round((L + R) / 2) + 'px'; w.style.top = Math.round(Math.max(H * 0.2, br ? br.bottom + 8 : 0)) + 'px'; return;
@@ -151,10 +153,12 @@ export class Tour {
     };
     // what the bubble and arrow must not cover: the target itself, and the buttons that are really on top (not ones a
     // panel or the map hides); toasts don't count (they come and go, and would make the arrow jump)
-    const ob = [];
-    for (const e of document.querySelectorAll('button, [role=button], #mini, .sk, #joy')) {
-      if (e === tgt || e.contains(tgt) || tgt.contains(e) || !vis(e)) continue;
-      const o = e.getBoundingClientRect(), hit = document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2);
+    const ob = [], near = [r.left - bw - G - 40, r.top - bh - G - 40, r.right + bw + G + 40, r.bottom + bh + G + 40];
+    for (const e of document.querySelectorAll('button, [role=button], #mini, .sk, #joy, #panel .cell')) {
+      if (e === tgt || e.contains(tgt) || tgt.contains(e)) continue;
+      const o = e.getBoundingClientRect();
+      if (o.right < near[0] || o.left > near[2] || o.bottom < near[1] || o.top > near[3] || !vis(e)) continue;
+      const hit = document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2);
       if (hit && (hit === e || e.contains(hit))) ob.push([o.left, o.top, o.right, o.bottom]);
     }
     const ov = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
