@@ -3006,7 +3006,7 @@ function updateMob(m, dt) {
   if ((m.anim & 8) && !m.auraC) m.auraC = fx.aura(m.model, 'chill', 0x7ad8ff, 30); else if (!(m.anim & 8) && m.auraC) { m.auraC.stop(); m.auraC = null; }
   const S = m.state;
   S.burrow += ((m.anim & 32 ? 1 : 0) - S.burrow) * Math.min(1, dt * 8); S.stealth += ((m.anim & 64 ? (gear('seer') ? 0.42 : 0.85) : 0) - S.stealth) * Math.min(1, dt * 5);
-  S.shield = !!(m.anim & 128); S.charge = !!(m.anim & 256); S.cast = m.anim & 512 ? 1 : 0;
+  S.shield = !!(m.anim & 128); S.charge = !!(m.anim & 256); S.cast = m.anim & 512 ? 1 : 0; S.elem = m.elem;
   if (m.big) { S.phase = bossPhase(m); S.sig = S.cast ? Math.min(1, (S.sig || 0) + dt * 0.9) : 0; } // the model reads both: phase regalia, wind-up crouch
   m.model.position.copy(m.pos); m.model.rotation.y = m.yaw;
   if (m.swim && m.model.userData.pitch) m.model.rotation.x += (clamp(-Math.atan2(m.vel.y, Math.hypot(m.vel.x, m.vel.z) + 0.5), -0.7, 0.7) - m.model.rotation.x) * Math.min(1, dt * 4);
