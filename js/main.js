@@ -2470,8 +2470,20 @@ function updateMob(m, dt) {
       if (near > 85) { removeMob(m); return; }
       if (!m.bound && inSafe(m.pos.x, m.pos.z, -6)) { fx.burst(m.pos, m.def.color, 6, 3); removeMob(m); return; }
     }
+    // bosses keep to their area: they fight from its edge and walk back when shoved or lured out; if the way back is
+    // blocked (terrain, water) they blink home instead of getting stuck out in the wild
+    let homeD = 0, areaR = 0;
+    if (m.big && !m.practice && m.home) {
+      areaR = m.kind === 'mini' ? 18 : 22; homeD = Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z);
+      if (!m.homing && !m.act && homeD > areaR + 7) { m.homing = 1e-3; m.aggro = false; m.tgtY = null; }
+      if (m.homing) {
+        m.homing += dt;
+        if (homeD < areaR * 0.45) { m.homing = 0; m.calmT = 1.2; if (m.stk) m.stk.n = 0; }
+        else if (m.homing > 11 || (m.nav && m.nav.wetT > 2.5)) blinkHome(m);
+      }
+    }
     if (m.calmT > 0) m.calmT -= dt;
-    if (t && !m.aggro && td < (m.stealth ? 6 : 14) && !(m.calmT > 0)) m.aggro = true;
+    if (t && !m.aggro && td < (m.stealth ? 6 : 14) && !(m.calmT > 0) && !m.homing) m.aggro = true;
     if (m.aggro && td > 30 && !m.big && !m.bound) m.aggro = false;
     if (m.def.stealth) m.stealth = m.aggro && td < 6 || m.act || m.flash > 0 ? 0 : 1;
     let dx = 0, dz = 0;
@@ -2487,12 +2499,16 @@ function updateMob(m, dt) {
       else if (m.flyer) { if (!m.act || m.act.k !== 'swoop') hover(m, dt, m.vel.x, m.vel.z); else { m.pos.addScaledVector(m.vel, dt); if (fluidAt(m.pos.x, m.pos.y - 0.2, m.pos.z)) { m.pos.y = fluidTop(m.pos.x, m.pos.y - 0.2, m.pos.z) + 0.2; m.vel.y = Math.max(0, m.vel.y); } } }
       else if (!m.still) { groundMove(m, dt, moving); if (!mobById.has(m.id)) return; }
     } else {
-      if (m.aggro && t) {
+      if (m.aggro && t && !m.homing) {
         m.tyaw = Math.atan2(dx, dz);
         const want = prefDist(m), reach = m.r + 1.35;
         if (!m.still) {
           if (want) { if (td > want + 1.5) { sx = dx * spd; sz = dz * spd; } else if (td < want - 2.5) { sx = -dx * spd * 0.6; sz = -dz * spd * 0.6; } else { sx = -dz * spd * 0.35 * (Math.sin(m.t * 0.7) > 0 ? 1 : -1); sz = dx * spd * 0.35 * (Math.sin(m.t * 0.7) > 0 ? 1 : -1); } }
           else if (td > reach * 0.8) { sx = dx * spd; sz = dz * spd; }
+        }
+        if (areaR && homeD > areaR - 1) { // at the edge of its area: no further out (ranged moves still reach)
+          const ox = (m.pos.x - m.home.x) / (homeD || 1), oz = (m.pos.z - m.home.z) / (homeD || 1), out = sx * ox + sz * oz;
+          if (out > 0) { sx -= ox * out; sz -= oz * out; if (Math.hypot(sx, sz) < 0.4) sx = sz = 0; }
         }
         moving = sx !== 0 || sz !== 0;
         // big monsters: a signature move every few seconds; everyone: alt ability, then the basic attack
@@ -2518,7 +2534,11 @@ function updateMob(m, dt) {
       } else if (!m.still) {
         m.wanderT -= dt;
         if (m.wanderT <= 0) { m.wanderT = rand(1.5, 4); if (Math.random() < 0.55) { const a = rand(Math.PI * 2); m.wdx = Math.sin(a); m.wdz = Math.cos(a); } else m.wdx = m.wdz = 0; }
-        sx = m.wdx * 1.3; sz = m.wdz * 1.3; moving = sx !== 0 || sz !== 0; if (moving) m.tyaw = Math.atan2(sx, sz);
+        if (areaR && (m.homing || homeD > areaR * 0.6)) { // drift (or march) back towards the den
+          const hl = homeD || 1; m.wdx = (m.home.x - m.pos.x) / hl; m.wdz = (m.home.z - m.pos.z) / hl; if (m.homing) m.wanderT = 1;
+        }
+        const ws = m.homing ? Math.max(2.2, spd * 0.85) : 1.3;
+        sx = m.wdx * ws; sz = m.wdz * ws; moving = sx !== 0 || sz !== 0; if (moving) m.tyaw = Math.atan2(sx, sz);
       }
       if (m.still) { m.vel.set(0, 0, 0); }
       else if (m.swim) swimMove(m, dt, sx, sz);
@@ -2712,6 +2732,14 @@ function groundMove(m, dt, moving) {
 
 // monsters that make no progress (under a bridge, against a slope too steep to hop) first jump and step
 // sideways, then climb out to the surface above them, and finally give up (small ones fade, big ones go home)
+// a big monster that cannot walk back to its den: a puff of smoke, and it stands on dry ground at home
+function blinkHome(m) {
+  fx.burst(_b.set(m.pos.x, m.pos.y + 1, m.pos.z), m.def.color, 14, 4);
+  const h = dryLanding(m, m.home.x, m.home.z, m.home.x, m.home.z, m.home.y) || [m.home.x, groundAt(m.home.x, m.home.y + 6, m.home.z), m.home.z];
+  m.pos.set(h[0], h[1] + 0.05, h[2]); m.vel.set(0, 0, 0); m.homing = 0; m.calmT = 1.5; m.tgtY = null;
+  if (m.stk) m.stk.n = 0; if (m.nav) { m.nav.wetT = 0; m.nav.blockT = 0; }
+  fx.burst(_b.set(m.pos.x, m.pos.y + 1, m.pos.z), m.def.color, 14, 4);
+}
 function unstickCheck(m, dt) {
   const k = m.stk || (m.stk = { t: 0, x: m.pos.x, z: m.pos.z, n: 0 });
   k.t += dt; if (k.t < 1.2) return;
@@ -2726,7 +2754,7 @@ function unstickCheck(m, dt) {
   }
   if (k.n >= 5) {
     fx.burst(_b.set(m.pos.x, m.pos.y + 0.5, m.pos.z), m.def.color, 10, 3);
-    if (m.big) { m.pos.set(m.home.x, groundAt(m.home.x, m.home.y + 6, m.home.z) + 0.05, m.home.z); m.vel.set(0, 0, 0); k.n = 0; }
+    if (m.big) blinkHome(m);
     else if (!m.bound) removeMob(m);
     else { m.pos.y = Math.max(m.pos.y, top + 0.05); k.n = 0; }
   }
