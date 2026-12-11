@@ -1,5 +1,6 @@
 // World generation, chunk storage and meshing for Adventure of Dimensions (v2 world, 1280 x 1280).
 import * as THREE from 'three';
+import { HEROES, HERO_ORDER } from './data.js';
 
 export const CH = 16, WH = 64, SEA = 20, WORLD = 1280, LAVA_LVL = 23;
 
@@ -426,6 +427,9 @@ export const ZONES = [
 ];
 ZONES[0].altar = [496, 614]; // Slime Hollow
 const CAMP_NAMES = ['Valley Village', 'Fernhollow Camp', 'Dune Rest', 'Port Coral', 'Highpass Lodge', 'Snowdrift Haven', 'Prism Hollow', 'Cinder Outpost', 'Rift Landing', 'Lantern Rest'];
+const INN_NAMES = ['', 'The Mossy Mug', 'The Oasis Lamp', 'The Salty Gull', 'The Cliffside Hearth', 'The Snug Snowdrop', 'The Glimmer Rest', 'The Ember Kettle', 'The Last Light', 'The Glowcap Inn'];
+// towns: the palisade ring sits at TOWN_R around each camp centre; the camp site (TOWN_SITE) keeps the whole town flat
+const TOWN_R = 27, TOWN_SITE = 30;
 const POST_NAMES = ['', 'Mossgate', 'Sunwell Oasis', 'Driftwood Isle', "Eagle's Perch", 'Glacier Watch', 'Echo Terrace', 'Ashfall Ridge', '', 'Mushroom Grotto'];
 // boss arenas: [name, ritual kind, site radius, clear fighting radius]
 const ARENAS = [
@@ -448,7 +452,7 @@ function site(kind, name, x, z, r, extra = {}) {
 site('village', 'village', VILLAGE[0], VILLAGE[1], 92, { zone: 0, bl: 14, fixH: 26, onRoad: 1 }); // the walled city (see CITY below)
 ZONES.forEach((zn, i) => {
   if (i === 9) return; // the cave hubs are underground rooms, not surface sites
-  if (i > 0) zn.campSite = site('camp', 'camp' + i, zn.camp[0], zn.camp[1], 17, { zone: i, onRoad: 1 });
+  if (i > 0) zn.campSite = site('camp', 'camp' + i, zn.camp[0], zn.camp[1], TOWN_SITE, { zone: i, onRoad: 1 });
   if (zn.altar) zn.altarSite = site('altar', 'altar' + i, zn.altar[0], zn.altar[1], ARENAS[i][2], { zone: i, onRoad: 1, ...(i === 4 ? { fixH: 54, bl: 3 } : i === 7 ? { fixH: 27 } : {}) });
   if (zn.outpost) zn.postSite = site('post', 'post' + i, zn.outpost[0], zn.outpost[1], i === 2 ? 19 : 12, { zone: i, onRoad: 1 });
 });
@@ -465,8 +469,8 @@ const V3_SITES = [
   ['lair5b', 'lair', 636, 118, 11, 5, 'camp5', 'n'], ['rift5', 'rift', 468, 196, 14, 5, 'post5', 'se'], ['vault5', 'vault', 798, 214, 10, 5, 'altar5', 'se'],
   ['lair6b', 'lair', 914, 112, 11, 6, 'lair6', 'n'], ['rift6', 'rift', 998, 64, 14, 6, 'lair6b', 'e'], ['vault6', 'vault', 1160, 520, 10, 6, 'post6', 's'],
   ['lair7b', 'lair', 124, 888, 11, 7, 'lair7', 'w'], ['rift7', 'rift', 370, 936, 14, 7, 'camp7', 'ne'], ['vault7', 'vault', 460, 930, 10, 7, 'rift7', 'e'],
-  ['lair8', 'lair', 1116, 1068, 11, 8, 'camp8', 'e'], ['lair8b', 'lair', 1044, 1002, 11, 8, 'camp8', 'n'], ['rift8', 'rift', 1010, 1120, 14, 8, 'camp8', 'sw'],
-  ['vault8', 'vault', 1014, 1062, 10, 8, 'camp8', 'w'],
+  ['lair8', 'lair', 1116, 1068, 11, 8, 'camp8', 'e'], ['lair8b', 'lair', 1044, 990, 11, 8, 'camp8', 'n'], ['rift8', 'rift', 1010, 1120, 14, 8, 'camp8', 'sw'],
+  ['vault8', 'vault', 992, 1062, 10, 8, 'camp8', 'w'],
   // cave mouths (surface end of the two entrance tunnels)
   ['mouth1', 'mouth', 432, 322, 7, 4, 'post4', 'n'], ['mouth2', 'mouth', 240, 390, 7, 2, 'post2', 'e'],
 ];
@@ -674,13 +678,13 @@ const CF = new Uint8Array(CGW * CGD), CC = new Uint8Array(CGW * CGD), CWL = new 
 const CK_PATH = 1, CK_CLEAR = 2, CK_MOUTH = 4, CK_SIDE = 8, CK_TRENCH = 16;
 // rooms: [x, z, radius, floor y, clear (no decor) radius]
 const CROOM = {
-  camp: [356, 304, 24, 17, 18], hall: [290, 294, 31, 13, 20], lake: [296, 247, 21, 13, 0], grotto: [232, 318, 19, 15, 13],
+  camp: [356, 304, 31, 17, 29], hall: [290, 294, 31, 13, 20], lake: [296, 247, 21, 13, 0], grotto: [232, 318, 19, 15, 13],
   lairA: [246, 262, 14, 15, 10], lairB: [350, 252, 14, 16, 10], rift: [312, 347, 17, 15, 14], vault: [216, 282, 12, 16, 11],
 };
 const CTUN = [['mouth1', 'camp'], ['mouth2', 'grotto'], ['camp', 'hall'], ['hall', 'grotto'], ['lake', 'lairA'], ['lake', 'lairB'],
   ['camp', 'lairB'], ['hall', 'rift'], ['rift', 'camp'], ['grotto', 'vault'], ['vault', 'lairA']];
 const CLAKE = [300, 243, 14, 12]; // underground lake: x, z, radius, water level
-ZONES[9].campSite = { x: 356, z: 304, h: 17, r: 17, zone: 9 };
+ZONES[9].campSite = { x: 356, z: 304, h: 17, r: TOWN_R + 1, zone: 9 };
 ZONES[9].altarSite = { x: 290, z: 294, h: 13, r: 18, zone: 9 };
 ZONES[9].postSite = { x: 232, z: 318, h: 15, r: 12, zone: 9 };
 function buildCaveGrid() {
@@ -1047,6 +1051,7 @@ export function calcColumn(x, z, out) {
   let lvl = _lvl, fl = _fl, tag = _tag;
   if (!tag) { if (_m2 > 0.5 && zone === 2) tag = TAG_STRATA; else if (_g5 > 0.5 && zone === 5) tag = TAG_GLACIER; }
   let flat = 0, site = null;
+  out.sd = 99; // distance to the centre of the site this column is flat for
   const st = STG[gi];
   if (st) for (let j = 0; j < st.length; j++) {
     const s = st[j], ax = x - s.x, az = z - s.z, R = s.r + s.bl;
@@ -1054,7 +1059,7 @@ export function calcColumn(x, z, out) {
     const d = Math.sqrt(ax * ax + az * az);
     if (d < R) {
       h = lerp(h, s.h, 1 - smooth((d - s.r) / s.bl));
-      if (d <= s.r) { flat = 1; site = s; zone = s.zone; h = s.h; }
+      if (d <= s.r) { flat = 1; site = s; zone = s.zone; h = s.h; out.sd = d; }
     }
   }
   // the walled city: 1 ground, 2 wall/gatehouse, 3 moat, 4 castle, 5 bridge over the moat
@@ -1333,7 +1338,7 @@ export class World {
     });
     // paths from doors to the streets
     const paths = [[-10, -36, -3, -34], [-7, -51, -3, -51], [3, -49, 6, -49], [-26, -6, -26, -3], [-42, -6, -42, -3], [-56, 3, -56, 5],
-      [3, 53, 5, 53], [14, 53, 19, 53], [14, 47, 14, 52], [-6, 53, -3, 53], [50, -7, 50, -3], [41, -25, 43, -3], [42, 3, 42, 12],
+      [50, -7, 50, -3], [41, -25, 43, -3], [42, 3, 42, 12],
       [-37, 36, -37, 39], [-36, 36, -18, 37], [-39, 3, -37, 13], [16, 39, 17, 40], [-35, -17, -34, -4], [3, -31, 8, -29]];
     for (const p of paths) add(cx + p[0], cz + p[1], cx + p[2], cz + p[3], y, (set, x0, z0, x1, z1) => fill(set, x0, y - 1, z0, x1, y - 1, z1, B.PATH));
     // castle square south of the keep: fountain, market stalls, waystone, bounty board, treasure chest
@@ -1371,9 +1376,6 @@ export class World {
     H(-30, -13, 8, 7, { door: 's', roof: B.SPRUCE });
     H(-46, -14, 9, 8, { door: 's', roof: B.ROOF, wall: B.COBBLE, chimney: [1, 1] });
     H(-60, 6, 8, 7, { door: 'n', roof: B.ROOF });
-    H(6, 50, 8, 7, { door: 'w', roof: B.SPRUCE });
-    H(20, 50, 8, 7, { door: 'w', roof: B.ROOF, wall: B.COBBLE });
-    H(-14, 50, 8, 7, { door: 'e', roof: B.HAY, wall: B.COBBLE });
     H(46, -14, 8, 7, { door: 's', roof: B.SPRUCE, chimney: [1, 1] });
     { // elder hall (north-west quarter)
       const ox = cx - 5, oz = cz - 9;
@@ -1495,10 +1497,11 @@ export class World {
       column(set, cx - 39, y + 1, y + 2, cz - 31, B.LOG); column(set, cx - 37, y + 1, y + 2, cz - 29, B.LOG);
     });
     this.buildGrove(cx, cz, y, add);
+    this.buildHeroRow(cx, cz, y, add);
     // street lamps and trees
     for (const [lx, lz] of [[22, -10], [10, -22], [-10, -22], [-22, -10], [-22, 10], [-10, 22], [10, 22], [22, 10],
       [3, -32], [-3, -44], [3, -58], [-3, 50], [3, 60], [32, 3], [44, -3], [56, 3], [-32, -3], [-44, 3], [-56, -3], [16, 29], [-16, 29], [16, 46], [-16, 46]]) this.lamp(add, cx + lx, cz + lz, y);
-    for (const [tx, tz, th] of [[24, -50, 5], [20, -60, 6], [56, -24, 5], [-26, 56, 6], [-56, 30, 5], [-58, -26, 6], [-24, -54, 5], [-44, -42, 5], [34, 46, 5], [-52, 18, 5], [-6, -60, 5]]) {
+    for (const [tx, tz, th] of [[24, -50, 5], [20, -60, 6], [56, -24, 5], [-56, 30, 5], [-58, -26, 6], [-24, -54, 5], [-44, -42, 5], [34, 46, 5], [-52, 18, 5], [-6, -60, 5]]) {
       add(cx + tx - 3, cz + tz - 3, cx + tx + 3, cz + tz + 3, y, (set) => blobTree(set, cx + tx, y, cz + tz, B.LOG, (tx + tz) % 3 === 0 ? B.LEAVES_GOLD : B.LEAVES, th, 2));
     }
     // townsfolk, guards and the royal household
@@ -1572,6 +1575,100 @@ export class World {
       set(rx - 4, y, rz - 2, B.FENCE); set(rx - 4, y + 1, rz - 2, B.DUMMY);
     });
   }
+  // a small cottage built in a local frame: a runs left -> right as seen from outside the door, b runs from the
+  // front wall (b = 0, door at a = da) to the back wall (b = d - 1); k is the height above the floor.
+  // t: { wall, post, roof, floor, eave, win, win2, skylight, inside(S, F), outside(S, F) }
+  cottage(add, x0, z0, w, d, y, door, t) {
+    const L = door === 's' ? (a, b) => [x0 + a, z0 + d - 1 - b] : (a, b) => [x0 + w - 1 - a, z0 + b];
+    const H = t.h || 4, da = t.da === undefined ? w >> 1 : t.da, win = t.win || B.GLASS;
+    add(x0 - 2, z0 - 2, x0 + w + 1, z0 + d + 1, y, (set) => {
+      const S = (a, b, k, id) => { const p = L(a, b); set(p[0], y + k, p[1], id); };
+      const F = (a, b, id) => S(a, b, -1, id);
+      for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) {
+        F(a, b, t.floor);
+        const ea = a === 0 || a === w - 1, eb = b === 0 || b === d - 1;
+        for (let k = 0; k < H; k++) {
+          let id = B.AIR;
+          if (ea && eb) id = t.post;
+          else if (ea || eb) id = k === H - 1 ? t.post : (k === 1 || (k === 2 && t.win2)) && (a + b) % 3 === 1 ? win : t.wall;
+          S(a, b, k, id);
+        }
+      }
+      for (let r = 0; 2 * r < Math.min(w, d) + 2; r++) for (let a = r - 1; a <= w - r; a++) for (let b = r - 1; b <= d - r; b++) {
+        const sky = t.skylight && a >= (w >> 1) - 1 && a <= w >> 1 && b >= (d >> 1) - 1 && b <= d >> 1;
+        S(a, b, H + r, sky ? B.GLASS : r === 0 && t.eave ? t.eave : t.roof);
+      }
+      S(da, 0, 0, B.AIR); S(da, 0, 1, B.AIR); F(da, -1, B.PATH);
+      if (t.inside) t.inside(S, F);
+      if (t.outside) t.outside(S, F);
+    });
+    const c = (a, b) => { const p = L(a, b); return [p[0] + 0.5, y, p[1] + 0.5]; };
+    return { bed: c(2, d - 3), door: c(da, 0), at: c };
+  }
+  // Heroes' Row: eight small cottages, one per hero, along a lane south of the castle square (z +53..+55)
+  buildHeroRow(cx, cz, y, add) {
+    this.homes = {};
+    add(cx - 29, cz + 53, cx + 29, cz + 55, y, (set, x0, z0, x1, z1) => fill(set, x0, y - 1, z0, x1, y - 1, z1, B.PATH));
+    for (const [lx, lz] of [[-29, 53], [29, 53], [-19, 53], [19, 53], [-29, 55], [29, 55]]) this.lamp(add, cx + lx, cz + lz, y);
+    const BED = (S, cloth) => { S(1, 4, 0, B.BED); S(1, 3, 0, cloth); };
+    const banners = (S, cloth) => { S(2, 0, 2, cloth); S(4, 0, 2, cloth); S(3, 0, 2, B.LANTERN); };
+    const T = {
+      leo: { wall: B.COBBLE, post: B.LOG, roof: B.DARKPLANK, eave: B.LOG, floor: B.PLANKS, cloth: B.WOOL_GREEN, inside: (S) => {
+        S(6, 4, 0, B.CRATE); S(6, 4, 1, B.ORE_IRON); S(5, 4, 0, B.CRATE); S(5, 4, 1, B.ORE_COPPER); S(6, 3, 0, B.ORE_GOLD);
+        S(6, 1, 0, B.ANVIL); S(1, 1, 0, B.BARREL); S(1, 1, 1, B.ORE_SILVER);
+        S(3, 5, 1, B.ORE_IRON); S(4, 5, 2, B.ORE_GOLD); S(2, 5, 2, B.ORE_COPPER); // ore seams set into the back wall
+        S(3, 2, 3, B.LANTERN);
+      }, outside: (S) => { S(0, -1, 0, B.CRATE); S(0, -1, 1, B.ORE_IRON); S(7, -1, 0, B.STONE); S(7, -1, 1, B.ORE_COPPER); } },
+      kael: { wall: B.BRICK, post: B.COBBLE, roof: B.ROOF, floor: B.DARKPLANK, cloth: B.WOOL_BLUE, inside: (S) => {
+        S(6, 4, 0, B.FENCE); S(6, 4, 1, B.ANVIL); S(6, 4, 2, B.MARBLE); // armour stand
+        S(6, 2, 0, B.FENCE); S(6, 2, 1, B.FENCE); S(6, 1, 0, B.CRATE);
+        for (const a of [3, 4]) { S(a, 5, 1, B.WOOL_YELLOW); S(a, 5, 2, B.WOOL_BLUE); S(a, 5, 3, B.WOOL_BLUE); } // the knight's banner
+        S(1, 1, 0, B.BARREL); S(3, 2, 3, B.LANTERN);
+      }, outside: (S) => { S(-1, 0, 2, B.WOOL_BLUE); S(-1, 0, 1, B.WOOL_YELLOW); S(8, 0, 2, B.WOOL_BLUE); S(8, 0, 1, B.WOOL_YELLOW); } },
+      rokh: { wall: B.LOG, post: B.DARKPLANK, roof: B.SPRUCE, eave: B.DARKPLANK, floor: B.PLANKS, cloth: B.WOOL_YELLOW, inside: (S, F) => {
+        for (let a = 2; a <= 4; a++) for (let b = 2; b <= 3; b++) F(a, b, (a + b) % 2 ? B.WOOL_WHITE : B.HAY); // pelt rug
+        S(3, 5, 2, B.BONE); S(2, 5, 3, B.BONE); S(4, 5, 3, B.BONE); // antlers over the hearth wall
+        S(6, 4, 0, B.FENCE); S(6, 4, 1, B.DUMMY); S(6, 2, 0, B.BARREL); S(6, 2, 1, B.FENCE); S(6, 1, 0, B.CRATE);
+        S(1, 1, 0, B.HAY); S(1, 1, 1, B.WOOL_WHITE); S(3, 2, 3, B.LANTERN);
+      }, outside: (S) => { S(0, -1, 0, B.FENCE); S(0, -1, 1, B.WOOL_WHITE); S(7, -1, 0, B.HAY); } },
+      ignis: { wall: B.DARKPLANK, post: B.BRICK, roof: B.BASALT, floor: B.COBBLE, cloth: B.WOOL_RED, inside: (S) => {
+        S(6, 4, 0, B.MAGMA); S(5, 4, 0, B.BRICK); S(6, 3, 0, B.BRICK); for (let k = 1; k <= 9; k++) S(6, 4, k, B.BRICK); // forge + chimney
+        S(6, 2, 0, B.ANVIL);
+        S(6, 1, 0, B.BARREL); S(6, 1, 1, B.BARREL); S(5, 1, 0, B.BARREL); S(1, 1, 0, B.BARREL); S(1, 1, 1, B.WOOL_RED); // bomb barrels
+        S(3, 2, 3, B.LANTERN);
+      }, outside: (S) => { S(7, -1, 0, B.BARREL); S(0, -1, 0, B.CRATE); } },
+      luna: { wall: B.WHITELOG, post: B.MARBLE, roof: B.WOOL_BLUE, eave: B.MARBLE, floor: B.MARBLE, cloth: B.WOOL_WHITE, win2: 1, skylight: 1, inside: (S) => {
+        S(6, 4, 0, B.WOOL_WHITE); S(6, 4, 1, B.WOOL_WHITE); S(5, 4, 0, B.WOOL_WHITE); S(6, 3, 0, B.WOOL_WHITE); // a heap of feathers
+        S(6, 1, 0, B.HAY); S(6, 1, 1, B.FLOWERS); S(1, 1, 0, B.CRATE); S(1, 1, 1, B.FLOWERS);
+        S(5, 2, 3, B.LANTERN);
+      }, outside: (S) => { S(0, -1, 0, B.FLOWERS); S(7, -1, 0, B.FLOWERS); } },
+      nerissa: { wall: B.MARBLE, post: B.CORAL_PINK, roof: B.CORAL_PINK, eave: B.CORAL_ORANGE, floor: B.SANDSTONE, cloth: B.WOOL_BLUE, inside: (S, F) => {
+        for (const [a, b] of [[4, 3], [5, 3], [4, 4], [5, 4], [6, 3]]) { S(a, b, -2, B.SAND); F(a, b, B.WATER); } // little pool
+        S(6, 4, 0, B.CORAL_ORANGE); S(6, 4, 1, B.CORAL_PINK); S(6, 1, 0, B.CRYS_CYAN); S(1, 1, 0, B.CRATE);
+        S(3, 2, 3, B.LANTERN);
+      }, outside: (S) => { S(0, -1, 0, B.CORAL_PINK); S(7, -1, 0, B.CORAL_ORANGE); } },
+      zia: { wall: B.PLANKS, post: B.DARKPLANK, roof: B.WOOL_PURPLE, eave: B.DARKPLANK, floor: B.DARKPLANK, cloth: B.WOOL_PURPLE, inside: (S) => {
+        for (let b = 1; b <= 4; b++) for (let k = 0; k <= 2; k++) if (!(b === 1 && k === 0)) S(6, b, k, B.BOOKSHELF);
+        for (const a of [4, 5]) for (let k = 0; k <= 1; k++) S(a, 4, k, B.BOOKSHELF);
+        S(6, 1, 0, B.CRYS_CYAN); S(1, 1, 0, B.CRYS_PINK); S(3, 2, 3, B.CRYS_PURPLE); S(4, 4, 2, B.CRYS_CYAN);
+      }, outside: (S) => { S(0, -1, 0, B.CRYS_PURPLE); S(7, -1, 0, B.CRYS_CYAN); } },
+      yuki: { wall: B.WHITELOG, post: B.DARKPLANK, roof: B.SNOW, eave: B.DARKPLANK, floor: B.HAY, cloth: B.WOOL_RED, inside: (S) => {
+        S(6, 4, 0, B.FENCE); S(6, 4, 1, B.DUMMY); S(6, 2, 0, B.FENCE); S(6, 2, 1, B.FENCE); S(6, 1, 0, B.CRATE);
+        S(1, 1, 0, B.WOOL_WHITE); S(3, 2, 3, B.LANTERN);
+      }, outside: (S, F) => {
+        for (let b = -1; b <= 6; b++) { F(-1, b, B.SNOW); F(8, b, B.SNOW); }
+        S(-1, 5, 0, B.SNOWLEAF); S(8, 5, 0, B.ICE); S(-1, 4, 0, B.SNOW);
+      } },
+    };
+    const lots = [[-28, 47, 's'], [-17, 47, 's'], [10, 47, 's'], [21, 47, 's'], [-26, 56, 'n'], [-15, 56, 'n'], [8, 56, 'n'], [19, 56, 'n']];
+    HERO_ORDER.forEach((k, i) => {
+      const [lx, lz, door] = lots[i], t = T[k], inside = t.inside;
+      t.inside = (S, F) => { BED(S, t.cloth); banners(S, t.cloth); inside(S, F); };
+      const h = this.cottage(add, cx + lx, cz + lz, 8, 6, y, door, t);
+      const nm = HEROES[k].name;
+      this.homes[k] = { bed: h.bed, door: h.door, name: nm + (nm.endsWith('s') ? "' " : "'s ") + 'Cottage', x: h.at(3.5, 2.5)[0], z: h.at(3.5, 2.5)[2] };
+    });
+  }
   // the princess's cell: a crack behind the second Deep Caves lair leads to a barred cell (lairs[9][1])
   buildCell(add) {
     const [lx, lz, , f] = CROOM.lairB, y = f + 1, x0 = lx + 12, zc = lz + 1;
@@ -1598,18 +1695,45 @@ export class World {
     this.npcSpots.princessCell = [x0 + 13 + 0.5, y, zc + 1 + 0.5];
   }
 
+  // ---- towns: every camp of zones 1..9 is a small walled village with an inn (monster-free; see world.towns)
   buildCamp(s, y, add) {
-    const { x: cx, z: cz, zone } = s;
+    const { x: cx, z: cz, zone } = s, cave = zone === 9;
     const floors = [0, B.PATH, B.SANDSTONE, B.PLANKS, B.COBBLE, B.DARKPLANK, B.MARBLE, B.BRICK, B.OBSIDIAN, B.COBBLE];
     const rims = [0, B.MOSSY, B.CLAY_ORANGE, B.BRICK, B.BRICK, B.PACKED_ICE, B.CRYS_CYAN, B.BASALT, B.VOID, B.BRICK];
     const cloths = [0, B.WOOL_GREEN, B.WOOL_RED, B.WOOL_BLUE, B.WOOL_WHITE, B.WOOL_BLUE, B.WOOL_PURPLE, B.WOOL_YELLOW, B.WOOL_PURPLE, B.WOOL_YELLOW];
     const posts = [0, B.LOG, B.LOG, B.LOG, B.LOG, B.LOG, B.WHITELOG, B.BASALT, B.DEADWOOD, B.LOG];
     const lights = [0, B.LANTERN, B.LANTERN, B.LANTERN, B.LANTERN, B.LANTERN, B.CRYS_PINK, B.MAGMA, B.CRYS_PURPLE, B.LANTERN];
-    add(cx - 16, cz - 16, cx + 16, cz + 16, y, (set, x0, z0, x1, z1) => {
+    // house palette per zone: wall, roof, post, floor, eave
+    const PAL = [null,
+      [B.PLANKS, B.LEAVES_DARK, B.LOG, B.PLANKS, B.LOG], [B.SANDSTONE, B.CLAY_ORANGE, B.CLAY_RED, B.PLANKS, B.SANDSTONE],
+      [B.WHITELOG, B.WOOL_BLUE, B.LOG, B.PLANKS, B.PLANKS], [B.COBBLE, B.SPRUCE, B.LOG, B.PLANKS, B.DARKPLANK],
+      [B.DARKPLANK, B.SNOW, B.LOG, B.PLANKS, B.DARKPLANK], [B.MARBLE, B.CRYS_PURPLE, B.WHITELOG, B.MARBLE, B.MARBLE],
+      [B.BRICK, B.BASALT, B.OBSIDIAN, B.DARKPLANK, B.BASALT], [B.DARKPLANK, B.VOID, B.DEADWOOD, B.DARKPLANK, B.OBSIDIAN],
+      [B.COBBLE, B.DARKPLANK, B.LOG, B.PLANKS, B.DARKPLANK]][zone];
+    // palisade: body, cap
+    const WALL = [null, [B.LOG, B.LOG], [B.SANDSTONE, B.CLAY_ORANGE], [B.LOG, B.PLANKS], [B.COBBLE, B.BRICK], [B.LOG, B.SNOW],
+      [B.MARBLE, B.CRYS_CYAN], [B.BASALT, B.BRICK], [B.OBSIDIAN, B.VOID], [B.BRICK, B.COBBLE]][zone];
+    const gateAt = (x, z) => { // roads (and cave tunnels) pass through the ring here
+      const c = this.colCache(x >> 4, z >> 4), i = (x & 15) + (z & 15) * 16;
+      return cave ? !!(c.ck && (c.ck[i] & (CK_PATH | CK_SIDE))) : c.rd[i] < 27;
+    };
+    const R0 = TOWN_R - 0.5, R1 = TOWN_R + 0.5, ring = (x, z) => { const d = Math.hypot(x - cx, z - cz); return d >= R0 && d < R1; };
+    const wallH = cave ? 2 : 3;
+    add(cx - TOWN_R - 1, cz - TOWN_R - 1, cx + TOWN_R + 1, cz + TOWN_R + 1, y, (set, x0, z0, x1, z1) => {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
         const d = Math.hypot(x - cx, z - cz);
-        if (d < 15.6) set(x, y - 1, z, d > 14.4 ? rims[zone] : (d < 3.4 && d > 2.2 ? rims[zone] : floors[zone]));
+        if (d < 10.4) { set(x, y - 1, z, d > 9.6 || (d < 3.4 && d > 2.2) ? rims[zone] : floors[zone]); continue; }
+        if (d < R0 - 1 && d >= R0 - 2.2 && !this.colCache(x >> 4, z >> 4).road[(x & 15) + (z & 15) * 16]) { set(x, y - 1, z, cave ? B.COBBLE : B.PATH); continue; } // lane inside the wall
+        if (!ring(x, z) || gateAt(x, z)) continue;
+        let post = false;
+        for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (ring(x + i, z + j) && gateAt(x + i, z + j)) post = true;
+        set(x, y - 1, z, WALL[0]);
+        for (let k = 0; k < wallH; k++) set(x, y + k, z, post ? posts[zone] : WALL[0]);
+        if (post) { set(x, y + wallH, z, posts[zone]); set(x, y + wallH + 1, z, lights[zone]); }
+        else if (((x + z) & 1) === 0) set(x, y + wallH, z, WALL[1]);
       }
+    });
+    add(cx - 10, cz - 12, cx + 10, cz + 12, y, (set) => {
       // campfire with log seats
       set(cx, y, cz, B.MAGMA); set(cx, y - 1, cz, B.COBBLE);
       for (const [i, j] of [[3, 3], [-3, 3], [3, -3], [-3, -3]]) set(cx + i, y, cz + j, posts[zone]);
@@ -1631,14 +1755,65 @@ export class World {
     });
     this.chest(cx - 9, y, cz + 5, zone);
     this.stashAt(cx - 6, y, cz + 7, zone);
-    const rest = this.tent(add, cx - 8, cz - 5, y, 's', cloths[zone]);
-    this.restSpots.push({ x: rest[0] + 0.5, y, z: rest[1] + 0.5, zone });
     this.stall(add, cx + 8, cz - 9, y, 's', cloths[zone] === B.WOOL_RED ? B.WOOL_YELLOW : B.WOOL_RED);
     this.waystone(add, cx + 7, cz + 7, y, zone, 'camp' + zone, CAMP_NAMES[zone]);
     this.board(add, cx + 4, cz + 12, y, 'x', zone);
-    for (const [lx, lz] of [[-4, -13], [13, 4], [-13, 4], [12, -4]]) this.lamp(add, cx + lx, cz + lz, y, posts[zone], lights[zone]);
     this.npcSpots['keeper' + zone] = [cx - 4.5, y, cz + 4.5];
     this.npcSpots['merchant' + zone] = [cx + 8.5, y, cz - 8.5];
+    // houses (kept off the four axis streets and the diagonals)
+    const [wall, roof, post, floor, eave] = PAL, ho = { wall, roof, post, floor };
+    const houses = [[15, -10, 7, 6, 'w'], [5, -21, 6, 6, 'w'], [15, 5, 7, 6, 'w'], [5, 16, 6, 6, 'w'], [-21, 5, 7, 6, 'e'], [-10, 16, 6, 6, 'e']];
+    houses.forEach(([hx, hz, w, d, door], n) => this.house(add, cx + hx, cz + hz, w, d, y, { ...ho, door, h: 4, chimney: n % 3 === 0 && !cave ? [1, 1] : null }));
+    add(cx - 22, cz - 22, cx + 22, cz + 22, y, (set) => { // a cloth awning over each door
+      for (const [hx, hz, w, d, door] of houses) {
+        const X = cx + hx, Z = cz + hz, dx = door === 'e' ? X + w : X - 1, dz = Z + (d >> 1);
+        set(dx, y + 2, dz, cloths[zone]); set(dx, y + 2, dz - 1, eave); set(dx, y + 2, dz + 1, eave);
+      }
+    });
+    // the inn (north-west): beds along the back wall, a counter with the innkeeper, a hearth and tables
+    const ix = cx - 18, iz = cz - 16; // 10 x 8, door (double) on the south side at x = ix + 5, ix + 6
+    this.house(add, ix, iz, 10, 8, y, { ...ho, door: 's', door2: true, h: 5, chimney: cave ? null : [0, 5], inside: (set) => {
+      for (const bx of [1, 3, 5]) { set(ix + bx, y, iz + 1, B.BED); set(ix + bx, y, iz + 2, cloths[zone]); }
+      fill(set, ix + 7, y, iz + 2, ix + 7, y, iz + 4, B.PLANKS); set(ix + 8, y, iz + 1, B.BARREL); set(ix + 7, y, iz + 1, B.BARREL); set(ix + 8, y + 1, iz + 1, B.CRATE);
+      set(ix + 1, y, iz + 5, B.MAGMA); set(ix + 1, y, iz + 4, B.BRICK); set(ix + 1, y, iz + 6, B.BRICK); set(ix + 1, y + 1, iz + 5, B.BRICK);
+      set(ix + 3, y, iz + 5, B.PLANKS); set(ix + 3, y + 1, iz + 5, B.LANTERN);
+      set(ix + 3, y + 4, iz + 2, B.LANTERN); set(ix + 7, y + 4, iz + 5, B.LANTERN);
+    } });
+    add(ix + 3, iz + 8, ix + 8, iz + 9, y, (set) => { // sign and lanterns over the door
+      set(ix + 5, y + 3, iz + 8, cloths[zone]); set(ix + 6, y + 3, iz + 8, cloths[zone]); set(ix + 4, y + 3, iz + 8, B.LANTERN); set(ix + 7, y + 3, iz + 8, B.LANTERN);
+      set(ix + 5, y - 1, iz + 9, B.PATH); set(ix + 6, y - 1, iz + 9, B.PATH);
+    });
+    this.npcSpots['inn' + zone] = [ix + 8.5, y, iz + 3.5];
+    const bed = [ix + 2.5, y, iz + 1.5];
+    this.restSpots.push({ x: bed[0], y, z: bed[2], zone, inn: zone });
+    // lamps: around the plaza, then along the inner lane (skipping the streets and houses)
+    const L = [[-4, -13], [13, 4], [-13, 4], [12, -4]];
+    const cand = [];
+    for (let a = 0; a < 16; a++) { const an = (a + 0.5) * Math.PI / 8; cand.push([Math.round(Math.cos(an) * 22.5), Math.round(Math.sin(an) * 22.5)]); }
+    if (cave) for (let a = 0; a < 8; a++) { const an = (a + 0.5) * Math.PI / 4; cand.push([Math.round(Math.cos(an) * 15), Math.round(Math.sin(an) * 15)]); }
+    const busy = (x, z) => Math.abs(x) <= 4 || Math.abs(z) <= 4 || Math.abs(Math.abs(x) - Math.abs(z)) <= 3 ||
+      houses.some(([hx, hz, w, d]) => x >= hx - 2 && x <= hx + w + 1 && z >= hz - 2 && z <= hz + d + 1) || (x >= -20 && x <= -7 && z >= -18 && z <= -6);
+    for (const p of cand) if (!busy(p[0], p[1]) && !L.some((q) => Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) < 5)) L.push(p);
+    for (const [lx, lz] of L) this.lamp(add, cx + lx, cz + lz, y, posts[zone], lights[zone]);
+    if (cave) { // lanterns hanging on chains from the cavern roof over the plaza and the streets
+      const hang = [];
+      for (let a = 0; a < 8; a++) { const an = a * Math.PI / 4 + 0.2; hang.push([Math.round(Math.cos(an) * 7), Math.round(Math.sin(an) * 7)]); }
+      for (let a = 0; a < 4; a++) for (const r of [14, 20]) { const an = a * Math.PI / 2; hang.push([Math.round(Math.cos(an) * r) + (a & 1 ? 2 : 0), Math.round(Math.sin(an) * r) + (a & 1 ? 0 : 2)]); }
+      for (const [hx, hz] of hang) {
+        const X = cx + hx, Z = cz + hz;
+        add(X, Z, X, Z, y, (set) => {
+          const c = this.colCache(X >> 4, Z >> 4), cc = c.cc ? c.cc[(X & 15) + (Z & 15) * 16] : 0;
+          if (!cc || cc < y + 5) return;
+          const ly = Math.max(y + 4, cc - 3);
+          for (let k = ly + 1; k <= cc; k++) set(X, k, Z, B.FENCE);
+          set(X, ly, Z, B.LANTERN);
+        });
+      }
+    }
+    (this.towns || (this.towns = {}))[zone] = {
+      x: cx + 0.5, z: cz + 0.5, y, r: TOWN_R + 2, name: CAMP_NAMES[zone], innName: INN_NAMES[zone],
+      inn: this.npcSpots['inn' + zone], bed, door: [ix + 5.5, y, iz + 7.5],
+    };
   }
 
   buildOutpost(s, y, add) {
@@ -1682,7 +1857,7 @@ export class World {
     this.waystone(add, cx + 5, cz + 5, y, zone, 'post' + zone, POST_NAMES[zone]);
     this.lamp(add, cx + 3, cz + 8, y, posts[zone], lights[zone]);
     this.lamp(add, cx - 8, cz - 3, y, posts[zone], lights[zone]);
-    this.restSpots.push({ x: cx - 5.5, y, z: cz + 6.5, zone });
+    this.restSpots.push({ x: cx - 5.5, y, z: cz + 6.5, zone, post: zone }); // an outpost bedroll (not a town inn)
     this.npcSpots['scout' + zone] = [cx - 3.5, y, cz - 3.5];
   }
 
@@ -2154,7 +2329,7 @@ export class World {
       });
       this.waystone(add, cx + 5, cz + 5, y, 9, 'post9', POST_NAMES[9]);
       this.lamp(add, cx + 3, cz + 8, y); this.lamp(add, cx - 8, cz - 3, y);
-      this.restSpots.push({ x: cx - 5.5, y, z: cz + 6.5, zone: 9 });
+      this.restSpots.push({ x: cx - 5.5, y, z: cz + 6.5, zone: 9, post: 9 });
       this.npcSpots.scout9 = [cx - 3.5, y, cz - 3.5];
     }
     this.buildArena(mk(R.hall, { r: 18 }), R.hall[3] + 1, add);
@@ -2171,7 +2346,7 @@ export class World {
     // warp prisms: pairs of pads linking far-apart or high places
     const pad = (name, i, j) => this.warpPad(add, S[name].x + i, S[name].z + j, S[name].h + 1);
     const framed = (name, a, b) => { const s = S[name], bk = DIRS[backSide(s)]; return this.warpPad(add, s.x + bk[0] * a - bk[1] * b, s.z + bk[1] * a + bk[0] * b, s.h + 1); };
-    this.warps.push({ a: pad('camp6', 11, 10), b: pad('post6', -9, 0) });
+    this.warps.push({ a: pad('camp6', -9, -4), b: pad('post6', -9, 0) });
     this.warps.push({ a: pad('altar6', -12, 0), b: S.spire0.pad });
     this.warps.push({ a: pad('rift6', 6, 6), b: framed('vault6', -4, -7) });
     this.warps.push({ a: framed('lair6', 0, 10), b: S.spire1.pad });
@@ -3675,6 +3850,12 @@ export function mapColor(o) {
   if (o.flat && o.site) {
     const k = o.site.kind;
     if (k === 'village') return [150, 190, 110];
+    if (k === 'camp') { // towns: plaza, houses' ground and the palisade ring
+      const d = o.sd;
+      if (d >= TOWN_R - 0.5 && d < TOWN_R + 0.5) return o.zone === 8 ? [40, 30, 56] : [112, 82, 52];
+      if (d < 10.4) return [214, 200, 172];
+      if (d < TOWN_R) return [184, 170, 140];
+    }
     if (k !== 'shrine' && k !== 'ruin' && k !== 'node') return [190, 184, 168];
   }
   const sh = 0.8 + (h - 22) * 0.014;

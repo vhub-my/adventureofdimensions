@@ -15,9 +15,12 @@
 //   Music.setIntensity(0..1)  phases for tracks that have them (boss0, boss8, boss9, miniboss, rift):
 //                             <.34 phase 0, <.67 phase 1, else phase 2; the switch lands on the next bar.
 //                             null (default) = the track walks through its phases by itself.
-//   tracks 'castle' (royal city / castle interior) and 'grove' (Companion Grove) are ordinary looping tracks: play(id).
+//   tracks 'castle' (castle interior) and 'grove' (Companion Grove) are ordinary looping tracks: play(id).
+//   places: 'city' (Valley City streets by day), 'citynight' (the city by lantern light), 'home' (the hero's house),
+//   'town' (a small village in the wilds), 'inn' (tavern) — ordinary looping tracks too.
 //   stingers 'coin' 'item' 'rare' (pickups: no ducking, may retrigger fast), 'hatch' (egg / adoption), 'petlvl', 'royal'.
 //   Like every stinger they are silent while setEnabled(false) — they ride the music bus and volume.
+//   Music.has(id)             true when id is a looping track this build knows (for callers that fall back)
 //   Music.section             cutscene section that is sounding right now (-1 when no cutscene)
 //   Music.onSection = fn(i)   optional callback fired when a cutscene section starts sounding
 // Notation used by the data below:
@@ -141,8 +144,13 @@ const INS = {
   bass: (t, f, d, v, o) => sv(t, f, d, v * 0.125, o, ['triangle', 'sawtooth'], 0, 0.012, 0.7, 0.08, f * 8, f * 3 + 250, 0.12, 0.7, 0),
   tuba: (t, f, d, v, o) => sv(t, f, d, v * 0.17, o, ['whorn', 'sawtooth'], 6, 0.02, 0.75, 0.07, f * 7, f * 4 + 200, 0.1, 0.8, 2), // oom-pah with a wobble
   sbass: (t, f, d, v, o) => sv(t, f, d, v * 0.085, o, ['sawtooth', 'square'], 5, 0.006, 0.55, 0.05, f * 12, f * 4 + 200, 0.07, 2.5, 0),
+  // town & home voices
+  mand: (t, f, d, v, o) => pl(t, f, v * 0.15, o, damp(0.21, d), 12, 'sawtooth', 'square'), // bright double-course mandolin / lute
+  whistle: (t, f, d, v, o) => sv(t, f, d, v * 0.19, o, ['wwhis'], 0, 0.025, 0.92, 0.05, f * 9, f * 9, 0, 0.5, 1), // recorder / tin whistle
+  accord: (t, f, d, v, o) => sv(t, f, d, v * 0.1, o, ['sawtooth', 'sawtooth'], 13, 0.03, 0.95, 0.06, 2300, 2300, 0, 1.2, 0), // musette-tuned reeds beat against each other
+  piano: (t, f, d, v, o) => { fm(t, f, v * 0.2, o, 1, 0.55, damp(1.3, d), 0.004); fm(t, f * 2, v * 0.045, o, 1, 0.3, damp(0.35, d), 0.002); }, // soft felt piano
 };
-const BUS = { bass: 'd', sbass: 'd', tuba: 'd', pizz: 'm', pluck: 'm', oud: 'm', marimba: 'm', brass: 'm', horn: 'w', lead: 'm', reed: 'm', clar: 'w', fiddle: 'm', cello: 'm', flute: 'w', harp: 'w', bell: 'w', mbox: 'w', glass: 'w', pad: 'm', warm: 'm', choir: 'w', trem: 'm' };
+const BUS = { mand: 'm', whistle: 'w', accord: 'm', piano: 'w', bass: 'd', sbass: 'd', tuba: 'd', pizz: 'm', pluck: 'm', oud: 'm', marimba: 'm', brass: 'm', horn: 'w', lead: 'm', reed: 'm', clar: 'w', fiddle: 'm', cello: 'm', flute: 'w', harp: 'w', bell: 'w', mbox: 'w', glass: 'w', pad: 'm', warm: 'm', choir: 'w', trem: 'm' };
 const LOWREG = { bass: 1, sbass: 1, tuba: 1 };
 function note(i, t, n, dur, v, out) { if (PADV[i]) pad(i, t, [mtof(n)], dur, v * 2, out); else (INS[i] || INS.pluck)(t, mtof(n), dur, v, out); }
 
@@ -174,8 +182,10 @@ const DR = {
   cl: (t, v, o) => { nz(t, v * 0.4, 0.05, o, 'bandpass', 1500, 1.2); nz(t + 0.012, v * 0.32, 0.05, o, 'bandpass', 1700, 1.2); },
   dp: (t, v, o) => tone(t, 1300 + rnd() * 500, 2600, 0.05, v * 0.16, 0.03, o), // water drip
   a: (t, v, o) => { tone(t, 1130, 1130, 1, v * 0.07, 0.09, o, 'square'); tone(t, 1667, 1667, 1, v * 0.05, 0.07, o, 'square'); },
+  tb: (t, v, o) => { nz(t, v * 0.17, 0.045, o, 'bandpass', 8200, 1.4, 0.003); nz(t + 0.016, v * 0.11, 0.07, o, 'highpass', 7000); tone(t, 520, 380, 0.02, v * 0.06, 0.03, o, 'triangle'); }, // tambourine: skin + jingles
+  cr: (t, v, o) => { const n = 2 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) nz(t + rnd() * 0.3, v * (0.05 + rnd() * 0.09), 0.004 + rnd() * 0.009, o, 'bandpass', 1400 + rnd() * 3600, 1.4, 0.001); }, // hearth crackle
 };
-const DBUS = { s: 'm', c: 'w', ti: 'm', tk: 'm', cl: 'm', a: 'm', dp: 'w' };
+const DBUS = { s: 'm', c: 'w', ti: 'm', tk: 'm', cl: 'm', a: 'm', dp: 'w', tb: 'm', cr: 'm' };
 // shaped noise sweep used by riser / whoosh / reverse cymbal
 function sweep(t, len, v, out, ft, f0, f1, q, up) {
   const g = G(0), s = NZ(t, t + (up ? len + 0.3 : len * 1.6 + 0.3)), fl = F(ft, f0, q);
@@ -430,6 +440,53 @@ T.grove = { key: 62, sc: 'maj', bpm: 108, s: [
   { bars: 8, ch: '1 | 6 | 4 | 5 | 1 | 6 | 2 5 | 1', p: [m('mbox', GV_A, { o: 1 }), m('glass', GV_CH, { v: 0.4, alt: 2 }), a('pizz', '0 . 2 . 1 . 2 .', { r: 38, v: 0.8 }), st('pizz', '..x...x.', { r: 57, v: 0.35 }), c('warm', { v: 0.35, r: 57 }), dr(GV_D, { v: 0.5, n: 1, alt: 2 })] },
   { bars: 8, ch: '1 | 2 | 1 | 2 | 6 | 2 | 6 5 | 1', sc: 'lyd', p: [m('glass', GV_B, { o: 1, v: 0.85 }), m('mbox', GV_B, { v: 0.45, alt: 2 }), m('flute', GV_B, { v: 0.3, alt: 1 }), a('harp', '0 1 2 3 2 1 2 3', { d: 1, r: 57, v: 0.3, n: 1 }), a('pizz', '0 . 2 . 0 . 2 1', { r: 38, v: 0.8 }), c('pad', { v: 0.3, r: 57 }), dr(GV_D, { v: 0.5, n: 1 }), fx([[0, 'sparkle', 86, 0.6], [64, 'sparkle', 90, 0.5]])] },
 ] };
+// ---- city: the walled Valley City by day — bustling but gentle A major market tune in 4/4; mandolin, recorder, frame drum, tambourine
+const CI_A = "1 . 3 5 1' - 5 . | 6 5 4 3 2 - . 5, | 1 . 3 5 1' - 7 6 | 5 - - . 3 4 5 . | 4 . 6 1' 2' - 1' 6 | 5 . 3 5 1' - 5 3 | 2 3 4 2 5 . 7, 2 | 1 - - . . . 5, .";
+const CI_AH = "3 . 1 3 5 - 3 . | 4 3 2 1 7, - . 7, | 3 . 1 3 5 - 5 4 | 2 - - . 1 2 3 . | 6, . 1 4 6 - 4 1 | 3 . 1 3 5 - 3 1 | 7, 1 2 7, 2 . 5, 7, | 3 - - . . . . .";
+const CI_B = "3' - 2' 1' 7 - 5 . | 6 - 5 4 3 - . . | 4 - 3 4 5 - 1' . | 2' - 1' 7 5 - . . | 3' - 2' 1' b7 - 5 . | 6 - 5 4 3 - 1 2 | 3 2 1 2 3 5 2' 7 | 1' - - . . . . .";
+const CI_CA = '1 | 2 5 | 1 | 5 | 4 | 1 | 2 5 | 1', CI_CB = '1 | 4 | 4 1 | 5 | 1 b7M | 4 | 6 5 | 1';
+const CI_D1 = { f: 'x.....x...x.....', F: '....x.......x...', tb: '....x.......x...' };
+const CI_D2 = { f: 'x.....x...x.....', F: '....x.......x..o', tb: '....x.......x.o.', sh: 'o.o.o.o.o.o.o.o.' };
+T.city = { key: 69, sc: 'maj', bpm: 124, s: [
+  { bars: 8, ch: CI_CA, p: [m('mand', CI_A), st('pluck', '..x...x...x...x.', { d: 1, r: 57, v: 0.35 }), a('bass', '0 . 2 . 0 . 2 .', { r: 40, v: 0.7 }), c('warm', { v: 0.28, r: 57 }), dr(CI_D1, { v: 0.6 })] },
+  { bars: 8, ch: CI_CA, p: [m('whistle', CI_A), m('mand', CI_AH, { v: 0.55 }), st('pluck', '..x...x...x...x.', { d: 1, r: 57, v: 0.35 }), a('bass', '0 . 2 . 0 0 2 .', { r: 40, v: 0.7 }), c('warm', { v: 0.28, r: 57 }), dr(CI_D2, { v: 0.65 })] },
+  { bars: 8, ch: CI_CB, p: [m('whistle', CI_B), a('mand', '0 1 2 1 3 1 2 1', { d: 1, r: 57, v: 0.4 }), a('bass', '0 . . 2 0 . 2 .', { r: 40, v: 0.7 }), c('pad', { v: 0.3, r: 57 }), dr(CI_D2, { v: 0.6 })] },
+  { bars: 8, ch: CI_CB, p: [m('whistle', CI_B, { v: 0.85 }), m('mand', CI_B, { o: -1, v: 0.6 }), m('clar', CI_B, { o: -1, v: 0.35, alt: 2 }), st('pluck', '..x...x...x...x.', { d: 1, r: 57, v: 0.35 }), a('bass', '0 . 2 . 0 0 2 .', { r: 40, v: 0.7 }), c('pad', { v: 0.3, r: 57 }), dr(Object.assign({ cl: '............x...' }, CI_D2), { v: 0.65 })] },
+] };
+// ---- citynight: the same streets by lantern light — the market tune slowed to a calm F major serenade; flute, harp, soft pad
+T.citynight = { key: 65, sc: 'maj', bpm: 76, s: [
+  { bars: 8, ch: CI_CA, p: [m('flute', CI_A, { v: 0.85 }), m('harp', CI_A, { o: 1, v: 0.3, alt: 2 }), a('harp', '0 1 2 3 2 1 2 1', { r: 53, v: 0.4 }), a('bass', '0 - - - 2 - - -', { r: 41, v: 0.5 }), c('pad', { v: 0.4, r: 55 }), fx([[20, 'cricket', 0.7], [76, 'cricket', 0.6]])] },
+  { bars: 8, ch: CI_CB, p: [m('flute', CI_B, { o: -1, v: 0.9 }), m('glass', CI_AH, { o: 1, v: 0.22, alt: 1 }), a('harp', '0 1 2 3 4 3 2 1', { r: 53, v: 0.4 }), a('bass', '0 - - - 2 - - -', { r: 41, v: 0.5 }), c('warm', { v: 0.45, r: 55 }), fx([[44, 'cricket', 0.6], [100, 'owl', 0.5]])] },
+] };
+// ---- home: the hero's own house — cosy C major, soft piano and music box by a crackling hearth
+const HO_A = "3 - 4 3 2 - 1 - | 6, - 1 - 4 - - - | 4 - 5 4 3 - 2 - | 3 - - - - - . . | 3 - 4 3 2 - 1 - | 6, - 1 - 4 - 3 - | 2 - 3 2 7, - 5, - | 1 - - - - - . .";
+const HO_B = "5 - 6 5 1' - 7 6 | 5 - 3 - 1 - - - | 6 - 7 6 2' - 1' 7 | 6 - - - 5 - - - | 4 - 5 6 5 - 3 1 | 2 - 3 4 3 - 1 6, | 7, - 1 2 5 - 4 2 | 1 - - - - - . .";
+const HO_FIRE = { cr: 'x.....o...x...o.' };
+T.home = { key: 60, sc: 'maj', bpm: 88, s: [
+  { bars: 8, ch: '1 | 4 | 2 | 6 | 1 | 4 | 2 5 | 1', p: [m('piano', HO_A, { o: 1 }), m('mbox', HO_A, { o: 2, v: 0.35, alt: 2 }), a('piano', '0 2 3 2 1 2 3 2', { r: 48, v: 0.3 }), a('bass', '0 - - - - - - -', { r: 36, v: 0.4 }), c('warm', { v: 0.3, r: 55 }), dr(HO_FIRE, { v: 0.7 })] },
+  { bars: 8, ch: '1 | 1 | 2 | 4 5 | 4 | 1 6 | 2 5 | 1', p: [m('mbox', HO_B, { o: 1, v: 0.9 }), m('piano', HO_B, { v: 0.45 }), st('piano', 'x...x...', { d: 2, r: 52, v: 0.25, len: 3 }), a('bass', '0 - - - 2 - - -', { r: 36, v: 0.4 }), c('warm', { v: 0.32, r: 55 }), dr(HO_FIRE, { v: 0.7 })] },
+] };
+// ---- town: a small village in the wilds — G mixolydian folk waltz; fiddle lead, musette accordion oom-pah-pah, frame drum
+const TO_A = "5 - - 3 1' 7 | 6 - 5 - 4 - | 5 - 3 - 1 - | 2 - 1 - 7, - | 1 - 2 3 4 - | 5 - 4 - 3 - | 2 - 4 - 7, - | 1 - - - - - | 5 - - 3 1' 7 | 6 - 5 - 4 - | 5 - 6 - 7 - | 1' - 7 - 6 - | 5 - 4 - 3 - | 4 - 2 - 7, - | 2 - 1 - 7, - | 1 - - - . .";
+const TO_B = "1' - - - 6 - | 7 - 6 - 5 - | 2' - 1' - 7 - | 5 - - - . . | 1 - 4 - 6 - | 5 - 3 - 1 - | 2 - 4 - 7 - | 6 - 4 - 2 - | 1' - - - 6 - | 7 - 6 - 5 - | 2' - 1' - 7 - | 5 - - - 3 - | 4 - 6 - 1' - | 7 - 6 - 4 - | 2 - 4 - 7, - | 1 - - - . .";
+const TO_CA = '1 | 4 | 1 | 7 | 1 | 4 | 7 | 1 | 1 | 4 | 1 | 4 | 1 | 7 | 7 | 1', TO_CB = '4 | 1 | 7 | 1 | 4 | 1 | 7 | 7 | 4 | 1 | 7 | 1 | 4 | 7 | 7 | 1';
+const TO_ACC = st('accord', '. . x . x .', { d: 2, r: 55, v: 0.4, len: 1.5 }), TO_BASS = a('bass', '0 . . . . . 2 . . . . .', { r: 36, v: 0.7 });
+const TO_D = { f: 'x...........', F: '....o...o...', tb: '........x...' };
+T.town = { key: 67, sc: 'mix', bpm: 126, bar: 12, s: [
+  { bars: 16, ch: TO_CA, p: [m('fiddle', TO_A), TO_ACC, TO_BASS, a('pluck', '0 . 1 . 2 .', { r: 55, v: 0.3, alt: 2 }), dr(TO_D, { v: 0.6 })] },
+  { bars: 16, ch: TO_CB, p: [m('accord', TO_B, { v: 0.9 }), m('fiddle', TO_B, { o: -1, v: 0.4, alt: 2 }), a('pluck', '0 . 1 . 2 .', { r: 55, v: 0.35 }), TO_BASS, c('warm', { v: 0.25, r: 55 }), dr(TO_D, { v: 0.6 })] },
+  { bars: 16, ch: TO_CA, p: [m('fiddle', TO_A), m('accord', TO_A, { o: -1, v: 0.45 }), TO_ACC, TO_BASS, dr(Object.assign({ sh: '..o...o...o.' }, TO_D), { v: 0.6 })] },
+] };
+// ---- inn: a cosy tavern tune — B-flat major, clarinet and lute with a light-footed band behind them
+const IN_A = "1 . 5, . 1 2 3 . | 4 . 3 . 2 . 5, . | 1 . 5, . 1 2 3 4 | 5 - - . 3 . . . | 6 . 5 . 4 . 3 . | 4 . 3 . 2 . 7, . | 1 . 3 . 2 . 5, 7, | 1 - - . . . . .";
+const IN_B = "3 . 5 . 1' . 5 . | 6 . 4 . 6 . 1' . | 7 . 2' . 7 . 5 . | 1' - - . . . . . | 6 . 1' . 6 . 4 . | 5 . 3 . 1 . 3 . | 2 . 4 . 7, . 2 . | 1 - - . . . . .";
+const IN_CA = '1 | 2 5 | 1 | 1 | 4 | 2 5 | 1 5 | 1', IN_CB = '1 | 4 | 5 | 1 | 4 | 1 | 5 | 1';
+const IN_D = { f: 'x.......x.......', tb: '..o...o...o...o.' };
+T.inn = { key: 70, sc: 'maj', bpm: 108, s: [
+  { bars: 8, ch: IN_CA, p: [m('clar', IN_A), st('pluck', '..x...x...x...x.', { d: 1, r: 55, v: 0.4 }), a('pizz', '0 . 2 . 0 . 2 .', { r: 38, v: 0.8 }), dr(IN_D, { v: 0.55 })] },
+  { bars: 8, ch: IN_CB, p: [m('clar', IN_B), m('mand', IN_B, { o: -1, v: 0.35, alt: 2 }), st('pluck', '..x...x...x...x.', { d: 1, r: 55, v: 0.4 }), a('pizz', '0 . 2 . 0 2 1 .', { r: 38, v: 0.8 }), c('warm', { v: 0.25, r: 55 }), dr(Object.assign({ cl: '....x.......x...' }, IN_D), { v: 0.55 })] },
+  { bars: 8, ch: IN_CA, p: [m('mand', IN_A), m('clar', IN_A, { o: -1, v: 0.45 }), a('pluck', '0 1 2 1', { d: 2, r: 55, v: 0.3 }), a('pizz', '0 . 2 . 0 . 2 .', { r: 38, v: 0.8 }), dr(Object.assign({ cl: '............x...' }, IN_D), { v: 0.55 })] },
+] };
 // ---- victory: brass fanfare, then the main theme as a jolly dance (loops from section 1)
 const VD = { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' };
 T.victory = { key: 65, sc: 'maj', bpm: 132, loop: 1, s: [
@@ -650,7 +707,7 @@ const CS = {
   ] },
 };
 // per-track loudness trim (measured offline so every track sits at a similar level)
-const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11, castle: 1.08, grove: 1.04 };
+const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11, castle: 1.08, grove: 1.04, city: 0.95, citynight: 0.91, home: 0.86, town: 1.4, inn: 1.26 };
 
 // ------------------------------------------------------------------ engine
 function mkBus(g) {
@@ -670,7 +727,7 @@ function build() {
   // band-limited custom timbres (one oscillator each): harmonic amplitudes from the fundamental up
   M.w = {};
   const wave = (name, h) => { const re = new Float32Array(h.length + 1), im = new Float32Array(h.length + 1); h.forEach((x, i) => { im[i + 1] = x; }); M.w[name] = ctx.createPeriodicWave(re, im); };
-  wave('wflute', [1, 0.5, 0.24, 0.11, 0.06, 0.03]); wave('wclar', [1, 0.04, 0.55, 0.03, 0.3, 0.02, 0.16, 0, 0.08]); wave('whorn', [1, 0.7, 0.5, 0.36, 0.24, 0.15, 0.09, 0.05, 0.03]);
+  wave('wflute', [1, 0.5, 0.24, 0.11, 0.06, 0.03]); wave('wwhis', [1, 0.22, 0.1, 0.05, 0.025, 0.012]); wave('wclar', [1, 0.04, 0.55, 0.03, 0.3, 0.02, 0.16, 0, 0.08]); wave('whorn', [1, 0.7, 0.5, 0.36, 0.24, 0.15, 0.09, 0.05, 0.03]);
   M.vol = G(on ? vol : 0); M.duck = G(1); M.mus = G(1); M.pre = G(PRE); M.rev = G(1); M.sting = G(1); M.fill = G(1);
   M.night = F('lowpass', 20000, 0.5);
   M.comp = ctx.createDynamicsCompressor();
@@ -893,6 +950,7 @@ export const Music = {
       const pos = d.seq.findIndex((s) => s.ph === ph); if (pos >= 0) jump(d, pos, 'bar');
     } catch (e) { /* ignore */ }
   },
+  has(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(T, id); }, // looping track exists (play(id) would not fall back)
   get current() { return want ? want.id : null; },
   get section() { try { const d = cur; if (!d || !d.cs) return want && want.cs ? want.sec : -1; return ctx.currentTime < d.t0 ? d.prev : Math.min(d.pos, d.n - 1); } catch (e) { return -1; } },
   // --- test hooks (not part of the game contract)

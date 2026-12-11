@@ -468,7 +468,7 @@ export function initUI(G) {
           const s = steps[i]; if (!s) continue;
           if (i === q.step) {
             curRow = el('div', 'step cur'); add(curRow, el('span', 'lbl', 'NOW'), el('span', null, s.text));
-            if (s.type === 'kill' && s.n) curRow.append(pbar(Math.min(q.kc || 0, s.n), s.n));
+            if ((s.type === 'kill' || s.type === 'practice') && s.n) curRow.append(pbar(Math.min(q.kc || 0, s.n), s.n));
             if (zi.name) curRow.append(el('span', 'note', 'Where: ' + zi.name + (zi.place ? ' · camp at ' + zi.place : '')));
             curRow.append(rewardChips(s)); sc.append(curRow);
           } else sc.append(el('div', 'step ' + (i < q.step ? 'done' : 'next'), i > q.step + 2 ? '???' : s.text));

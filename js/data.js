@@ -33,7 +33,7 @@ export const MASTERY_PER = 0.03;
 const R = (a, b, dp = 2) => [0, 1, 2, 3, 4].map((i) => +(a + (b - a) * i / 4).toFixed(dp)); // ranks 1..5; ranks 6..10 are extended below
 export const SKILL_SLOTS = ['Skill 1', 'Skill 2', 'Skill 3', 'Ultimate'];
 // where each skill slot comes from (see buildQuest milestones)
-export const SKILL_SOURCE = ['Known from the start', 'Taught by Trainer Hale in Valley Village', 'Awakens when King Gloop, the Valley guardian, falls', 'Awakens at the halfway point: when Granitus, the fifth guardian, falls'];
+export const SKILL_SOURCE = ['Taught by Trainer Hale at the training yard in the city', 'Awakens when King Gloop, the Valley guardian, falls', 'Awakens when the guardian of the Woods falls', 'Awakens at the halfway point: when Granitus, the fifth guardian, falls'];
 export const MAX_RANK = 10;
 export const rankCost = (rank) => 1 + Math.floor(rank / 3);    // SP to raise a skill from `rank` to rank+1
 export const rankLevel = (rank) => (rank < 2 ? 1 : (rank - 1) * 10); // hero level needed to reach rank+1 (rank 3 at 10, rank 10 at 80)
@@ -506,11 +506,15 @@ export function buildQuest() {
   add({ type: 'talk', npc: 'elder', text: 'Return to Elder Rowan', xp: 30, coins: 50, items: ['A:0', 'potion_s*3'],
     lines: ['Well done! You have a hero\'s heart.', 'Take this armour — open your Bag and put it on. A hero is only as good as their gear.'] });
   add({ type: 'do', what: 'equip', text: 'Open your Bag and equip your new armour', xp: 10 });
-  add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 1, text: 'Visit Trainer Hale at the training yard in the north-east quarter of the city', xp: 25, sp: 2,
+  add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 0, text: 'Visit Trainer Hale at the training yard in the north-east quarter of the city', xp: 25,
     lines: ['So you are the new heroes. Listen well.', 'Every creature belongs to an element. Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water. Strike a weakness and you hit half again as hard.',
       'You begin with one element. Four temples hide in the world — each trial you pass teaches you a new one. Pass all four and you will Awaken.',
       'Monsters fight in many ways: some bite, some charge, some shoot from afar. Watch for red marks on the ground — that is where a big attack will land. Roll out of the way!',
-      'You already know one skill. I will teach you a second. Fights earn XP for levels, and SP for skills. I have given you two skill points — open Skills and spend one.'] });
+      'Now — your first skill. Every hero has four, and I will teach you the first one today.',
+      'Words are cheap, so let us see it in action! I will call up some practice monsters in the yard. Hit them with your new skill.'] });
+  add({ type: 'practice', npc: 'trainer', id: 'practice', n: 3, text: 'Defeat Trainer Hale\'s practice monsters with help from your new skill', xp: 20, sp: 2,
+    lines: ['Ha! That is how it is done.', 'Fights earn XP for levels, and SP for skills. I have given you two skill points — open Skills and spend one to make your skill stronger.',
+      'Come back any time you want a practice fight. My monsters do not bite very hard.'] });
   add({ type: 'do', what: 'skill', text: 'Open Skills and spend a skill point', xp: 10 });
   add({ type: 'talk', npc: 'elder', text: 'Speak with Elder Rowan about the guardians', xp: 30, items: ['scroll_home'],
     lines: ['Every dimension has a guardian, twisted by Malgrath\'s shadow. Even ours: King Gloop, the Great Slime, has woken in Slime Hollow.',
@@ -518,7 +522,7 @@ export function buildQuest() {
       'And every land has fierce mini bosses too — Big Bertha the giant boar has been flattening our farms!',
       'Deal with Bertha, then ring the bell. Touch every waystone you pass: they are linked, and you can travel between them in a blink.'] });
   add({ type: 'mini', zone: 0, i: 0, text: 'Defeat Big Bertha at her hog wallow in the meadows (marked on your map)', xp: part(0, 0.8), sp: 1, coins: 40 });
-  add({ type: 'boss', zone: 0, unlock: 2, text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'potion_m*2'] });
+  add({ type: 'boss', zone: 0, unlock: 1, text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'potion_m*2'] });
   add({ type: 'talk', npc: 'elder', text: 'Tell Elder Rowan that King Gloop is beaten', xp: part(1, 0.2), items: ['potion_s*3'],
     lines: ['Ha! The whole city heard that bell — and then the splat!',
       'And look — a royal herald has been waiting for you all morning. King Aldric himself asks for the heroes who beat King Gloop.',
@@ -535,7 +539,7 @@ export function buildQuest() {
       'Now: the Elder says eight guardians in eight dimensions each hold a shard. Bring all eight home and the Rift Gate will open the way to Malgrath.',
       'Start with the road east, to the Dimension of Woods. And if you hear anything about the princess... the Queen will want to know.'] });
   // chapters 2..9
-  const unlockAt = { 4: 3 };
+  const unlockAt = { 1: 2, 4: 3 };
   for (ch = 1; ch < 9; ch++) {
     const z = STORY[ch], zi = ZONE_INFO[z], keeper = 'keeper' + z, mini = zi.minis[0], boss = zi.boss;
     add({ type: 'talk', npc: keeper, zone: z, text: `Travel to ${zi.place} in the ${zi.name} and speak with ${zi.keeper}`, xp: part(z, 0.3), lines: zi.hello });
@@ -616,6 +620,7 @@ export const PARTY_QUESTS = [
 ];
 
 export const NPC_NAMES = {
+  inn1: 'Hazel the Innkeeper', inn2: 'Omar the Innkeeper', inn3: 'Marlo the Innkeeper', inn4: 'Greta the Innkeeper', inn5: 'Pip the Innkeeper', inn6: 'Ingrid the Innkeeper', inn7: 'Opal the Innkeeper', inn8: 'Cinder the Innkeeper', inn9: 'Nell the Innkeeper',
   elder: 'Elder Rowan', smith: 'Brenna the Smith', inn: 'Mira the Innkeeper', merchant0: 'Tilly the Trader', stable: 'Stablemaster Jory', trainer: 'Trainer Hale',
   v1: 'Farmer Tobin', v2: 'Little Pip', v3: 'Old Wren', v4: 'Guard Dunn', v5: 'Baker Suli',
   merchant1: 'Pedlar Ivo', merchant2: 'Trader Samir', merchant3: 'Chandler Nell', merchant4: 'Outfitter Greta', merchant5: 'Furrier Kai', merchant6: 'Gemcutter Rin', merchant7: 'Quartermaster Vol', merchant8: 'Wanderer Nyx', merchant9: 'Tinker Bolt',
@@ -705,8 +710,8 @@ export function partyIntroSlides() {
     { cam: 'zone7', text: 'Monsters poured from the cracks between them. One by one the guardians fell under his shadow, and the roads grew dark.' },
     { cam: 'zone4', text: 'But in every dimension someone refused to give up: a knight of the mountains, a ranger of the dunes, a bombardier of the lava fields...' },
     { cam: 'zone6', text: '...a tidecaller of the sea, a mage of the crystal hollows, a blade of the frozen north — and two children from the Waking World, pulled in by a dusty old scroll.' },
-    { cam: 'zone0', text: 'In Valley Village, Elder Rowan lit the Beacon of Calling. Its light crossed every dimension, and the heroes followed it.' },
-    { cam: 'flash', text: 'Alone, each of them would fall. Together, they might just mend the world. Your party gathers at the fountain...' },
+    { cam: 'zone0', text: 'In Valley City, Elder Rowan lit the Beacon of Calling. Its light crossed every dimension, and heroes from everywhere followed it.' },
+    { cam: 'flash', text: 'The King gave each hero a little house inside the city walls. Alone, each of them would fall. Together, they might just mend the world...' },
   ];
 }
 export function endingSlides(party) {

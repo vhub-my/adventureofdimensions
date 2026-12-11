@@ -16,7 +16,7 @@ export function newState(hero) {
   const P = {
     hero, level: 1, xp: 0, sp: 0, coins: 0,
     elems: [HEROES[hero].elem], elem: HEROES[hero].elem, trials: [], mastery: { earth: 0, fire: 0, water: 0, wind: 0 },
-    skills: [1, 0, 0, 0],                 // rank per slot, 0 = not learned yet (every hero starts knowing skill 1)
+    skills: [0, 0, 0, 0],                 // rank per slot, 0 = not learned yet (Trainer Hale teaches the first)
     passives: { vit: 0, pow: 0, focus: 0, haste: 0, attune: 0 },
     equip: { weapon: { id: `w_${hero}_0`, enh: 0 }, armor: null, accessory: null },
     bag: new Array(BAG_SIZE).fill(null), stash: new Array(STASH_SIZE).fill(null),
@@ -45,7 +45,7 @@ export function fixState(P) {
   const d = newState(P.hero);
   for (const k in d) if (P[k] === undefined || P[k] === null && k !== 'mount' && k !== 'bounty') P[k] = d[k];
   for (const k of ['mastery', 'passives', 'counts', 'party']) P[k] = { ...d[k], ...P[k] };
-  P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK)); if (!P.skills[0]) P.skills[0] = 1;
+  P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK));
   P.equip = { weapon: null, armor: null, accessory: null, ...P.equip };
   for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
   if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };
@@ -337,7 +337,7 @@ export function mobStats(L, def = {}, kind = 'mob') {
   hp *= def.hp || 1; if (def.small) { hp *= 0.75; xp *= 0.9; } spd += def.spd || 0; if (def.armor) dmg *= 1.05;
   if (['shot', 'spread', 'lob', 'beam'].includes(def.atk)) hp *= 0.85;
   if (kind === 'mini') { hp *= 9; dmg *= 1.5; xp *= 10; coins *= 10; spd += 0.4; }
-  if (kind === 'boss') { hp *= 18; dmg *= 1.8; xp *= 25; coins *= 20; spd = 3.9 + Math.min(1, L * 0.01); }
+  if (kind === 'boss') { hp *= 52; dmg *= 2.5; xp *= 40; coins *= 35; spd = 3.9 + Math.min(1, L * 0.01); } // built for a party of three or four
   if (kind === 'avatar') { hp *= 10; dmg *= 1.6; xp *= 8; coins *= 8; spd = 3.8; }
   if (kind === 'rift') { hp *= 14; dmg *= 1.6; xp *= 15; coins *= 15; spd = 3.6; }
   if (kind === 'totem') { hp *= 3; dmg *= 0.6; xp *= 2; coins = 0; spd = 0; }

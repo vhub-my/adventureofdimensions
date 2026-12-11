@@ -5,10 +5,18 @@ and are pulled into a world shattered into ten dimensions — Valley, Woods, San
 Caves, Frost, Crystal, Lava and Shadow. Pick one of eight heroes, explore outward from Valley City, defeat each dimension's mini bosses and guardian, gather eight shards, open the Rift Gate
 and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to level 100.
 
-- Solo or co-op for up to 4 players (host a party, share the 4-letter code). Solo play opens with
-  the twins' bedroom story; a party gets its own opening.
+- An online world: every player makes an account (hero name and password) and their hero is
+  saved on the server. Up to 16 heroes share a realm; you see the heroes near you, chat
+  (Nearby, Party and World channels, with a word filter), invite up to three others into a party
+  that shares quests, kills and rewards, and talk with your party by voice. "Start over" in the
+  Account panel (needs your password) erases the hero and begins the story again.
+- New heroes wake up in their own cottage on Heroes' Row in Valley City, where they can sleep for
+  free; every other dimension has a walled town, free of monsters, with an inn that charges a fee.
+- Waystones in a dimension only wake once its guardian is beaten, and the map stays dark until
+  you explore it (Valley City is always shown); the map pans and pinch-zooms.
+- Guardians are built for parties: much stronger than before, and best fought together.
 - Eight heroes (four boys, four girls), each with a weapon line, three skills and an ultimate.
-  Every hero starts with one skill; the rest unlock along the story and rank up with skill points (SP).
+  Trainer Hale teaches each hero their first skill and lets them try it on practice monsters in the training yard; the rest unlock along the story and rank up with skill points (SP).
 - Valley City: a walled, safe city (no monsters, no digging) with four gates and bridges over a
   moat, and a tall castle with a Great Hall, kitchen, library, royal chambers and a Throne Room.
   King Aldric, Queen Maren and their court give the story of the kidnapped Princess Elara and a
@@ -36,7 +44,7 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
 - Party-only activities: Storm Rifts (waves, then a Rift Horror, rewards for everyone), Twin Seal
   vaults (two heroes on two rune plates), element combos and reviving friends.
 - Coins, merchants in every dimension, a bag and a shared storage chest, farm plots, bounty
-  boards, mounts, waystones for fast travel, rest spots in every camp.
+  boards, mounts, waystones for fast travel, free rest in your own home and paid inns in every town.
 - Sunlight with real-time shadows, soft ambient occlusion, dark caves lit by lanterns and lava;
   Graphics setting (Auto / High / Medium / Low) so phones stay smooth.
 - Day and night: more (and different) monsters prowl at night, for bonus XP.
