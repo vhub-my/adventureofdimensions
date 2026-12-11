@@ -673,7 +673,7 @@ export const CHAPTER_NAMES = STORY.map((z, c) => `Chapter ${c + 1}: ${ZONE_INFO[
 // ------------------------------------------------------------------ side quests (tracked per player)
 // type: collect {item,n} | mini {zone,i} | harvest {n} | chests {n} | elements {n} | bounties {n}
 // req: id of a side quest that must be finished first; lvl: level needed to be offered it
-const MINI_ACC = ['acc_vigor', 'acc_boots', 'acc_lens', 'acc_water', 'acc_wind', 'acc_glass', 'acc_emblem', 'acc_fury', 'acc_heart', 'acc_lantern'];
+const MINI_ACC = ['acc_vigor', 'acc_boots', 'acc_lens', 'acc_water', 'acc_wind', 'acc_glass', 'acc_emblem', 'acc_fury', 'acc_heart', 'acc_tooth']; // by zone id (Caves: not the Lantern, Ossie's own quest gives that)
 // ------------------------------------------------------------------ special areas: places you only survive with a potion
 // codes in main.js: 20, 21 = the two species, 22 = the titan (a boss that is not the dimension's guardian)
 export const SPECIAL = {
