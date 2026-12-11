@@ -22,7 +22,12 @@
 //   theme, with intensity phases like the boss tracks.
 //   stingers 'coin' 'item' 'rare' (pickups: no ducking, may retrigger fast), 'hatch' (egg / adoption), 'petlvl', 'royal'.
 //   Like every stinger they are silent while setEnabled(false) — they ride the music bus and volume.
-//   Music.has(id)             true when id is a looping track this build knows (for callers that fall back)
+//   Music.has(id)             true when id is a looping track or playlist this build knows (for callers that fall back)
+//   CHRISTMAS: play('xmas') is a playlist — Jingle Bells, Deck the Halls, We Wish You a Merry Christmas, O Christmas Tree, Silent
+//   Night ('xmas1'..'xmas5', also playable on their own as loops), each once through then the next, round and round. With
+//   setNight(true) the rotation favours Silent Night / O Christmas Tree and the lively carols play a little slower without drums.
+//   play('xmasnight') = the night rotation regardless of setNight. Music.track = the carol sounding, Music.skip() = next carol,
+//   Music.playlist('xmas') = the rotation order.
 //   Music.section             cutscene section that is sounding right now (-1 when no cutscene)
 //   Music.onSection = fn(i)   optional callback fired when a cutscene section starts sounding
 // Notation used by the data below:
@@ -151,8 +156,11 @@ const INS = {
   whistle: (t, f, d, v, o) => sv(t, f, d, v * 0.19, o, ['wwhis'], 0, 0.025, 0.92, 0.05, f * 9, f * 9, 0, 0.5, 1), // recorder / tin whistle
   accord: (t, f, d, v, o) => sv(t, f, d, v * 0.1, o, ['sawtooth', 'sawtooth'], 13, 0.03, 0.95, 0.06, 2300, 2300, 0, 1.2, 0), // musette-tuned reeds beat against each other
   piano: (t, f, d, v, o) => { fm(t, f, v * 0.2, o, 1, 0.55, damp(1.3, d), 0.004); fm(t, f * 2, v * 0.045, o, 1, 0.3, damp(0.35, d), 0.002); }, // soft felt piano
+  // Christmas voices
+  glock: (t, f, d, v, o) => fm(t, f, v * 0.15, o, 4, 1.3, damp(1.2, d), 0.002), // glockenspiel: bright steel bars
+  cel: (t, f, d, v, o) => { fm(t, f, v * 0.19, o, 4, 0.5, damp(1.0, d), 0.004); fm(t, f * 2, v * 0.035, o, 4, 0.3, damp(0.3, d), 0.003); }, // celesta
 };
-const BUS = { mand: 'm', whistle: 'w', accord: 'm', piano: 'w', bass: 'd', sbass: 'd', tuba: 'd', pizz: 'm', pluck: 'm', oud: 'm', marimba: 'm', brass: 'm', horn: 'w', lead: 'm', reed: 'm', clar: 'w', fiddle: 'm', cello: 'm', flute: 'w', harp: 'w', bell: 'w', mbox: 'w', glass: 'w', pad: 'm', warm: 'm', choir: 'w', trem: 'm' };
+const BUS = { mand: 'm', whistle: 'w', accord: 'm', piano: 'w', bass: 'd', sbass: 'd', tuba: 'd', pizz: 'm', pluck: 'm', oud: 'm', marimba: 'm', brass: 'm', horn: 'w', lead: 'm', reed: 'm', clar: 'w', fiddle: 'm', cello: 'm', flute: 'w', harp: 'w', bell: 'w', mbox: 'w', glass: 'w', pad: 'm', warm: 'm', choir: 'w', trem: 'm', glock: 'w', cel: 'w' };
 const LOWREG = { bass: 1, sbass: 1, tuba: 1 };
 function note(i, t, n, dur, v, out) { if (PADV[i]) pad(i, t, [mtof(n)], dur, v * 2, out); else (INS[i] || INS.pluck)(t, mtof(n), dur, v, out); }
 
@@ -185,9 +193,10 @@ const DR = {
   dp: (t, v, o) => tone(t, 1300 + rnd() * 500, 2600, 0.05, v * 0.16, 0.03, o), // water drip
   a: (t, v, o) => { tone(t, 1130, 1130, 1, v * 0.07, 0.09, o, 'square'); tone(t, 1667, 1667, 1, v * 0.05, 0.07, o, 'square'); },
   tb: (t, v, o) => { nz(t, v * 0.17, 0.045, o, 'bandpass', 8200, 1.4, 0.003); nz(t + 0.016, v * 0.11, 0.07, o, 'highpass', 7000); tone(t, 520, 380, 0.02, v * 0.06, 0.03, o, 'triangle'); }, // tambourine: skin + jingles
+  sb: (t, v, o) => { for (let i = 0; i < 3; i++) nz(t + i * 0.009 + rnd() * 0.006, v * (0.1 - i * 0.022), 0.04 + i * 0.012, o, 'bandpass', 6400 + rnd() * 2200, 4, 0.002); tone(t, 4700 + rnd() * 500, 4700, 1, v * 0.02, 0.05, o, 'triangle'); }, // sleigh bells: a shake of little jingles
   cr: (t, v, o) => { const n = 2 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) nz(t + rnd() * 0.3, v * (0.05 + rnd() * 0.09), 0.004 + rnd() * 0.009, o, 'bandpass', 1400 + rnd() * 3600, 1.4, 0.001); }, // hearth crackle
 };
-const DBUS = { s: 'm', c: 'w', ti: 'm', tk: 'm', cl: 'm', a: 'm', dp: 'w', tb: 'm', cr: 'm' };
+const DBUS = { s: 'm', c: 'w', ti: 'm', tk: 'm', cl: 'm', a: 'm', dp: 'w', tb: 'm', cr: 'm', sb: 'm' };
 // shaped noise sweep used by riser / whoosh / reverse cymbal
 function sweep(t, len, v, out, ft, f0, f1, q, up) {
   const g = G(0), s = NZ(t, t + (up ? len + 0.3 : len * 1.6 + 0.3)), fl = F(ft, f0, q);
@@ -690,6 +699,86 @@ T.titan = { key: 60, sc: 'min', bpm: 138, s: [
   { ph: 1, bars: 8, ch: TT_CA, p: [m('brass', TT_A), m('fiddle', TT_A, { o: 1, v: 0.4 }), m('horn', TT_A, { o: -1, v: 0.45 }), TT_OST, c('choir', { v: 0.35, r: 55 }), dr({ tk: 'X.......x.....x.', k: 'x.....x...x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: head(128, 'x') }, { v: 0.85 })] },
   { ph: 2, bars: 8, ch: TT_CB, p: [m('brass', TT_B), m('lead', TT_B, { o: 1, v: 0.35 }), m('horn', TT_B, { o: -1, v: 0.5 }), TT_OST, c('choir', { v: 0.5, r: 55 }), dr({ tk: 'X.....x...x...x.', k: 'x...x...x...x.o.', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: head(128, 'x'), ti: tail(128, 'x.x.xxxxxxxx') }, { v: 0.9 })] },
 ] };
+// ================================================================== CHRISTMAS: five traditional (public-domain) carols for the city in
+// December. Each plays through once (about 1.5-2.5 min) when started by the 'xmas' playlist (see PL below), or loops on its own.
+// Melodies are the traditional tunes, written note for note; drums and sleigh bells are dropped at night (n:1) where noted.
+const keepBars = (s, f) => s.split('|').map((b, i) => (f(i) ? b : b.replace(/\S+/g, '.'))).join('|'); // rest out the bars f() rejects
+// ---- xmas1: Jingle Bells (J. L. Pierpont, 1857) — bright G major; mandolin, whistle, glockenspiel, sleigh bells; last chorus up to A
+const JB_V = "5, - 3 - 2 - 1 - | 5, - - - - - 5, 5, | 5, - 3 - 2 - 1 - | 6, - - - - - - - | 6, - 4 - 3 - 2 - | 7, - - - - - - - | 5 - 5 - 4 - 2 - | 3 - - - - - - - | " +
+  "5, - 3 - 2 - 1 - | 5, - - - - - . . | 5, - 3 - 2 - 1 - | 6, - - - - - 6, - | 6, - 4 - 3 - 2 - | 5 - 5 - 5 - 5 - | 6 - 5 - 4 - 2 - | 1 - - - - - . .";
+const JB_C = "3 - 3 - 3 - - - | 3 - 3 - 3 - - - | 3 - 5 - 1 - 2 - | 3 - - - - - - - | 4 - 4 - 4 - - 4 | 4 - 3 - 3 - 3 3 | 3 - 2 - 2 - 3 - | 2 - - - 5 - - - | " +
+  "3 - 3 - 3 - - - | 3 - 3 - 3 - - - | 3 - 5 - 1 - 2 - | 3 - - - - - - - | 4 - 4 - 4 - - 4 | 4 - 3 - 3 - 3 3 | 5 - 5 - 4 - 2 - | 1 - - - - - . .";
+const JB_IN = "5 - 3 - 1 - 3 - | 6 - 4 - 1 - 4 - | 3 - 5 - 1 - 2 - | 2 - - - . . . .";
+const JB_FILL = ". . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . 4' 1' 6 4 | . . . . . . . . | . . . . 2' 7 5 2 | . . . . . . . . | . . . . 5' 3' 1' 5 | " +
+  ". . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . 4' 1' . . | . . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . 5' 3' 2' 1'";
+const JB_VC = '1 | 1 | 1 | 4 | 4 - 2 - | 5 | 57 | 1 | 1 | 1 | 1 | 4 | 4 - 2 - | 5 | 2 57 | 1';
+const JB_CC = '1 | 1 | 1 | 1 | 4 | 4 1 - - | 2M7 | 57 | 1 | 1 | 1 | 1 | 4 | 4 1 - - | 57 | 1';
+const JB_BASS = a('bass', '0 . 2 . 0 . 2 .', { r: 40, v: 0.7 }), JB_D = { f: 'x.......x.......', F: '....x.......x...' };
+T.xmas1 = { key: 67, sc: 'maj', bpm: 126, s: [
+  { bars: 4, ch: '1 | 4 | 1 | 57', p: [m('glock', JB_IN), JB_BASS, c('warm', { v: 0.3, r: 55 }), dr({ sb: 'x.x.x.x.x.x.x.x.' }, { v: 0.6, cr: [0.5, 1] }), fx([[0, 'sparkle', 91, 0.6]])] },
+  { bars: 16, ch: JB_VC, p: [m('mand', JB_V), m('glock', JB_V, { o: 1, v: 0.28, alt: 2 }), m('glock', JB_FILL, { v: 0.5 }), JB_BASS, st('pizz', '....x.......x...', { d: 1, r: 55, v: 0.45 }), c('warm', { v: 0.28, r: 55 }), dr(JB_D, { v: 0.55, n: 1 }), dr({ sb: 'x.x.X.x.x.x.X.x.' }, { v: 0.5 })] },
+  { bars: 16, ch: JB_CC, p: [m('whistle', JB_C), m('glock', JB_C, { o: 1, v: 0.4 }), st('mand', '..x...x...x...x.', { d: 1, r: 57, v: 0.32 }), a('bass', '0 . 2 . 0 . 2 1', { r: 40, v: 0.7 }), c('pad', { v: 0.3, r: 55 }), dr(Object.assign({ tb: '....x.......x...' }, JB_D), { v: 0.6, n: 1 }), dr({ sb: 'x.xxX.x.x.xxX.x.' }, { v: 0.55 })] },
+  { bars: 16, ch: JB_VC, p: [m('clar', JB_V), m('cel', JB_V, { o: 1, v: 0.3 }), m('glock', JB_FILL, { v: 0.55 }), a('pizz', '0 . 2 . 0 . 2 .', { r: 40, v: 0.8 }), st('mand', '....x.......x...', { d: 1, r: 57, v: 0.35 }), c('warm', { v: 0.3, r: 55 }), dr(JB_D, { v: 0.5, n: 1 }), dr({ sb: 'x.x.X.x.x.x.X.x.' }, { v: 0.45 })] },
+  { bars: 16, key: 69, ch: JB_CC, p: [m('brass', JB_C, { v: 0.8 }), m('whistle', JB_C, { o: 1, v: 0.45 }), m('glock', JB_C, { o: 1, v: 0.35 }), st('mand', '..x...x...x...x.', { d: 1, r: 57, v: 0.32 }), a('bass', '0 . 2 . 0 . 2 1', { r: 40, v: 0.7 }), c('choir', { v: 0.3, r: 57 }), dr(Object.assign({ tb: '....x.......x...', c: head(256, 'o') }, JB_D), { v: 0.6, n: 1 }), dr({ sb: 'x.xxX.x.x.xxX.x.' }, { v: 0.55 })] },
+  { bars: 2, key: 69, ch: '1 - 4 57 | 1', p: [m('whistle', '3 - 5 - 1 - 2 - | 1 - - - - - . .'), m('glock', '3 - 5 - 1 - 2 - | 1 - - - - - . .', { o: 1, v: 0.5 }), a('bass', '0 . 2 . 0 . 2 . 0 - - - - - . .', { r: 40, v: 0.7 }), c('pad', { v: 0.35, r: 57 }), dr({ sb: 'x.x.x.x.x.x.x.x.X...............' }, { v: 0.55 }), fx([[16, 'sparkle', 93, 0.7]])] },
+] };
+// ---- xmas2: Deck the Halls (Welsh "Nos Galan", 16th c.) — jolly F major; the "fa la la" bars answered by glockenspiel; last verse up to G
+const DH_L1 = "5 - - 4 3 - 2 - | 1 - 2 - 3 - 1 - | 2 3 4 2 3 - - 2 | 1 - 7, - 1 - - -";
+const DH_L3 = "2 - - 3 4 - 2 - | 3 - - 4 5 - 2 - | 3 #4 5 - 6 7 1' - | 7 - 6 - 5 - - -";
+const DH_L4 = "5 - - 4 3 - 2 - | 1 - 2 - 3 - 1 - | 6 6 6 6 5 - - 4 | 3 - 2 - 1 - - -";
+const DH = [DH_L1, DH_L1, DH_L3, DH_L4].join(' | '), DH_W = keepBars(DH, (i) => i % 4 < 2), DH_F = keepBars(DH, (i) => i % 4 >= 2); // words / fa-la-las
+const DH_C1 = '1 - 1 5 | 1 5 1 - | 57 - 1 - | 4 5 1 -', DH_C3 = '57 | 1 - 5 - | 6 5 2M7 - | 5 2M7 5 -', DH_C4 = '1 - 1 5 | 1 5 1 - | 4 - 1 - | 1 57 1 -';
+const DH_CH = [DH_C1, DH_C1, DH_C3, DH_C4].join(' | ');
+const DH_BASS = a('bass', '0 . 2 . 0 . 2 .', { r: 41, v: 0.7 }), DH_D = { f: 'x.......x.......', F: '....x.......x...' }, DH_SB = { sb: 'x.o.x.o.x.o.x.o.' };
+T.xmas2 = { key: 65, sc: 'maj', bpm: 116, s: [
+  { bars: 4, ch: '57 - 1 - | 4 5 1 -', p: [m('glock', "2 3 4 2 3 - - 2 | 1 - 7, - 1 - - - | 2' 3' 4' 2' 3' - - 2' | 1' - 7 - 1' - . ."), a('pizz', '0 . 2 . 0 . 2 .', { r: 41, v: 0.8 }), c('warm', { v: 0.3, r: 57 }), dr(DH_SB, { v: 0.5 })] },
+  { bars: 16, ch: DH_CH, p: [m('mand', DH), m('cel', DH_F, { o: 1, v: 0.4 }), DH_BASS, st('pluck', '..x...x...x...x.', { d: 1, r: 57, v: 0.3 }), c('warm', { v: 0.28, r: 57 }), dr(DH_D, { v: 0.55, n: 1 }), dr(DH_SB, { v: 0.45 })] },
+  { bars: 16, ch: DH_CH, p: [m('whistle', DH_W), m('glock', DH_F, { o: 1, v: 0.55 }), m('mand', DH_F, { v: 0.7 }), m('clar', DH, { o: -1, v: 0.3, alt: 2 }), a('bass', '0 . 1 . 2 . 1 .', { r: 41, v: 0.7 }), st('pluck', '..x...x...x...x.', { d: 1, r: 57, v: 0.3 }), c('pad', { v: 0.3, r: 57 }), dr(Object.assign({ tb: '....x.......x...' }, DH_D), { v: 0.6, n: 1 }), dr(DH_SB, { v: 0.5 })] },
+  { bars: 8, ch: DH_C3 + ' | ' + DH_C4, p: [m('cel', DH_L3 + ' | ' + DH_L4, { o: 1 }), a('harp', '0 1 2 3 2 1 2 1', { r: 57, v: 0.35 }), a('pizz', '0 . . . 2 . . .', { r: 41, v: 0.75 }), c('pad', { v: 0.35, r: 57 }), dr(DH_SB, { v: 0.3 })] },
+  { bars: 16, key: 67, ch: DH_CH, p: [m('brass', DH_W, { v: 0.85 }), m('whistle', DH_W, { o: 1, v: 0.35 }), m('whistle', DH_F, { v: 0.85 }), m('glock', DH_F, { o: 1, v: 0.5 }), m('horn', DH, { o: -1, v: 0.3 }), DH_BASS, st('mand', '..x...x...x...x.', { d: 1, r: 57, v: 0.3 }), c('choir', { v: 0.3, r: 57 }), dr(Object.assign({ tb: '....x.......x...', c: head(256, 'o') }, DH_D), { v: 0.6, n: 1 }), dr(DH_SB, { v: 0.5 })] },
+  { bars: 2, key: 67, bpm: 104, ch: '4 - 1 - | 1 57 1 -', p: [m('whistle', '6 6 6 6 5 - - 4 | 3 - 2 - 1 - - -'), m('glock', '6 6 6 6 5 - - 4 | 3 - 2 - 1 - - -', { o: 1, v: 0.5 }), m('brass', '6 6 6 6 5 - - 4 | 3 - 2 - 1 - - -', { o: -1, v: 0.45 }), a('bass', '0 . 2 . 0 . 2 . 0 . 2 . 0 - - -', { r: 41, v: 0.7 }), c('pad', { v: 0.35, r: 57 }), dr({ sb: 'x.o.x.o.x.o.x.o.x.o.x.o.X.......' }, { v: 0.5 }), fx([[24, 'sparkle', 91, 0.7]])] },
+] };
+// ---- xmas3: We Wish You a Merry Christmas (English West Country) — bouncy G major waltz, oom-pah-pah; last verse up to A
+const WW = "1 - 1 2 1 7, | 6, - 6, - 6, - | 2 - 2 3 2 1 | 7, - 5, - 5, - | 3 - 3 4 3 2 | 1 - 6, - 5, 5, | 6, - 2 - 7, - | 1 - - - 5, - | " +
+  "1 - 1 - 1 - | 7, - - - 7, - | 1 - 7, - 6, - | 5, - - - 2 - | 3 - 2 - 1 - | 5 - 5, - 5, 5, | 6, - 2 - 7, - | 1 - - - 5, -";
+const WW_K = WW.replace(/5, -$/, '6, -'); // same, but the last pick-up leads into the new key
+const WW_CH = '1 | 4 | 2M7 | 5 | 3M7 | 6 | 4 57 - | 1 | 1 | 5 | 2M7 | 5 | 1 | 5 | 4 57 - | 1';
+const WW_BASS = a('bass', '0 . . . . . 2 . . . . .', { r: 40, v: 0.75 }), WW_OOM = st('pizz', '....x...x...', { d: 1, r: 55, v: 0.42 });
+const WW_D = { f: 'x...........', F: '....x...x...' }, WW_SB = { sb: 'X.x.x.x.x.x.' };
+T.xmas3 = { key: 67, sc: 'maj', bpm: 138, bar: 12, s: [
+  { bars: 4, ch: '1 | 4 | 4 57 - | 1', p: [m('glock', "1 - 3 - 5 - | 4 - 6 - 1' - | 6, - 2 - 7, - | 1 - - - 5, -"), WW_BASS, WW_OOM, c('warm', { v: 0.3, r: 55 }), dr(WW_SB, { v: 0.45 }), fx([[0, 'sparkle', 91, 0.5]])] },
+  { bars: 16, ch: WW_CH, p: [m('cel', WW, { o: 1 }), m('pizz', WW, { v: 0.35, alt: 2 }), WW_BASS, WW_OOM, c('warm', { v: 0.3, r: 55 }), dr(WW_SB, { v: 0.4 })] },
+  { bars: 16, ch: WW_CH, p: [m('whistle', WW), m('glock', WW, { o: 1, v: 0.35 }), WW_BASS, st('mand', '....x...x...', { d: 1, r: 55, v: 0.4 }), c('pad', { v: 0.28, r: 55 }), dr(WW_D, { v: 0.6, n: 1 }), dr(WW_SB, { v: 0.5 })] },
+  { bars: 16, ch: WW_CH, p: [m('accord', WW_K, { v: 0.9 }), m('mand', WW_K, { o: 1, v: 0.35 }), a('tuba', '0 . . . . . 2 . . . . .', { r: 40, v: 0.7 }), st('accord', '....x...x...', { d: 1, r: 55, v: 0.3 }), dr(Object.assign({ tb: '........x...' }, WW_D), { v: 0.6, n: 1 }), dr(WW_SB, { v: 0.5 })] },
+  { bars: 16, key: 69, ch: WW_CH, p: [m('brass', WW, { v: 0.85 }), m('whistle', WW, { o: 1, v: 0.45 }), m('glock', WW, { o: 1, v: 0.3 }), WW_BASS, st('mand', '....x...x...', { d: 1, r: 55, v: 0.38 }), c('choir', { v: 0.28, r: 57 }), dr(Object.assign({ tb: '........x...', c: head(192, 'o') }, WW_D), { v: 0.6, n: 1 }), dr(WW_SB, { v: 0.5 })] },
+  { bars: 2, key: 69, ch: '1 | 1', p: [m('whistle', "1 - - - 5 - | 1' - - - . ."), m('glock', "1 - - - 5 - | 1' - - - . .", { o: 1, v: 0.5 }), a('bass', '0 . . . . . 0 - - - . .', { r: 40, v: 0.75 }), c('pad', { v: 0.35, r: 57 }), dr({ sb: 'X.x.x.x.x.x.X...........' }, { v: 0.5 }), fx([[12, 'sparkle', 93, 0.7]])] },
+] };
+// ---- xmas4: O Christmas Tree (O Tannenbaum; folk tune, words E. Anschuetz 1824) — warm Eb major 3/4; celesta, then horn, then up to F
+const OT_L1 = "1 - - 1 1 - - - 2 - - - | 3 - - 3 3 - - - - - 3 - | 2 - 3 - 4 - - - 7, - - - | 2 - - - 1 - - - 5, - - -";
+const OT_L2 = OT_L1.replace(/5, - - -$/, '5 - - -'); // pick-up an octave up into the middle strain
+const OT_MID = "5 - 3 - 6 - - - - - 5 - | 5 - 4 - 4 - - - - - 4 - | 4 - 2 - 5 - - - - - 4 - | 4 - 3 - 3 - - - 5, - - -";
+const OT = [OT_L1, OT_L2, OT_MID, OT_L1].join(' | '), OT_FIN = [OT_L1, OT_L2, OT_MID, OT_L1.replace(/5, - - -$/, '- - - -')].join(' | ');
+const OT_CA = '1 - 2 | 1 - 6 | 2 57 - | 57 1 -', OT_CH = [OT_CA, OT_CA, '1 4 - | 57 | 2 57 - | 57 1 -', OT_CA].join(' | ');
+const OT_HARP = a('harp', '0 1 2 3 2 1', { r: 55, v: 0.35 }), OT_BASS = a('bass', '0 - - - 2 -', { r: 39, v: 0.5 });
+T.xmas4 = { key: 63, sc: 'maj', bpm: 88, bar: 12, s: [
+  { bars: 4, ch: '1 | 4 | 2 57 - | 57 1 -', p: [m('cel', "1' - - - 5 - - - 3 - - - | 1' - - - 6 - - - 4 - - - | 2 - 3 - 4 - - - 7, - - - | 2 - - - 1 - - - 5, - - -", { d: 1, o: 1 }), OT_HARP, OT_BASS, c('warm', { v: 0.4, r: 55 }), fx([[0, 'chimes', 87, 0.5]])] },
+  { bars: 16, ch: OT_CH, p: [m('cel', OT, { d: 1, o: 1 }), m('flute', OT, { d: 1, v: 0.3, alt: 2 }), OT_HARP, OT_BASS, c('warm', { v: 0.4, r: 55 })] },
+  { bars: 16, ch: OT_CH, p: [m('horn', OT, { d: 1 }), m('fiddle', OT, { d: 1, o: 1, v: 0.3, alt: 2 }), m('glock', OT, { d: 1, o: 1, v: 0.22 }), a('bass', '0 . . . . .', { r: 39, v: 0.6 }), st('pizz', '....x...x...', { d: 1, r: 55, v: 0.4 }), c('pad', { v: 0.4, r: 55 }), dr({ f: 'x...........' }, { v: 0.45, n: 1 }), dr({ sb: '....x...x...' }, { v: 0.35 })] },
+  { bars: 16, key: 65, ch: OT_CH, p: [m('flute', OT_FIN, { d: 1, o: 1 }), m('glock', OT_FIN, { d: 1, o: 2, v: 0.22 }), m('cello', OT_FIN, { d: 1, o: -1, v: 0.35 }), OT_HARP, OT_BASS, c('choir', { v: 0.3, r: 57 }), c('warm', { v: 0.3, r: 53 }), dr({ sb: 'x...x...x...' }, { v: 0.3, n: 1 })] },
+  { bars: 2, key: 65, ch: '1 | 1', p: [m('cel', "5' - - - 3' - - - 1' - - - | 1' - - - - - - - . . . .", { d: 1 }), a('bass', '0 - - - - - 0 - - - . .', { r: 41, v: 0.5 }), c('pad', { v: 0.4, r: 57 }), fx([[0, 'sparkle', 89, 0.5], [12, 'chimes', 89, 0.5]])] },
+] };
+// ---- xmas5: Silent Night (F. X. Gruber, 1818) — soft Bb major 3/4 lullaby; celesta / music box over harp, then flute with a quiet choir
+const SN = "5 - - 6 5 - | 3 - - - - - | 5 - - 6 5 - | 3 - - - - - | 2' - - - 2' - | 7 - - - - - | 1' - - - 1' - | 5 - - - - - | " +
+  "6 - - - 6 - | 1' - - 7 6 - | 5 - - 6 5 - | 3 - - - - - | 6 - - - 6 - | 1' - - 7 6 - | 5 - - 6 5 - | 3 - - - - - | " +
+  "2' - - - 2' - | 4' - - 2' 7 - | 1' - - - - - | 3' - - - - - | 1' - - 5 3 - | 5 - - 4 2 - | 1 - - - - - | 1 - - - . .";
+const SN_CH = '1 | 1 | 1 | 1 | 5 | 5 | 1 | 1 | 4 | 4 | 1 | 1 | 4 | 4 | 1 | 1 | 5 | 57 | 1 | 1 | 1 | 57 | 1 | 1';
+const SN_HARP = a('harp', '0 2 3 4 3 2', { r: 46, v: 0.35 }), SN_BASS = a('bass', '0 - - - - -', { r: 34, v: 0.45 });
+T.xmas5 = { key: 58, sc: 'maj', bpm: 66, bar: 12, s: [
+  { bars: 4, ch: '1 | 4 | 1 | 57', p: [m('cel', "5' - 3' - 1' - | 6' - 4' - 1' - | 5' - 3' - 1' - | 4' - 2' - 7 -", { v: 0.8 }), SN_HARP, SN_BASS, c('warm', { v: 0.42, r: 53 }), fx([[0, 'chimes', 86, 0.45]])] },
+  { bars: 24, ch: SN_CH, p: [m('cel', SN, { o: 1 }), SN_HARP, SN_BASS, c('warm', { v: 0.42, r: 53 }), fx([[180, 'sparkle', 86, 0.4]])] },
+  { bars: 24, ch: SN_CH, p: [m('flute', SN, { o: 1, v: 0.75 }), m('mbox', SN, { o: 2, v: 0.25 }), SN_HARP, SN_BASS, c('choir', { v: 0.26, r: 53 }), c('pad', { v: 0.22, r: 53 })] },
+  { bars: 2, ch: '1 | 1', p: [m('cel', '5 - - - 3 - | 1 - - - - -', { o: 1 }), a('bass', '0 - - - - - 0 - - - . .', { r: 34, v: 0.45 }), c('warm', { v: 0.42, r: 53 }), fx([[0, 'chimes', 86, 0.5]])] },
+] };
 // ------------------------------------------------------------------ cutscenes (one section per slide)
 const HD = { k: 'x.......x.......', s: 'x.oox.oox.ooxxoo', ti: 'x.....x.x.......' };
 // soft looping vamp on the main theme, played after the last slide until the game moves on
@@ -761,7 +850,7 @@ const CS = {
   ] },
 };
 // per-track loudness trim (measured offline so every track sits at a similar level)
-const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11, castle: 1.08, grove: 1.04, city: 0.95, citynight: 0.91, home: 0.86, town: 1.4, inn: 1.26, abyss: 1.59, skyisles: 0.91, magma: 0.83, titan: 0.99 };
+const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11, castle: 1.08, grove: 1.04, city: 0.95, citynight: 0.91, home: 0.86, town: 1.4, inn: 1.26, abyss: 1.59, skyisles: 0.91, magma: 0.83, titan: 0.99, xmas1: 0.99, xmas2: 1.06, xmas3: 1.05, xmas4: 1.0, xmas5: 1.15 };
 
 // ------------------------------------------------------------------ engine
 function mkBus(g) {
@@ -837,9 +926,20 @@ function setSection(d, pos, t) {
   d.pos = pos; d.sec = compile(d.def, d.seq[pos]); d.step = 0; d.next = t; d.t0 = t; d.cnt[pos] = (d.cnt[pos] || 0) + 1;
   if (d.cs && pos < d.n && Music.onSection) { const i = pos, dl = (t - ctx.currentTime) * 1000; setTimeout(() => { try { if (cur === d && d.pos === i && Music.onSection) Music.onSection(i); } catch (e) { /* user callback */ } }, Math.max(0, dl)); }
 }
+// ---- playlists: virtual tracks that rotate through real ones. Each track plays through def.passes times (default once), its last
+// chord rings out and the next one starts PL_GAP s later. At night (setNight) the night list is used (more Silent Night / O Tannenbaum).
+const PL = { xmas: { day: ['xmas1', 'xmas2', 'xmas3', 'xmas4', 'xmas5'], night: ['xmas5', 'xmas4', 'xmas1', 'xmas5', 'xmas3', 'xmas4', 'xmas2'] } };
+PL.xmasnight = { day: PL.xmas.night, night: PL.xmas.night };
+const PLN = {}, PL_GAP = 1.1;
+function plPick(name, last) {
+  const P = PL[name], list = night ? P.night : P.day; let k = PLN[name] || 0, id = list[k % list.length];
+  if (id === last) { k++; id = list[k % list.length]; }
+  PLN[name] = k + 1; return id;
+}
 function phaseOf(v) { return v < 0.34 ? 0 : v < 0.67 ? 1 : 2; }
 function nextSection(d) {
-  let pos = d.pos + 1; if (pos >= d.seq.length) pos = d.loop;
+  let pos = d.pos + 1;
+  if (pos >= d.seq.length) { pos = d.loop; if (d.pl && ++d.pass >= (d.def.passes || 1)) { d.hold = 1; return; } } // playlist: hand over
   if (!d.cs && inten != null && d.seq.some((s) => s.ph != null)) { const ph = phaseOf(inten); for (let k = 0; k < d.seq.length; k++) { const q = (d.pos + 1 + k) % d.seq.length; if (d.seq[q].ph === ph) { pos = q; break; } } }
   setSection(d, pos, d.next);
 }
@@ -851,11 +951,12 @@ function tick() {
       const d = decks[i];
       if (d.die != null && now >= d.die) { decks.splice(i, 1); if (!decks.length) stopTimer(); continue; }
       let guard = 0;
-      while (d.next < now + look && guard++ < 600) {
+      while (!d.hold && d.next < now + look && guard++ < 600) {
         if (d.next >= now - 0.03) schedStep(d, Math.max(d.next, now)); // late steps are dropped: the grid stays locked to the audio clock
         d.next += d.sec._sd * d.ts; d.step++;
         if (d.step >= d.sec._total) nextSection(d);
       }
+      if (d.hold === 1) { d.hold = 2; if (cur === d && d.die == null) plAdvance(d, Math.max(d.next, now + 0.05) + PL_GAP); }
     }
   } catch (e) { /* never let the scheduler die */ }
 }
@@ -863,18 +964,28 @@ function startTimer() { if (!timer && !Music._manual && typeof setInterval !== '
 function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
 function applyNight() {
   if (!ctx) return; const d = cur, z = !!(night && d && /^zone[0-8]$/.test(d.id)); // zone9 (caves) has no day or night
-  if (d) { d.night = z; d.ts = z ? 1 / 0.9 : 1; }
-  M.night.frequency.setTargetAtTime(z ? 1500 : 20000, ctx.currentTime, 0.5);
+  const x = !!(night && d && /^xmas[1-4]$/.test(d.id)); // carols at night: a touch slower and softer, no drums (Silent Night is already a lullaby)
+  if (d) { d.night = z || x; d.ts = z ? 1 / 0.9 : x ? 1 / 0.94 : 1; }
+  M.night.frequency.setTargetAtTime(z ? 1500 : x ? 4500 : 20000, ctx.currentTime, 0.5);
 }
-function begin(def, id, fade, pos) {
+function mkDeck(def, id, pos, t, pl) {
+  const d = { def, id, cs: !!def.cs, bus: mkBus(TRIM[id] || 1), cnt: {}, ts: 1, pos: 0, n: def.s.length, pl: pl || null, pass: 0 };
+  d.seq = def.cs ? def.s.concat(def.after ? [def.after] : []) : def.s; d.loop = def.cs ? (def.after ? d.n : d.n - 1) : def.loop || 0;
+  cur = d; decks.push(d);
+  setSection(d, clamp(pos || 0, 0, d.seq.length - 1), t);
+  return d;
+}
+function begin(def, id, fade, pos, pl) {
   const now = ctx.currentTime, old = cur;
   if (old) { old.die = now + fade + 0.05; fadeBus(old.bus, now, fade); }
   for (const x of decks) if (x !== old && x.die == null) { x.die = now; muteBus(x.bus); }
-  const d = { def, id, cs: !!def.cs, bus: mkBus(TRIM[id] || 1), cnt: {}, ts: 1, pos: 0, n: def.s.length };
-  d.seq = def.cs ? def.s.concat(def.after ? [def.after] : []) : def.s; d.loop = def.cs ? (def.after ? d.n : d.n - 1) : def.loop || 0;
-  cur = d; decks.push(d);
-  setSection(d, clamp(pos || 0, 0, d.seq.length - 1), now + (old ? Math.min(0.45, fade * 0.3) : 0.06));
+  mkDeck(def, id, pos, now + (old ? Math.min(0.45, fade * 0.3) : 0.06), pl);
   applyNight(); startTimer(); tick();
+}
+// playlist hand-over: deck d has stopped scheduling (its last notes ring out); the next track starts at time t
+function plAdvance(d, t) {
+  const now = ctx.currentTime; d.hold = 2; d.die = Math.max(t, now) + 5; dropBus(d.bus, d.die - now);
+  const id = plPick(d.pl, d.id); mkDeck(T[id], id, 0, t, d.pl); applyNight();
 }
 // transition figure played while waiting for the beat on which a cue lands
 function fill(sec, t0, t1) {
@@ -952,12 +1063,14 @@ export const Music = {
   play(id, opts) {
     try {
       opts = opts || {};
-      if (!T[id]) { if (/^zone\d+$/.test(id)) id = 'zone0'; else if (/^boss\d+$/.test(id)) id = 'boss1'; else return; }
+      const pl = Object.prototype.hasOwnProperty.call(PL, id) ? id : null;
+      if (!T[id] && !pl) { if (/^zone\d+$/.test(id)) id = 'zone0'; else if (/^boss\d+$/.test(id)) id = 'boss1'; else return; }
       if (opts.night != null) night = !!opts.night;
       if (want && !want.cs && want.id === id && !opts.restart) { if (opts.intensity !== undefined) this.setIntensity(opts.intensity); if (ctx && on) applyNight(); return; }
       inten = opts.intensity == null ? null : clamp(+opts.intensity || 0, 0, 1); // intensity never leaks from one track to the next
       want = { id, cs: false, opts }; if (!ctx || !on) return;
-      begin(T[id], id, opts.fade == null ? 1.2 : Math.max(0.02, +opts.fade), 0);
+      const fade = opts.fade == null ? 1.2 : Math.max(0.02, +opts.fade);
+      if (pl) { const tid = plPick(pl, cur && cur.pl === pl ? cur.id : null); begin(T[tid], tid, fade, 0, pl); } else begin(T[id], id, fade, 0);
     } catch (e) { /* ignore */ }
   },
   stop(fade) {
@@ -1004,8 +1117,16 @@ export const Music = {
       const pos = d.seq.findIndex((s) => s.ph === ph); if (pos >= 0) jump(d, pos, 'bar');
     } catch (e) { /* ignore */ }
   },
-  has(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(T, id); }, // looping track exists (play(id) would not fall back)
+  has(id) { return typeof id === 'string' && (Object.prototype.hasOwnProperty.call(T, id) || Object.prototype.hasOwnProperty.call(PL, id)); }, // looping track or playlist exists (play(id) would not fall back)
   get current() { return want ? want.id : null; },
+  get track() { return cur ? cur.id : null; }, // the real track sounding (differs from current while a playlist such as 'xmas' plays)
+  playlist(name) { return Object.prototype.hasOwnProperty.call(PL, name) ? (night ? PL[name].night : PL[name].day).slice() : null; }, // rotation order (day / night)
+  skip(fade) { // playlist only: fade the current track and move on to the next one
+    try {
+      const d = cur; if (!ctx || !on || !d || !d.pl || d.hold) return; const now = ctx.currentTime; fade = fade == null ? 1.2 : Math.max(0.05, +fade);
+      d.hold = 2; fadeBus(d.bus, now, fade); plAdvance(d, now + Math.min(0.6, fade * 0.5)); tick();
+    } catch (e) { /* ignore */ }
+  },
   get section() { try { const d = cur; if (!d || !d.cs) return want && want.cs ? want.sec : -1; return ctx.currentTime < d.t0 ? d.prev : Math.min(d.pos, d.n - 1); } catch (e) { return -1; } },
   // --- test hooks (not part of the game contract)
   _manual: false, _tap: null,
