@@ -173,6 +173,27 @@ const quest = applyHints(D.buildQuest(), world); // every step gets .hint, .wher
 let stuckLvl = 0; // 0, or 1..2 once the hero has spent a long time on the current step (see updateGuide)
 const net = new Net(), account = new Account(), voice = new Voice(net);
 let resetting = false, cloudT = 0, authInfo = null;
+// a newer version of the game went live while this page was open: offer a one-tap update (saves first), so
+// nobody has to be logged out; on the title screen it just reloads
+const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev';
+let updAsked = false;
+async function checkUpdate() {
+  if (BUILD === 'dev' || updAsked || document.hidden || resetting) return;
+  try {
+    const r = await fetch('index.html?u=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const m = (await r.text()).match(/js\/main\.js\?v=([\w.-]+)/);
+    if (!m || m[1] === BUILD) return;
+    updAsked = true;
+    if (mode === 'title' || mode === 'boot') { location.reload(); return; }
+    const b = document.createElement('button'); b.id = 'updBtn'; b.innerHTML = '<b>Update ready!</b> Tap to save and update';
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.disabled = true; b.textContent = 'Saving…';
+      try { if (mode === 'play') saveGame(true); net.stop(); voice.stop(); } catch (_) {}
+      account.flush().catch(() => {}).finally(() => location.reload()); });
+    document.body.appendChild(b);
+  } catch (_) {}
+}
+setInterval(checkUpdate, 180000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkUpdate, 1500); });
 // pids are compared as strings everywhere
 const mateIds = () => new Set(net.party && Array.isArray(net.party.members) ? net.party.members.map(String) : []);
 const isMatePid = (pid) => pid != null && String(pid) !== String(net.id) && mateIds().has(String(pid));
