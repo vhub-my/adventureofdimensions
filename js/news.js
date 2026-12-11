@@ -3,6 +3,14 @@
 
 export const CHANGELOG = [
   {
+    v: '2.6', date: '11 Dec 2026', title: 'Clearer boss fights',
+    items: [
+      'In a boss fight the camera now steps back and looks down at the whole boss, so even the tallest boss fits on screen and you can see its big moves coming.',
+      'Hits on a boss add up into one number beside it instead of piling up on its face. Critical hits still pop big.',
+      'Bosses glow softly when hit instead of flashing white, so you can always see what they are doing.',
+    ],
+  },
+  {
     v: '2.5', date: '11 Dec 2026', title: 'More heroes, new boss looks',
     items: [
       'One account, many heroes! After you log in, pick which of your characters to play, and see each one\'s level, journal stickers and coins. Tap + New character to start another adventure with a hero you have not played yet.',
