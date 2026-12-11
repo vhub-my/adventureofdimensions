@@ -3,8 +3,10 @@
 
 export const CHANGELOG = [
   {
-    v: '2.5', date: '11 Dec 2026', title: 'Arena bosses get their own looks',
+    v: '2.5', date: '11 Dec 2026', title: 'More heroes, new boss looks',
     items: [
+      'One account, many heroes! After you log in, pick which of your characters to play, and see each one\'s level, journal stickers and coins. Tap + New character to start another adventure with a hero you have not played yet.',
+      'Change character any time from Menu > Account. Every character keeps its own progress.',
       '23 Battle Arena bosses now have their own bodies instead of borrowed ones: a longneck as tall as a tower, a reef kaiju, a brain in a jar, a haunted carousel, a jack-in-the-box boxer, the Thousand-Form Titan and more.',
       'New boss moves: some fly up and crash down on a marked spot, big tails swing at heroes hiding behind, and look-alike copies pop up (the real one wears the glowing boss ring).',
       'Laser Grid: red lines cross the stage twice. Stand in a gap between the lines.',
