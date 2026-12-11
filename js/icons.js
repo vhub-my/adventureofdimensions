@@ -246,3 +246,29 @@ export function iconUrl(svgStr) {
   if (!u) { u = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}")`; urlCache.set(svgStr, u); }
   return u;
 }
+
+// ------------------------------------------------------------------ social / account / map icons (chat, party, voice…)
+const mic = (fill) => p('M17 8A7 7 0 0 1 31 8V22A7 7 0 0 1 17 22Z', fill) + hl('M20 9A4 4 0 0 1 24 5V12H20Z', 'rgba(255,255,255,.6)') + stick('M11 20Q11 33 24 33Q37 33 37 20', C.steel, 2.6) + line(24, 34, 24, 41, C.steel, 2.6) + line(16, 43, 32, 43, C.steel, 2.6);
+const speaker = (fill) => p('M5 18H13L24 8V40L13 30H5Z', fill) + hl('M8 20H13V23H8Z', 'rgba(255,255,255,.5)');
+const slashX = stick('M7 41L41 7', C.red, 3.6);
+const person = (x, y, s, shirt) => g(`translate(${x} ${y}) scale(${s})`, c(0, -9, 6.5, '#ffd7a8') + p('M-11 12Q-11 0 0 0Q11 0 11 12Z', shirt));
+const glass = (x, y) => c(x, y, 13, '#cfe8ff') + hl(`M${x - 9} ${y - 2}A9 9 0 0 1 ${x - 2} ${y - 9}L${x - 1} ${y - 6}A6 6 0 0 0 ${x - 6} ${y - 1}Z`, 'rgba(255,255,255,.8)') + line(x + 9, y + 9, x + 19, y + 19, C.wood, 4.4);
+export const UI_ICONS = {
+  chat: wrap(p('M4 9Q4 5 8 5H32Q36 5 36 9V24Q36 28 32 28H17L9 35L10 28H8Q4 28 4 24Z', C.white) + p('M24 32H32L40 40L39 32H40Q44 32 44 28V17Q44 13 40 13H39', '#9fe0ff') + dot(12, 16.5, 2.6, O) + dot(20, 16.5, 2.6, O) + dot(28, 16.5, 2.6, O)),
+  party: wrap(person(13, 24, 0.8, C.blue) + person(35, 24, 0.8, C.green) + person(24, 30, 1, C.gold)),
+  crown: wrap(p('M5 37L8 13L17 24L24 8L31 24L40 13L43 37Z', C.gold) + p('M5 37H43V43H5Z', C.goldD) + dot(24, 31, 3, C.red) + dot(14, 32, 2.2, C.water) + dot(34, 32, 2.2, C.green) + hl('M9 33L11 19L14 23L13 33Z', 'rgba(255,255,255,.6)')),
+  micOn: wrap(mic(C.green) + `<path d="M6 12Q3 17 6 22M42 12Q45 17 42 22" stroke="${C.green}" stroke-width="2.6"/>`),
+  micOff: wrap(mic(C.stone) + slashX),
+  micMuted: wrap(mic(C.red) + slashX),
+  invite: wrap(person(19, 26, 1.05, C.blue) + c(36, 34, 9, C.green) + p('M36 29V39M31 34H41', 'none', ` stroke="${C.white}" stroke-width="3.4"`)),
+  mute: wrap(speaker(C.stone) + stick('M30 17L42 31M42 17L30 31', C.red, 3)),
+  sound: wrap(speaker(C.steel) + `<path d="M30 17Q34 24 30 31M35 12Q42 24 35 36" stroke="${C.green}" stroke-width="3"/>`),
+  account: wrap(c(24, 24, 20, C.blue) + c(24, 19, 7.5, '#ffd7a8') + p('M11 38Q13 28 24 28Q35 28 37 38Q31 44 24 44Q17 44 11 38Z', C.gold, ' stroke-width="2.2"')),
+  logout: wrap(p('M6 6H28V16H24V10H10V38H24V32H28V42H6Z', C.wood) + p('M22 20H34V13L45 24L34 35V28H22Z', C.gold)),
+  zoomIn: wrap(glass(20, 20) + p('M20 14V26M14 20H26', 'none', ' stroke-width="3.2"')),
+  zoomOut: wrap(glass(20, 20) + p('M14 20H26', 'none', ' stroke-width="3.2"')),
+  center: wrap(c(24, 24, 15, 'none', ` stroke="${C.white}" stroke-width="3"`) + c(24, 24, 15, 'none', ' stroke-width="1.2"') + p('M24 2V12M24 36V46M2 24H12M36 24H46', 'none', ' stroke-width="3"') + p('M24 15L31 31L24 27L17 31Z', C.gold)),
+  eye: wrap(p('M3 24Q24 4 45 24Q24 44 3 24Z', C.white) + c(24, 24, 8, C.water) + dot(24, 24, 3.4, O) + dot(26.5, 21.5, 1.6, C.white)),
+  eyeOff: wrap(p('M3 24Q24 4 45 24Q24 44 3 24Z', C.stone) + c(24, 24, 8, C.stoneD) + slashX),
+  send: wrap(p('M4 22L44 5L33 44L23 29Z', C.water) + p('M23 29L44 5L18 25Z', C.waterL, ' stroke-width="2"')),
+};

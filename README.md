@@ -8,7 +8,7 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
 - Solo or co-op for up to 4 players (host a party, share the 4-letter code). Solo play opens with
   the twins' bedroom story; a party gets its own opening.
 - Eight heroes (four boys, four girls), each with a weapon line, three skills and an ultimate.
-  Every hero starts with one skill; the rest unlock along the story and rank up with skill points (SP).
+  Trainer Hale teaches each hero their first skill and lets them try it on practice monsters in the training yard; the rest unlock along the story and rank up with skill points (SP).
 - Valley City: a walled, safe city (no monsters, no digging) with four gates and bridges over a
   moat, and a tall castle with a Great Hall, kitchen, library, royal chambers and a Throne Room.
   King Aldric, Queen Maren and their court give the story of the kidnapped Princess Elara and a

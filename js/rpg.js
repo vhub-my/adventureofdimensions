@@ -16,7 +16,7 @@ export function newState(hero) {
   const P = {
     hero, level: 1, xp: 0, sp: 0, coins: 0,
     elems: [HEROES[hero].elem], elem: HEROES[hero].elem, trials: [], mastery: { earth: 0, fire: 0, water: 0, wind: 0 },
-    skills: [1, 0, 0, 0],                 // rank per slot, 0 = not learned yet (every hero starts knowing skill 1)
+    skills: [0, 0, 0, 0],                 // rank per slot, 0 = not learned yet (Trainer Hale teaches the first)
     passives: { vit: 0, pow: 0, focus: 0, haste: 0, attune: 0 },
     equip: { weapon: { id: `w_${hero}_0`, enh: 0 }, armor: null, accessory: null },
     bag: new Array(BAG_SIZE).fill(null), stash: new Array(STASH_SIZE).fill(null),
@@ -45,7 +45,7 @@ export function fixState(P) {
   const d = newState(P.hero);
   for (const k in d) if (P[k] === undefined || P[k] === null && k !== 'mount' && k !== 'bounty') P[k] = d[k];
   for (const k of ['mastery', 'passives', 'counts', 'party']) P[k] = { ...d[k], ...P[k] };
-  P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK)); if (!P.skills[0]) P.skills[0] = 1;
+  P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK));
   P.equip = { weapon: null, armor: null, accessory: null, ...P.equip };
   for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
   if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };

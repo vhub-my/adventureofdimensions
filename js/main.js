@@ -129,14 +129,16 @@ const dayKey = () => Math.floor((Date.now() / 1000 + dayOffset) / DAY_LEN);
 function saveGame() {
   if (mode !== 'play') return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 4, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
+    qv: 5, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), t: Date.now() };
   for (const k of R.PERSIST) s[k] = P[k];
   store.set(SAVE_KEY, JSON.stringify(s));
 }
 function loadSave() { try { const s = JSON.parse(store.get(SAVE_KEY)); return s && s.v === 2 && HEROES[s.hero] ? s : null; } catch (e) { return null; } }
 // saves from before v4: two story steps were added after King Gloop (the King, the Companion), and skills unlock earlier
 function migrateSave(s) {
-  if (!s.qv) { const gi = quest.findIndex((q) => q.type === 'boss' && q.zone === 0); if (P.step > gi + 1) P.step += 2; }
+  if (!s.qv) { const gi = quest.findIndex((q) => q.type === 'boss' && q.zone === 0) - 1; if (P.step > gi + 1) P.step += 2; }
+  // v5: Trainer Hale's practice fight was added right after his lesson
+  if ((s.qv || 0) < 5) { const ti = quest.findIndex((q) => q.id === 'trainer'); if (P.step > ti) P.step += 1; }
   for (let i = 0; i < Math.min(P.step, quest.length); i++) { const q = quest[i]; if (q.unlock !== undefined) R.unlockSkill(P, q.unlock); }
   // old digging inside what is now the walled city would cut holes in the walls: drop it (chunk key = cx * 4096 + cz)
   if (s.edits && world.inCity) for (const k in s.edits) { const cx = Math.floor(+k / 4096), cz = +k - cx * 4096, a = s.edits[k], keep = []; for (let i = 0; i < a.length; i += 2) { if (!inCity(cx * 16 + (a[i] & 15), cz * 16 + ((a[i] >> 4) & 15))) keep.push(a[i], a[i + 1]); } s.edits[k] = keep; }
@@ -951,7 +953,7 @@ const isWeak = (e, m) => !!(ELEMENTS[e] && ELEMENTS[e].beats === m.elem);
 function damageMob(m, d, kx, kz, e, skill, pid, brk) {
   if (m.hp <= 0) return;
   if (brk && m.shieldT > 0) { m.shieldT = 0; fx.mobFx('shieldBreak', { pos: [m.pos.x, m.pos.y + m.h * 0.6, m.pos.z] }); }
-  m.hp -= d; m.aggro = true; m.flash = 0.15; if (m.stealth) m.stealth = 0;
+  m.hp -= d; m.aggro = true; m.flash = 0.15; if (m.stealth) m.stealth = 0; if (skill) m.skillHit = true;
   let kb = m.big || m.still ? 0 : 6;
   if (e && e !== m.elem) {
     if (e === 'fire') { m.burnT = 3.2; m.burnD = Math.max(m.burnD, d * 0.1); }
@@ -995,6 +997,7 @@ function checkSplit(m) {
 }
 function killMob(m) {
   fx.burst(_b.set(m.pos.x, m.pos.y + m.h / 2, m.pos.z), m.def.color, m.big ? 40 : 14, m.big ? 8 : 5);
+  if (m.practice) { removeMob(m); practiceKill(m); return; }
   const ev = { t: 'kill', z: m.zone, k: m.code, x: r2(m.pos.x), y: r2(m.pos.y), zz: r2(m.pos.z), xp: m.xp, c: m.coins, ch: m.child ? 1 : 0 };
   if (m.def.death === 'explode') hazard({ s: 'c', x: m.pos.x, y: m.pos.y, z: m.pos.z, r: 2.8 * m.sc, w: 0.9, d: m.dmg * 1.4, e: m.elem, fs: 'fuse', ff: 'explode', c: m.def.accent || m.def.color });
   if (m.def.death === 'split' && !m.child) for (let i = 0; i < 2; i++) {
@@ -1995,7 +1998,14 @@ function talk(n) {
   else if (/^inn\d+$/.test(k)) openTownInn(+k.slice(3), n.name);
   else if (k.startsWith('merchant')) openUI('shop', { zone: +k.slice(8), npc: n.name });
   else if (k === 'stable') say(n.name, P.mount ? [`Your mount comes when you ${isTouch ? 'tap MOUNT' : 'press H'}.`, 'Faster beasts are sold far away: a frostwolf in the Frost camp, a drake in the Lava outpost.'] : ['A hero on foot is a tired hero. You will find a strider in the Dimension of Sand — or bring me hides and I will lend you one.']);
-  else if (k === 'trainer') say(n.name, ['Water beats Fire. Fire beats Wind. Wind beats Earth. Earth beats Water.', P.trials.length >= 4 ? 'You have Awakened. Now sharpen your skills.' : `You have passed ${P.trials.length} of the four temple trials.`, 'Spend your skill points wisely.'], () => openUI('skills'));
+  else if (k === 'trainer') {
+    if (s && s.type === 'practice') { say(n.name, ['Go on — my practice monsters are waiting in the yard!', isTouch ? 'Tap your skill button at the bottom of the screen to use your skill.' : 'Press 1 to use your skill.'], startPractice); return; }
+    openMenu(n.name, [
+      { label: 'Practice fight', desc: 'Three practice monsters appear in the yard. They hit softly and give no loot: perfect for trying your skills.', btn: 'Fight!', fn: () => { closeModal(); startPractice(); } },
+      { label: 'Skills', desc: 'Look at your skills and spend skill points.', btn: 'Open', fn: () => openUI('skills') },
+      { label: 'Element advice', btn: 'Listen', fn: () => { closeModal(); say(n.name, ['Water beats Fire. Fire beats Wind. Wind beats Earth. Earth beats Water.', P.trials.length >= 4 ? 'You have Awakened. Now sharpen your skills.' : `You have passed ${P.trials.length} of the four temple trials.`, 'Spend your skill points wisely.']); } },
+    ], 'Trainer Hale runs the training yard.');
+  }
   else if (VILLAGERS[k]) say(n.name, VILLAGERS[k]);
   else if (CHAMP_LINES[k]) say(n.name, CHAMP_LINES[k]);
   else if (k.startsWith('scout')) {
@@ -2095,6 +2105,7 @@ function questTarget() {
   const s = quest[P.step]; if (!s) return null;
   if (s.type === 'talk') { const n = npcs.find((x) => x.key === s.npc); return n ? [n.pos.x, n.pos.z] : null; }
   if (s.type === 'kill') return s.zone === 0 ? null : ZONES[s.zone].camp;
+  if (s.type === 'practice') { const c = yardCenter(); return c ? [c[0], c[2]] : null; }
   if (s.type === 'trial') { const t = world.temples && world.temples[s.elem]; return t ? [t.x, t.z] : null; }
   if (s.type === 'boss' || s.type === 'jewel') { const a = arenaOf(s.zone ?? 8); return a ? [a.x, a.z] : null; }
   if (s.type === 'mini') { const l = lairList(s.zone)[s.i || 0]; return l ? [l.x, l.z] : null; }
@@ -2298,7 +2309,7 @@ function updateHud() {
     setHtml('debuffs', l.map(([k, n, t]) => `<i class="buff d-${k}">${n} ${Math.ceil(t)}s</i>`).join('')); }
   setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
   const s = quest[P.step];
-  setText('questText', s ? s.text + (s.type === 'kill' ? ` (${P.kc}/${s.n})` : '') : 'The dimensions are whole again. Explore freely!');
+  setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' ? ` (${P.kc}/${s.n})` : '') : 'The dimensions are whole again. Explore freely!');
   let sub = '';
   if (P.bounty) sub = `Bounty: ${P.bounty.name.replace(/ \(.*/, '')} (${P.bounty.n}/${P.bounty.need})` + (P.bounty.n >= P.bounty.need ? ' — claim at a board' : '');
   else {
@@ -2534,7 +2545,7 @@ function frame(now) {
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
-  fogReveal(dt); updatePet(dt); updateTraining(dt); updateLoot(dt); updatePlates(dt);
+  fogReveal(dt); updatePet(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) { net.on = false; toast('Lost connection to the party — continuing solo', '#ffb0a0'); show('roomTag', false); for (const o of others.values()) { if (o.model) scene.remove(o.model); if (o.mount) scene.remove(o.mount); } others.clear(); for (const m of mobs.slice()) if (!m.mine) removeMob(m); }
@@ -2837,6 +2848,55 @@ function updatePet(dt) {
   if (P.down || modal) return;
   for (let i = ab.length - 1; i >= 0; i--) { const a = ab[i]; if (petAbilityReady(a, tgt, inCombat)) { petUse(a, tgt); break; } }
 }
+// ------------------------------------------------------------ Trainer Hale's practice monsters (training yard)
+let practice = null;
+function yardCenter() { const t = world.npcSpots && world.npcSpots.trainer; return t ? [t[0] - 3, t[1], t[2] - 5] : null; }
+function startPractice() {
+  const c = yardCenter(); if (!c || mode !== 'play' || P.down) return;
+  if (practice) { toast('The practice monsters are already in the yard!', '#9fe0ff'); return; }
+  if (UI.isOpen()) UI.close();
+  practice = { n: 0, spawned: 0 };
+  const total = practiceTotal();
+  for (let i = 0; i < Math.min(3, total); i++) later(0.5 + i * 0.7, practiceSpawn);
+  banner('Practice fight!', !P.skills.some((r) => r > 0) ? 'Use ATTACK to fight' : isTouch ? 'Tap a skill button to use your skill' : 'Press 1 to use your skill'); stinger('quest');
+}
+// in the story step the trainer keeps sending monsters until enough were beaten with a skill
+function practiceTotal() { const s = quest[P.step]; return s && s.type === 'practice' ? 99 : 3; }
+function practiceSpawn() {
+  if (!practice) return;
+  const c = yardCenter(), a = rand(Math.PI * 2), r = rand(2.5, 5.5), x = c[0] + Math.sin(a) * r, z = c[2] + Math.cos(a) * r;
+  const m = makeMob(0, practice.spawned % 3, x, groundAt(x, c[1] + 4, z), z, true, net.id + ':p' + (++mobSeq), null, { lvl: Math.max(1, P.level), bound: true });
+  m.practice = true; m.aggro = true; m.home.set(x, c[1], z); m.atkCd = 2.5;
+  m.dmg = Math.max(1, Math.round(P.maxHp * 0.03)); m.xp = 0; m.coins = 0;
+  practice.spawned++; fx.pillar(x, c[1], z, 1, 0x9fe0ff, 12); sfx.ui();
+}
+function practiceKill(m) {
+  if (!practice) return;
+  practice.n++;
+  const s = quest[P.step], q = s && s.type === 'practice';
+  if (q && m.skillHit) { P.kc++; floatText(_a.set(m.pos.x, m.pos.y + 1.5, m.pos.z), `${P.kc}/${s.n}`, '#9fe0ff', true); sfx.coin(); }
+  else if (q) toast(isTouch ? 'Good hit! Now finish one with your skill button.' : 'Good hit! Now finish one with your skill (press 1).', '#9fe0ff');
+  else floatText(_a.set(m.pos.x, m.pos.y + 1.5, m.pos.z), `${practice.n}/3`, '#9fe0ff', true);
+  if (q && P.kc >= s.n) { endPractice(); const n = npcs.find((x) => x.key === 'trainer'); say(n ? n.name : 'Trainer Hale', s.lines || ['Well done!'], () => advance()); return; }
+  if (practice.spawned < practiceTotal()) later(1.2, practiceSpawn);
+  else if (!mobs.some((o) => o.practice)) { endPractice(); banner('Well fought!', 'Come back for another practice fight any time'); sfx.level(); }
+}
+function endPractice(msg) {
+  for (const m of mobs.slice()) if (m.practice) { fx.burst(m.pos, m.def.color, 8, 3); removeMob(m); }
+  practice = null; if (msg) toast(msg, '#9fe0ff');
+}
+function updatePractice() {
+  const c = yardCenter(); if (!c || mode !== 'play') return;
+  const s = quest[P.step], far = Math.hypot(P.pos.x - c[0], P.pos.z - c[2]);
+  if (!practice) { if (s && s.type === 'practice' && far < 9 && !modal && !P.down) startPractice(); return; }
+  if (P.down || far > 22) { endPractice('You left the training yard. Talk to Trainer Hale to practise again.'); return; }
+  for (const m of mobs) if (m.practice) { // stay inside the yard fence
+    const dx = m.pos.x - c[0], dz = m.pos.z - c[2];
+    if (Math.abs(dx) > 7.5) m.pos.x = c[0] + Math.sign(dx) * 7.5;
+    if (Math.abs(dz) > 6.5) m.pos.z = c[2] + Math.sign(dz) * 6.5;
+  }
+}
+
 // training: glowing targets in the ring that the hero and companion chase down together
 let training = null;
 function startTraining() {

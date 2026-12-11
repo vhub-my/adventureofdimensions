@@ -468,7 +468,7 @@ export function initUI(G) {
           const s = steps[i]; if (!s) continue;
           if (i === q.step) {
             curRow = el('div', 'step cur'); add(curRow, el('span', 'lbl', 'NOW'), el('span', null, s.text));
-            if (s.type === 'kill' && s.n) curRow.append(pbar(Math.min(q.kc || 0, s.n), s.n));
+            if ((s.type === 'kill' || s.type === 'practice') && s.n) curRow.append(pbar(Math.min(q.kc || 0, s.n), s.n));
             if (zi.name) curRow.append(el('span', 'note', 'Where: ' + zi.name + (zi.place ? ' · camp at ' + zi.place : '')));
             curRow.append(rewardChips(s)); sc.append(curRow);
           } else sc.append(el('div', 'step ' + (i < q.step ? 'done' : 'next'), i > q.step + 2 ? '???' : s.text));
@@ -866,7 +866,7 @@ export function initUI(G) {
   }
 
   // ---------------------------------------------------------------- frame: header, tabs, open / close
-  const PANELS = { bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm };
+  const PANELS = { social: pSocial, account: pAccount, bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm };
   function titleOf() {
     const zone = opts.zone != null ? opts.zone : (G.zone ? G.zone() : 0), place = (D.ZONE_INFO[zone] || {}).place || '';
     switch (cur) {
@@ -875,6 +875,7 @@ export function initUI(G) {
       case 'stash': return ['Storage chest', ''];
       case 'board': return ['Bounty board', place];
       case 'farm': return ['Farm plot', 'Valley Village'];
+      case 'account': return ['Account', ''];
     }
     return [cap(cur), ''];
   }
@@ -883,8 +884,16 @@ export function initUI(G) {
     const P = G.P, keep = {};
     if (!fresh) root.querySelectorAll('[data-sc]').forEach((n) => { keep[n.dataset.sc] = n.scrollTop; });
     root.textContent = ''; root.dataset.panel = cur;
-    const win = el('div', 'pn-win frame'), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
-    if (MAIN_TABS.some((t) => t[0] === cur)) {
+    const win = el('div', 'pn-win frame' + (cur === 'social' ? ' small' : cur === 'account' ? ' tiny' : '')), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
+    if (cur === 'social') {
+      const tabs = el('div', 'pn-tabs');
+      for (const [k, label] of [['party', 'Party'], ['nearby', 'Players nearby']]) {
+        const b = btn(label, 'pn-tab' + (k === S.tab ? ' on' : ''), () => { if (k !== S.tab) { G.sfx('ui'); S.tab = k; fresh = true; render(); } });
+        if (k === 'party' && S.tab !== 'party' && partyNow().invites.length) b.append(el('i', 'dot on'));
+        tabs.append(b);
+      }
+      hd.append(tabs);
+    } else if (MAIN_TABS.some((t) => t[0] === cur)) {
       const tabs = el('div', 'pn-tabs');
       for (const [k, label] of MAIN_TABS) {
         const b = btn(label, 'pn-tab' + (k === cur ? ' on' : ''), () => { if (k !== cur) { G.sfx('ui'); open(k); } });
@@ -895,7 +904,7 @@ export function initUI(G) {
     } else { const [t, sub] = titleOf(), tt = el('div', 'pn-title', t); if (sub) tt.append(el('small', null, sub)); hd.append(tt); }
     const res = el('div', 'pn-res'), coin = el('span', 'res coin', P.coins), sp = el('span', 'res sp' + (P.sp > 0 ? ' has' : ''), 'SP ' + P.sp);
     if (st.coins != null && st.coins !== P.coins) coin.classList.add('bump'); if (st.sp != null && st.sp !== P.sp) sp.classList.add('bump'); st.coins = P.coins; st.sp = P.sp;
-    res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp);
+    if (cur !== 'social' && cur !== 'account') res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp);
     const x = btn('✕', 'plain pn-x', () => { G.sfx('ui'); close(); }); x.setAttribute('aria-label', 'Close');
     add(hd, res, x); add(win, hd, body); root.append(win);
     try { PANELS[cur](body); } catch (err) { console.error('UI panel "' + cur + '" failed', err); body.append(el('div', 'note bad', 'Something went wrong showing this screen.')); }
@@ -907,8 +916,11 @@ export function initUI(G) {
     cur = name; opts = o || {}; hideTip(true); sel = null; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
     if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); }
     if (name === 'shop') st.shop = 'buy';
+    if (name === 'account') st.reset = false;
+    if (name === 'social') { const pt = partyNow(); S.pid = opts.pid != null ? opts.pid : null; S.scrolled = false; S.tab = opts.tab || (S.pid != null ? (pt.members.some((m) => String(m.pid) === String(S.pid)) ? 'party' : 'nearby') : (pt.members.length > 1 || pt.invites.length ? 'party' : 'nearby')); }
     root.classList.remove('hidden'); document.body.classList.add('ui-open');
     clearInterval(farmTimer); farmTimer = name === 'farm' ? setInterval(() => { if (cur === 'farm' && !root.querySelector('.armed')) render(); }, 5000)
+      : name === 'social' ? setInterval(() => { if (cur === 'social' && !root.querySelector('.armed') && !root.contains(document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null)) render(); }, 2000)
       : name === 'pet' ? setInterval(() => { if (cur !== 'pet' || st.rename || root.querySelector('.armed')) return; const p = getPet(); if (p && !p.trainReady && p.trainLeft > 0) render(); }, 1000) : 0;
     st.rename = false;
     render();
@@ -951,9 +963,6 @@ export function initUI(G) {
     }
   }
   if (hb && window.MutationObserver) new MutationObserver(() => { dressHotbar(); const s = hb.querySelector('.slot.sel'); if (s && hb.scrollWidth > hb.clientWidth) hb.scrollLeft = s.offsetLeft - (hb.clientWidth - s.offsetWidth) / 2; }).observe(hb, { childList: true });
-  // map zoom (the map is scrollable while zoomed in)
-  const bz = $('bMapZoom'), mw = $('mapWrap');
-  if (bz && mw) bz.addEventListener('click', () => { const z = mw.classList.toggle('zoom'); bz.textContent = z ? 'Zoom out' : 'Zoom in'; if (z) { mw.scrollLeft = (mw.scrollWidth - mw.clientWidth) / 2; mw.scrollTop = (mw.scrollHeight - mw.clientHeight) / 2; } });
 
   // ---------------------------------------------------------------- tips
   const tipCard = $('tipCard'), tipQ = []; let tipOn = false, tipT = 0;
@@ -1007,8 +1016,402 @@ export function initUI(G) {
     add(box, el('h2', null, 'Choose your hero'), add(el('div', 'sel-wrap'), grid, info));
   }
 
+  // ================================================================ MMO: login / account, chat, party + players, voice
+  const UIC = IC.UI_ICONS;
+  const isFn = (f) => typeof f === 'function';
+  const gcall = (name, ...a) => { try { return isFn(G[name]) ? G[name](...a) : undefined; } catch (e) { console.error('G.' + name + ' failed', e); return undefined; } };
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
+  const heroName = (k) => (D.HEROES[k] || {}).name || 'Hero';
+  const NET_MSG = 'Could not reach the game server. Check the internet and try again.';
+  const later = (v) => Promise.resolve(v);
+  function portraitEl(hero, extra) {
+    const d = el('span', 'por'); d.dataset.elem = (D.HEROES[hero] || {}).elem || 'none';
+    let src = ''; try { src = hero && G.portrait ? G.portrait(hero) || '' : ''; } catch (e) { src = ''; }
+    if (src) { const i = el('img'); i.alt = ''; i.src = src; d.append(i); } else d.append(svgEl(hero ? IC.weaponIcon(hero) : UIC.account));
+    if (extra) d.append(extra);
+    return d;
+  }
+  const iconBtn = (svgStr, label, cls, fn) => { const b = btn('', cls, fn); b.append(svgEl(svgStr)); if (label) b.append(label); return b; };
+  // the screen behind is busy with something modal: do not pop a panel over it
+  const busyScreen = () => ['dialog', 'menu', 'mapview', 'cut', 'select'].some((id) => { const e = $(id); return e && !e.classList.contains('hidden'); });
+
+  // ---------------------------------------------------------------- title screen: log in / create account / welcome back
+  const A = { mode: lsGet('aod_last_user') ? 'login' : 'create', state: 'idle', user: null, save: null, busy: false, msg: '', bad: false, show: false, vals: { u: lsGet('aod_last_user') || '', p: '', c: '' }, at: 0 };
+  const tbox = $('titleBox'), titleEl = $('title');
+  const USER_RE = /^[A-Za-z0-9_]{3,16}$/;
+  function authShow() {
+    if (!tbox) return;
+    const now = performance.now(); if (now - A.at < 400 && A.state !== 'idle') return; A.at = now;
+    A.msg = ''; A.busy = false;
+    if (!G.auth || !isFn(G.auth.resume)) { A.state = 'none'; renderAuth(); return; }
+    A.state = 'wait'; renderAuth();
+    later().then(() => G.auth.resume()).then((r) => {
+      if (r && r.ok) { A.user = r.user || A.user; A.save = r.save || null; A.state = 'welcome'; } else A.state = 'form';
+      renderAuth();
+    }, () => { A.state = 'form'; A.msg = NET_MSG; A.bad = true; renderAuth(); });
+  }
+  function renderAuth() {
+    if (!tbox) return; tbox.textContent = '';
+    if (A.state === 'wait') { tbox.append(add(el('div', 'frame auth-wait'), el('span', 'spin'), 'Checking your account…')); return; }
+    if (A.state === 'none') { // main.js has no accounts yet: keep the game playable through the old Solo button
+      const c = el('div', 'frame welcome'), go = btn('Play', 'gold enter', () => { const b = $('bSolo'); if (b) b.click(); });
+      add(c, add(el('div', 'who'), el('h2', null, 'Adventure awaits!'), el('div', 'sv', 'Accounts are not switched on yet.')), go); tbox.append(c); return;
+    }
+    if (A.state === 'welcome') { tbox.append(welcomeCard()); return; }
+    tbox.append(authForm());
+  }
+  function welcomeCard() {
+    const c = el('div', 'frame welcome'), who = el('div', 'who'), s = A.save;
+    if (s && s.hero) c.append(portraitEl(s.hero)); else c.append(add(el('span', 'por'), svgEl(UIC.account)));
+    const sv = el('div', 'sv');
+    if (s && s.hero) add(sv, 'Your hero: ', el('b', null, heroName(s.hero)), `, level ${s.level || 1}`); else sv.textContent = 'No hero yet: you will choose one next!';
+    const out = btn('Not you? Log out', 'out', () => { G.sfx('ui'); doLogout(); });
+    add(who, el('div', 'hi', 'Welcome back,'), el('h2', null, `${A.user || 'Hero'}!`), sv, out);
+    const go = btn('Enter the world', 'gold enter', () => {
+      if (A.busy) return; A.busy = true; go.disabled = true; go.textContent = ''; add(go, el('span', 'spin'), 'Entering…');
+      later().then(() => gAuth('enter')).then((r) => { if (r && r.ok === false) { A.busy = false; renderAuth(); const m = el('div', 'auth-msg bad', r.msg || 'Could not enter the world.'); tbox.firstChild.querySelector('.who').append(m); } },
+        () => { A.busy = false; renderAuth(); });
+      setTimeout(() => { if (A.busy) { A.busy = false; if (titleEl && !titleEl.classList.contains('hidden')) renderAuth(); } }, 8000);
+    });
+    add(c, who, go); return c;
+  }
+  const gAuth = (fnName, ...a) => (G.auth && isFn(G.auth[fnName]) ? G.auth[fnName](...a) : undefined);
+  function doLogout() {
+    A.state = 'wait'; renderAuth();
+    later().then(() => gAuth('logout')).catch(() => {}).then(() => { A.user = null; A.save = null; A.mode = 'login'; A.vals.p = A.vals.c = ''; A.state = 'form'; A.msg = ''; renderAuth(); });
+  }
+  function authForm() {
+    const card = el('div', 'auth frame'), create = A.mode === 'create';
+    const tabs = el('div', 'auth-tabs');
+    for (const [k, label] of [['login', 'Log in'], ['create', 'Create account']]) tabs.append(btn(label, k === A.mode ? 'on' : '', () => { if (A.busy || A.mode === k) return; G.sfx('ui'); A.mode = k; A.msg = ''; A.vals.c = ''; renderAuth(); }));
+    const form = el('form'); form.noValidate = true; form.autocomplete = 'on';
+    const field = (label, key, type, ac, ph) => {
+      const l = el('label', null, label), i = el('input'); i.type = type; i.value = A.vals[key]; i.autocomplete = ac; i.placeholder = ph; i.spellcheck = false;
+      i.setAttribute('autocapitalize', 'off'); i.setAttribute('autocorrect', 'off'); i.dataset.k = key; if (key === 'u') i.maxLength = 16; else i.maxLength = 64;
+      i.addEventListener('input', () => { A.vals[key] = i.value; i.classList.remove('bad'); });
+      if (type === 'password') { const w = el('span', 'pw'), eye = btn('', 'eye'); eye.setAttribute('aria-label', 'Show password'); eye.append(svgEl(UIC.eye)); eye.tabIndex = -1;
+        eye.addEventListener('click', () => { const show = form.querySelector('input[data-k="p"]').type === 'password'; form.querySelectorAll('.pw input').forEach((x) => { x.type = show ? 'text' : 'password'; }); form.querySelectorAll('.pw .eye').forEach((x) => { x.firstChild.replaceWith(svgEl(show ? UIC.eyeOff : UIC.eye)); x.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); }); });
+        add(l, add(w, i, eye)); } else l.append(i);
+      return l;
+    };
+    const fields = add(el('div', 'auth-fields'), field('Hero name', 'u', 'text', 'username', 'e.g. StarRider_7'), field('Password', 'p', 'password', create ? 'new-password' : 'current-password', '6 or more'),
+      create && field('Password again', 'c', 'password', 'new-password', 'same again'));
+    const go = el('button', 'gold big', create ? 'Create account' : 'Log in'); go.type = 'submit';
+    const msg = el('div', 'auth-msg' + (A.msg ? (A.bad ? ' bad' : ' good') : ''), A.msg || (create ? '3–16 letters, numbers or _' : ''));
+    add(form, fields, add(el('div', 'auth-go'), go, msg));
+    if (create) form.append(el('div', 'auth-safe', 'Tip: pick a fun hero name, not your real name. Keep your password a secret, even from friends.'));
+    const say2 = (t, bad, key) => { msg.textContent = t; msg.className = 'auth-msg' + (bad ? ' bad' : ' good'); A.msg = t; A.bad = bad; if (key) { const i = form.querySelector(`input[data-k="${key}"]`); if (i) { i.classList.add('bad'); i.focus(); } } };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault(); if (A.busy) return;
+      const u = A.vals.u.trim(), p = A.vals.p, c = A.vals.c;
+      if (!u) return say2('Type your hero name first.', true, 'u');
+      if (!USER_RE.test(u)) return say2('Hero names use 3 to 16 letters, numbers or _ (no spaces).', true, 'u');
+      if (p.length < 6) return say2('Passwords need at least 6 characters.', true, 'p');
+      if (create && p !== c) return say2('The two passwords do not match. Try typing them again.', true, 'c');
+      if (!G.auth || !isFn(G.auth[create ? 'register' : 'login'])) return say2('Accounts are not ready yet. Please try again later.', true);
+      A.busy = true; form.querySelectorAll('input, button').forEach((x) => { x.disabled = true; }); go.textContent = ''; add(go, el('span', 'spin'), create ? 'Creating…' : 'Logging in…'); say2('', false);
+      later().then(() => G.auth[create ? 'register' : 'login'](u, p)).then((r) => {
+        A.busy = false;
+        if (r && r.ok) { lsSet('aod_last_user', u); A.user = u; A.vals.p = A.vals.c = ''; A.msg = r.msg || (create ? 'Account created!' : 'Welcome back!'); A.bad = false; G.sfx('level'); renderAuth(); later().then(() => gAuth('enter')).catch((err) => console.error(err)); }
+        else { A.msg = (r && r.msg) || 'That did not work. Please try again.'; A.bad = true; G.sfx('error'); renderAuth(); }
+      }, () => { A.busy = false; A.msg = NET_MSG; A.bad = true; G.sfx('error'); renderAuth(); });
+    });
+    add(card, tabs, form);
+    return card;
+  }
+  if (titleEl && window.MutationObserver) { let vis = !titleEl.classList.contains('hidden'); new MutationObserver(() => { const v = !titleEl.classList.contains('hidden'); if (v && !vis) authShow(); vis = v; }).observe(titleEl, { attributes: true, attributeFilter: ['class'] }); if (vis) authShow(); }
+
+  // ---------------------------------------------------------------- party helpers
+  function partyNow() { const p = gcall('party'); return { members: p && Array.isArray(p.members) ? p.members : [], leader: !!(p && p.leader), invites: p && Array.isArray(p.invites) ? p.invites : [] }; }
+  let inParty = false;
+  const checkParty = () => { inParty = partyNow().members.length > 1; return inParty; };
+  function pidByName(name) {
+    if (!name) return null;
+    for (const m of partyNow().members) if (m.name === name) return m.pid;
+    for (const p of gcall('players') || []) if (p.name === name) return p.pid;
+    return null;
+  }
+  function openSocialOn(name, pid) {
+    if (pid == null) pid = pidByName(name);
+    if (busyScreen() || !G.P) return;
+    G.sfx('ui'); open('social', { pid, name });
+  }
+
+  // ---------------------------------------------------------------- chat
+  const CH_NAME = { say: 'Nearby', party: 'Party', world: 'World' };
+  const QUICK = ['Hi!', 'Follow me!', 'Need help!', 'Thanks!', 'Good game!', 'Over here!'];
+  const C = { view: 'all', send: 'say', lines: [], open: false, idleT: 0, last: 0, unread: {} };
+  const chatBox = $('chat'), chatLog = $('chatLog'), chatTabs = $('chatTabs'), chatForm = $('chatForm'), chatIn = $('chatIn'), chatCh = $('chatCh'), sheet = $('chatSheet'), bChat = $('bChat'), bMic = $('bMic');
+  if (bChat) { bChat.append(svgEl(UIC.chat), el('i', 'dot')); bChat.addEventListener('click', () => { G.sfx('ui'); if (C.open) chatClose(); else chatOpen(); }); }
+  if ($('chatSend')) $('chatSend').append(svgEl(UIC.send));
+  function prefs() { const p = gcall('chatPrefs'); return p && typeof p === 'object' ? { world: p.world !== false } : { world: lsGet('aod_chat_world') !== '0' }; }
+  function setPrefs(o) { if (isFn(G.setChatPrefs)) gcall('setChatPrefs', o); else if ('world' in o) lsSet('aod_chat_world', o.world ? '1' : '0'); chatTabsDraw(); chatRedraw(); }
+  const chanOk = (ch) => ch === 'say' || (ch === 'party' && inParty) || (ch === 'world' && prefs().world);
+  const shows = (o) => C.view === 'all' || o.ch === C.view || o.ch === 'system';
+  function chatTabsDraw() {
+    if (!chatTabs) return; chatTabs.textContent = '';
+    if (!chanOk(C.view) && C.view !== 'all') C.view = 'all';
+    if (!chanOk(C.send)) C.send = 'say';
+    for (const [k, label] of [['all', 'All'], ['say', 'Nearby'], ['party', 'Party'], ['world', 'World']]) {
+      if (k !== 'all' && !chanOk(k)) continue;
+      const b = btn(label, (C.view === k ? 'on' : '') + (C.unread[k] && C.view !== k ? ' new' : ''), () => { C.view = k; C.unread[k] = 0; if (k !== 'all') C.send = k; G.sfx('ui'); chatTabsDraw(); chatRedraw(); chatChDraw(); wake(); });
+      b.dataset.ch = k; chatTabs.append(b);
+    }
+  }
+  function lineEl(o) {
+    const d = el('div', 'cl c-' + o.ch + (o.me ? ' me' : ''));
+    if (o.ch === 'party' || o.ch === 'world') d.append(el('span', 'ch', CH_NAME[o.ch]));
+    if (o.name && o.ch !== 'system') {
+      const n = el('span', 'nm', o.name);
+      if (!o.me) { n.setAttribute('role', 'button'); n.addEventListener('click', (e) => { e.stopPropagation(); openSocialOn(o.name, o.pid); }); }
+      d.append(n);
+    }
+    d.append(document.createTextNode(o.m));
+    return d;
+  }
+  function chatRedraw() { if (!chatLog) return; chatLog.textContent = ''; for (const o of C.lines.filter(shows).slice(-30)) chatLog.append(lineEl(o)); }
+  function wake() {
+    if (!chatBox) return; chatBox.classList.remove('idle'); clearTimeout(C.idleT);
+    C.idleT = setTimeout(() => { if (!C.open) chatBox.classList.add('idle'); }, 9000);
+  }
+  function chatAdd(o) {
+    if (!o || o.m == null) return;
+    const ch = ['say', 'party', 'world', 'system'].includes(o.ch) ? o.ch : 'say';
+    const m = String(o.m).replace(/\s+/g, ' ').trim().slice(0, 200); if (!m) return;
+    if (ch === 'world' && !prefs().world) return;
+    const pid = o.pid != null ? o.pid : (o.me || ch === 'system' ? null : pidByName(o.name));
+    if (!o.me && pid != null && gcall('muted', pid)) return;
+    const line = { ch, name: o.name ? String(o.name).slice(0, 20) : '', m, me: !!o.me, pid };
+    C.lines.push(line); if (C.lines.length > 80) C.lines.shift();
+    if (chatLog && shows(line)) { chatLog.append(lineEl(line)); while (chatLog.childElementCount > 30) chatLog.firstChild.remove(); }
+    else if (ch !== 'system') { C.unread[ch] = 1; chatTabsDraw(); }
+    if (!o.me && bChat && !C.open && (ch === 'party' || ch === 'say')) { const d = bChat.querySelector('.dot'); if (d) d.classList.add('on'); }
+    wake();
+  }
+  function chatSend(ch, text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!t) return false;
+    const now = performance.now(); if (now - C.last < 700) return false; C.last = now;
+    if (!chanOk(ch)) ch = 'say';
+    if (!isFn(G.chat)) { chatAdd({ ch: 'system', m: 'Chat is not connected yet.' }); return false; }
+    gcall('chat', ch, t); return true;
+  }
+  function chatChDraw() { if (!chatCh) return; chatCh.textContent = CH_NAME[C.send] + ' ▾'; chatCh.className = 'plain c-' + C.send; chatCh.title = 'Change channel (Tab)'; }
+  function cycleCh() { const o = ['say', 'party', 'world'].filter(chanOk); C.send = o[(o.indexOf(C.send) + 1) % o.length] || 'say'; chatChDraw(); if (sheet && !sheet.classList.contains('hidden')) sheetDraw(); }
+  if (chatCh) chatCh.addEventListener('click', () => { G.sfx('ui'); cycleCh(); if (chatIn) chatIn.focus(); });
+  if (chatForm) chatForm.addEventListener('submit', (e) => { e.preventDefault(); chatSend(C.send, chatIn.value); chatClose(); });
+  if (chatIn) chatIn.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); chatClose(); }
+    else if (e.key === 'Tab') { e.preventDefault(); cycleCh(); }
+  });
+  function chatOpen(ch) {
+    if (ch && chanOk(ch)) C.send = ch;
+    checkParty(); chatTabsDraw(); C.open = true; wake(); if (chatBox) chatBox.classList.add('open');
+    const d = bChat && bChat.querySelector('.dot'); if (d) d.classList.remove('on');
+    if (G.isTouch) { sheetDraw(); sheet.classList.remove('hidden'); return; }
+    if (!chatForm) return;
+    chatChDraw(); chatForm.classList.remove('hidden');
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* fine */ }
+    setTimeout(() => chatIn.focus(), 0);
+  }
+  function chatClose() {
+    C.open = false; if (chatBox) chatBox.classList.remove('open');
+    if (chatForm) { chatForm.classList.add('hidden'); chatIn.value = ''; chatIn.blur(); }
+    if (sheet) { const i = sheet.querySelector('input'); if (i) i.blur(); sheet.classList.add('hidden'); sheet.textContent = ''; }
+    wake();
+  }
+  function sheetDraw() {
+    if (!sheet) return; const keep = sheet.querySelector('input'), val = keep ? keep.value : ''; sheet.textContent = '';
+    const seg = el('div', 'seg');
+    for (const k of ['say', 'party', 'world']) { const b = btn(CH_NAME[k], (C.send === k ? 'on ' : '') + 'c-' + k, () => { C.send = k; G.sfx('ui'); sheetDraw(); }); b.disabled = !chanOk(k); seg.append(b); }
+    const x = btn('✕', 'plain x', () => { G.sfx('ui'); chatClose(); }); x.setAttribute('aria-label', 'Close chat');
+    const f = el('form', 'row'), i = el('input'); i.maxLength = 120; i.placeholder = `Message to ${CH_NAME[C.send]}…`; i.value = val; i.spellcheck = false; i.setAttribute('enterkeyhint', 'send'); i.autocomplete = 'off';
+    const sb = btn('', 'send'); sb.type = 'submit'; sb.append(svgEl(UIC.send)); sb.setAttribute('aria-label', 'Send');
+    f.addEventListener('submit', (e) => { e.preventDefault(); if (chatSend(C.send, i.value)) chatClose(); });
+    const q = el('div', 'quick'); for (const t of QUICK) q.append(btn(t, '', () => { G.sfx('ui'); chatSend(C.send, t); chatClose(); }));
+    add(sheet, add(el('div', 'row'), seg, x), add(f, i, sb), q);
+  }
+  if (sheet) for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) sheet.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  chatTabsDraw(); chatChDraw(); wake();
+
+  // ---------------------------------------------------------------- party invites (toast cards)
+  const invBox = $('invites');
+  function invite(o) {
+    if (!invBox || !o) return;
+    if (invBox.querySelector(`[data-id="${CSS.escape(String(o.id))}"]`)) return;
+    while (invBox.childElementCount >= 3) invBox.firstChild.remove();
+    const c = el('div', 'inv frame'); c.dataset.id = String(o.id);
+    let t = 0; const done = () => { clearTimeout(t); c.remove(); if (cur === 'social') render(); };
+    add(c, add(el('div', 't'), svgEl(UIC.party), add(el('span'), el('b', null, String(o.name || 'A hero').slice(0, 20)), ' invites you to join their party!')),
+      add(el('div', 'bt'), btn('Join', '', () => { G.sfx('ui'); gcall('partyAccept', o.id); done(); }), btn('No thanks', 'plain', () => { G.sfx('ui'); gcall('partyDecline', o.id); done(); })), el('i', 'tm'));
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    invBox.append(c); G.sfx('ui'); t = setTimeout(done, 30000);
+  }
+
+  // ---------------------------------------------------------------- voice
+  const V = { noted: lsGet('aod_voice_ok') === '1', key: '', busy: false };
+  const vnote = $('voiceNote');
+  const voiceNow = () => { const v = gcall('voice'); return v && typeof v === 'object' ? v : { on: false, muted: false, myLevel: 0, peers: {} }; };
+  function voiceStart() {
+    if (V.busy) return; V.busy = true; if (bMic) bMic.classList.add('wait');
+    later().then(() => gcall('voiceToggle')).catch(() => {}).then(() => { V.busy = false; if (bMic) bMic.classList.remove('wait'); updMic(); if (cur === 'social') render(); });
+  }
+  function voiceAsk() {
+    if (!vnote) { voiceStart(); return; }
+    vnote.textContent = ''; const f = el('div', 'frame');
+    add(f, add(el('h3'), svgEl(UIC.micOn), 'Party voice chat'),
+      el('p', null, 'Talk with your party using your microphone. Your browser will ask if the game may use the mic: tap Allow.'),
+      el('p', null, 'Only heroes in your party can hear you. You can mute yourself, or anyone else, at any time.'),
+      add(el('div', 'bt'), btn('Not now', 'plain', () => { G.sfx('ui'); vnote.classList.add('hidden'); }), btn('Turn on voice', 'gold', () => { V.noted = true; lsSet('aod_voice_ok', '1'); vnote.classList.add('hidden'); voiceStart(); })));
+    vnote.append(f); vnote.classList.remove('hidden');
+  }
+  if (vnote) for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'click']) vnote.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'click' && e.target === vnote) vnote.classList.add('hidden'); }, { passive: true });
+  function voiceButton() { const v = voiceNow(); if (!v.on) { if (V.noted) voiceStart(); else voiceAsk(); } else { gcall('voiceMute', !v.muted); updMic(); if (cur === 'social') render(); } }
+  if (bMic) bMic.addEventListener('click', () => { G.sfx('ui'); voiceButton(); });
+  const LOUD = 0.06;
+  function updMic() {
+    if (!bMic) return;
+    const show = inParty && isFn(G.voice); bMic.classList.toggle('hidden', !show); if (!show) return;
+    const v = voiceNow(), state = !v.on ? 'off' : v.muted ? 'muted' : 'live';
+    if (V.key !== state) {
+      V.key = state; bMic.textContent = ''; bMic.append(svgEl(state === 'off' ? UIC.micOff : state === 'muted' ? UIC.micMuted : UIC.micOn));
+      bMic.classList.toggle('live', state === 'live'); bMic.classList.toggle('muted', state === 'muted');
+      const lab = { off: 'Voice chat is off: tap to turn it on', muted: 'Your mic is muted: tap to talk', live: 'Your party can hear you: tap to mute' }[state];
+      bMic.title = lab; bMic.setAttribute('aria-label', lab);
+    }
+    bMic.classList.toggle('talk', state === 'live' && (v.myLevel || 0) > LOUD);
+  }
+  function voiceTick() {
+    if (!G.P) return;
+    updMic();
+    if (cur === 'social' && S.tab === 'party' && isFn(G.voice)) {
+      const v = voiceNow();
+      root.querySelectorAll('.prow[data-pid]').forEach((r) => {
+        const pid = r.dataset.pid, me = r.classList.contains('me'), pr = v.peers && v.peers[pid];
+        r.classList.toggle('talk', !!v.on && (me ? !v.muted && (v.myLevel || 0) > LOUD : !!(pr && pr.connected && (pr.level || 0) > LOUD)));
+      });
+    }
+  }
+  setInterval(voiceTick, 120);
+  setInterval(() => { if (G.P) { const was = inParty; checkParty(); if (was !== inParty) partyChanged(); } }, 1000);
+  function partyChanged() {
+    checkParty(); updMic(); chatTabsDraw(); chatChDraw();
+    if (cur === 'social' && !root.querySelector('.armed')) render();
+  }
+
+  // ---------------------------------------------------------------- social panel: Party / Players nearby
+  const S = { tab: 'party', pid: null, invited: new Map(), timer: 0, scrolled: false };
+  function pSocial(body) {
+    checkParty();
+    const list = el('div', 'plist scroll'); list.dataset.sc = 'soc-' + S.tab;
+    const foot = el('div');
+    const pt = partyNow(), mine = new Set(pt.members.map((m) => String(m.pid)));
+    if (S.tab === 'party') {
+      for (const iv of pt.invites) {
+        list.append(add(el('div', 'prow hi'), add(el('span', 'por'), svgEl(UIC.invite)), add(el('div', 'mid'), el('b', null, String(iv.name || 'A hero')), el('span', null, 'invites you to join their party')),
+          add(el('div', 'acts'), btn('Join', '', () => { G.sfx('ui'); gcall('partyAccept', iv.id); invBox && invBox.querySelectorAll(`[data-id="${CSS.escape(String(iv.id))}"]`).forEach((n) => n.remove()); setTimeout(render, 150); }),
+            btn('No thanks', 'plain', () => { G.sfx('ui'); gcall('partyDecline', iv.id); setTimeout(render, 150); }))));
+      }
+      if (pt.members.length <= 1) {
+        list.append(add(el('div', 'pempty'), svgEl(UIC.party), el('div', null, 'You are not in a party yet.'), el('div', null, 'Invite heroes from Players nearby. A party shares quests, rewards and voice chat.'),
+          btn('Find players', 'alt', () => { G.sfx('ui'); S.tab = 'nearby'; render(); })));
+      } else {
+        const v = voiceNow();
+        for (const m of pt.members) {
+          const pid = String(m.pid), r = el('div', 'prow' + (m.me ? ' me' : '') + (S.pid != null && String(S.pid) === pid ? ' hi' : '')); r.dataset.pid = pid;
+          const extra = document.createDocumentFragment();
+          if (m.leader) extra.append(svgEl(UIC.crown, 'crown'));
+          const pr = v.peers && v.peers[pid];
+          if (v.on && (m.me || pr)) extra.append(svgEl(m.me ? (v.muted ? UIC.micMuted : UIC.micOn) : pr && pr.connected ? (gcall('muted', m.pid) ? UIC.mute : UIC.micOn) : UIC.micOff, 'vc'));
+          const mid = add(el('div', 'mid'), add(el('b', null, String(m.name || 'Hero')), m.me ? el('small', null, '(you)') : null, m.leader ? el('small', null, 'Leader') : null), el('span', null, `${heroName(m.hero)} · Lv ${m.lvl || 1}`));
+          if (m.mh) { const h = pbar(Math.max(0, Math.round(m.hp || 0)), Math.round(m.mh), ' '); h.classList.add('hp'); mid.append(h); }
+          const acts = el('div', 'acts');
+          if (m.me) acts.append(confirmBtn('Leave', 'warn', 'Tap to leave', () => { gcall('partyLeave'); setTimeout(partyChanged, 150); }));
+          else {
+            acts.append(muteBtn(m.pid));
+            if (pt.leader) acts.append(confirmBtn('Kick', 'warn', 'Sure?', () => { gcall('partyKick', m.pid); setTimeout(partyChanged, 150); }));
+          }
+          add(r, portraitEl(m.hero, extra), mid, acts); list.append(r);
+        }
+        if (isFn(G.voice)) {
+          const on = !!v.on, bar = el('div', 'vbar');
+          add(bar, svgEl(on ? (v.muted ? UIC.micMuted : UIC.micOn) : UIC.micOff), add(el('div', 'tx', 'Party voice chat'), el('small', null, on ? (v.muted ? 'You are muted. Your party can not hear you.' : 'Your party can hear you.') : 'Talk with your party using your microphone.')));
+          if (on) bar.append(btn(v.muted ? 'Unmute me' : 'Mute me', 'alt', () => { G.sfx('ui'); gcall('voiceMute', !v.muted); render(); }));
+          bar.append(btn(on ? 'Leave voice' : 'Join voice', on ? 'plain' : '', () => { G.sfx('ui'); if (on) voiceStart(); else if (V.noted) voiceStart(); else voiceAsk(); }));
+          foot.append(bar);
+        }
+      }
+    } else {
+      const ps = (gcall('players') || []).slice().sort((a, b) => (a.dist == null ? 1e9 : a.dist) - (b.dist == null ? 1e9 : b.dist));
+      if (!ps.length) list.append(add(el('div', 'pempty'), svgEl(UIC.party), el('div', null, 'No other heroes nearby right now.'), el('div', null, 'Keep exploring: heroes show up here when they are close.')));
+      const now = performance.now();
+      for (const p of ps) {
+        const pid = String(p.pid), r = el('div', 'prow' + (S.pid != null && String(S.pid) === pid ? ' hi' : '')); r.dataset.pid = pid;
+        const where = p.dist != null ? `${Math.round(p.dist)} m away` : p.zone != null ? ((D.ZONE_INFO[p.zone] || {}).place || 'far away') : '';
+        const mid = add(el('div', 'mid'), el('b', null, String(p.name || 'Hero')), el('span', null, [`${heroName(p.hero)} · Lv ${p.lvl || 1}`, where].filter(Boolean).join(' · ')));
+        const acts = el('div', 'acts');
+        if (mine.has(pid)) acts.append(el('span', 'chip', 'In your party'));
+        else {
+          const sent = S.invited.get(pid), b = iconBtn(UIC.invite, sent && now - sent < 30000 ? 'Invited' : 'Invite', '', () => { G.sfx('ui'); gcall('partyInvite', p.pid); S.invited.set(pid, performance.now()); b.disabled = true; b.lastChild.textContent = 'Invited'; });
+          b.disabled = !!(sent && now - sent < 30000); acts.append(b);
+        }
+        acts.append(muteBtn(p.pid));
+        add(r, portraitEl(p.hero), mid, acts); list.append(r);
+      }
+      foot.append(el('div', 'note', 'Be kind to other heroes! Mute hides someone\'s chat and voice from you.'));
+    }
+    add(body, list, foot);
+    if (!S.scrolled && S.pid != null) { S.scrolled = true; const h = list.querySelector('.prow.hi'); if (h) requestAnimationFrame(() => h.scrollIntoView({ block: 'nearest' })); }
+  }
+  function muteBtn(pid) {
+    const m = !!gcall('muted', pid), b = iconBtn(m ? UIC.mute : UIC.sound, '', 'ic ' + (m ? 'warn' : 'plain'), () => { G.sfx('ui'); gcall('mute', pid, !m); if (m === false) C.lines = C.lines.filter((l) => String(l.pid) !== String(pid)); chatRedraw(); render(); });
+    const lab = m ? 'Muted: tap to hear them again' : 'Mute this hero (hide their chat and voice)'; b.title = lab; b.setAttribute('aria-label', lab); return b;
+  }
+
+  // ---------------------------------------------------------------- account panel
+  function accountUser() { if (A.user) return A.user; const u = G.auth && G.auth.user; try { return (isFn(u) ? u() : u) || ''; } catch (e) { return ''; } }
+  function pAccount(body) {
+    const P = G.P, user = accountUser();
+    add(body, add(el('div', 'acc-card'), svgEl(UIC.account), add(el('div'), el('b', null, user || 'Your account'), el('span', null, `Playing ${P.name && P.name !== heroName(P.hero) ? P.name + ', the ' + heroName(P.hero) : heroName(P.hero)} · level ${P.level || 1}`))));
+    const wOn = prefs().world;
+    add(body, add(el('div', 'acc-row'), add(el('div', 'tx', 'World chat'), el('small', null, wOn ? 'You see messages from everyone in the world.' : 'Hidden: you only see Nearby and Party chat.')),
+      btn(wOn ? 'Shown' : 'Hidden', 'tgl ' + (wOn ? '' : 'plain'), () => { G.sfx('ui'); setPrefs({ world: !wOn }); render(); })));
+    add(body, add(el('div', 'acc-row'), add(el('div', 'tx', 'Log out'), el('small', null, 'Your hero is saved on the server. Log in again any time.')),
+      iconBtn(UIC.logout, 'Log out', 'plain', () => { G.sfx('ui'); close(); A.user = null; A.state = 'idle'; gAuth('logout'); })));
+    if (!st.reset) {
+      add(body, add(el('div', 'acc-row'), add(el('div', 'tx', 'Start over'), el('small', null, 'Erase this hero and begin a brand-new adventure.')), btn('Start over…', 'warn', () => { G.sfx('ui'); st.reset = true; render(); const dz = root.querySelector('.danger'); if (dz) dz.scrollIntoView({ block: 'nearest' }); const i = dz && dz.querySelector('input'); if (i && !G.isTouch) i.focus(); })));
+      return;
+    }
+    const box = el('div', 'danger'), msg = el('div', 'msg'), pw = el('span', 'pw'), i = el('input'), eye = btn('', 'eye');
+    i.type = 'password'; i.placeholder = 'Your password'; i.autocomplete = 'current-password'; i.maxLength = 64; eye.append(svgEl(UIC.eye)); eye.tabIndex = -1; eye.setAttribute('aria-label', 'Show password');
+    eye.addEventListener('click', () => { const s = i.type === 'password'; i.type = s ? 'text' : 'password'; eye.firstChild.replaceWith(svgEl(s ? UIC.eyeOff : UIC.eye)); });
+    add(pw, i, eye);
+    let busy = false;
+    const go = btn('Erase my hero', 'warn', () => {
+      if (busy) return; const p = i.value;
+      if (!p) { msg.textContent = 'Type your password first.'; i.focus(); return; }
+      if (!G.auth || !isFn(G.auth.reset)) { msg.textContent = 'This is not available right now.'; return; }
+      busy = true; go.disabled = no.disabled = i.disabled = true; go.textContent = ''; add(go, el('span', 'spin'), 'Erasing…'); msg.textContent = '';
+      later().then(() => G.auth.reset(p)).then((r) => {
+        busy = false;
+        if (r && r.ok) { st.reset = false; close(); if (r.msg) G.toast(r.msg); return; }
+        go.disabled = no.disabled = i.disabled = false; go.textContent = 'Erase my hero'; msg.textContent = (r && r.msg) || 'That password did not match.'; i.value = ''; i.focus(); G.sfx('error');
+      }, () => { busy = false; go.disabled = no.disabled = i.disabled = false; go.textContent = 'Erase my hero'; msg.textContent = NET_MSG; });
+    });
+    const no = btn('Keep my hero', 'plain', () => { G.sfx('ui'); st.reset = false; render(); });
+    add(box, add(el('p'), el('b', null, `This erases ${P.name || 'your hero'} and ALL progress:`), ' levels, items, coins, quests and your companion. It can not be undone.'),
+      el('p', null, 'To make sure it is really you, type your password:'), add(el('div', 'row'), pw, go), msg, add(el('div', 'row'), no));
+    i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
+    body.append(box);
+  }
+
+  // ---------------------------------------------------------------- map buttons (main.js wires them)
+  for (const [id, ic] of [['mapZoomIn', UIC.zoomIn], ['mapZoomOut', UIC.zoomOut], ['mapCenter', UIC.center]]) { const b = $(id); if (b) b.prepend(svgEl(ic)); }
+  if ($('mapZoomIn')) $('mapZoomIn').title = 'Zoom in'; if ($('mapZoomOut')) $('mapZoomOut').title = 'Zoom out'; if ($('mapCenter')) $('mapCenter').title = 'Center on me';
+
   const UI = {
     open, close, tip, showSelect, icon, badges,
+    authShow, chatAdd, chatOpen, chatClose, chatIsOpen: () => C.open, invite, partyChanged, voiceChanged: updMic,
     isOpen: () => !!cur,
     refresh() { if (cur) render(); },
     get current() { return cur; },

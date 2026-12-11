@@ -4,3 +4,9 @@
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
 </IfModule>
+# Server-side data (accounts DB, realm files) and PHP includes are never served.
+# data/ and server/ also carry their own "Require all denied"; this is a second guard.
+RedirectMatch 404 (^|/)(data|server|rooms)/
+<FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|lock|hash)$">
+  Require all denied
+</FilesMatch>
