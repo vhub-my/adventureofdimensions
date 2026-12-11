@@ -343,6 +343,15 @@ Traits: `web`/`freeze` (hit slows), `burn`/`poison` (damage over time), `pull` (
 `shield` (bubble: big damage cut until broken by a Weak hit or it times out), `armor` (basic attacks
 do less, skills do full), `leech` (heals on hit).
 
+Movement types respect the terrain (cheap column probes ~4×/s in `landNav`, no pathfinding): **walkers** keep to dry
+land (puddles 1 block deep are fine; deeper water and lava are not, unless `lavaproof` / fire-immune), steer along shores
+and around 2-block walls, wait at the shore when the hero swims (small ones give up after ~5 s and wander home),
+swim to the nearest reachable shore when knocked in (fade / go home if none), and never start attacks while
+swimming. Leaps, leap-quakes, blinks and summoned minions land on dry ground; charges stop at the water's edge.
+**Fliers** hover over ground *or* water/lava surface and their swoops skim the surface. **Swimmers** stay in water.
+Loot: every drop is the local hero's own (rolled in `creditKill`); drops within 16 blocks (3D) arc to the hero at once,
+the rest within 64 after ~1.4 s, and drops in water/lava float to the surface. Only a full bag leaves items lying.
+
 | zone | species key — name (element) | attacks |
 |---|---|---|
 | 0 | `slime` Meadow Slime (none) | hop `bite` |

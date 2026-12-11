@@ -1474,7 +1474,12 @@ function summonMinions(m, n) {
   const cap = 4 + 2 * (partyNear(m.pos.x, m.pos.z, 50) - 1); if (minions >= cap) return false;
   const codes = m.def.summon || [0, 1];
   for (let i = 0; i < Math.min(n, cap - minions); i++) {
-    const a = rand(Math.PI * 2), x = m.pos.x + Math.sin(a) * 4, z = m.pos.z + Math.cos(a) * 4, code = codes[i % codes.length], d = mobDef(m.zone, code); if (!d) continue;
+    const code = codes[i % codes.length], d = mobDef(m.zone, code); if (!d) continue;
+    let a = rand(Math.PI * 2), x = m.pos.x + Math.sin(a) * 4, z = m.pos.z + Math.cos(a) * 4;
+    if (!d.swim && !d.sky && !d.fly && !m.roofed) for (let k = 0; k < 8; k++) { // walkers appear on dry ground, never in the sea
+      const C = colInfo(x, z, m.pos.y + 3); if (C.y > 0 && !C.wall && !(C.fl === B.WATER && C.dep >= 2) && !(C.fl === B.LAVA && !d.lavaproof)) break;
+      if (k === 7) { x = m.pos.x; z = m.pos.z; break; } a += Math.PI / 4; x = m.pos.x + Math.sin(a) * 4; z = m.pos.z + Math.cos(a) * 4;
+    }
     const y = d.swim || d.sky ? m.pos.y + 1 : m.roofed ? world.groundBelow(x, m.pos.y + 1, z) + (d.fly ? 2 : 0) : groundAt(x, m.pos.y + 3, z) + (d.fly ? 2 : 0);
     const mm = makeMob(m.zone, code, x, y, z, true, net.id + ':' + (++mobSeq), null, { bound: true, rift: m.rift });
     mm.aggro = true; mm.rift = m.rift; fx.mobFx('summon', { pos: mm.pos, color: m.def.accent });
@@ -1495,14 +1500,16 @@ function startAct(m, k, t) {
       break;
     }
     case 'leap': {
-      const [lx, lz] = lead(t, 0.25), ly = groundAt(lx, t.pos.y + 1, lz); A.dur = m.big ? 1.1 : 0.9; A.tx = lx; A.tz = lz; A.sx = m.pos.x; A.sz = m.pos.z; A.sy = m.pos.y; A.ty = ly;
+      let [lx, lz] = lead(t, 0.25), ly = groundAt(lx, t.pos.y + 1, lz);
+      const dl = dryLanding(m, m.pos.x, m.pos.z, lx, lz, t.pos.y); if (dl) [lx, ly, lz] = dl; else { lx = m.pos.x; lz = m.pos.z; ly = groundAt(lx, m.pos.y, lz); } // never into deep water / lava
+      A.dur = m.big ? 1.1 : 0.9; A.tx = lx; A.tz = lz; A.sx = m.pos.x; A.sz = m.pos.z; A.sy = m.pos.y; A.ty = ly;
       hazard({ s: 'c', x: lx, y: ly, z: lz, r: 2.2 * sc, w: A.dur, d: dmg * 1.3, e, st: m.def.pool ? '' : (HIT_STATUS.has(m.def.hit) ? m.def.hit : ''), q: true, fs: 'leap', ff: 'leap', ox: m.pos.x, oy: m.pos.y + 1, oz: m.pos.z, pl: m.def.pool ? 5 : 0, pk: m.def.pool || '', c });
       break;
     }
     case 'slam': A.dur = m.big ? 1.0 : 0.8; hazard({ s: 'c', x: m.pos.x, y: gy, z: m.pos.z, r: m.r + 2.6 * sc, w: A.dur, d: dmg * 1.5, e, ff: 'slam', c, st: m.def.hit === 'freeze' ? 'freeze' : '' }); break;
     case 'spin': A.dur = 1.5; A.tick = 0.3; fx.aura(m.model, 'spin', c || 0xffffff, 1.5); break;
     case 'swoop': {
-      const [lx, lz] = lead(t, 0.2); A.wu = 0.45; A.dur = A.wu + 1.0; A.tx = lx; A.tz = lz; A.ty = t.pos.y + 0.8;
+      const [lx, lz] = lead(t, 0.2); A.wu = 0.45; A.dur = A.wu + 1.0; A.tx = lx; A.tz = lz; A.ty = Math.max(t.pos.y + 0.8, fluidTop(lx, t.pos.y + 0.8, lz) + 0.8); // skims the surface, never dives in
       hazard({ s: 'c', x: lx, y: groundAt(lx, t.pos.y + 1, lz), z: lz, r: 1.6 * sc, w: A.wu + 0.3, d: 0, c });
       break;
     }
@@ -1546,7 +1553,7 @@ function startAct(m, k, t) {
     }
     case 'blink': {
       const a = Math.atan2(-dx, -dz) + rand(-1, 1), d = rand(3, 5), x = t.pos.x + Math.sin(a) * d, z = t.pos.z + Math.cos(a) * d, y = groundAt(x, t.pos.y + 2, z);
-      if (y > 0 && !world.solid(Math.floor(x), Math.floor(y + 0.5), Math.floor(z))) {
+      if (y > 0 && !world.solid(Math.floor(x), Math.floor(y + 0.5), Math.floor(z)) && (m.swim || !colBad(m, colInfo(x, z, y), y, 40))) {
         fx.mobFx('blink', { a: [m.pos.x, m.pos.y + 1, m.pos.z], b: [x, y + 1 + (m.flyer ? 2 : 0), z], color: c });
         net.send({ t: 'mfx', k: 'blink', a: arr3(m.pos), b: [r2(x), r2(y + 1), r2(z)], c });
         m.pos.set(x, y + (m.flyer ? 2 : 0), z); m.vel.set(0, 0, 0); m.atkCd = Math.min(m.atkCd, 0.4);
@@ -1807,7 +1814,9 @@ function startSig(m, ab, t) {
     case 'quake': case 'leapquake': {
       let cx = m.pos.x, cz = m.pos.z, cy = gy, land = wu;
       if (ab.k === 'leapquake') {
-        const [lx, lz] = lead(t, 0.3); A.air = true; A.lt = m.big ? 1.0 : 0.85; A.sx = m.pos.x; A.sz = m.pos.z; A.sy = m.pos.y; A.tx = lx; A.tz = lz; A.ty = groundAt(lx, t.pos.y + 1, lz);
+        let [lx, lz] = lead(t, 0.3), ly = groundAt(lx, t.pos.y + 1, lz);
+        const dl = m.flyer || m.swim ? null : dryLanding(m, m.pos.x, m.pos.z, lx, lz, t.pos.y); if (dl) [lx, ly, lz] = dl; else if (!m.flyer && !m.swim) { lx = m.pos.x; lz = m.pos.z; ly = gy; } // lands on solid ground
+        A.air = true; A.lt = m.big ? 1.0 : 0.85; A.sx = m.pos.x; A.sz = m.pos.z; A.sy = m.pos.y; A.tx = lx; A.tz = lz; A.ty = ly;
         cx = lx; cz = lz; cy = A.ty; land = wu + A.lt; A.dur = land + 0.5;
         H({ s: 'c', x: cx, y: cy, z: cz, r: 2.6 * Math.sqrt(sc) + 0.6, w: land, d: dmg * 1.4, ff: 'slam', fs: 'leap', q: true, ox: m.pos.x, oy: m.pos.y + 1, oz: m.pos.z });
       } else H({ s: 'c', x: cx, y: cy, z: cz, r: m.r + 2.4 * sc * 0.8, w: wu, d: dmg * 1.3, ff: 'slam' });
@@ -1935,7 +1944,8 @@ function updateMob(m, dt) {
       if (!t || td > 85) { removeMob(m); return; }
       if (!m.bound && inSafe(m.pos.x, m.pos.z, -6)) { fx.burst(m.pos, m.def.color, 6, 3); removeMob(m); return; }
     }
-    if (t && !m.aggro && td < (m.stealth ? 6 : 14)) m.aggro = true;
+    if (m.calmT > 0) m.calmT -= dt;
+    if (t && !m.aggro && td < (m.stealth ? 6 : 14) && !(m.calmT > 0)) m.aggro = true;
     if (m.aggro && td > 30 && !m.big && !m.bound) m.aggro = false;
     if (m.def.stealth) m.stealth = m.aggro && td < 6 || m.act || m.flash > 0 ? 0 : 1;
     let dx = 0, dz = 0;
@@ -1948,7 +1958,7 @@ function updateMob(m, dt) {
       moving = updateAct(m, dt);
       if (m.act && (m.act.k === 'leap' || (m.act.k === 'sig' && m.act.air && m.act.t >= m.act.wu))) { /* leap moves the body itself */ }
       else if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z);
-      else if (m.flyer) { if (!m.act || m.act.k !== 'swoop') hover(m, dt, m.vel.x, m.vel.z); else m.pos.addScaledVector(m.vel, dt); }
+      else if (m.flyer) { if (!m.act || m.act.k !== 'swoop') hover(m, dt, m.vel.x, m.vel.z); else { m.pos.addScaledVector(m.vel, dt); if (fluidAt(m.pos.x, m.pos.y - 0.2, m.pos.z)) { m.pos.y = fluidTop(m.pos.x, m.pos.y - 0.2, m.pos.z) + 0.2; m.vel.y = Math.max(0, m.vel.y); } } }
       else if (!m.still) { groundMove(m, dt, moving); if (!mobById.has(m.id)) return; }
     } else {
       if (m.aggro && t) {
@@ -1967,7 +1977,7 @@ function updateMob(m, dt) {
           if (m.sigQ && m.sigQ.length) { k = m.sigQ.shift(); if ((k === 'burrow' && (m.flyer || m.swim)) || (k === 'charge' && td > 18)) k = null; else m.moveCd = Math.max(m.moveCd, 1); }
           else if (t) {
             m.sigCd = (m.sigCd ?? rand(3, 4.5)) - dt;
-            if (m.sigCd <= 0) { const ab = pickSig(m, td); m.sigCd = ab ? (bossy(m) ? [8.5, 7, 5.6] : [10, 8.5, 7])[m.phase || 0] + rand(1.5) : 1; if (ab) { startSig(m, ab, t); m.moveCd = Math.max(m.moveCd, 1.6); m.atkCd = Math.max(m.atkCd, 1); } }
+            if (m.sigCd <= 0 && !(m.nav && m.nav.wet)) { const ab = pickSig(m, td); m.sigCd = ab ? (bossy(m) ? [8.5, 7, 5.6] : [10, 8.5, 7])[m.phase || 0] + rand(1.5) : 1; if (ab) { startSig(m, ab, t); m.moveCd = Math.max(m.moveCd, 1.6); m.atkCd = Math.max(m.atkCd, 1); } }
           }
         }
         if (m.act) { /* a signature ability just started */ }
@@ -1978,7 +1988,7 @@ function updateMob(m, dt) {
         }
         if (!k && !m.act && m.def.alt) { m.altCd -= dt; if (m.altCd <= 0) { const [a, b] = moveRange(m.def.alt, m); if (td >= a && td <= b) { k = m.def.alt; m.altCd = (m.def.altCd || 7) + rand(1.5); } } }
         if (!k && !m.act && m.atkCd <= 0) { const [a, b] = moveRange(m.atk, m); if (td >= a && td <= b) { k = m.atk; m.atkCd = (ATK_CD[m.atk] || 2) * (m.big ? 0.7 : 1) * rand(0.85, 1.2); } }
-        if (k && t) { startAct(m, k, t); }
+        if (k && t && !(m.nav && m.nav.wet)) startAct(m, k, t); // a walker in deep water swims for the shore first
       } else if (!m.still) {
         m.wanderT -= dt;
         if (m.wanderT <= 0) { m.wanderT = rand(1.5, 4); if (Math.random() < 0.55) { const a = rand(Math.PI * 2); m.wdx = Math.sin(a); m.wdz = Math.cos(a); } else m.wdx = m.wdz = 0; }
@@ -1988,7 +1998,14 @@ function updateMob(m, dt) {
       else if (m.swim) swimMove(m, dt, sx, sz);
       else if (m.flyer) hover(m, dt, sx, sz);
       else {
-        if (m.blob) { if (m.onGround) { m.vel.x *= 0.6; m.vel.z *= 0.6; if (moving && m.atkCd < 0.6) { m.vel.x = sx * 1.5; m.vel.z = sz * 1.5; m.vel.y = 6.5; } } }
+        // terrain: keep to dry land, walk along shores / around walls, climb out of deep water
+        if (landNav(m, dt, sx, sz, spd)) { sx = m.navX; sz = m.navZ; if (m.nav.wet) moving = true; } else { sx = sz = 0; moving = false; }
+        if (!mobById.has(m.id)) return;
+        if (m.navStop && m.aggro && !m.big && !m.bound && m.nav.blockT > 5 && td > m.r + 2) { // the hero is out of reach (in a lake, up a cliff): give up and wander home
+          m.aggro = false; m.calmT = 7; m.nav.blockT = 0; m.tgtY = null;
+          const hx = m.home.x - m.pos.x, hz = m.home.z - m.pos.z, hl = Math.hypot(hx, hz) || 1; m.wdx = hx / hl; m.wdz = hz / hl; m.wanderT = 4;
+        }
+        if (m.blob && !m.nav.wet) { if (m.onGround) { m.vel.x *= 0.6; m.vel.z *= 0.6; if (moving && m.atkCd < 0.6) { m.vel.x = sx * 1.5; m.vel.z = sz * 1.5; m.vel.y = 6.5; } } }
         else {
           if (m.sideT > 0) { m.sideT -= dt; const t0 = sx; sx = -sz * m.sideA; sz = t0 * m.sideA; } // stepping around something that blocks the way
           const acc = Math.min(1, dt * 8); m.vel.x += (sx - m.vel.x) * acc; m.vel.z += (sz - m.vel.z) * acc;
@@ -2026,10 +2043,120 @@ function updateMob(m, dt) {
   const key = Math.round(m.hp) + m.elem + (m.chillT > 0 ? 'c' : '') + (m.anim & 128 ? 's' : '');
   if (key !== m.barKey && (m.hp < m.maxHp || m.pos.distanceTo(P.pos) < 26)) { m.barKey = key; drawBar(m); }
 }
+// ---- terrain-aware movement by type: walkers keep to dry land (puddles are fine, water deeper than a block and lava are
+// not, unless lava-proof), fliers stay above water / lava, swimmers stay in water (swimMove). Cheap column probes a few
+// times a second steer walkers along shores and around walls; no pathfinding.
+const lavaOk = (m) => !!(m.def.lavaproof || (m.def.immune && m.def.immune.includes('fire')));
+const _col = { y: 0, fl: 0, dep: 0, wall: false };
+// what a walker finds at column (x, z) stepping from feet height fy: the height it would stand at, the fluid on top
+// (with its depth, up to 3) or a wall it cannot hop (2+ blocks above its feet)
+function colInfo(x, z, fy) {
+  const X = Math.floor(x), Z = Math.floor(z), f = Math.floor(fy + 0.05), C = _col;
+  C.fl = 0; C.dep = 0; C.wall = false; C.y = -99;
+  if (world.solid(X, f + 1, Z) && (gravity() > 20 || world.solid(X, f + 2, Z))) { C.wall = true; C.y = f + 2; return C; }
+  for (let y = f + 1, lo = Math.max(0, f - 14); y >= lo; y--) {
+    const b = world.get(X, y, Z);
+    if (b === B.WATER || b === B.LAVA) { C.fl = b; C.y = y + 1; let d = 1; while (d < 3 && world.get(X, y - d, Z) === b) d++; C.dep = d; return C; }
+    if (world.solid(X, y, Z)) { C.y = y + 1; return C; }
+  }
+  return C;
+}
+// would a walker refuse to go there? (deep water, lava, a wall, a long drop)
+function colBad(m, C, fy, drop) {
+  if (C.wall || C.y < fy - drop) return true;
+  if (C.fl === B.LAVA) return !lavaOk(m);
+  return C.fl === B.WATER && C.dep >= 2;
+}
+// feet in water deeper than a block, or in lava it cannot stand
+function inBadFluid(m) {
+  const f = fluidAt(m.pos.x, m.pos.y - 0.3, m.pos.z) || fluidAt(m.pos.x, m.pos.y + 0.3, m.pos.z); if (!f) return false; // (bobbing at the surface counts)
+  if (f === B.LAVA) return !lavaOk(m);
+  return !!(fluidAt(m.pos.x, m.pos.y - 1.3, m.pos.z) || fluidAt(m.pos.x, m.pos.y + 1.2, m.pos.z));
+}
+function stepOk(m, a, drop) {
+  const sa = Math.sin(a), ca = Math.cos(a);
+  let C = colInfo(m.pos.x + sa * (m.hw + 0.8), m.pos.z + ca * (m.hw + 0.8), m.pos.y);
+  if (colBad(m, C, m.pos.y, drop)) return false;
+  const fy = C.y; C = colInfo(m.pos.x + sa * (m.hw + 2), m.pos.z + ca * (m.hw + 2), fy);
+  return !colBad(m, C, fy, drop);
+}
+// nearest dry, reachable column around a walker that ended up in deep water / lava, or null
+function findShore(m) {
+  const fy = m.pos.y + 0.5;
+  for (const r of [1.5, 3, 4.5, 6.5, 9, 12, 16]) {
+    const n = r < 4 ? 8 : 12, a0 = rand(Math.PI * 2);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + i / n * Math.PI * 2, x = m.pos.x + Math.sin(a) * r, z = m.pos.z + Math.cos(a) * r, C = colInfo(x, z, fy);
+      if (!C.wall && !C.fl && C.y > 0 && C.y <= fy + 2.5 && C.y > fy - 8) return { x, z };
+      if (!C.wall && C.fl && !colBad(m, C, fy, 8)) return { x, z };
+    }
+  }
+  return null;
+}
+// a dry spot to land on near (x, z): the spot itself, else the closest one back along the line from (fx, fz); null if none
+function dryLanding(m, fx, fz, x, z, yHint) {
+  for (let i = 0; i <= 8; i++) {
+    const f = 1 - i / 8, px = fx + (x - fx) * f, pz = fz + (z - fz) * f, C = colInfo(px, pz, yHint + 4);
+    if (C.y > 0 && !C.wall && !colBad(m, C, yHint + 4, 40)) return [px, C.y, pz];
+  }
+  return null;
+}
+// highest ground or water / lava surface at or below y (fliers hover over it)
+function surfBelow(x, y, z) {
+  const X = Math.floor(x), Z = Math.floor(z);
+  for (let yy = Math.min(WH - 2, Math.floor(y)); yy > 0; yy--) { const b = world.get(X, yy, Z); if (b === B.WATER || b === B.LAVA || world.solid(X, yy, Z)) return yy + 1; }
+  return 1;
+}
+// top of the water / lava at (x, y, z) when that spot is inside a fluid, else y
+function fluidTop(x, y, z) { let yy = Math.floor(y); if (!fluidAt(x, yy, z)) return y; while (yy < WH - 1 && fluidAt(x, yy + 1, z)) yy++; return yy + 1; }
+// steer a walker's wanted velocity (sx, sz): probes run ~4 times a second, in between the last turn is reused.
+// Out of a lake / lava it heads for the nearest shore. Returns the speed to use; m.navStop when it has to wait.
+function landNav(m, dt, sx, sz, spd) {
+  const N = m.nav || (m.nav = { t: 0, rot: 0, side: Math.random() < 0.5 ? 1 : -1, stop: false, wet: false, shore: null, blockT: 0, wetT: 0 });
+  N.t -= dt;
+  if (N.t <= 0) {
+    N.t = 0.22 + Math.random() * 0.08;
+    N.wet = inBadFluid(m);
+    if (N.wet) N.shore = findShore(m);
+    else {
+      N.shore = null; N.wetT = 0;
+      if (Math.hypot(sx, sz) < 0.01) { N.stop = false; N.rot = 0; }
+      else {
+        const a0 = Math.atan2(sx, sz), drop = m.aggro ? 9 : 4, s = N.side; N.stop = true;
+        for (const da of [0, s * 0.6, s * 1.2, s * 1.8, -s * 0.6, -s * 1.2, -s * 1.8]) if (stepOk(m, a0 + da, drop)) { N.stop = false; N.rot = da; if (da) N.side = Math.sign(da); break; }
+      }
+    }
+  }
+  if (N.wet) {
+    N.wetT += dt;
+    if (N.shore) { const dx = N.shore.x - m.pos.x, dz = N.shore.z - m.pos.z, l = Math.hypot(dx, dz) || 1, v = Math.max(2.6, (spd || 3) * 0.8); m.navX = dx / l * v; m.navZ = dz / l * v; m.tyaw = Math.atan2(dx, dz); }
+    else { m.navX = sx * 0.3; m.navZ = sz * 0.3; }
+    if (N.wetT > (N.shore ? 9 : 4)) { // cannot get out: big ones go home, small ones fade away
+      N.wetT = 0; fx.burst(_b.set(m.pos.x, m.pos.y + 0.5, m.pos.z), m.def.color, 10, 3);
+      if (m.big || m.bound) { const h = dryLanding(m, m.home.x, m.home.z, m.home.x, m.home.z, m.home.y) || [m.home.x, groundAt(m.home.x, m.home.y + 6, m.home.z), m.home.z]; m.pos.set(h[0], h[1] + 0.05, h[2]); m.vel.set(0, 0, 0); }
+      else { removeMob(m); return 0; }
+    }
+    m.navStop = false; return 1;
+  }
+  m.navStop = N.stop;
+  if (N.stop) { m.navX = m.navZ = 0; N.blockT += dt; return 0; }
+  N.blockT = Math.max(0, N.blockT - dt * 0.5);
+  const c = Math.cos(N.rot), sn = Math.sin(N.rot);
+  m.navX = sx * c + sz * sn; m.navZ = -sx * sn + sz * c;
+  return 1;
+}
+// per-frame guard against being shoved over the shore (knock-back, charges, spins): looks a little ahead when the
+// probed block changes and cancels horizontal speed into deep water / lava
+function edgeGuard(m) {
+  const v = Math.hypot(m.vel.x, m.vel.z); if (v < 0.5) return;
+  const d = m.hw + 0.45 + v * 0.05, x = m.pos.x + m.vel.x / v * d, z = m.pos.z + m.vel.z / v * d, k = Math.floor(x) * 4096 + Math.floor(z) + Math.floor(m.pos.y) * 1e8;
+  if (k !== m.gk) { m.gk = k; const C = colInfo(x, z, m.pos.y); m.gbad = !C.wall && ((C.fl === B.WATER && C.dep >= 2) || (C.fl === B.LAVA && !lavaOk(m))); }
+  if (m.gbad && !inBadFluid(m)) { m.vel.x = 0; m.vel.z = 0; if (m.act && m.act.k === 'charge' && m.act.t > (m.act.wu || 0)) m.act.t = Math.max(m.act.t, m.act.dur - 0.05); }
+}
 function hover(m, dt, sx, sz) {
   m.vel.x += (sx - m.vel.x) * Math.min(1, dt * 4); m.vel.z += (sz - m.vel.z) * Math.min(1, dt * 4);
   const lift = m.fly === 'float' ? 0.15 : m.big ? 2.8 : 2.2; // floaters are modelled at hover height
-  const floor = Math.max(world.groundBelow(m.pos.x, Math.min(WH - 2, m.pos.y + (m.roofed ? 1 : 3)), m.pos.z), m.roofed ? 0 : SEA + 1) + lift;
+  const floor = Math.max(surfBelow(m.pos.x, Math.min(WH - 2, m.pos.y + (m.roofed ? 1 : 3)), m.pos.z), m.roofed ? 0 : SEA + 1) + lift;
   const g = (m.def.sky ? Math.max(floor, clamp(m.tgtY != null ? m.tgtY + 1.2 : m.home.y, 4, WH - 4)) : floor) + Math.sin(m.t * 2) * (m.fly === 'float' ? 0.25 : 0.4);
   m.vel.y = (g - m.pos.y) * 3;
   m.pos.addScaledVector(m.vel, dt);
@@ -2047,9 +2174,12 @@ function swimMove(m, dt, sx, sz) {
   if (m.pos.y < -5) { m.pos.copy(m.home); m.vel.set(0, 0, 0); }
 }
 function groundMove(m, dt, moving) {
-  if (fluidAt(m.pos.x, m.pos.y + 0.4, m.pos.z)) m.vel.y = 2.6; else m.vel.y = Math.max(-30, m.vel.y - gravity() * dt);
+  const wet = fluidAt(m.pos.x, m.pos.y + 0.4, m.pos.z);
+  if (wet) m.vel.y = 2.6; else m.vel.y = Math.max(-30, m.vel.y - gravity() * dt);
+  edgeGuard(m);
   const hit = moveBody(m, dt);
   if (hit && m.onGround && moving && !m.burrow) m.vel.y = 8.6;
+  else if (hit && wet && !m.burrow) m.vel.y = 7.5; // scramble up the bank
   if (moving && !m.burrow) unstickCheck(m, dt); else if (m.stk) m.stk.n = 0;
   if (m.pos.y < -5) { if (m.big) { m.pos.copy(m.home); m.pos.y += 2; m.vel.set(0, 0, 0); } else { m.hp = 0; removeMob(m); } }
 }
@@ -3743,22 +3873,55 @@ function spillCoins(pos, total) {
   const piles = clamp(Math.ceil(total / 25), 1, 6), each = Math.floor(total / piles);
   for (let i = 0; i < piles; i++) dropLoot(pos, total >= 40 ? 'coins' : 'coin', { n: i === piles - 1 ? total - each * (piles - 1) : each });
 }
+// drops home in on the hero: everything within LOOT_MAGNET (3D) flies over at once, and since all loot here is this
+// hero's own (rolled locally by creditKill), the rest of it within LOOT_FAR follows after a short beat, so kills made
+// at range, below a cliff, on a ledge or out over water are never lost. Drops that land in water or lava bob up to
+// the surface instead of sinking. Only a full bag keeps an item lying on the ground (it shows the "bag full" hint).
+const LOOT_MAGNET = 16, LOOT_FAR = 64, LOOT_FAR_T = 1.4;
+let lootChirp = 0;
+const lootColor = (l) => (l.kind === 'coin' || l.kind === 'coins' ? 0xffd34a : [0xeeeeee, 0x5cdc6c, 0x5ca8ff, 0xc070ff, 0xffa030][l.rarity] || 0xeeeeee);
+function startLootFly(l, d) {
+  const p = l.mesh.position;
+  l.fly = { t: 0, dur: clamp(0.35 + d * 0.022, 0.4, 1.35), sx: p.x, sy: p.y, sz: p.z, arc: Math.min(3.2, 0.9 + d * 0.09), sw: rand(-1, 1) * Math.min(1.5, d * 0.08) };
+  l.rest = false;
+  if (time - lootChirp > 0.09) { lootChirp = time; tone(700 + rand(300), 0.09, 'sine', 0.018, 500); }
+}
 function updateLoot(dt) {
+  if (!loot.length) return;
+  const room = R.freeSlots(P) > 0, px = P.pos.x, py = P.pos.y + 0.9, pz = P.pos.z;
   for (const l of loot.slice()) {
     l.t += dt; const p = l.mesh.position;
     if (l.t > LOOT_LIFE) { removeLoot(l); continue; }
-    const dx = P.pos.x - p.x, dz = P.pos.z - p.z, dy = P.pos.y + 0.6 - p.y, d = Math.hypot(dx, dz);
-    if (!P.down && d < 2.4 && Math.abs(dy) < 2.6 && l.t > 0.45) { // magnet, then pick up
-      if (d < 0.9 && Math.abs(dy) < 1.8) { if (pickLoot(l)) continue; }
-      else if (!(l.kind === 'item' || l.kind === 'gear') || R.freeSlots(P) > 0 || R.countItem(P, l.id) > 0) { p.x += dx * Math.min(1, dt * 7); p.z += dz * Math.min(1, dt * 7); p.y += dy * Math.min(1, dt * 5); l.rest = false; }
+    l.mesh.rotation.y = l.spin + time * (l.fly ? 9 : 2.2);
+    if (l.fly) { // arc toward the hero, speeding up, with a sparkle trail
+      const F = l.fly; F.t += dt;
+      if (P.down) { l.fly = null; l.vel.set(0, 0, 0); continue; }
+      const f = clamp(F.t / F.dur, 0, 1), e = f * f * (3 - 2 * f) * 0.35 + f * f * 0.65, up = Math.sin(f * Math.PI);
+      const dx = px - F.sx, dz = pz - F.sz, dl = Math.hypot(dx, dz) || 1;
+      p.set(F.sx + dx * e - dz / dl * F.sw * up, F.sy + (py - F.sy) * e + F.arc * up, F.sz + dz * e + dx / dl * F.sw * up);
+      l.mesh.scale.setScalar(1 + 0.35 * up);
+      if ((l.tr = !l.tr) || l.rarity > 1) fx.trail(p, lootColor(l));
+      if (f >= 1) {
+        l.mesh.scale.setScalar(1);
+        if (l.kind === 'coin' || l.kind === 'coins') fx.burst(_a.set(px, py, pz), 0xffd34a, 3, 2);
+        if (!pickLoot(l)) { l.fly = null; p.set(px, P.pos.y + 0.6, pz); l.vel.set(rand(-1, 1), 3, rand(-1, 1)); }
+      }
+      continue;
     }
-    if (!l.rest) {
+    const dx = px - p.x, dz = pz - p.z, dy = py - p.y, d = Math.hypot(dx, dz), d3 = Math.hypot(d, dy);
+    const take = !P.down && (room || !(l.kind === 'item' || l.kind === 'gear') || R.countItem(P, l.id) > 0);
+    if (take && l.t > 0.4 && (d3 < LOOT_MAGNET || (l.t > LOOT_FAR_T && d3 < LOOT_FAR))) { startLootFly(l, d3); continue; }
+    if (!P.down && !take && d < 0.9 && Math.abs(dy) < 2) pickLoot(l); // bag full: the hint
+    const fl = fluidAt(p.x, p.y + 0.1, p.z);
+    if (fl) { // float up and bob on the surface of water or lava
+      l.rest = false; l.vel.x *= 0.9; l.vel.z *= 0.9; l.vel.y = fluidAt(p.x, p.y + 0.35, p.z) ? 2.4 : 0.4;
+      p.addScaledVector(l.vel, dt); p.y += Math.sin(time * 3 + l.spin) * 0.004;
+    } else if (!l.rest) {
       l.vel.y -= 22 * dt; p.addScaledVector(l.vel, dt);
       const gy = world.groundBelow(p.x, p.y + 0.6, p.z);
-      if (gy > 0 && p.y <= gy) { p.y = gy; l.vel.multiplyScalar(0.35); l.vel.y = Math.abs(l.vel.y) > 1.5 ? -l.vel.y * 0.4 : 0; if (l.vel.lengthSq() < 0.5) { l.rest = true; l.base = gy; } }
-      if (p.y < -5) { removeLoot(l); continue; }
+      if (gy > 0 && p.y <= gy && !fluidAt(p.x, gy, p.z)) { p.y = gy; l.vel.multiplyScalar(0.35); l.vel.y = Math.abs(l.vel.y) > 1.5 ? -l.vel.y * 0.4 : 0; if (l.vel.lengthSq() < 0.5) { l.rest = true; l.base = gy; } }
+      if (p.y < 1) { p.set(P.pos.x, P.pos.y + 1, P.pos.z); l.vel.set(0, 3, 0); } // fell out of the world: back to the hero
     } else p.y = l.base + 0.12 + Math.sin(time * 3 + l.spin) * 0.08;
-    l.mesh.rotation.y = l.spin + time * 2.2;
     l.mesh.visible = l.t < LOOT_LIFE - 10 || Math.sin(time * 18) > -0.2;
   }
 }
