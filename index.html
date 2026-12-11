@@ -429,6 +429,27 @@ body.touch #questText { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box
 body.touch #questHint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } body.touch #questHint:empty { display: none; }
 body.touch #questSub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.touch #quest { padding: 11px 8px 5px; margin-top: 7px; }
+/* phone: a slim hero bar (small portrait, HP + XP, coins and SP) and a one-line quest compass that opens on tap */
+body.touch { --lw: min(196px, 27vw); }
+body.touch #leftCol { --por: 40px; gap: 4px; }
+body.touch #stats { padding: 4px 5px 4px 4px; }
+body.touch #stats::before { display: none; }
+body.touch #heroFrame { gap: 7px; }
+body.touch #nameRow, body.touch #shards, body.touch #pots, body.touch #clock, body.touch .b-awake { display: none; }
+body.touch #heroMain { gap: 3px; }
+body.touch #hpBar { height: 17px; } body.touch #hpBar > span { line-height: 13px; font-size: 11px; }
+body.touch #xpBar { height: 6px; border-width: 1px; }
+body.touch #lvl { bottom: -9px; min-width: 26px; height: 17px; font-size: 12px; padding: 0 4px; } body.touch #lvl::before { font-size: 8px; }
+body.touch #statRow { position: absolute; left: calc(var(--por) + 12px); bottom: 3px; margin: 0; gap: 3px; font-size: 11px; }
+body.touch #stats:has(#statRow) #heroMain { padding-bottom: 19px; }
+body.touch .hc { height: 17px; padding: 0 5px 0 2px; gap: 2px; border-width: 1px; } body.touch .hc::before { width: 12px; height: 12px; }
+body.touch #buffs, body.touch #debuffs { margin-top: 2px; } body.touch .buff { font-size: 10px; line-height: 14px; padding: 0 4px; }
+body.touch #quest.qmin { width: max-content; max-width: min(330px, 42vw); padding: 4px 8px 4px 7px; margin-top: 2px; border-width: 2px; border-radius: 14px; font-size: 12px; }
+body.touch #quest.qmin::before, body.touch #quest.qmin > b, body.touch #quest.qmin #questHint, body.touch #quest.qmin #questSub, body.touch #quest.qmin #bSkipTut { display: none; }
+body.touch #quest.qmin #questDir { margin: 0; font-size: 12px; }
+body.touch #quest.qmin:not(:has(#questDir:empty)) #questText { display: none; }
+body.touch #quest.qmin #questText { -webkit-line-clamp: 1; font-size: 12px; }
+body.touch #quest.qmin.ready::after { right: -4px; top: -5px; width: 10px; height: 10px; }
 body.touch #mini { width: 84px; height: 84px; } body.touch #miniTag { bottom: 4px; font-size: 11px; line-height: 14px; padding: 0 5px; }
 body.touch #topBtns { right: calc(100px + var(--sr)); top: calc(6px + var(--st)); gap: 7px; }
 body.touch .qb { width: 50px; height: 50px; padding-top: 2px; } body.touch .qb .qi { width: 26px; height: 26px; }

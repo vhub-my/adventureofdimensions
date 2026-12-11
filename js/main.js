@@ -432,7 +432,10 @@ onTap('prompt', () => doInteract());
 onTap('bMap', () => openMap()); onTap('mini', () => openMap());
 onTap('bBag', () => openUI('bag')); onTap('bSkills', () => openUI('skills'));
 onTap('bPause', () => openPause());
-onTap('quest', () => openUI('quests'));
+// phones: the quest box is a one-line compass chip; a tap opens the whole card for a while, a tap on the open card opens the quest book
+let questOpenT = 0;
+const questPeek = (sec) => { questOpenT = Math.max(questOpenT, time + sec); };
+onTap('quest', () => { if (isTouch && $('quest').classList.contains('qmin')) { questPeek(12); sfx.ui(); } else openUI('quests'); });
 onTap('bMapClose', () => closeModal()); onTap('menuClose', () => closeModal()); onTap('menuBack', () => showGameMenu());
 onTap('menu', (e) => { if (e.target === $('menu') || e.target === $('gameMenu')) closeModal(); }); // tap the dimmed backdrop to close
 onTap('dialog', () => dialogNext());
@@ -3051,6 +3054,7 @@ function updateOthers(dt) {
     o.pos.lerp(o.tgt, Math.min(1, dt * 10)); o.yaw += Math.atan2(Math.sin(o.tyaw - o.yaw), Math.cos(o.tyaw - o.yaw)) * Math.min(1, dt * 10);
     const up = o.mount ? (o.mount.userData.seatY || 1) : 0;
     o.model.position.copy(o.pos); o.model.position.y += up; o.model.rotation.y = o.yaw + Math.PI; o.model.rotation.x = o.down ? -1.4 : 0;
+    if (o.tag) o.tag.visible = camera.position.distanceToSquared(o.pos) > 20; // a name tag right next to the camera fills the screen
     if (o.down) o.model.position.y += 0.3;
     if (o.mount) { o.mount.position.copy(o.pos); o.mount.rotation.y = o.yaw + Math.PI; if (o.mount.userData.anim) o.mount.userData.anim(o.t, o.moving); }
     animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, false, { mounted: !!o.mount }); weaponMotes(o.model, dt, o.el);
@@ -3667,6 +3671,7 @@ function updateHud() {
     setHtml('debuffs', l.map(([k, n, t]) => `<i class="buff d-${k}">${n} ${Math.ceil(t)}s</i>`).join('')); }
   setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
   const s = quest[P.step];
+  if (s && hudCache.qStep !== P.step) { hudCache.qStep = P.step; questPeek(7); } // a new step: show the full card for a moment
   setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' || (s.type === 'do' && s.n) ? ` (${P.kc}/${s.n})` : '') : 'The world is whole again! More to do: side quests (Quests), the Journal, the titans, rematches, fishing.');
   let sub = '';
   if (P.bounty) sub = `Bounty: ${P.bounty.name.replace(/ \(.*/, '')} (${P.bounty.n}/${P.bounty.need})` + (P.bounty.n >= P.bounty.need ? ' — claim at a board' : '');
@@ -3728,7 +3733,8 @@ function updateGuide(dt) {
   }
   // the hint shows for the first moments of a step and again when stuck; tap the quest box for the whole story
   const hint = !s ? '' : stuckLvl ? '💡 ' + s.stuck[stuckLvl - 1] : P.stepT < 30 && s.hint ? s.hint : '';
-  const k = dir + '|' + hint; if (k !== guideKey) { guideKey = k; setHtml('questDir', dir); setText('questHint', hint); }
+  const k = dir + '|' + hint; if (k !== guideKey) { if (hint && hint !== hudCache.questHint) questPeek(8); guideKey = k; setHtml('questDir', dir); setText('questHint', hint); }
+  { const q = $('quest'); if (q) setCls(q, 'qmin', isTouch && time > questOpenT); }
   // short travel tips while walking: the way, a dimension above your level, a potion-only place, a waystone
   let fight = false; for (const m of mobs) if (m.aggro && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 24) { fight = true; break; }
   travelTips.update(time, 0.25, {
