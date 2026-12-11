@@ -1294,9 +1294,9 @@ export function initUI(G) {
     if (name === 'account') st.reset = false;
     if (name === 'social') { const pt = partyNow(); S.pid = opts.pid != null ? opts.pid : null; S.scrolled = false; S.tab = opts.tab || (S.pid != null ? (pt.members.some((m) => String(m.pid) === String(S.pid)) ? 'party' : 'nearby') : (pt.members.length > 1 || pt.invites.length ? 'party' : 'nearby')); }
     root.classList.remove('hidden'); document.body.classList.add('ui-open'); guardTap();
-    clearInterval(farmTimer); farmTimer = name === 'farm' ? setInterval(() => { if (cur === 'farm' && !root.querySelector('.armed')) render(); }, 5000)
-      : name === 'social' ? setInterval(() => { if (cur === 'social' && !root.querySelector('.armed') && !root.contains(document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null)) render(); }, 2000)
-      : name === 'pet' ? setInterval(() => { if (cur !== 'pet' || st.rename || root.querySelector('.armed')) return; const p = getPet(); if (p && !p.trainReady && p.trainLeft > 0) render(); }, 1000) : 0;
+    clearInterval(farmTimer); farmTimer = name === 'farm' ? setInterval(() => { if (cur === 'farm' && !pressing && !root.querySelector('.armed')) render(); }, 5000)
+      : name === 'social' ? setInterval(() => { if (cur === 'social' && !pressing && !root.querySelector('.armed') && !root.contains(document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null)) render(); }, 2000)
+      : name === 'pet' ? setInterval(() => { if (cur !== 'pet' || pressing || st.rename || root.querySelector('.armed')) return; const p = getPet(); if (p && !p.trainReady && p.trainLeft > 0) render(); }, 1000) : 0;
     st.rename = false;
     render();
     if (G.onOpen) G.onOpen(name);
@@ -1312,9 +1312,10 @@ export function initUI(G) {
   // A screen opened by a touch that is still going on (the TALK / USE button acts on pointerdown) must not get that
   // same touch's click: the browser sends it to whatever is now under the finger, the dark backdrop (it closed the
   // screen at once) or a button of the new screen. guardTap() eats that one click; the next touch disarms it.
-  let tapDown = false, eatUntil = 0;
-  window.addEventListener('pointerdown', () => { tapDown = true; eatUntil = 0; }, true);
-  window.addEventListener('pointercancel', () => { tapDown = false; }, true); // a scroll or drag: no click follows
+  let tapDown = false, eatUntil = 0, pressing = false; // pressing: the timed redraws below wait, so they never pull a button from under a finger
+  window.addEventListener('pointerdown', () => { tapDown = true; pressing = true; eatUntil = 0; }, true);
+  window.addEventListener('pointerup', () => { pressing = false; }, true);
+  window.addEventListener('pointercancel', () => { tapDown = false; pressing = false; }, true); // a scroll or drag: no click follows
   window.addEventListener('click', (e) => {
     const eat = eatUntil && performance.now() < eatUntil; tapDown = false; eatUntil = 0;
     if (eat) { e.stopImmediatePropagation(); e.preventDefault(); }

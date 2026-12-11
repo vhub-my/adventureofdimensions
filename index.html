@@ -376,6 +376,19 @@ body.touch #elemBtn.switch::after { left: 50%; right: auto; bottom: calc(100% + 
 .coach-pulse { animation: ebPulse 0.8s ease-in-out infinite !important; outline: 3px solid var(--gold); outline-offset: 2px; }
 body.touch:has(#bLeaveCastle:not(.hidden)) #toasts { top: calc(160px + var(--st)); }
 body.touch #bLeaveCastle { top: calc(111px + var(--st)); width: auto; min-width: 84px; min-height: 42px; padding: 0 12px; font-size: 14px; }
+/* ---- the tour (js/tour.js): a bouncing gold arrow under / over the button to tap, with a bubble */
+#tour { position: fixed; z-index: 200; width: 0; height: 0; pointer-events: none; }
+#tour.hidden { display: none; }
+#tour .tr-arrow { position: absolute; left: -17px; width: 0; height: 0; border-left: 17px solid transparent; border-right: 17px solid transparent; filter: drop-shadow(0 0 2px #000) drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
+#tour.up .tr-arrow { top: 0; border-bottom: 26px solid #ffd75e; animation: trUp .8s ease-in-out infinite; }
+#tour.down .tr-arrow { bottom: 0; border-top: 26px solid #ffd75e; animation: trDown .8s ease-in-out infinite; }
+#tour.free .tr-arrow { display: none; }
+#tour .tr-bub { position: absolute; width: max-content; max-width: min(300px, 60vw); padding: 7px 12px; border-radius: 12px; background: #ffd75e; color: #1d1405; font: 900 15px/1.25 inherit; font-family: inherit; text-align: center; border: 2px solid #1d1405; box-shadow: 0 0 0 2px #fff6, 0 4px 14px rgba(0,0,0,.55); }
+#tour.up .tr-bub { top: 30px; animation: trUp .8s ease-in-out infinite; }
+#tour.down .tr-bub { bottom: 30px; animation: trDown .8s ease-in-out infinite; }
+#tour.free .tr-bub { left: 0; transform: translateX(-50%); font-size: 16px; }
+@keyframes trUp { 0%,100% { translate: 0 0; } 50% { translate: 0 7px; } }
+@keyframes trDown { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
 #bUnstuck { position: fixed; z-index: 85; left: 50%; top: 60%; transform: translateX(-50%); padding: 12px 22px; border-radius: 18px; border: 3px solid var(--gold); background: linear-gradient(#3aa25c, #24723f); color: #fff; font: 800 18px/1.1 inherit; font-family: inherit; text-shadow: 0 2px 0 rgba(0,0,0,.4); box-shadow: 0 0 0 2px #000, 0 6px 18px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; animation: unstuckPulse 1.6s ease-in-out infinite; } #bUnstuck.hidden { display: none; }
 @keyframes unstuckPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
 #updBtn { position: fixed; z-index: 90; left: 50%; bottom: calc(var(--sb) + 112px); transform: translateX(-50%); padding: 8px 16px; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.94); color: #fff; font: 700 14px/1.2 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); animation: tipIn .3s; cursor: pointer; } #updBtn b { color: var(--gold); margin-right: 4px; }
@@ -989,7 +1002,8 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/activities.js": "./js/activities.js?v=dev", "./js/news.js": "./js/news.js?v=dev", "./js/horizon.js": "./js/horizon.js?v=dev", "./js/gm.js": "./js/gm.js?v=dev", "./js/gmtools.js": "./js/gmtools.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev", "./js/gamemenu.js": "./js/gamemenu.js?v=dev",
       "./js/levelaura.js": "./js/levelaura.js?v=dev", "./js/arguide.js": "./js/arguide.js?v=dev",
-      "./js/coach.js": "./js/coach.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
+      "./js/coach.js": "./js/coach.js?v=dev",
+      "./js/tour.js": "./js/tour.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
       "./js/wings.js": "./js/wings.js?v=dev", "./js/sfx.js": "./js/sfx.js?v=dev" } }</script>
 </head>
 <body>

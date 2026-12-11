@@ -25,6 +25,7 @@ import { initGameMenu } from './gamemenu.js';
 import { LevelAura } from './levelaura.js';
 import { ArGuide } from './arguide.js';
 import { Coach } from './coach.js';
+import { Tour } from './tour.js';
 import { createCityMap } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 
@@ -792,7 +793,7 @@ function usePotion() {
   if (P.hp >= P.maxHp) return;
   const i = R.bestPotion(P, 1 - P.hp / P.maxHp);
   if (i < 0) { toast('No potions left — merchants in every camp sell them'); sfx.error(); return; }
-  potCd = 0.8; useItem(i);
+  potCd = 0.8; useItem(i); if (huntOn()) did('hpot');
 }
 function useItem(i) {
   const e = P.bag[i], it = e && ITEMS[e.id];
@@ -1036,6 +1037,7 @@ function hurtPlayer(d, src, me, st) {
   d = Math.max(1, Math.round(d - ST.def));
   if (P.barrier > 0) { const ab = Math.min(P.barrier, d); P.barrier -= ab; d -= ab; if (d <= 0) { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Blocked', '#cfe8ff'); return; } }
   P.hp -= d; P.hurtT = 0.35; P.calmT = 0; sfx.hurt(); shake = Math.max(shake, 0.25);
+  if (huntOn()) did('hroll');
   if (P.riding) dismount();
   $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180);
   floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), '-' + d, '#ff7a6a');
@@ -1662,6 +1664,7 @@ function chargeTick(dt, held) {
 }
 // the power attack itself: lvl 1 (half) or 2 (full); weapon perks ride along (element strike, finisher)
 function chargedStrike(lvl) {
+  if (huntOn()) did('hpow');
   const h = hero(), e = P.elem, c = elemColor(e), M = D.CHARGE.mult[lvl], full = lvl === 2, fin = WP.fin, move = D.CHARGE_MOVE[P.hero];
   if (P.riding) dismount();
   P.atkCd = h.cd * D.CHARGE.recover + 0.08; P.atkT = 1; P.atkRate = 0; P.atkCount++; wpChain = 0;
@@ -2082,6 +2085,7 @@ function creditKill(ev, hit = false) {
   if (P.pet && P.pet.out) petXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * 0.6);
   P.counts.kills++;
   const drops = ev.ch ? [] : R.rollDrops(P, def, ev.z, kind);
+  if (kind === 'mob' && huntOn() && !drops.length) drops.push({ id: 'potion_s', n: 1 }); // the first hunt: every monster drops something
   if (kind === 'boss' && mates > 0 && P.step > questIdx((q) => q.type === 'boss' && q.zone === ev.z)) drops.push(...R.rollDrops(P, def, ev.z, 'mini')); // party rematch bonus
   for (const dr of drops) { const it = ITEMS[dr.id]; if (it) dropLoot(pos, it.stack === 1 ? 'gear' : 'item', { id: dr.id, n: dr.n, rarity: it.rarity || 0 }); }
   if (kind === 'mob' && P.pet && Math.random() < 0.04) dropLoot(pos, 'item', { id: 'pet_treat', n: 1 });
@@ -2108,7 +2112,7 @@ function creditKill(ev, hit = false) {
     sfx.level(); banner(short + ' is defeated!', 'A titan of ' + ZONE_INFO[ev.z].name); fx.pillar(ev.x, ev.y || P.pos.y, ev.zz, 3, 0xffd75e, 30); victoryMusic();
   } else if (kind === 'avatar') { victoryMusic(); trialPassed(ELEM_ORDER[ev.k - AVATAR]); }
   else if (kind === 'rift') riftReward(ev.z);
-  else if (kind === 'mob' && s && s.type === 'kill' && s.zone === ev.z) { P.kc++; if (P.kc >= s.n) advance(); }
+  else if (kind === 'mob' && s && s.type === 'kill' && s.zone === ev.z) { P.kc++; if (s.id === 'firstHunt' && huntOn() && !huntLessons()) P.kc = Math.min(P.kc, s.n - 1); if (P.kc >= s.n) advance(); }
   UI.badges();
 }
 function trialPassed(e) {
@@ -3112,6 +3116,7 @@ function spawnMobs(dt) {
   // friends close by: tougher monsters, so the quicker heroes do not finish every one before the others get there
   let fr = 0; for (const o of others.values()) if (isMate(o) && !o.gm && o.pos.distanceTo(P.pos) < 40) fr++;
   if (fr && nm) { nm.maxHp = Math.round(nm.maxHp * (1 + 0.25 * fr)); nm.hp = nm.maxHp; }
+  if (nm && zone === 0 && huntOn()) { nm.maxHp = Math.max(1, Math.round(nm.maxHp * 0.5)); nm.hp = nm.maxHp; nm.dmg = Math.max(1, Math.round(nm.dmg * 0.35)); nm.easy = true; } // the first hunt: gentle monsters
   UI.tip('mob');
 }
 // ---- the potion-only areas: their own monsters, and a titan waiting in each one's arena
@@ -4390,7 +4395,7 @@ function coachShow() {
 const inSafePlace = () => world.inCity(P.pos.x, P.pos.z) || townAt(P.pos.x, P.pos.z, 4) >= 0;
 function coachTick() {
   if (mode !== 'play') { show('coach', false); return; }
-  const cx = coachCtx(); cx.busy = !!modal || UI.isOpen() || !!$('catchPop');
+  const cx = coachCtx(); cx.busy = !!modal || UI.isOpen() || !!$('catchPop') || (typeof tour !== 'undefined' && !tour.el.classList.contains('hidden'));
   const r = coach.check(cx, Date.now(), inSafePlace());
   for (const L of r.fresh) { toast(`✔ Well done! ${L.title}: learned.`, '#7dff8a'); sfx.coin(); }
   const L = r.lesson, el = $('coach'); if (!el) return;
@@ -4402,6 +4407,24 @@ function coachTick() {
   if (!L) el.dataset.id = '';
 }
 onTap('coachGo', (e) => { e.stopPropagation(); coachShow(); });
+// ---- the tour (js/tour.js): a gold arrow that points at the next button to tap for brand-new heroes, and the guided
+// first hunt outside the walls (weaker monsters, POWER, ROLL, HEAL, loot) while the 'firstHunt' step runs
+const tour = new Tour();
+const huntOn = () => { const s = quest[P.step]; return !!s && s.id === 'firstHunt' && tour.left(P, 'hunt'); };
+const huntLessons = () => { const t = P.tips || {}; return !!(t.d_hpow && t.d_hroll && t.d_hloot); };
+function tourTick() {
+  if (mode !== 'play' || resetting) { tour.hide(); return; }
+  const gm = modal === 'menu' && $('menu').classList.contains('gm');
+  let lootNear = false; for (const l of loot) if (l.mesh && Math.hypot(l.mesh.position.x - P.pos.x, l.mesh.position.z - P.pos.z) < 14) { lootNear = true; break; }
+  tour.tick({
+    P, step: quest[P.step], ui: UI.isOpen() ? UI.current : '', map: modal === 'map', menu: gm, touch: isTouch,
+    did: (k) => !!(P.tips && P.tips['d_' + k]), hunt: huntOn() && !world.inCity(P.pos.x, P.pos.z), hurt: P.hp / (P.maxHp || 1), loot: lootNear,
+    trained: P.skills.some((r) => r >= 2), armour: !!P.equip.armor, inCity: world.inCity(P.pos.x, P.pos.z),
+    stickers: P.journal && P.journal.got ? Object.keys(P.journal.got).length : 0,
+    busy: (!!modal && modal !== 'map' && modal !== 'ui' && !gm) || !!$('catchPop') || P.down,
+  }, Date.now());
+}
+setInterval(tourTick, 250);
 onTap('coachX', (e) => { e.stopPropagation(); coach.snooze(Date.now()); show('coach', false); $('coach').dataset.id = ''; });
 // ---- quest guide: arrow and distance in the quest box, the step's hint, "stuck?" hints, travel tips
 const travelTips = new TravelTips(world, (m, c) => toast(m, c)), _gv = new V3();
@@ -5269,12 +5292,14 @@ function updateLoot(dt) {
 function pickLoot(l) {
   const p = l.mesh.position;
   if (l.kind === 'coin' || l.kind === 'coins') {
+    if (huntOn()) did('hloot');
     P.coins += l.n; floatText(_a.set(p.x, p.y + 1, p.z), '+' + l.n + ' ●', '#ffd75e'); pickSound('coin');
   } else {
     const it = ITEMS[l.id]; if (!it) { removeLoot(l); return true; }
     const left = R.addItem(P, l.id, l.n);
     if (left) { l.n = left; if (time - l.warn > 4) { l.warn = time; toast('Bag full — make room to pick up ' + it.name, '#ffb0a0'); UI.tip('bagfull'); sfx.error(); } return false; }
     const txt = `+${l.n > 1 ? l.n + ' × ' : ''}${it.name}`;
+    if (huntOn()) did('hloot');
     if (it.rarity > 0 || it.stack === 1) { toast(txt, D.RARITY[it.rarity].css); fx.loot(_a.copy(p), it.rarity); pickSound('rare'); } else { floatText(_a.set(p.x, p.y + 1, p.z), txt, '#cfe8ff'); pickSound('item'); }
     UI.tip('loot'); UI.badges();
   }
@@ -5608,7 +5633,7 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { tour, huntOn: () => huntOn(), tourTick: () => tourTick(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
