@@ -21,6 +21,7 @@ import { applyHints, TravelTips, compass } from './hints.js';
 import { initGM } from './gm.js';
 import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } from './controls.js';
 import { initGameMenu } from './gamemenu.js';
+import { LevelAura } from './levelaura.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -96,6 +97,7 @@ function horizonView(dt) {
 { const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
 const room = new Room();
 const fx = new Fx(scene, camera, { low: isTouch });
+const levelAura = new LevelAura(scene, { low: isTouch }); // the hero's soft light aura that grows with level (js/levelaura.js)
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(PR); renderer.setSize(w, h, false);
@@ -169,7 +171,7 @@ const P = {
   deb: { slow: 0, root: 0, burn: 0, poison: 0, burnD: 0, poisonD: 0, acc: 0 },
   ...R.newState('leo'),
 };
-let ST = R.calcStats(P), lookKey = '', mountMesh = null, awakenAura = null;
+let ST = R.calcStats(P), lookKey = '', mountMesh = null;
 let WP = R.weaponPerks(P.hero, 0, 0), wpKey = '', wpShots = 0, wpChain = 0, wpLast = -9; // weapon perks of the basic attack (see doAttack)
 const hero = () => HEROES[P.hero];
 function recalc() {
@@ -179,10 +181,8 @@ function recalc() {
   weaponPerkCheck();
 }
 function buildHeroModel() {
-  if (awakenAura) { awakenAura.stop(); awakenAura = null; }
   if (P.model) scene.remove(P.model);
   P.model = heroModel(P.hero, ST.look); skyFx.prepare(P.model); skyFx.addBlob(P.model, 0.45); scene.add(P.model);
-  if (ST.awakened) awakenAura = fx.aura(P.model, 'awaken', 0xffffff, Infinity);
 }
 const shardWon = (z) => { const i = quest.findIndex((q) => q.type === 'boss' && q.zone === z); return i >= 0 && P.step > i; };
 function shardCount() { return SHARD_ZONES.filter(shardWon).length; }
@@ -881,7 +881,7 @@ function teleport(x, y, z) {
   world.update(x, z, 40);
   let g = world.groundBelow(x, Math.min(WH - 2, y + 3), z);
   while (boxHits(x, g, z, P.hw, P.h) && g < WH - 3) g++;
-  P.pos.y = g; fx.clear(); if (ST.awakened && P.model) { awakenAura = fx.aura(P.model, 'awaken', 0xffffff, Infinity); }
+  P.pos.y = g; fx.clear();
 }
 function switchElem() {
   if (mode !== 'play' || modal || P.down) return;
@@ -2970,7 +2970,7 @@ function syncPeers() {
     const lk = JSON.stringify(s.lk || []), nm = String(s.n || 'Hero').slice(0, 12);
     if (o.hero !== s.h || o.name !== nm || o.lk !== lk) {
       if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); }
-      o.hero = s.h; o.name = nm; o.lk = lk; o.model = heroModel(s.h, peerLook(s.lk)); o.tag = nameSprite(nm, '#9fe0ff'); o.tag.position.y = 2.4; o.model.add(o.tag); skyFx.prepare(o.model); skyFx.addBlob(o.model, 0.45); scene.add(o.model);
+      o.hero = s.h; o.name = nm; o.lk = lk; o.harm = peerLook(s.lk).harmony; o.model = heroModel(s.h, peerLook(s.lk)); o.tag = nameSprite(nm, '#9fe0ff'); o.tag.position.y = 2.4; o.model.add(o.tag); skyFx.prepare(o.model); skyFx.addBlob(o.model, 0.45); scene.add(o.model);
     }
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
@@ -2995,6 +2995,12 @@ function syncPeers() {
   }
   for (const m of mobs.slice()) if (!m.mine && !seenMobs.has(m.id)) removeMob(m);
   for (const [pid, o] of others) if (!net.peers[pid]) { removePeerPet(o); if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); } if (o.mount) scene.remove(o.mount); others.delete(pid); }
+}
+// level auras: mine follows P.level / known elements / Awakened; other heroes use their synced level, element and harmony flag
+function updateLevelAuras(dt) {
+  if (mode === 'play' && P.model) levelAura.set('me', P.model, P.level, P.elems, ST.awakened); else levelAura.forget('me');
+  for (const [pid, o] of others) if (o.model) levelAura.set('p' + pid, o.model, o.lv || 1, o.el ? [o.el] : [], !!o.harm);
+  levelAura.update(dt, renderer);
 }
 function updateOthers(dt) {
   for (const o of others.values()) {
@@ -4183,7 +4189,7 @@ function frame(now) {
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
   updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
-  updateSky(dt); fx.update(dt, time); updateAuras(dt); if (holiday) holiday.update(dt, time, camera.position);
+  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); if (holiday) holiday.update(dt, time, camera.position);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
@@ -4681,4 +4687,4 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
 G.openControls = openControls;
 Object.assign(window.AOD, { openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
-Object.assign(window.AOD, { doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
+Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack

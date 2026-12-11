@@ -999,15 +999,6 @@ function enchant(K, p, w, f, wEnh) {
   }
 }
 const HARMONY = [0x8fd14f, 0xff6a2c, 0x3cb8ff, 0xd8f4ff];
-function harmonyAura(g, p) {
-  const ring = pivot(0, 0.05, 0), motes = pivot(0, 1.0, 0), crown = pivot(0, 2.12, 0);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; ring.add(rot(B(0.26, 0.04, 0.1, HARMONY[i % 4], S(a) * 0.68, 0, C(a) * 0.68, 1), 0, a, 0)); }
-  for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2; motes.add(rot(B(0.11, 0.11, 0.11, HARMONY[i], S(a) * 0.66, 0, C(a) * 0.66, 1), 0.6, 0.6, 0)); crown.add(B(0.07, 0.07, 0.07, HARMONY[i], S(a) * 0.2, 0, C(a) * 0.2, 1)); }
-  for (const m of motes.children) m.userData.b = 0; // each mote bobs on its own
-  for (let i = 0; i < 4; i++) { const a = (i + 0.5) / 4 * PI * 2; ring.add(glow(0.07, 1.5, 0.07, HARMONY[i], S(a) * 0.6, 0.78, C(a) * 0.6, 0.3)); }
-  g.add(ring, motes, crown);
-  p.aura = { ring, motes, crown };
-}
 
 // heroModel(key, look): look = { wTier 0..9, wEnh 0..10, aTier 0..9, elem, harmony }
 export function heroModel(key, look) {
@@ -1033,7 +1024,6 @@ export function heroModel(key, look) {
     for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; o.add(rot(B(0.07, 0.24, 0.04, i % 2 ? 0xff7cf0 : 0x5ff0ff, S(a) * 0.46, C(a) * 0.46, 0, 1), 0, 0, -a)); }
     p.torso.add(o, B(0.09, 0.09, 0.03, 0xff7cf0, 0, 0.46, 0.22, 1)); fxOrbit(p, o, 'z', 0.7);
   }
-  if (lk.harmony) harmonyAura(g, p);
   g.userData.hero = k; g.userData.look = { wTier: wT, wEnh, aTier: aT, elem: elem || 'none', harmony: !!lk.harmony, style: st };
   return bake(g);
 }

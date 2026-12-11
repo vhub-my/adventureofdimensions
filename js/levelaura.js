@@ -36,12 +36,12 @@ const SIGIL = `uniform float t, uK, uOuter, uMax, uRunes; uniform vec3 uCol, uCo
     float spokes = smoothstep(.012,0.,abs(sin(rb*3.))*d) * step(.27,d) * step(d,.52) * .55 * uRunes;
     float outer = (ring(d,.9,.014) + step(.5,fract(ro*20./6.2832)) * smoothstep(.02,0.,abs(d-.84)-.018) * .8 + ring(d,.78,.008)*.6) * uOuter;
     float pulse = uMax * smoothstep(.06,0.,abs(d - fract(t*.33)*1.)) * (1.-fract(t*.33));
-    float fill = smoothstep(.7,0.,d)*.22;
+    float fill = smoothstep(.7,0.,d)*(.22+.18*(1.-step(.5,uRunes)));
     float k = (g+runes+spokes+outer)*(.85+.15*sin(t*2.)) + fill + pulse*1.2;
     vec3 c = mix(uCol, uCol2, smoothstep(.2,1.,d)); c = mix(c, vec3(1.), pulse*.4);
     k *= uK * smoothstep(1.,.92,d); gl_FragColor = vec4(c*k, k); }`;
 const COLUMN = `uniform float t, uK; uniform vec3 uCol; varying vec2 vUv; void main(){
-    float f=pow(1.-vUv.y,2.2)*.3*(.8+.2*sin(t*2.+vUv.x*31.4)); float streak=pow(max(0.,sin(vUv.x*6.2832*9.+t*.7)),18.)*pow(1.-vUv.y,1.5)*.35;
+    float f=pow(1.-vUv.y,1.8)*.32*(.8+.2*sin(t*2.+vUv.x*31.4)); float streak=pow(max(0.,sin(vUv.x*6.2832*9.+t*.7)),18.)*pow(1.-vUv.y,1.5)*.35;
     float k=(f+streak)*uK; gl_FragColor=vec4(uCol*k,k);} `;
 const RAYS = `uniform float t, uK; uniform vec3 uCol; varying vec2 vUv; void main(){
     float beam = pow(max(0., sin(vUv.x*6.2832*3. + t*.9)), 24.) + pow(max(0., sin(vUv.x*6.2832*5. - t*1.3)), 30.)*.7;
@@ -67,26 +67,26 @@ class HeroAura {
   constructor(scene, low) { this.scene = scene; this.low = low; this.key = ''; this.parts = []; this.t = Math.random() * 10; }
   build(tier, elems, h) {
     this.dispose();
-    const S = this.scene, low = this.low, max = tier >= 6, k = [0, 0.55, 0.8, 0.9, 1, 1.15, 1.35][tier];
+    const S = this.scene, low = this.low, max = tier >= 6, k = [0, 0.85, 0.85, 0.9, 1, 1.15, 1.35][tier];
     const gold = new THREE.Color(1, 0.86, 0.45), pale = new THREE.Color(0.78, 0.9, 1);
     const mainE = ELEM_RGB[elems[0]] || [1, 0.86, 0.45];
     this.h = h; this.tier = tier; this.elems = elems; this.U = [];
     const mk = (geo, mat, y = 0, flat = false) => { const m = new THREE.Mesh(geo, mat); if (flat) m.rotation.x = -Math.PI / 2; m.position.y = y; m.renderOrder = 3; m.frustumCulled = false; this.group.add(m); this.U.push(mat.uniforms); return m; };
     this.group = new THREE.Group(); S.add(this.group); this.parts.push(this.group);
     // ground sigil (tier 1 is only the soft glow: runes off)
-    const sigU = { t: { value: 0 }, uK: { value: k }, uOuter: { value: tier >= 4 ? 1 : 0 }, uMax: { value: max ? 1 : 0 }, uRunes: { value: tier >= 2 ? 1 : 0.0 },
+    const sigU = { t: { value: 0 }, uK: { value: k }, uOuter: { value: tier >= 4 ? 1 : 0 }, uMax: { value: max ? 1 : 0 }, uRunes: { value: tier >= 2 ? 1 : 0.7 },
       uCol: { value: gold }, uCol2: { value: max ? new THREE.Color(...mainE).lerp(pale, 0.3) : pale } };
     const R = tier >= 4 ? 1.75 : 1.35;
     mk(new THREE.PlaneGeometry(R * 2, R * 2), add(SIGIL, sigU), 0.04, true);
     if (tier >= 3) { // light column
-      mk(new THREE.CylinderGeometry(0.8, 1.0, 4.2 + tier * 0.25, 32, 1, true), add(COLUMN, { t: { value: 0 }, uK: { value: 0.6 + 0.25 * (tier - 3) }, uCol: { value: gold } }), (4.2 + tier * 0.25) / 2);
+      mk(new THREE.CylinderGeometry(0.8, 1.0, 4.2 + tier * 0.25, 32, 1, true), add(COLUMN, { t: { value: 0 }, uK: { value: 1.0 + 0.3 * (tier - 3) }, uCol: { value: gold } }), (4.2 + tier * 0.25) / 2);
     }
     if (max) { // sweeping rays and the radiant wave
       mk(new THREE.CylinderGeometry(1.3, 1.9, 7, 40, 1, true), add(RAYS, { t: { value: 0 }, uK: { value: 0.9 }, uCol: { value: new THREE.Color(1, 0.92, 0.7) } }), 3.5);
       mk(new THREE.PlaneGeometry(9, 9), add(WAVE, { t: { value: 0 }, uK: { value: 0.9 }, uCol: { value: gold } }), 0.06, true);
     }
     if (tier >= 4) { // halo (crown of light at max)
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(max ? 0.36 : 0.3, max ? 0.03 : 0.018, 8, 64), new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(max ? 0.38 : 0.32, max ? 0.045 : 0.032, 8, 64), new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       halo.rotation.x = Math.PI / 2; halo.renderOrder = 3; this.group.add(halo); this.halo = halo;
     } else this.halo = null;
     // rising star motes (local to the hero)
