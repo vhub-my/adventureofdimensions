@@ -731,6 +731,7 @@ function aimDir(out) { return aimPoint(out).sub(_a.set(P.pos.x, muzzleY(), P.pos
 function onLevelUp() {
   recalc(); P.hp = P.maxHp; sfx.level(); stinger('levelup');
   toast(`Level up! You are now level ${P.level} — +2 SP`, '#ffd75e');
+  { const g = R.fitBag(P); if (g > 0) toast(`Your bag grew: ${P.bag.length} slots (+${g})`, '#9fe8a0'); }
   fx.levelUp(_a.set(P.pos.x, P.pos.y, P.pos.z)); UI.tip('level'); UI.badges();
   checkWings();
 }

@@ -9,6 +9,7 @@ export const CHANGELOG = [
       'Friends who are further along earn helper rewards (XP and coins for their own level) when the quest is done, and new Helper stickers in the Journal.',
       'The party leader can choose whose story the party follows in the Party panel. Tap "My own quest" in your quest box to go your own way.',
       'Luna\'s wings now wake at level 30, the same as every other hero.',
+      'A bigger bag as you grow: 10 more bag slots at every 10 levels (40 at level 10, up to 130 at level 100). Heroes who are already past level 10 get theirs right away.',
     ],
   },
   {

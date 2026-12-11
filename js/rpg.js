@@ -18,6 +18,25 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 let bagCap = BAG_SIZE;
 export function setBagSize(n) { bagCap = Math.max(BAG_SIZE, n | 0); }
 export const bagSize = () => bagCap;
+// the bag grows by 10 slots at every 10 levels (30 at level 1, 40 at 10 ... 130 at 100); the game master's is bigger
+export const BAG_PER_TEN = 10;
+export const bagFor = (P) => Math.max(bagCap, BAG_SIZE + BAG_PER_TEN * Math.floor(((P && P.level) || 1) / 10));
+// fit the bag to its size: grow it with empty slots; when it would shrink (a reset), items past the end move into
+// empty bag slots, then storage, and only if both are full does the bag stay bigger. Returns slots gained (> 0 = grew)
+export function fitBag(P) {
+  const n = bagFor(P), was = Array.isArray(P.bag) ? P.bag.length : 0;
+  let bag = (P.bag || []).map((e) => (e && ITEMS[e.id] ? e : null));
+  while (bag.length < n) bag.push(null);
+  if (bag.length > n) {
+    const over = bag.slice(n).filter(Boolean); bag = bag.slice(0, n);
+    for (const e of over) {
+      let i = bag.indexOf(null); if (i >= 0) { bag[i] = e; continue; }
+      i = P.stash ? P.stash.indexOf(null) : -1; if (i >= 0) { P.stash[i] = e; continue; }
+      bag.push(e);
+    }
+  }
+  P.bag = bag; return bag.length - was;
+}
 export function newState(hero) {
   const P = {
     hero, level: 1, xp: 0, sp: 0, coins: 0,
@@ -69,7 +88,7 @@ export function fixState(P) {
     for (const a of [P.bag, P.stash]) if (Array.isArray(a)) for (let i = 0; i < a.length; i++) if (drop(a[i])) a[i] = null;
     if (enh >= 0 && P.level >= WING_LVL && !ownsWings(P)) P.equip.wings = { id: 'wings_1', enh }; }
   const fit = (a, n) => { a = (a || []).map((e) => (e && ITEMS[e.id] ? e : null)); while (a.length < n) a.push(null); return a.slice(0, n); };
-  P.bag = fit(P.bag, bagCap); P.stash = fit(P.stash, STASH_SIZE);
+  P.stash = fit(P.stash, STASH_SIZE); fitBag(P);
   while (P.farm.length < 8) P.farm.push(null);
   if (!P.elems.includes(P.elem)) P.elem = P.elems[0];
   if (typeof P.styles !== 'object' || Array.isArray(P.styles)) P.styles = {};
