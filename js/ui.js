@@ -1161,6 +1161,7 @@ export function initUI(G) {
     cur = name; opts = o || {}; hideTip(true); sel = null; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
     if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); }
     if (name === 'shop') st.shop = 'buy';
+    if (name === 'guide' && opts.page) { const gi = (D.GUIDE || []).findIndex((pg) => pg.title === opts.page); if (gi >= 0) st.guide = gi; }
     if (name === 'account') st.reset = false;
     if (name === 'social') { const pt = partyNow(); S.pid = opts.pid != null ? opts.pid : null; S.scrolled = false; S.tab = opts.tab || (S.pid != null ? (pt.members.some((m) => String(m.pid) === String(S.pid)) ? 'party' : 'nearby') : (pt.members.length > 1 || pt.invites.length ? 'party' : 'nearby')); }
     root.classList.remove('hidden'); document.body.classList.add('ui-open');

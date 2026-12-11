@@ -52,7 +52,7 @@ export function applyHints(quest, world) {
         else { where = `${CITY_NAME}, ${inCityDir(p).replace(/^in the /, '').replace(/^in /, '')}`; hint = `${name} is ${inCityDir(p)}. Look for the gold ! above their head, walk up close and ${KEYS.talk}.`; }
         stuck = [
           `Follow the arrow in the quest box and the gold dot on your minimap: it leads straight to ${name}.${inTown && z !== 0 ? ' ' + wayTip : ''}`,
-          `Open the Map (M, or the Map button). The gold circle with "!" is ${name}. ${inTown && z === 9 ? caveWay : 'Walk there and talk: the ! over their head turns this step green.'}`];
+          `Open the Map (M, or tap the minimap). The gold circle with "!" is ${name}. ${inTown && z === 9 ? caveWay : 'Walk there and talk: the ! over their head turns this step green.'}`];
         break;
       }
       case 'practice': where = `Training yard, ${CITY_NAME}`; hint = 'Practice monsters wait in the training yard next to Trainer Hale. Hit them with your new skill: press 1, or tap the skill button at the bottom of the screen.';
@@ -62,7 +62,7 @@ export function applyHints(quest, world) {
         if (s.what === 'skill') { hint = 'Open Skills (K, or Menu then Skills) and press + next to your skill to make it stronger with a skill point.'; stuck = ['The skill points (SP) from Trainer Hale are shown at the top of the Skills page.', 'In Skills, tap your first skill, then the + button. One point is enough.']; }
         else if (s.what === 'roll') { hint = 'Press C (or tap the ROLL button) three times. Rolling dodges big attacks.'; stuck = ['You cannot roll while swimming. Stand on dry ground and roll three times.', 'Desktop: press C. Phone: the ROLL button is next to the attack button.']; }
         else if (s.what === 'equip') { hint = 'Open your Bag (B, or the Bag button), tap the new armour and choose Equip.'; stuck = ['The armour from Elder Rowan is in your Bag. Tap it, then Equip.', 'Already wearing it? Take it off and put it on again.']; }
-        else { hint = 'Open the map: press M, or tap the Map button at the top of the screen.'; stuck = ['The Map button is at the top of the screen.', 'Desktop: press M. Phone: tap Map at the top.']; }
+        else { hint = 'Open the map: press M, or tap the round minimap in the top right corner.'; stuck = ['The minimap is the round picture in the top right corner. Tap it!', 'Desktop: press M. Phone: tap the minimap at the top right.']; }
         break;
       case 'kill':
         if (!z) { where = `Meadows outside ${CITY_NAME}`; hint = 'Walk out of any city gate into the green meadows. Monsters appear around you out there: defeat 4 of them. No monsters come inside the city walls.'; stuck = ['Monsters only appear outside the walls. Go through a gate and walk a little further away.', 'Still none? Wait for night (more monsters come out) or walk along the road towards the woods.']; }

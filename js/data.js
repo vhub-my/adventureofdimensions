@@ -564,7 +564,7 @@ export function buildQuest() {
   add({ type: 'talk', npc: 'elder', id: 'armour', text: 'Return to Elder Rowan in his hall', xp: 30, items: ['A:0', 'potion_s*3'],
     lines: ['Trainer Hale tells me you are a quick learner!', 'Take this armour. Open your Bag and put it on. A hero is only as good as their gear.', 'And these potions: drink one when you are hurt (the POTION button, or Q).'] });
   add({ type: 'do', what: 'equip', text: 'Open your Bag and equip your new armour', xp: 10 });
-  add({ type: 'do', what: 'map', text: 'Open your map (the Map button, or M) to see where you have been', xp: 10 });
+  add({ type: 'do', what: 'map', text: 'Open your map (tap the round minimap, or press M) to see where you have been', xp: 10 });
   add({ type: 'kill', zone: 0, n: 4, id: 'firstHunt', text: 'The city gates are open for you! Defeat monsters in the meadows outside the walls', xp: 25 });
   add({ type: 'talk', npc: 'elder', text: 'Return to Elder Rowan', xp: 30, coins: 50,
     lines: ['Well done! You have a hero\'s heart.', 'You are ready for the real danger now.'] });
