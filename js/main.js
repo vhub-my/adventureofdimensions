@@ -4292,6 +4292,7 @@ let gearSeen = new Set();
 function gearHint() {
   const up = R.betterGear(P), b = $('bBag');
   if (b) { let u = b.querySelector('.upg'); if (!u) { u = document.createElement('i'); u.className = 'upg'; u.textContent = '▲'; b.append(u); } u.classList.toggle('on', up.length > 0); b.title = up.length ? 'Stronger gear in your bag: ' + up.map((g) => g.name).join(', ') : ''; }
+  if (!inSafePlace()) return; // the ▲ stays on the Bag button; the message waits for the city or a camp
   const fresh = up.filter((g) => !gearSeen.has(g.id));
   for (const g of up) gearSeen.add(g.id);
   if (fresh.length && !modal) toast(`▲ Stronger gear in your bag: ${fresh.map((g) => g.name).join(', ')}. Open the Bag and tap ★ Equip best.`, '#7dff8a');
@@ -4354,8 +4355,10 @@ function coachShow() {
   if (arGuide.style === 'off') toast(`${p[3]} is ${Math.round(Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z))} m away. Turn on Menu > Settings > Quest guide to see the arrow.`, '#ffd75e');
   else toast(`Follow the gold arrow to ${p[3]}.`, '#ffd75e');
 }
+// tips only in safe places (Valley City or a dimension's camp), never out in the wild where they get in the way
+const inSafePlace = () => world.inCity(P.pos.x, P.pos.z) || townAt(P.pos.x, P.pos.z, 4) >= 0;
 function coachTick() {
-  if (mode !== 'play') { show('coach', false); return; }
+  if (mode !== 'play' || !inSafePlace()) { show('coach', false); return; }
   const r = coach.check(coachCtx(), Date.now());
   for (const L of r.fresh) { toast(`✔ Well done! ${L.title}: learned.`, '#7dff8a'); sfx.coin(); }
   const L = r.lesson, el = $('coach'); if (!el) return;
