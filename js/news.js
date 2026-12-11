@@ -3,6 +3,14 @@
 
 export const CHANGELOG = [
   {
+    v: '2.1', date: '11 Dec 2026', title: 'Story together in a party',
+    items: [
+      'In a party, everyone now follows the story of the friend who is furthest behind, so nobody is left out. Your quest box, compass and map point to their quest.',
+      'Friends who are further along earn helper rewards (XP and coins for their own level) when the quest is done, and new Helper stickers in the Journal.',
+      'The party leader can choose whose story the party follows in the Party panel. Tap "My own quest" in your quest box to go your own way.',
+    ],
+  },
+  {
     v: '2.0', date: '11 Dec 2026', title: 'Wings, gear with powers and a cleaner screen',
     items: [
       'Wings! Every hero gets glowing wings at level 30 (Luna is born with hers): double jump and float. Aeris the Wingwright in Valley City makes them grow: glide at 50, fly at 70, fly forever at 90.',
