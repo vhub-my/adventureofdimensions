@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Model viewer</title>
+<style>body{margin:0;background:#2a2438;color:#fff;font:13px sans-serif}canvas{display:block}#l{position:absolute;inset:0;pointer-events:none}#l div{position:absolute;text-align:center;text-shadow:0 1px 2px #000}</style>
+<script type="importmap">{ "imports": { "three": "../js/vendor/three.module.min.js" } }</script>
+</head><body><div id="l"></div>
+<script type="module">
+// Dev tool: renders monster models in a grid for screenshots.
+//   ?k=stompjaw,skyneck    arena boss keys (js/arena.js ROSTER) or species keys (models.js)
+//   &yaw=0.6               turn (radians; 0 faces the camera)   &cols=4   &size=320
+//   &mv=1  walking   &atk=0.5  attack pose (0..1: wind-up to 0.7, strike after)   &t=1.3  animation time
+//   An arena key draws its own species once one is registered under that key, else its stand-in model.
+//   &st=charge|shield|cast|burrow   &crown=1   &live=1 keeps animating   &bg=1 adds a stage floor
+import * as THREE from 'three';
+import { mobModel, MOB_KEYS } from '../js/models.js';
+import * as AR from '../js/arena.js';
+import '../js/arenabeasts.js'; import '../js/arenatech.js'; import '../js/arenamyth.js';
+const q = new URLSearchParams(location.search), keys = (q.get('k') || 'stompjaw').split(','), cols = +(q.get('cols') || Math.min(4, keys.length));
+const size = +(q.get('size') || 320), rows = Math.ceil(keys.length / cols), W = cols * size, H = rows * size;
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); ren.setPixelRatio(1); ren.setSize(W, H); ren.setScissorTest(true); document.body.appendChild(ren.domElement);
+const st = {}; if (q.get('st')) st[q.get('st')] = 1;
+const cells = keys.map((k, i) => {
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x2a2438);
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x554466, 1.6)); const dl = new THREE.DirectionalLight(0xffffff, 1.8); dl.position.set(3, 6, 4); sc.add(dl);
+  const a = AR.ROSTER[AR.BY_KEY[k]], def = a ? { ...a, model: MOB_KEYS.includes(k) ? k : a.model, scale: 1, boss: true, crown: q.get('crown') ? 1 : 0, kit: undefined } : { model: k, boss: true };
+  const m = mobModel(def); m.rotation.y = +(q.get('yaw') ?? 0.6); sc.add(m);
+  if (q.get('bg')) { const f = new THREE.Mesh(new THREE.BoxGeometry(8, 0.1, 8), new THREE.MeshLambertMaterial({ color: 0x9a8f80 })); f.position.y = -0.05; sc.add(f); }
+  const h = m.userData.h || 2, r = Math.max(h, (m.userData.r || 1) * 2.2) * 1.25, fly = m.userData.fly ? 0.5 : 0;
+  m.position.y = fly;
+  const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 100); cam.position.set(0, h * 0.6 + fly + r * 0.35, r * 1.9); cam.lookAt(0, h * 0.45 + fly, 0);
+  const lab = document.createElement('div'); lab.textContent = (a ? a.name.split(',')[0] + ' (' + k + ')' : k) + '  h ' + (m.userData.h || 0).toFixed(2); lab.style.cssText = `left:${(i % cols) * size}px;top:${Math.floor(i / cols) * size + 4}px;width:${size}px`; document.getElementById('l').appendChild(lab);
+  return { sc, cam, m, i };
+});
+const draw = (t) => {
+  for (const c of cells) {
+    c.m.userData.anim(t, !!+q.get('mv'), +(q.get('atk') || 0), st);
+    const x = (c.i % cols) * size, y = H - (Math.floor(c.i / cols) + 1) * size;
+    ren.setViewport(x, y, size, size); ren.setScissor(x, y, size, size); ren.render(c.sc, c.cam);
+  }
+};
+const t0 = +(q.get('t') || 0.8); draw(t0);
+if (q.get('live')) { const s = performance.now(); const f = () => { draw(t0 + (performance.now() - s) / 1000); requestAnimationFrame(f); }; f(); }
+window.ready = true;
+</script></body></html>

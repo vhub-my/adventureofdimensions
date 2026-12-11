@@ -27,6 +27,7 @@ import { ArGuide } from './arguide.js';
 import { Coach } from './coach.js';
 import { Tour } from './tour.js';
 import * as AR from './arena.js';
+import './arenabeasts.js'; import './arenatech.js'; import './arenamyth.js'; // the arena bosses' own models (register with models.js)
 import { createCityMap } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 
@@ -1878,7 +1879,7 @@ const SPECIAL = D.SPECIAL || {};
 const miniIdx = (code) => (code === MINI0 ? 0 : code === MINI1 ? 1 : -1);
 const defCache = new Map();
 function mobDef(zone, code) {
-  if (zone === AR.ARENA_Z) return AR.arenaDef(code);
+  if (zone === AR.ARENA_Z) { const d = AR.arenaDef(code); if (d && d.k && d.model !== d.k && MD.MOB_KEYS.includes(d.k)) d.model = d.k; return d; } // a boss with its own model (js/arenabeasts.js …) draws it
   const key = zone * 100 + code; if (defCache.has(key)) return defCache.get(key);
   const zi = ZONE_INFO[zone]; let d = null;
   if (zi) {

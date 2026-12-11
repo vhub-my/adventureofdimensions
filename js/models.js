@@ -3295,6 +3295,10 @@ export function mobModel(def) {
   return bake(g);
 }
 export const MOB_KEYS = Object.keys(SP);
+// Extra species live in their own modules (js/arenabeasts.js, js/arenatech.js, js/arenamyth.js: the Battle Arena bosses).
+// They register with defineMob(key, color, accent, eye, build, opts), the same as D() above, and build with the kit below.
+export function defineMob(key, c, acc, eye, f, o) { D(key, c, acc, eye, f, o); if (!MOB_KEYS.includes(key)) MOB_KEYS.push(key); }
+export const KIT = { THREE, PI, S, C, lerp, wind, hit, B, E, G, box, glow, gel, mesh, cgeo, rgeo, pgeo, pivot, rot, sg, shade, eyes, mkWing, drakeBody, quadC, gait, bugC, scuttle, bipC, bipMove, rocC, rocMove, yetiBody, BONE, INK, GOLD, ICE, ELEM_COLORS, EGEM };
 
 // ---------------------------------------------------------------------------------------
 // mounts.  mountModel(kind) -> group with userData.{ anim(t, moving), seatY, kind }
