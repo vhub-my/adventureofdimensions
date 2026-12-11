@@ -3330,7 +3330,7 @@ function syncPeers() {
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
     { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
-    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
+    o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.pf = typeof s.pf === 'string' || typeof s.pf === 'number' ? String(s.pf).slice(0, 40) : ''; o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; peerSwing(o, s); }
     // shared quest progress
@@ -3378,7 +3378,7 @@ function netState() {
   for (const x of mobs) if (x.mine) m.push([x.id, x.zone, x.code, r2(x.pos.x), r2(x.pos.y), r2(x.pos.z), r2(x.yaw), Math.max(0, Math.round(x.hp)), x.maxHp, x.anim, x.lvl, ELEM_ORDER.indexOf(x.elem)]);
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
-    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
+    q: P.step, kc: P.kc, ho: net.host ? 1 : 0, pf: net.party && String(net.party.leader) === String(net.id) && focusSet != null ? focusSet : '', zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
     lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style), gearNet()], wb: wingBits(), fx: auraCode(myAuras()), m };
 }
 function onNetEvents(list) {
@@ -3784,21 +3784,59 @@ function questWay(step = P.step) {
   return { x: best.x, y: best.y, z: best.z, label: pIn ? 'cave mouth (the way out)' : 'cave mouth (the way down)' };
 }
 function questTarget() { const h = helpMate(), g = questWay(h ? h.q : P.step); return g ? [g.x, g.z] : null; }
-// helping a party member who is on an earlier story step: the compass, map and quest box follow their goal instead
-let helpPid = null; const helpHinted = new Set();
+// party story focus: a party follows the story of whoever is furthest behind (the leader can pick someone else).
+// Heroes further along see that friend's quest in their quest box, compass and map, and earn helper rewards when
+// it is done; anyone can switch back to their own quest ("My own quest")
+let focusSet = null, helpOff = false, focusHint = '';
+const mateQ = new Map(), helpNearT = new Map(), helpPaid = new Set();
+function mateObj(pid) { for (const o of others.values()) if (String(o.pid) === String(pid)) return o; return null; }
+function partyFocus() {
+  const pt = net.party; if (!pt || !Array.isArray(pt.members) || pt.members.length < 2) return null;
+  const meId = String(net.id), leader = String(pt.leader);
+  const stepOf = (pid) => { if (String(pid) === meId) return P.step; const o = mateObj(pid); return o && o.q >= 0 ? o.q : null; };
+  const pick = leader === meId ? focusSet : (mateObj(leader) || {}).pf;
+  if (pick != null && pick !== '' && pt.members.map(String).includes(String(pick)) && stepOf(pick) != null) return String(pick);
+  let best = meId, bs = P.step;
+  for (const pid of pt.members) { const st = stepOf(pid); if (st != null && st < bs) { bs = st; best = String(pid); } }
+  return best;
+}
 function helpMate() {
-  if (helpPid == null) return null;
-  if (!isMatePid(helpPid)) { helpPid = null; return null; } // they left the party
-  const o = others.get(helpPid); if (!o) return null; // out of sync for a moment
-  if (!(o.q >= 0 && o.q < quest.length && o.q < P.step)) return null; // they caught up (or not synced yet)
-  return o;
+  if (helpOff) return null;
+  const pid = partyFocus(); if (pid == null || pid === String(net.id)) return null;
+  const o = mateObj(pid); if (!o || !isMate(o)) return null;
+  return o.q >= 0 && o.q < quest.length && o.q < P.step ? o : null;
 }
 function behindMates() { const l = []; for (const o of others.values()) if (isMate(o) && o.q >= 0 && o.q < P.step && o.q < quest.length) l.push(o); return l; }
-function toggleHelp(pid) {
-  const o = pid != null ? others.get(pid) : behindMates()[0];
-  if (helpPid != null && (pid == null || String(helpPid) === String(pid))) { helpPid = null; toast('Back to your own quest', '#ffd75e'); }
-  else if (o && isMate(o) && o.q >= 0 && o.q < P.step) { helpPid = o.pid; toast(`Helping ${o.name || 'your friend'}: the compass now points to their quest`, '#9fe8a0'); questPeek(8); }
+function toggleHelp() {
+  helpOff = !helpOff;
+  if (helpOff) toast('Following your own quest', '#ffd75e');
+  else { const o = helpMate(); toast(o ? `Following the party: ${o.name || 'your friend'}'s quest` : 'Following the party', '#9fe8a0'); questPeek(8); }
   guideT = 0; guideKey = '';
+}
+function setPartyFocus(pid) { // leader only: whose story the party follows ('' = furthest behind)
+  if (!net.party || String(net.party.leader) !== String(net.id)) return;
+  focusSet = pid == null || pid === '' || String(focusSet) === String(pid) ? null : String(pid);
+  const o = focusSet && focusSet !== String(net.id) ? mateObj(focusSet) : null;
+  toast(focusSet == null ? 'The party follows whoever is furthest behind' : `The party follows ${focusSet === String(net.id) ? 'your' : (o && o.name ? o.name + '\'s' : 'their')} story`, '#9fe8a0');
+  guideT = 0; guideKey = '';
+}
+// helper rewards: a friend's story step finished while you were with them helping (once per step per friend)
+const HELP_STEP = { kill: 0.12, mini: 0.3, boss: 0.45, trial: 0.3, jewel: 0.45, practice: 0.04, talk: 0.03 };
+function helperTick() {
+  const hm = helpMate();
+  if (hm && hm.pos && Math.hypot(hm.pos.x - P.pos.x, hm.pos.z - P.pos.z) < 80) helpNearT.set(String(hm.pid), time);
+  for (const o of others.values()) {
+    if (!isMate(o) || !(o.q >= 0)) continue;
+    const pid = String(o.pid), prev = mateQ.get(pid); mateQ.set(pid, o.q);
+    if (prev == null || o.q !== prev + 1 || prev >= P.step) continue; // only a single step done, one that is behind you
+    if (time - (helpNearT.get(pid) || -99) > 25 || helpPaid.has(pid + ':' + prev)) continue;
+    helpPaid.add(pid + ':' + prev);
+    const st = quest[prev] || {}, f = HELP_STEP[st.type] ?? 0.08, big = f >= 0.12;
+    const r = R.grant(P, { xp: Math.round(D.xpNeed(P.level) * f), coins: Math.round((big ? 12 : 4) + P.level * (big ? 2 : 0.5)) }, ST);
+    if (big) P.counts.helps = (P.counts.helps || 0) + 1;
+    if (big) stinger('quest'); sfx.coin();
+    announce(r, `Helper reward: ${o.name || 'your friend'} finished a quest!`);
+  }
 }
 function advance(silent) {
   const s = quest[P.step]; if (!s) return;
@@ -4051,7 +4089,7 @@ function updateHud() {
   setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
   const s = quest[P.step];
   if (s && hudCache.qStep !== P.step) { hudCache.qStep = P.step; questPeek(7); } // a new step: show the full card for a moment
-  const hm = helpMate(), bm = hm ? null : behindMates()[0];
+  const hm = helpMate(), bm = hm ? null : helpOff ? behindMates()[0] : null;
   if (hm) setText('questText', `🤝 ${hm.name || 'Friend'}: ${quest[hm.q].text}`); else
   setText('questText', s ? s.text + (s.type === 'kill' || s.type === 'practice' || (s.type === 'do' && s.n) ? ` (${P.kc}/${s.n})` : '') : 'The world is whole again! More to do: side quests (Quests), the Journal, the titans, rematches, fishing.');
   let sub = '';
@@ -4063,7 +4101,7 @@ function updateHud() {
   }
   if (hm && s) sub = `Your quest: ${s.text}`;
   setText('questSub', sub);
-  { const lbl = hm ? 'Back to my quest' : bm ? `Help ${bm.name || 'friend'}` : ''; if (hudCache.helpLbl !== lbl) { hudCache.helpLbl = lbl; setText('bHelp', lbl); show('bHelp', !!lbl); } }
+  { const lbl = hm ? 'My own quest' : bm ? 'Follow the party' : ''; if (hudCache.helpLbl !== lbl) { hudCache.helpLbl = lbl; setText('bHelp', lbl); show('bHelp', !!lbl); } }
   for (let i = 0; i < 4; i++) {
     const k = skEls[i]; if (!k) continue;
     const rank = P.skills[i], cd = Math.max(0, P.cds[i]), sk = hero().skills[i], tot = R.skillCd(P, i, ST);
@@ -4103,9 +4141,11 @@ function updateGuide(dt) {
     else if (lvl === 2 && time - stuckToastT > 240 && !modal && !P.down) { stuckToastT = time; toast('💡 ' + s.stuck[1], '#ffe9a0'); }
   }
   guideT -= dt; if (guideT > 0) return; guideT = 0.25;
-  const hm = helpMate();
-  if (helpPid != null && !hm) { const o = others.get(helpPid); if (o && isMate(o) && o.q >= P.step) { helpPid = null; toast(`${o.name || 'Your friend'} caught up with you!`, '#9fe8a0'); } }
-  if (!hm) for (const o of behindMates()) if (!helpHinted.has(o.pid)) { helpHinted.add(o.pid); toast(`${o.name || 'A friend'} is on an earlier quest. Tap your quest box, then Help, to show their goal`, '#9fe8a0'); break; }
+  helperTick();
+  const hm = helpMate(), fk = hm ? String(hm.pid) + ':' + hm.q : '';
+  if (fk && fk !== focusHint && !focusHint.startsWith(String(hm.pid) + ':')) toast(`Party mode: following ${hm.name || 'your friend'}'s quest. Help them to earn helper rewards!`, '#9fe8a0');
+  if (!hm && focusHint && !helpOff) { const o = mateObj(focusHint.split(':')[0]); if (o && isMate(o) && o.q >= P.step) toast(`${o.name || 'Your friend'} caught up with you! Now you share the story.`, '#9fe8a0'); }
+  focusHint = fk;
   const g = hm ? questWay(hm.q) : s ? questWay() : null;
   let dir = '';
   if (g) {
@@ -4330,7 +4370,8 @@ const G = {
   voice: () => voice.state(),
   async voiceToggle() { if (voice.on) { voice.stop(); return { ok: true }; } const r = await voice.start(); if (r && r.ok) { voice.update(partyOthers()); applyVoiceMutes(); toast('Voice chat on: your party can hear you.', '#9fe0ff'); } else if (r && r.msg) toast(r.msg, '#ffb0a0'); return r; },
   voiceMute(b) { voice.setMuted(b === undefined ? !voice.muted : !!b); },
-  helpMate: (pid) => toggleHelp(pid),
+  helpMate: () => toggleHelp(),
+  partyFocus: (pid) => setPartyFocus(pid),
   party: () => ({ ...partyPublic(), on: !!(net.party && net.party.members && net.party.members.length > 1), size: net.party && net.party.members ? net.party.members.length : 1, quests: (D.PARTY_QUESTS || []).map((q) => { const [have, need] = R.partyProgress(P, q); return { id: q.id, name: q.name, text: q.text, have, need, state: R.partyState(P, q), reward: q.reward }; }) }),
   claimParty(id) { const r = R.claimParty(P, id, ST); if (r.ok) { stinger('quest'); sfx.coin(); announce(r, 'Party quest complete!'); recalc(); saveGame(); } return r; },
   track(id) { P.track = id || null; saveGame(); }, tracked: () => P.track || null,
@@ -4376,7 +4417,7 @@ function partyPublic() {
   const pt = net.party; if (!pt || !Array.isArray(pt.members)) return { members: [], leader: false, invites: net.invites.slice() };
   const members = pt.members.map((pid) => {
     const me = String(pid) === String(net.id), r = net.roster[pid] || {}, o = others.get(pid) || others.get(String(pid));
-    return { pid, me, leader: String(pt.leader) === String(pid), name: me ? P.name : (pt.names && pt.names[pid]) || r.name || net.names[pid] || 'Hero', hero: me ? P.hero : r.hero || (o && o.hero) || 'leo', lvl: me ? P.level : r.lvl || (o && o.lv) || 1, zone: me ? curZone : r.zone, online: me || !!r.name, quest: !me && o && o.q >= 0 && quest[o.q] ? quest[o.q].text : '', behind: !me && !!o && o.q >= 0 && o.q < P.step, helping: !me && helpPid != null && String(helpPid) === String(pid) };
+    return { pid, me, leader: String(pt.leader) === String(pid), name: me ? P.name : (pt.names && pt.names[pid]) || r.name || net.names[pid] || 'Hero', hero: me ? P.hero : r.hero || (o && o.hero) || 'leo', lvl: me ? P.level : r.lvl || (o && o.lv) || 1, zone: me ? curZone : r.zone, online: me || !!r.name, quest: me ? (quest[P.step] ? quest[P.step].text : '') : o && o.q >= 0 && quest[o.q] ? quest[o.q].text : '', behind: !me && !!o && o.q >= 0 && o.q < P.step, step: me ? P.step : o && o.q >= 0 ? o.q : -1, focus: partyFocus() === String(pid) };
   });
   return { members, leader: String(pt.leader) === String(net.id), invites: net.invites.slice() };
 }

@@ -37,7 +37,7 @@ export function newState(hero) {
     track: null,                          // tracked side/party quest id
     bounty: null, bountyDone: {},         // active bounty, id -> dayKey claimed
     farm: new Array(8).fill(null),        // { seed, t } per plot (t = Date.now() when planted)
-    counts: { kills: 0, chests: 0, harvests: 0, elites: 0, bounties: 0, deaths: 0 },
+    counts: { kills: 0, chests: 0, harvests: 0, elites: 0, bounties: 0, deaths: 0, helps: 0 },
     buffs: [],                            // { k: 'atk'|'guard'|'speed'|'regen'|'xp', v, t } seconds left
     tips: {},
     pet: null,                            // { kind, name, lvl, xp, out, trainAt (ms), trains }

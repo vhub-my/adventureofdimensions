@@ -1733,8 +1733,8 @@ export function initUI(G) {
           const mid = add(el('div', 'mid'), add(el('b', null, String(m.name || 'Hero')), m.me ? el('small', null, '(you)') : null, m.leader ? el('small', null, 'Leader') : null), el('span', null, `${heroName(m.hero)} · Lv ${m.lvl || 1}`));
           if (m.mh) { const h = pbar(Math.max(0, Math.round(m.hp || 0)), Math.round(m.mh), ' '); h.classList.add('hp'); mid.append(h); }
           const acts = el('div', 'acts');
-          if (m.quest) mid.append(el('span', 'pq', (m.behind ? 'Earlier quest: ' : 'Quest: ') + m.quest));
-          if (m.behind && !m.me) acts.append(btn(m.helping ? 'Stop helping' : 'Help', m.helping ? '' : 'gold', () => { gcall('helpMate', m.pid); setTimeout(partyChanged, 50); }));
+          if (m.step >= 0) mid.append(el('span', 'pq', (m.focus ? '★ Party follows · ' : '') + `Story step ${m.step + 1}` + (m.quest ? ': ' + m.quest : '')));
+          if (pt.leader && pt.members.length > 1) acts.append(btn(m.focus ? 'Followed' : 'Follow', m.focus ? 'gold' : '', () => { gcall('partyFocus', m.pid); setTimeout(partyChanged, 80); }));
           if (m.me) acts.append(confirmBtn('Leave', 'warn', 'Tap to leave', () => { gcall('partyLeave'); setTimeout(partyChanged, 150); }));
           else {
             acts.append(muteBtn(m.pid));
@@ -1742,6 +1742,7 @@ export function initUI(G) {
           }
           add(r, portraitEl(m.hero, extra), mid, acts); list.append(r);
         }
+        if (pt.members.length > 1) list.append(el('div', 'note', 'Story in a party: everyone follows the quest of the friend furthest behind (★), so nobody is left out. Friends who are further along earn helper rewards. ' + (pt.leader ? 'As leader, tap Follow to choose whose story the party follows.' : 'The leader can choose whose story the party follows.')));
         if (isFn(G.voice)) {
           const on = !!v.on, bar = el('div', 'vbar');
           add(bar, svgEl(on ? (v.muted ? UIC.micMuted : UIC.micOn) : UIC.micOff), add(el('div', 'tx', 'Party voice chat'), el('small', null, on ? (v.muted ? 'You are muted. Your party can not hear you.' : 'Your party can hear you.') : 'Talk with your party using your microphone.')));
