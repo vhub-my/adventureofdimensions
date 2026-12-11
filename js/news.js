@@ -3,6 +3,16 @@
 
 export const CHANGELOG = [
   {
+    v: '2.5', date: '11 Dec 2026', title: 'Arena bosses get their own looks',
+    items: [
+      '23 Battle Arena bosses now have their own bodies instead of borrowed ones: a longneck as tall as a tower, a reef kaiju, a brain in a jar, a haunted carousel, a jack-in-the-box boxer, the Thousand-Form Titan and more.',
+      'New boss moves: some fly up and crash down on a marked spot, big tails swing at heroes hiding behind, and look-alike copies pop up (the real one wears the glowing boss ring).',
+      'Laser Grid: red lines cross the stage twice. Stand in a gap between the lines.',
+      'Find a safe spot! When the whole stage glows red, run into a green circle of light before it goes off.',
+      'Some bosses get dizzy after a big move. When you see "Dizzy! Hit it now!" they take extra damage for a few seconds.',
+    ],
+  },
+  {
     v: '2.4', date: '11 Dec 2026', title: 'The Battle Arena',
     items: [
       'The Valley City arena is now the gate to the Battle Arena, a great round stage in a dimension of its own. Talk to Arena Master Brutus (level 30 and up).',

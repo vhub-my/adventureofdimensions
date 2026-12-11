@@ -87,7 +87,7 @@ defineMob('riddlepaw', 0xd8b878, 0x2a5a9a, 0x7ae0ff, (X) => {
     rb(0.52, 0.16, 0.46, blue, 0, 0.32, 0.0, 0.04, 0.85, 0.9), rb(0.5, 0.06, 0.06, gold, 0, 0.27, 0.22, 0.02), E(0.08, 0.08, 0.04, eyeC, 0, 0.29, 0.25),
     rot(rb(0.12, 0.16, 0.08, sand, -0.15, 0.44, 0.02, 0.02, 0.2, 0.6), 0, 0, 0.15), rot(rb(0.12, 0.16, 0.08, sand, 0.15, 0.44, 0.02, 0.02, 0.2, 0.6), 0, 0, -0.15), // cat ears through the headdress
     rb(0.46, 0.34, 0.12, blue, 0, 0.12, -0.2, 0.03)); // back flap
-  for (let i = 0; i < 3; i++) head.add(B(0.53, 0.035, 0.38, gold, 0, 0.38 - i * 0.05 + 0.02, -0.02)); // headdress stripes
+  head.add(B(0.535, 0.035, 0.44, gold, 0, 0.29, 0.0), B(0.49, 0.035, 0.4, gold, 0, 0.35, -0.01)); // headdress stripes
   for (const s of [-1, 1]) { // side lappets falling over the shoulders, striped
     head.add(rb(0.13, 0.5, 0.14, blue, s * 0.27, -0.02, 0.06, 0.03, 1, 1));
     for (let i = 0; i < 3; i++) head.add(B(0.14, 0.04, 0.15, gold, s * 0.27, 0.12 - i * 0.14, 0.06));
@@ -96,10 +96,14 @@ defineMob('riddlepaw', 0xd8b878, 0x2a5a9a, 0x7ae0ff, (X) => {
   for (const s of [-1, 1]) head.add(B(0.14, 0.04, 0.03, INK, s * 0.1, 0.2, 0.245), E(0.1, 0.07, 0.03, eyeC, s * 0.1, 0.16, 0.245), B(0.04, 0.05, 0.03, INK, s * 0.1, 0.155, 0.255), rot(B(0.06, 0.03, 0.03, INK, s * 0.18, 0.13, 0.245), 0, 0, s * 0.5));
   const eyeGlow = pivot(0, 0.16, 0.26, glow(0.34, 0.14, 0.06, eyeC, 0, 0, 0, 0.45)); head.add(eyeGlow);
   // folded wings swept up and back
-  const wing = (s) => {
-    const w = pivot(s * 0.24, 0.3, 0.28);
-    w.add(rb(0.12, 0.12, 0.5, wingC, s * 0.04, 0.04, -0.18, 0.03), rb(0.1, 0.08, 0.36, blue, s * 0.05, 0.11, -0.12, 0.02));
-    for (let j = 0; j < 5; j++) w.add(rot(leaf(0.62 - j * 0.06, 0.17, 0.045, j === 0 ? blueL : j % 2 ? wingC : shade(wingC, 0.88), s * 0.05, 0.02, -0.04 - j * 0.1), -0.3 - j * 0.16, 0, 0), rot(leaf(0.14, 0.13, 0.05, gold, s * 0.05, 0.02 + C(0.3 + j * 0.16) * 0.5, -0.04 - j * 0.1 + S(0.3 + j * 0.16) * -0.5), -0.3 - j * 0.16, 0, 0));
+  const wing = (s) => { // folded wings rising up and back from the shoulders: a fan of feathers in the body's side plane
+    const w = pivot(s * 0.3, 0.3, 0.26);
+    w.add(rot(rb(0.1, 0.16, 0.46, blue, 0, 0.06, -0.12, 0.03), 0.5, 0, 0));
+    for (let j = 0; j < 5; j++) {
+      const th = PI - 0.35 - j * 0.24, l = 0.78 - j * 0.08, z0 = -j * 0.07, d = [0, -C(th), -S(th)];
+      w.add(KIT.sg(s * (0.01 + j * 0.012), 0.04, z0, th, 0, 0, rot(leaf(l, 0.2, 0.05, j === 0 ? blueL : j % 2 ? wingC : shade(wingC, 0.88), 0, 0, 0), 0, PI / 2, 0)),
+        B(0.06, 0.1, 0.1, gold, s * (0.01 + j * 0.012), 0.04 + d[1] * l * 0.92, z0 + d[2] * l * 0.92));
+    }
     b.add(w); return w;
   };
   const wl = wing(-1), wr = wing(1);
