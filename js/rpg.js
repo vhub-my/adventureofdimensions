@@ -185,6 +185,20 @@ export function powerWith(P, entry) {
   try { return powerOf(calcStats(Q)); } catch (e) { return null; }
 }
 export const BEST_SLOTS = ['weapon', 'armor', 'accessory', 'wings'];
+// gear in the bag that would make the hero stronger than what is worn now: [{ slot, id, name }] (one per slot, the best)
+export function betterGear(P, slots = BEST_SLOTS) {
+  const out = []; let now;
+  for (const slot of slots) {
+    let best = null, bestP = 0;
+    P.bag.forEach((e) => {
+      if (!e || slotOf(ITEMS[e.id]) !== slot) return;
+      if (now === undefined) now = powerOf(calcStats(P));
+      const pw = powerWith(P, e); if (pw != null && pw > Math.max(bestP, now * 1.002 + 0.01)) { bestP = pw; best = e; }
+    });
+    if (best) out.push({ slot, id: best.id, name: entryName(best) });
+  }
+  return out;
+}
 // put on the strongest weapon, armour, charm and wings from the bag (gear with special powers, like helmets, masks
 // and boots, is left as the player chose it)
 export function equipBest(P, slots = BEST_SLOTS) {

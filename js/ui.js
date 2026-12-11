@@ -434,6 +434,7 @@ export function initUI(G) {
     const hint = el('div', 'gear-hint', G.isTouch ? 'Drag to turn' : 'Drag to turn · point at gear to try it on');
     const best = btn('★ Equip best', 'gold best-btn', () => { const r = rpg.equipBest(P); sel = null; st.swap = null; finish(r, 'equip', r.done && r.done.length ? 'equip' : 'ui'); });
     best.title = 'Put on your strongest weapon, armour, charm and wings from the bag';
+    { const up = rpg.betterGear(P); if (up.length) { best.classList.add('glow'); best.title = 'Stronger gear in your bag: ' + up.map((u) => u.name).join(', '); } }
     add(stage, topRow, L, R, tryTag, add(el('div', 'gear-bot'), best, stats, hint));
     setTry(tryOn);
     return { stage, setTry, tryOn };

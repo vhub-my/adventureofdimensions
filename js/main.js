@@ -835,7 +835,21 @@ const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
 let gmWays = false, gmGod = false, gmHide = false, gmFly = false; // game master switches (test mode, this session only)
 // game master: tap a spot on the world map to do something there (teleport me or a player): { text, fn(x, z) }
 let mapPick = null;
-const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone);
+// the main waystone of the next dimension of the story also wakes when the one before it is won, so a hero can travel
+// straight on to the next chapter instead of walking there
+const prevStoryZone = (z) => { const k = D.STORY.indexOf(z); return k > 0 ? D.STORY[k - 1] : -1; };
+const wayEarly = (w) => !w.id.startsWith('post') && prevStoryZone(w.zone) >= 0 && bossBeaten(prevStoryZone(w.zone));
+const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone) || wayEarly(w);
+// whose fall wakes a sleeping waystone (for the hints): the guardian before it for a main waystone, its own otherwise
+const wayWakeZone = (w) => (!w.id.startsWith('post') && prevStoryZone(w.zone) >= 0 ? prevStoryZone(w.zone) : w.zone);
+// link the next dimension's waystone as soon as its previous chapter is won (no need to walk there and touch it first)
+function linkNextWays(quiet) {
+  for (const w of world.waystones) {
+    if (P.ways.includes(w.id) || !wayEarly(w)) continue;
+    P.ways.push(w.id);
+    if (!quiet) toast(`The ${w.name} waystone has woken: travel straight to the ${ZONE_INFO[w.zone].name} from any waystone.`, '#9fe0ff');
+  }
+}
 const isMate = (o) => isMatePid(o.pid);
 
 // ---- looking out from under the water (blue haze) or from inside lava (orange glow)
@@ -2051,7 +2065,7 @@ function creditKill(ev) {
   if (kind === 'mob' && mates > 0) partyTick('kills');
   const s = quest[P.step];
   if (kind === 'boss') {
-    P.bosses[ev.z] = (P.bosses[ev.z] || 0) + 1; bossCd[ev.z] = time + BOSS_REMATCH_CD; if (mates > 0) partyTick('bosses');
+    P.bosses[ev.z] = (P.bosses[ev.z] || 0) + 1; bossCd[ev.z] = time + BOSS_REMATCH_CD; later(4, () => linkNextWays()); if (mates > 0) partyTick('bosses');
     sfx.level(); banner(short + ' is defeated!', ZONE_INFO[ev.z].shard ? 'The ' + ZONE_INFO[ev.z].shard + ' shines' : ev.z === 8 ? 'The Void King has fallen' : 'The dimension is safe again');
     fx.pillar(ev.x, ev.y || P.pos.y, ev.zz, 3, 0xffd75e, 30); victoryMusic(); resetRitual(ev.z);
     if (s && s.type === 'boss' && s.zone === ev.z) advance();
@@ -3781,14 +3795,14 @@ function rest() {
   fx.aura(P.model, 'heal', 0x7dffc8, 1.6); musicHold = 7; setMusic('rest'); saveGame();
 }
 function useWaystone(w) {
-  if (!wayOpen(w)) { say(w.name, ['The waystone is cold and silent.', `It will only wake once ${ZONE_INFO[w.zone].boss.name.split(',')[0]}, the guardian of the ${ZONE_INFO[w.zone].name}, has fallen.`, 'Until then you must travel on foot.']); sfx.error(); return; }
+  if (!wayOpen(w)) { const wz = wayWakeZone(w); say(w.name, ['The waystone is cold and silent.', `It will only wake once ${ZONE_INFO[wz].boss.name.split(',')[0]}, the guardian of the ${ZONE_INFO[wz].name}, has fallen.`, 'Until then you must travel on foot.']); sfx.error(); return; }
   if (!P.ways.includes(w.id)) { P.ways.push(w.id); toast(`Waystone awakened: ${w.name}`, '#9fe0ff'); sfx.level(); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); }
   saveGame(); UI.tip('way');
   const known = world.waystones.filter((x) => P.ways.includes(x.id) && wayOpen(x)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
   openMenu('Waystone — ' + w.name, known.map((t) => ({
     label: t.name, desc: ZONE_INFO[t.zone].name, btn: t.id === w.id ? 'Here' : 'Travel', enabled: t.id !== w.id,
     fn: () => { closeModal(); flash(); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
-  })), 'Waystones wake when a dimension\'s guardian falls. Awake waystones you have touched are linked.');
+  })), 'Waystones wake when a dimension\'s guardian falls, and the next dimension\'s waystone wakes with it. Awake waystones you have touched are linked.');
 }
 function openChest(c) {
   P.chests[c.id] = 1; P.counts.chests++; sfx.coin(); stinger('chest');
@@ -4210,6 +4224,7 @@ function updateHud() {
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss); if (hudCache.bossOn !== !!boss) { hudCache.bossOn = !!boss; document.body.classList.toggle('boss-on', !!boss); }
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
+  elemHint(boss); { const nw = performance.now(); if (nw - hudSlowT >= 1000) { hudSlowT = nw; gearHint(); castleExitCheck(); } }
   let ph = '';
   for (const o of others.values()) if (isMate(o)) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
   setHtml('party', ph);
@@ -4218,6 +4233,46 @@ function updateHud() {
   if (curInteract) { setText('prompt', (isTouch ? '' : '[E] ') + curInteract.label); setText('tUse', curInteract.short); }
   if (bannerT > 0) { bannerT -= 0.016; if (bannerT <= 0) $('banner').style.opacity = 0; }
 }
+// ---- boss fights: which element to use. The boss bar says it in words and the element button pulses with
+// "Use X!" under it while you hold an element the boss shrugs off and know a better one.
+let hudSlowT = 0;
+function elemHint(m) {
+  let txt = '', cls = '', btn = '';
+  if (m && ELEMENTS[m.elem]) {
+    const imm = m.immune || [], good = Object.keys(ELEMENTS).find((e) => ELEMENTS[e].beats === m.elem && !imm.includes(e));
+    const cur = R.elemMult(P, ST, P.elem, m).tag, E = (e) => `${ELEMENTS[e].icon} ${ELEMENTS[e].name}`;
+    if (cur === 'weak') { txt = `✔ Your ${E(P.elem)} hits hard!`; cls = 'good'; }
+    else if (good && P.elems.includes(good)) { txt = `Switch to ${E(good)}: its weakness!`; cls = 'switch'; btn = `Use ${ELEMENTS[good].icon} ${ELEMENTS[good].name}!`; }
+    else if (cur === 'resist' || cur === 'immune') { txt = `✖ ${E(P.elem)} ${cur === 'immune' ? 'does nothing' : 'is resisted'}${good ? ` · weak to ${E(good)}` : ''}`; cls = 'bad'; }
+    else if (good) txt = `Weak to ${E(good)}`;
+  }
+  const key = txt + '|' + btn;
+  if (hudCache.eh === key) return; hudCache.eh = key;
+  const h = $('bossHint'); if (h) { h.textContent = txt; h.className = cls; }
+  const eb = $('elemBtn'); if (eb) { eb.classList.toggle('switch', !!btn); if (btn) eb.dataset.hint = btn; else delete eb.dataset.hint; }
+}
+// ---- stronger gear in the bag: a green ▲ on the Bag button, and a toast the first time each new piece shows up
+let gearSeen = new Set();
+function gearHint() {
+  const up = R.betterGear(P), b = $('bBag');
+  if (b) { let u = b.querySelector('.upg'); if (!u) { u = document.createElement('i'); u.className = 'upg'; u.textContent = '▲'; b.append(u); } u.classList.toggle('on', up.length > 0); b.title = up.length ? 'Stronger gear in your bag: ' + up.map((g) => g.name).join(', ') : ''; }
+  const fresh = up.filter((g) => !gearSeen.has(g.id));
+  for (const g of up) gearSeen.add(g.id);
+  if (fresh.length && !modal) toast(`▲ Stronger gear in your bag: ${fresh.map((g) => g.name).join(', ')}. Open the Bag and tap ★ Equip best.`, '#7dff8a');
+}
+// ---- the castle keep: a "Leave castle" button while you are inside, straight out to the great door
+let inCastle = false;
+function castleSpot() { const c = world.city && world.city.castle; return c ? { x: c.x, z: c.z, y: world.city.gates[0].y } : null; }
+function castleExitCheck() {
+  const c = castleSpot();
+  const on = !!c && mode === 'play' && !P.down && Math.abs(P.pos.x - c.x) <= 16.5 && Math.abs(P.pos.z - c.z) <= 16.5 && P.pos.y >= c.y - 1 && P.pos.y < c.y + 40;
+  if (on !== inCastle) { inCastle = on; show('bLeaveCastle', on); }
+}
+function leaveCastle() {
+  const c = castleSpot(); if (!c || mode !== 'play' || modal || P.down) return;
+  flash(); teleport(c.x, c.y + 1, c.z + 21); P.yaw = Math.PI; inCastle = false; show('bLeaveCastle', false); sfx.ui && sfx.ui();
+}
+onTap('bLeaveCastle', leaveCastle);
 // ---- quest guide: arrow and distance in the quest box, the step's hint, "stuck?" hints, travel tips
 const travelTips = new TravelTips(world, (m, c) => toast(m, c)), _gv = new V3();
 let guideT = 0, stuckToastT = 0, guideKey = '';
@@ -4257,7 +4312,7 @@ function updateGuide(dt) {
   travelTips.update(time, 0.25, {
     x: P.pos.x, y: P.pos.y, z: P.pos.z, level: P.level, zone: curZone, moving: P.moving, busy: !!modal || P.down || fight || mode !== 'play' || inCity(P.pos.x, P.pos.z) && P.step < gateIdx,
     target: g ? { x: g.x, z: g.z, label: g.label } : null, stepAge: P.stepT || 0,
-    hasFx: (k) => hasFx(k) || gearCovers(EFFECT_ITEM[k]), count: (id) => R.countItem(P, id), ways: P.ways, wayOpen, // gear that does the potion's job: no potion tip
+    hasFx: (k) => hasFx(k) || gearCovers(EFFECT_ITEM[k]), count: (id) => R.countItem(P, id), ways: P.ways, wayOpen, wayWakeZone, // gear that does the potion's job: no potion tip
   });
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4401,6 +4456,7 @@ async function beginPlay(fresh) {
   show('loading'); $('loading').textContent = 'Entering the dimensions…';
   if (net.on) { show('roomTag'); $('roomTag').textContent = net.room; }
   teleport(P.pos.x, P.pos.y, P.pos.z);
+  setTimeout(() => { if (mode === 'play') linkNextWays(); }, 4000);
   if (landHealed) { landHealed = false; setTimeout(() => toast('A new day: the dug and built blocks are back to how they were.', '#9fe0ff'), 2500); }
   mode = 'play'; modal = null; show('hud'); show('touch', isTouch); show('loading', false); show('downed', false);
   drawShards(); hotbarKey = ''; drawHotbar(); curZone = -1; P.safeT = 3; P.down = false; P.riding = false; buildMount();

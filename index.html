@@ -356,6 +356,17 @@ body.ui-open #toasts { top: calc(54px + var(--st)); } body.ui-open #toasts .toas
 .armk.edge { background: rgba(10,13,28,.7); border-radius: 12px; padding: 4px 4px 3px; border: 2px solid rgba(159,232,160,.5); }
 .armk.edge .aa { display: block; }
 .armk.down .ap { border-color: #ff8080; filter: grayscale(.7); }
+#bossHint { margin-top: 3px; font-size: 13px; font-weight: 800; color: #fff3c4; text-shadow: 0 1px 2px #000, 0 0 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #bossHint:empty { display: none; }
+#bossHint.good { color: #8dff9a; } #bossHint.bad { color: #ff9a8a; } #bossHint.switch { color: #ffd75e; animation: ehPulse 1s ease-in-out infinite; }
+@keyframes ehPulse { 50% { transform: scale(1.06); } }
+#elemBtn.switch { animation: ebPulse 0.9s ease-in-out infinite; border-color: var(--gold); }
+#elemBtn.switch::after, body.touch #elemBtn.switch::after { content: attr(data-hint); bottom: -24px; font-size: 12px; font-weight: 900; line-height: 18px; padding: 0 7px; background: var(--gold); color: #10131f; border: 2px solid #10131f; border-radius: 9px; white-space: nowrap; display: block; z-index: 2; }
+body.touch #elemBtn.switch::after { left: 50%; right: auto; bottom: calc(100% + 6px); top: auto; transform: translateX(-50%); font-size: 13px; line-height: 22px; z-index: 5; }
+@keyframes ebPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,215,94,.9); } 50% { box-shadow: 0 0 0 9px rgba(255,215,94,0); } }
+.qb .upg { position: absolute; top: -7px; left: -7px; width: 20px; height: 20px; border-radius: 50%; background: #2fbf55; color: #fff; border: 2px solid #fff; font: 900 11px/16px sans-serif; text-align: center; font-style: normal; display: none; box-shadow: 0 0 8px #2fbf55; pointer-events: none; }
+.qb .upg.on { display: block; animation: dotPulse 1.1s ease-in-out infinite; }
+.best-btn.glow { animation: ebPulse 0.9s ease-in-out infinite; }
+#bLeaveCastle { position: fixed; z-index: 84; left: 50%; bottom: calc(var(--sb) + 112px); transform: translateX(-50%); padding: 9px 18px; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.92); color: #fff; font: 800 15px/1.1 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; } #bLeaveCastle.hidden { display: none; }
 #bUnstuck { position: fixed; z-index: 85; left: 50%; top: 60%; transform: translateX(-50%); padding: 12px 22px; border-radius: 18px; border: 3px solid var(--gold); background: linear-gradient(#3aa25c, #24723f); color: #fff; font: 800 18px/1.1 inherit; font-family: inherit; text-shadow: 0 2px 0 rgba(0,0,0,.4); box-shadow: 0 0 0 2px #000, 0 6px 18px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; animation: unstuckPulse 1.6s ease-in-out infinite; } #bUnstuck.hidden { display: none; }
 @keyframes unstuckPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
 #updBtn { position: fixed; z-index: 90; left: 50%; bottom: calc(var(--sb) + 112px); transform: translateX(-50%); padding: 8px 16px; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.94); color: #fff; font: 700 14px/1.2 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); animation: tipIn .3s; cursor: pointer; } #updBtn b { color: var(--gold); margin-right: 4px; }
@@ -496,7 +507,7 @@ body.touch #hotbar::-webkit-scrollbar { display: none; }
 body.touch #hotbar::before, body.touch #hotbar::after { content: ''; margin: auto; }   /* centres the slots, yet stays scrollable when they do not fit */
 body.touch .slot { width: 40px; height: 40px; } body.touch .slot canvas { width: 26px; height: 26px; }
 body.touch #bossbar { top: calc(49px + var(--st)); width: min(252px, 37.5vw); font-size: 12px; }
-body.touch #banner { font-size: clamp(16px, 5vh, 28px); } body.touch #toasts, body.touch.boss-on #toasts { left: auto; right: calc(var(--sr) + 8px); top: calc(108px + var(--st)); transform: none; align-items: flex-end; max-width: min(330px, 40vw); } body.touch .toast { font-size: 12px; line-height: 15px; padding: 2px 9px; text-align: right; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } body.touch #banner, body.touch.boss-on #banner { top: calc(56px + var(--st)); } body.touch.ui-open #toasts { top: calc(52px + var(--st)); }
+body.touch #banner { font-size: clamp(16px, 5vh, 28px); } body.touch #toasts, body.touch.boss-on #toasts { left: auto; right: calc(var(--sr) + 8px); top: calc(108px + var(--st)); transform: none; align-items: flex-end; max-width: min(330px, 40vw); } body.touch .toast { font-size: 12px; line-height: 15px; padding: 2px 9px; text-align: right; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } body.touch #banner { top: calc(56px + var(--st)); } body.touch.boss-on #banner { top: calc(104px + var(--st)); } body.touch.ui-open #toasts { top: calc(52px + var(--st)); }
 body.touch #deskInfo, body.touch #prompt { display: none; }
 @media (min-height: 620px) { body.touch { --k: 1.2; --lw: min(240px, 30vw); } }
 @media (max-height: 345px) { body.touch { --k: .9; } }
@@ -995,6 +1006,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
     </div>
     <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training</button><button id="bHelp" class="hidden"></button></div>
     <button id="bUnstuck" class="hidden">⤴ Go home</button>
+    <button id="bLeaveCastle" class="hidden">🚪 Leave castle</button>
     <div id="party"></div>
   </div>
   <div id="mini"><canvas id="miniC" width="116" height="116"></canvas><span id="miniTag">Map<kbd>M</kbd></span></div>
@@ -1004,7 +1016,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
     <button class="qb" id="bPause" aria-label="Menu"><span class="qi"></span><span class="ql">Menu</span><kbd>Esc</kbd></button>
   </div>
   <div id="roomTag" class="hidden"></div>
-  <div id="bossbar" class="hidden shadow"><div id="bossName"></div><div id="bossRow"><i id="bossElem"></i><div class="bar"><i id="bossFill"></i></div></div></div>
+  <div id="bossbar" class="hidden shadow"><div id="bossName"></div><div id="bossRow"><i id="bossElem"></i><div class="bar"><i id="bossFill"></i></div></div><div id="bossHint"></div></div>
   <div id="banner"></div>
   <div id="cross"></div>
   <div id="mineBar" class="hidden"><i></i></div>
