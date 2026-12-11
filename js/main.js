@@ -2013,7 +2013,7 @@ function updateMechanics(dt) {
 // ------------------------------------------------------------ other players (co-op)
 const others = new Map(), helped = new Set(); // mob ids I hit: their kills give me credit
 const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
-function peerLook(lk) { lk = Array.isArray(lk) ? lk : []; return { wTier: clamp(num(lk[0]) | 0, 0, 9), wEnh: clamp(num(lk[1]) | 0, 0, 10), aTier: clamp(num(lk[2], -1) | 0, -1, 9), elem: ELEM_ORDER[lk[3]] || 'none', harmony: !!lk[4], wGuardian: !!lk[5], aStyle: lk[6] ? 'g' : 'm', aEnh: 0 }; }
+function peerLook(lk) { lk = Array.isArray(lk) ? lk : []; return { wTier: clamp(num(lk[0]) | 0, 0, 9), wEnh: clamp(num(lk[1]) | 0, 0, 10), aTier: clamp(num(lk[2], -1) | 0, -1, 9), elem: ELEM_ORDER[lk[3]] || 'none', harmony: !!lk[4], wGuardian: !!lk[5], aStyle: lk[6] ? 'g' : 'm', aEnh: 0, style: MD.styleFrom(lk[7]) }; }
 function syncPeers() {
   const seenMobs = new Set();
   for (const pid in net.peers) {
@@ -2067,7 +2067,7 @@ function netState() {
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
     q: P.step, kc: P.kc, ho: net.host ? 1 : 0, zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P)] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
-    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0], m };
+    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style)], m };
 }
 function onNetEvents(list) {
   for (const { d, f } of list) {
@@ -2527,6 +2527,7 @@ function openPause() {
   openMenu('Adventure of Dimensions', [
     { label: 'Resume', btn: 'Play', fn: closeModal },
     { label: 'Bag and equipment', desc: 'Weapon, armour, accessory, items and mounts', btn: 'Bag', fn: () => openUI('bag') },
+    { label: 'Wardrobe', desc: 'Change your hero\'s skin, hair, outfit and eye colours', btn: 'Style', fn: () => openUI('style') },
     { label: 'Skills and elements', desc: P.sp ? `You have ${P.sp} skill points to spend!` : 'Rank up skills and talents with SP', btn: 'Skills', fn: () => openUI('skills') },
     { label: 'Quests', desc: 'Story, side quests and bounties', btn: 'Quests', fn: () => openUI('quests') },
     { label: 'Companion', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one at the Companion Grove after King Gloop falls', btn: 'Open', fn: () => openUI('pet') },
