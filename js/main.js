@@ -265,12 +265,15 @@ window.addEventListener('pagehide', () => { saveGame(true, true); net.stop(); vo
 
 // ------------------------------------------------------------ small UI helpers
 function toast(msg, color) {
-  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; if (color) d.style.color = color;
-  $('toasts').appendChild(d); setTimeout(() => d.remove(), 3600);
-  while ($('toasts').children.length > 5) $('toasts').firstChild.remove();
+  // a slim feed at the top edge, out of the way of the fight; the same message again just bumps a counter
+  const box = $('toasts'), last = box.lastElementChild;
+  if (last && last.dataset.m === msg) { const n = (+last.dataset.n || 1) + 1; last.dataset.n = n; last.textContent = msg + '  ×' + n; last.style.animation = 'none'; void last.offsetWidth; last.style.animation = ''; clearTimeout(last._t); last._t = setTimeout(() => last.remove(), 3100); return; }
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; d.dataset.m = msg; if (color) d.style.color = color;
+  box.appendChild(d); d._t = setTimeout(() => d.remove(), 3100);
+  while (box.children.length > (isTouch ? 3 : 4)) box.firstChild.remove();
 }
 let bannerT = 0;
-function banner(big, small) { $('banner').innerHTML = ''; $('banner').append(big); if (small) { const s = document.createElement('small'); s.textContent = small; $('banner').append(s); } $('banner').style.opacity = 1; bannerT = 3.2; }
+function banner(big, small) { $('banner').innerHTML = ''; $('banner').append(big); if (small) { const s = document.createElement('small'); s.textContent = small; $('banner').append(s); } $('banner').style.opacity = 1; bannerT = 2.6; }
 const floats = [];
 function floatText(pos, text, color = '#fff', big = false) {
   if (floats.length > 34) { floats[0].el.remove(); floats.shift(); }
@@ -3884,7 +3887,7 @@ function updateHud() {
   setText('tPot', 'HEAL\n' + pc);
   if (!isTouch) setText('deskInfo', `${flyingNow() ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
-  show('bossbar', !!boss);
+  show('bossbar', !!boss); if (hudCache.bossOn !== !!boss) { hudCache.bossOn = !!boss; document.body.classList.toggle('boss-on', !!boss); }
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
   let ph = '';
   for (const o of others.values()) if (isMate(o)) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
@@ -5089,7 +5092,7 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
