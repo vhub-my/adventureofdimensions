@@ -18,6 +18,12 @@ const tileOf = (re) => () => [...document.querySelectorAll('#gameMenu button.gt'
 // like q(), but scrolls a match that sits outside its scrolling list into view first
 const qScroll = (sel) => () => { const e = document.querySelector(sel); if (!e) return null; if (!vis(e) || e.getBoundingClientRect().bottom > innerHeight - 20) e.scrollIntoView({ block: 'center' }); return vis(e) ? e : null; };
 const btnText = (root, re) => () => [...document.querySelectorAll(root + ' button')].find((b) => vis(b) && !b.disabled && re.test(b.textContent)) || null;
+// like btnText(), but scrolls the button fully into its scrolling list first (a phone shows only part of a long list)
+const btnInList = (root, re) => () => {
+  const b = btnText(root, re)(); const sc = b && b.closest('.scroll'); if (!sc) return b;
+  const r = b.getBoundingClientRect(), v = sc.getBoundingClientRect(); if (r.top < v.top - 1 || r.bottom > v.bottom + 1) b.scrollIntoView({ block: 'nearest' });
+  return b;
+};
 
 // Steps are checked in order every tick: the first one not done (and whose `when` holds) is pointed at. done() mostly
 // reads the live state, so a hero who closes a page too early is simply shown the way back. Steps marked keep (taps,
@@ -74,13 +80,13 @@ export const CHAINS = [
   { id: 'petgear', when: (c) => c.side('petgear') === 1, steps: [
     { id: 'open', sel: q('#petChip'), text: 'Tap your Companion', desk: 'Press O to open the Companion page', done: (c) => c.ui === 'pet' || c.side('petgear') !== 1 },
     { id: 'tab', sel: q('#panel .ptabs button[data-tab="gear"]'), text: 'Tap Gear', done: (c) => c.petTab() === 'gear' || c.side('petgear') !== 1 },
-    { id: 'put', sel: btnText('#panel .pgear', /^Put on/), text: 'Tap Put on: the Sprout Collar!', done: (c) => c.side('petgear') !== 1 },
+    { id: 'put', sel: btnInList('#panel .pgear', /^Put on/), text: 'Tap Put on: the Sprout Collar!', done: (c) => c.side('petgear') !== 1 },
     { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.side('petgear') !== 1 && c.ui !== 'pet' },
   ] },
   { id: 'petsp', when: (c) => c.side('petsp') === 1, steps: [
     { id: 'open', sel: q('#petChip'), text: 'Tap your Companion', desk: 'Press O to open the Companion page', done: (c) => c.ui === 'pet' || c.side('petsp') !== 1 },
     { id: 'tab', sel: q('#panel .ptabs button[data-tab="skills"]'), text: 'Tap Skills', done: (c) => c.petTab() === 'skills' || c.side('petsp') !== 1 },
-    { id: 'rank', sel: btnText('#panel .prank', /^\+/), text: 'Tap + to spend a Pet Skill Point!', done: (c) => c.side('petsp') !== 1 },
+    { id: 'rank', sel: btnInList('#panel .prank', /^\+/), text: 'Tap + to spend a Pet Skill Point!', done: (c) => c.side('petsp') !== 1 },
     { id: 'close', sel: q('#panel .pn-x'), text: 'Tap ✕ to close', done: (c) => c.side('petsp') !== 1 && c.ui !== 'pet' },
   ] },
   { id: 'petsyn', when: (c) => c.side('petsyn') === 1, steps: [

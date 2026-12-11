@@ -5861,7 +5861,7 @@ function updatePet(dt) {
   if (tgt) {
     const tp = tgt.orb ? tgt.mesh.position : tgt.pos, dx = pet.pos.x - tp.x, dz = pet.pos.z - tp.z, l = Math.hypot(dx, dz) || 1, keep = tgt.orb ? 0.3 : ranged ? 6 : (tgt.r || 0.5) + 0.9;
     gx = tp.x + dx / l * keep; gz = tp.z + dz / l * keep; gy = tp.y;
-  } else { const s = Math.sin(P.yaw), c = Math.cos(P.yaw); gx = P.pos.x + s * 1.4 + c * 1.1; gz = P.pos.z + c * 1.4 - s * 1.1; }
+  } else { const s = Math.sin(P.yaw), c = Math.cos(P.yaw); gx = P.pos.x - s * 0.2 + c * 1.25; gz = P.pos.z - c * 0.2 - s * 1.25; } // at the hero's right side, where the camera sees it and its aura (behind, it hid under the buttons)
   const dx = gx - pet.pos.x, dz = gz - pet.pos.z, dist = Math.hypot(dx, dz);
   if (Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) > 22 || Math.abs(P.pos.y - pet.pos.y) > 10) { pet.pos.set(P.pos.x - Math.sin(P.yaw) * 1.5, P.pos.y + 0.5, P.pos.z - Math.cos(P.yaw) * 1.5); pet.target = null; }
   else if (dist > 0.35) {
