@@ -2514,6 +2514,11 @@ function renderMap() {
   for (let z = 0; z < ZONE_INFO.length; z++) lairList(z).forEach((l, i) => { if (seen(l.x, l.z) || questTargetIs(l.x, l.z)) label(l.x, l.z + 2 / k, '✖', P.minis[z + '-' + i] ? '#a08080' : '#ff5040', fs(13)); });
   const cell = world.npcSpots && world.npcSpots.princessCell; if (cell && P.side.royal4 && !P.side.royal4.f) label(cell[0], cell[2] + 2 / k, '♛', '#ffb0ff', fs(15));
   if (world.city) label(world.city.cx, world.city.cz + 2 / k, '♜ Valley City', '#ffd75e', fs(14));
+  // potion-only places: the way in (well, launch ledge, lava passage), once explored
+  for (const [key, ic, col] of [['abyss', '🫧', '#7ad0ff'], ['sky', '☁', '#e8f6ff'], ['magma', '🔥', '#ff8a3c']]) {
+    const a = world.special && world.special[key]; if (!a) continue; const e = key === 'sky' ? a.launch : a.entrance; if (!e || !seen(e[0], e[2])) continue;
+    label(e[0], e[2] + 2 / k, ic, col, fs(14)); if (mapView.zoom > 1.2) label(e[0], e[2] - 8 / k, a.name, col, fs(11));
+  }
   for (const zz in world.towns || {}) { const t = world.towns[zz]; if (t && seen(t.x, t.z)) label(t.x, t.z - 10 / k, '⌂ ' + (t.name || 'Town'), '#ffe9a0', fs(12)); }
   for (const w of world.waystones) {
     if (!seen(w.x, w.z)) continue;
@@ -2525,7 +2530,7 @@ function renderMap() {
   for (const o of others.values()) { g.fillStyle = isMate(o) ? '#40ff90' : '#40c8ff'; g.strokeStyle = '#000'; g.beginPath(); g.arc(X(o.pos.x), Z(o.pos.z), 5 * dpr, 0, 7); g.fill(); g.stroke(); }
   g.save(); g.translate(X(P.pos.x), Z(P.pos.z)); g.rotate(-P.yaw); g.scale(dpr, dpr); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.textAlign = 'left'; g.font = fs(11); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - 20 * dpr, w, 20 * dpr); g.fillStyle = '#fff';
-  g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
+  g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  🫧☁🔥 potion places  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
 }
 const questTargetIs = (x, z) => { const t = questTarget(); return !!t && Math.hypot(t[0] - x, t[1] - z) < 8; };
 function mapZoomBy(f, cx, cy) {
