@@ -344,6 +344,11 @@ body.ui-open #toasts { top: calc(54px + var(--st)); } body.ui-open #toasts .toas
 #downed small { font-size: .55em; } #bRespawn { font-size: 16px; min-height: 46px; }
 #hurt { inset: 0; box-shadow: inset 0 0 90px 30px rgba(255,0,0,.55); opacity: 0; transition: opacity .25s; }
 .ftext { position: absolute; font-weight: 900; font-size: 16px; text-shadow: 0 2px 0 #000, 0 0 4px #000; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap; }
+#floats { inset: 0; overflow: hidden; } /* the box the damage numbers are placed in (left / top in %): it had no size, so every number sat in the top-left corner */
+.ftext.hit { animation: ftpop .24s ease-out; } .ftext.crit { font-size: 22px; scale: 1.12; animation: ftcrit .32s ease-out; } /* damage numbers pop on impact */
+@keyframes ftpop { 0% { scale: .45; } 40% { scale: 1.3; } 100% { scale: 1; } }
+@keyframes ftcrit { 0% { scale: .4; } 35% { scale: 1.75; } 100% { scale: 1.12; } }
+@media (prefers-reduced-motion: reduce) { .ftext.hit, .ftext.crit { animation: none; } }
 
 /* action bar (desktop): element switch, skills, hotbar in one row at the bottom centre */
 #actionBar { left: 50%; bottom: calc(30px + var(--sb)); transform: translateX(-50%); display: flex; align-items: flex-end; justify-content: center; gap: 12px; pointer-events: none; }

@@ -418,10 +418,45 @@ export class Fx {
     else if (e === 'none') this._ring(x, y - 0.1, z, 0.5 + 0.4 * k, pal.hi, 0.25, true);
   }
   // ---------------------------------------------------------------- weapon perks (basic attacks of an enhanced weapon)
-  swing(o) { // melee swing trail: o = { pos (feet), yaw, r reach, elem, k 0..1 intensity (tier + enhancement), wide, tilt }
+  // melee contact (combat feel): o = { pos (contact point), dx, dz (attacker -> target), elem, k (1 hit, ~1.4 crit, 1.6..2 power),
+  // crit, debris (stone / earth monster: a few chips), dc (chip colour), tilt, lite (another player's hit, ranged hits: smaller) }.
+  // Everything here is additive (only adds light, never darkens the sky behind it), except the opaque stone chips.
+  impact(o) {
+    const { x, y, z } = this._v(o.pos, _o), e = PAL[o.elem] ? o.elem : 'none', pal = PAL[e], k = clamp(o.k || 1, 0.4, 2.5), crit = !!o.crit, lite = !!o.lite;
+    let dx = o.dx || 0, dz = o.dz || 0; const l = Math.hypot(dx, dz); if (l < 1e-4) { dx = 0; dz = 1; } else { dx /= l; dz /= l; }
+    this._glow(x, y, z, (crit ? 1.5 : 0.9) + 0.45 * k, 0xffffff, crit ? 0.13 : 0.09);                  // white-hot pop at the contact point
+    if (!lite) { // the slash: a bright crescent across the target, in the plane facing the swing
+      const s = this._sh('swish', true, crit ? 0xffffff : pal.w, x, y, z, 0.17); _d.set(dx, 0, dz);
+      s.m.quaternion.setFromUnitVectors(UP, _d); _q.setFromAxisAngle(_d, o.tilt === undefined ? 0.6 : o.tilt); s.m.quaternion.premultiply(_q); s.m.rotateY(rnd(TAU));
+      s.spin = 16; s.hold = 0.25; s.pow = 1.4; s.o = 0.95; s.fin = 0.01; s.a0 = 0.45 * k; s.a1 = (0.75 + 0.2 * k) * (crit ? 1.25 : 1); s.b0 = s.b1 = 1;
+    }
+    for (let i = this._n((lite ? 3 : 5) + 4 * k + (crit ? 5 : 0)); i-- > 0;) { // sparks thrown through the target, along the swing
+      const sp = rnd(3, 7) * (0.7 + 0.3 * k), p = this._p(x, y, z, dx * sp + rs(2.6), rnd(0.5, 3.6), dz * sp + rs(2.6), rnd(0.16, 0.3), rnd(0.05, 0.09) * (crit ? 1.3 : 1), i % 3 ? pal.hi : 0xffffff, pal.c, true);
+      p.g = 12; p.drag = 2.2; p.stretch = 0.12;
+    }
+    if (crit) { // crisp X of light and a gold-white flash
+      const rx = -dz, rz = dx;
+      for (const sg of [-1, 1]) {
+        const c = 0.72, sn = sg * 0.7, vx = rx * c, vy = sn, vz = rz * c, L = 1.5 + 0.3 * k, vl = Math.hypot(vx, vy, vz);
+        _b.set(vx / vl, vy / vl, vz / vl); const t = this._tube(x - _b.x * L / 2, y - _b.y * L / 2, z - _b.z * L / 2, _b, L, 0.07, 0xffffff, 0.15, true); t.o = 1; t.fin = 0.01;
+      }
+      this._glow(x, y, z, 2.6 + 0.4 * k, GOLD, 0.2);
+    }
+    if (o.debris && !this.low || o.debris && k > 1.2) { // stone chips knocked off (opaque, tumbling, bounce on the ground)
+      const c = o.dc === undefined ? 0x8a7a62 : o.dc, fl = o.floor === undefined ? y - 1 : o.floor;
+      for (let i = this._n(2 + 2 * k); i-- > 0;) { const p = this._p(x, y, z, dx * rnd(1, 3) + rs(1.8), rnd(2, 5), dz * rnd(1, 3) + rs(1.8), rnd(0.45, 0.75), rnd(0.07, 0.14), i & 1 ? c : dark(c, 0.75), dark(c, 0.6), false); p.g = 24; p.vrot = rs(12); p.floor = fl; }
+    }
+  }
+  swing(o) { // melee swing trail: o = { pos (feet), yaw, r reach, elem, k 0..1 intensity (tier + enhancement), wide, tilt, lite }
     const { x, y, z } = this._v(o.pos, _a), e = PAL[o.elem] ? o.elem : 'none', pal = PAL[e], k = clamp(o.k === undefined ? 0.5 : o.k, 0, 1);
     const r = Math.max(1, o.r || 3), span = o.wide ? 1.3 : 0.95, dur = 0.26, yaw = o.yaw || 0, fx_ = -Math.sin(yaw), fz = -Math.cos(yaw), fwd = Math.atan2(fz, fx_);
     _q.setFromAxisAngle(_b.set(fx_, 0, fz), o.tilt || 0);                    // slash plane tilted about the forward axis
+    if (o.lite) { // every melee swing (weapon below +3): one faint additive crescent, so a swing reads even when it misses
+      const s = this._sh('swish', true, pal.hi, x, y + 1, z, 0.22);
+      s.m.quaternion.setFromAxisAngle(UP, -(fwd + span)).premultiply(_q); s.spin = 2 * span / (0.22 * 0.8);
+      s.hold = 0.3; s.pow = 1.6; s.o = 0.32 + 0.2 * k; s.a0 = r * 0.72; s.a1 = r * 0.92; s.b0 = s.b1 = 1; s.fin = 0.02;
+      return;
+    }
     const n = k > 0.6 && !this.low ? 2 : 1;
     for (let i = 0; i < n; i++) { // a short crescent sweeping right to left across the front; a white-hot inner edge at higher tiers
       const s = this._sh('swish', !!i, i ? pal.w : (e === 'wind' ? pal.lo : pal.c), x, y + 1 + i * 0.06, z, dur);
