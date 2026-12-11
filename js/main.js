@@ -138,7 +138,8 @@ function loadSave() { try { const s = JSON.parse(store.get(SAVE_KEY)); return s 
 function migrateSave(s) {
   if (!s.qv) { const gi = quest.findIndex((q) => q.type === 'boss' && q.zone === 0); if (P.step > gi + 1) P.step += 2; }
   for (let i = 0; i < Math.min(P.step, quest.length); i++) { const q = quest[i]; if (q.unlock !== undefined) R.unlockSkill(P, q.unlock); }
-  if (s.edits && world.city && WM.editKeyPos) for (const k in s.edits) { const a = s.edits[k], keep = []; for (let i = 0; i < a.length; i += 2) { const q = WM.editKeyPos(+k, a[i]); if (!q || !inCity(q[0], q[2])) keep.push(a[i], a[i + 1]); } s.edits[k] = keep; }
+  // old digging inside what is now the walled city would cut holes in the walls: drop it (chunk key = cx * 4096 + cz)
+  if (s.edits && world.inCity) for (const k in s.edits) { const cx = Math.floor(+k / 4096), cz = +k - cx * 4096, a = s.edits[k], keep = []; for (let i = 0; i < a.length; i += 2) { if (!inCity(cx * 16 + (a[i] & 15), cz * 16 + ((a[i] >> 4) & 15))) keep.push(a[i], a[i + 1]); } s.edits[k] = keep; }
 }
 function applySave(s) {
   for (const k of R.PERSIST) if (s[k] !== undefined) P[k] = s[k];
@@ -1828,7 +1829,7 @@ function netEvent(d, from) {
     case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); break; }
     case 'kill': creditKill(d); break;
     case 'pa': { const o = others.get(from); if (o && o.pet) o.pet.act = 1; break; }
-    case 'blk': world.set(d.x, d.y, d.z, d.id); break;
+    case 'blk': if (!inCity(d.x, d.z)) world.set(d.x, d.y, d.z, d.id); break;
     case 'heal': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 10), 1, 20) && !P.down) { heal(P.maxHp * clamp(num(d.p, 0.3), 0, 1)); fx.aura(P.model, 'heal', 0x7dffc8, 1.2); } break;
     case 'buff': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 8), 1, 20) && d.b) {
       const dur = clamp(num(d.d, 5), 1, 20); for (const k of ['guard', 'atk', 'speed', 'regen']) { const v = clamp(num(d.b[k]), 0, 0.9); if (v) R.addBuff(P, k, v, dur); }
@@ -2336,8 +2337,8 @@ async function beginPlay(fresh) {
   refreshCrops(); UI.badges(); musicWant = ''; musicHold = 0; musicT = 0;
   clearLoot(); training = null; buildPet();
   if (fresh) { flash(); say('Adventure of Dimensions', net.on
-      ? [`${P.name} follows the Beacon's light to the fountain of Valley Village, where the party is gathering.`, 'Elder Rowan called you all here. Find him in the big hall — and stay close to your friends: you share quests, rewards and danger.']
-      : [`${P.name} tumbles out of the light and lands in soft grass, beside a village fountain.`, 'This is the Dimension of Valley. Someone here must know what is going on... look for the village elder.'], () => UI.tip('move')); }
+      ? [`${P.name} follows the Beacon's light to a fountain below a tall castle, where the party is gathering.`, 'This is Valley City. Elder Rowan called you all here — find him in his hall in the north-west quarter — and stay close to your friends: you share quests, rewards and danger.']
+      : [`${P.name} tumbles out of the light and lands beside a fountain, below a castle so tall it seems to touch the clouds.`, 'This is Valley City, in the Dimension of Valley. Someone here must know what is going on... the city elder lives in the north-west quarter.'], () => UI.tip('move')); }
   saveGame(); checkStep();
 }
 
@@ -2700,7 +2701,7 @@ function updatePet(dt) {
   for (const k in pet.cds) pet.cds[k] -= dt;
   pet.thinkT -= dt;
   if (pet.thinkT <= 0) { pet.thinkT = 0.3; pet.target = petFindTarget(); }
-  const tgt = pet.target && (pet.target.hp > 0 || pet.target.orb) ? pet.target : null;
+  const tgt = pet.target && (pet.target.orb ? training && !pet.target.hit : pet.target.hp > 0) ? pet.target : null;
   const inCombat = !!tgt || mobs.some((m) => m.aggro && m.pos.distanceTo(P.pos) < 14);
   // where to go: beside the hero, or into the fight
   const ab = R.petAbilities(P).filter((a) => a.unlocked), ranged = ab[0] && ab[0].kind === 'bolt';
@@ -2763,10 +2764,10 @@ function updateTraining(dt) {
 function endTraining(won) {
   if (!training) return;
   for (const o of training.orbs) if (!o.hit) scene.remove(o.mesh);
-  const popped = 8 - training.left; training = null;
+  const popped = 8 - training.left; training = null; if (pet) pet.target = null;
   if (!P.pet || popped <= 0) { toast('Training stopped.'); return; }
   P.pet.trainAt = Date.now(); P.pet.trains = (P.pet.trains || 0) + 1;
-  const xp = Math.round(D.petNeed(P.pet.lvl) * (won ? 0.6 : 0.6 * popped / 8));
+  const xp = Math.round(D.petNeed(P.pet.lvl) * (won ? 0.9 : 0.9 * popped / 8));
   banner(won ? 'Great training!' : 'Training over', `${P.pet.name} +${xp} companion XP`);
   petXp(xp); gainXp(Math.round(xpNeed(P.level) * 0.03)); UI.badges(); saveGame();
 }

@@ -497,7 +497,7 @@ export function buildQuest() {
   let ch = 0; const add = (o) => S.push({ ch, ...o });
   const short = (n) => n.split(',')[0];
   // chapter 1: Valley
-  add({ type: 'talk', npc: 'elder', text: 'Find Elder Rowan in Valley Village (the big hall by the plaza)', xp: 15,
+  add({ type: 'talk', npc: 'elder', text: 'Find Elder Rowan in his hall in the north-west quarter of the walled city', xp: 15,
     lines: ['By the old stars... heroes, answering the call! And children of the Waking World among you.',
       'Long ago our world was one. Then Malgrath, the Void King, shattered it into ten dimensions and hid the Jewel of Dimension upon his throne.',
       'While he holds the Jewel the dimensions drift apart, the guardians rage, and no door leads home.',
@@ -506,7 +506,7 @@ export function buildQuest() {
   add({ type: 'talk', npc: 'elder', text: 'Return to Elder Rowan', xp: 30, coins: 50, items: ['A:0', 'potion_s*3'],
     lines: ['Well done! You have a hero\'s heart.', 'Take this armour — open your Bag and put it on. A hero is only as good as their gear.'] });
   add({ type: 'do', what: 'equip', text: 'Open your Bag and equip your new armour', xp: 10 });
-  add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 1, text: 'Visit Trainer Hale at the training yard in the village', xp: 25, sp: 2,
+  add({ type: 'talk', npc: 'trainer', id: 'trainer', unlock: 1, text: 'Visit Trainer Hale at the training yard in the north-east quarter of the city', xp: 25, sp: 2,
     lines: ['So you are the new heroes. Listen well.', 'Every creature belongs to an element. Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water. Strike a weakness and you hit half again as hard.',
       'You begin with one element. Four temples hide in the world — each trial you pass teaches you a new one. Pass all four and you will Awaken.',
       'Monsters fight in many ways: some bite, some charge, some shoot from afar. Watch for red marks on the ground — that is where a big attack will land. Roll out of the way!',

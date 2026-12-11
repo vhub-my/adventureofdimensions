@@ -2,14 +2,23 @@
 
 A 3D voxel adventure for the browser. Leo and Luna find a dusty scroll under a loose floorboard
 and are pulled into a world shattered into ten dimensions — Valley, Woods, Sand, Water, Mountains,
-Caves, Frost, Crystal, Lava and Shadow. Pick one of eight heroes, explore from Valley Village
-outward, defeat each dimension's mini bosses and guardian, gather eight shards, open the Rift Gate
+Caves, Frost, Crystal, Lava and Shadow. Pick one of eight heroes, explore outward from Valley City, defeat each dimension's mini bosses and guardian, gather eight shards, open the Rift Gate
 and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to level 100.
 
 - Solo or co-op for up to 4 players (host a party, share the 4-letter code). Solo play opens with
   the twins' bedroom story; a party gets its own opening.
 - Eight heroes (four boys, four girls), each with a weapon line, three skills and an ultimate.
-  Skills unlock along the story and rank up with skill points (SP).
+  Every hero starts with one skill; the rest unlock along the story and rank up with skill points (SP).
+- Valley City: a walled, safe city (no monsters, no digging) with four gates and bridges over a
+  moat, and a tall castle with a Great Hall, kitchen, library, royal chambers and a Throne Room.
+  King Aldric, Queen Maren and their court give the story of the kidnapped Princess Elara and a
+  chain of royal side quests that ends with her rescue from a cell deep in the Caves.
+- Companions: after King Gloop falls, each hero adopts their own magical pet at the Companion
+  Grove (eight kinds, one per hero). Companions fight beside you with four abilities that suit
+  their hero, level up to 50, grow through three stages, and train with you at the training ring.
+- Monsters drop coins and items on the ground; each player sees and picks up only their own loot.
+  Monsters you fight show their name, level and health; the Monster Book (N) records every
+  monster you meet: health, attacks, near or far range, weakness and drops.
 - Four elements — Water beats Fire, Fire beats Wind, Wind beats Earth, Earth beats Water. Every
   hero starts with one; temple trials teach the rest, and mastering all four Awakens the hero.
 - Weapons, armour and accessories from quests, monsters, chests and merchants; a smith enhances
@@ -31,9 +40,10 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
 - Sunlight with real-time shadows, soft ambient occlusion, dark caves lit by lanterns and lava;
   Graphics setting (Auto / High / Medium / Low) so phones stay smooth.
 - Day and night: more (and different) monsters prowl at night, for bonus XP.
-- A full soundtrack synthesised in the browser: a village theme for the title screen, a theme for
-  every dimension, a different battle theme for every guardian, and scored story scenes.
-- Plays on desktop (keyboard + mouse) and on phones in landscape (touch controls).
+- A full soundtrack synthesised in the browser: a village theme for the title screen, castle and
+  Companion Grove themes, a theme for every dimension, a different battle theme for every guardian, and scored story scenes.
+- Plays on desktop (keyboard + mouse) and on phones in landscape (touch controls with icons; skills
+  along the bottom of the screen).
 - Progress saves automatically in the browser every few seconds and whenever you leave.
 
 ## Running
@@ -56,7 +66,8 @@ state in `rooms/`.
 - `js/models.js`, `js/scenes.js` – character and creature models, portraits, cutscene set
 - `js/fx.js` – particles and skill effects
 - `js/music.js` – soundtrack (Web Audio synthesis, no audio files)
-- `js/ui.js` – bag, skills, shop, smith, storage, quest and guide panels
+- `js/ui.js` – bag, skills, shop, smith, storage, quest, Monster Book, Companion and guide panels
+- `js/icons.js` – icons for skills, weapons, controls, elements, companions and monsters
 - `js/net.js`, `api.php` – co-op networking
 - `js/vendor/` – three.js (MIT)
 - `docs/DESIGN.md` – design notes and module contracts
