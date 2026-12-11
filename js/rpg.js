@@ -504,7 +504,7 @@ export const activeSides = (P) => SIDE.filter((q) => { const s = sideState(P, q)
 
 // ------------------------------------------------------------------ bounties (repeatable hunts from the boards)
 const seeded = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-// three offers per zone, new ones every game day (dayKey = integer day number)
+// three offers per zone, new ones every real day (dayKey = calendar day number)
 export function bounties(zone, dayKey) {
   const r = seeded(zone * 7919 + dayKey * 104729 + 17), zi = ZONE_INFO[zone], L = zoneLevel(zone), out = [];
   for (let i = 0; i < 3; i++) {

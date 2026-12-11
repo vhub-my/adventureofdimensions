@@ -163,7 +163,8 @@ function buildHeroModel() {
 }
 const shardWon = (z) => { const i = quest.findIndex((q) => q.type === 'boss' && q.zone === z); return i >= 0 && P.step > i; };
 function shardCount() { return SHARD_ZONES.filter(shardWon).length; }
-const dayKey = () => Math.floor((Date.now() / 1000 + dayOffset) / DAY_LEN);
+// daily things (bounty offers, the full Storm Rift reward) change with the real calendar day, not the 12-minute game day
+const dayKey = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); };
 
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting) return;
