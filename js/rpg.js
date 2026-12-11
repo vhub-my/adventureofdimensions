@@ -384,9 +384,11 @@ export function passTrial(P, e) {
 export function nextElem(P) { const i = P.elems.indexOf(P.elem); P.elem = P.elems[(i + 1) % P.elems.length]; return P.elem; }
 
 // ------------------------------------------------------------------ rewards
-// 'W:3' | 'WG:3' | 'A:3' | 'id' | 'id*n'  ->  { id, n }
+// 'W:3' | 'WG:3' | 'A:3' | 'HEAL' | 'id' | 'id*n'  ->  { id, n }   (HEAL = the heal potion graded for the hero's level now,
+// so a reward potion is never one the hero cannot drink yet or one that has gone weak)
 export function resolveReward(P, tok) {
   const [a, b] = tok.split('*'), n = b ? +b : 1, m = /^(W|WG|A):(\d+)$/.exec(a);
+  if (a === 'HEAL') return { id: healId(P.level || 1), n };
   if (!m) return { id: a, n };
   if (m[1] === 'W') return { id: `w_${P.hero}_${m[2]}`, n };
   if (m[1] === 'WG') return { id: `w_${P.hero}_${m[2]}g`, n };

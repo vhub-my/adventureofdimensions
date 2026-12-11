@@ -44,7 +44,7 @@ quest.forEach((s, i) => {
   if (!Array.isArray(s.stuck) || s.stuck.length < 2) fail(i, 'needs at least two "stuck?" hints, the second more explicit');
   if (s.zone !== undefined && !ZONE_INFO[s.zone]) fail(i, `zone ${s.zone} does not exist`);
   for (const tok of [...(s.items || [])]) {
-    const [a] = tok.split('*'); if (/^(W|WG|A):\d+$/.test(a)) continue;
+    const [a] = tok.split('*'); if (/^(W|WG|A):\d+$/.test(a) || a === 'HEAL') continue;
     if (!ITEMS[a]) fail(i, `reward item ${a} does not exist`);
   }
   switch (s.type) {

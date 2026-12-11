@@ -585,7 +585,8 @@ export const TEMPLE_NAME = { earth: 'Temple of Earth', fire: 'Temple of Fire', w
 
 // ------------------------------------------------------------------ main quest (10 chapters, one per dimension in STORY order)
 // step types: talk {npc} | kill {zone, n} | practice {n} | do {what: 'equip'|'skill'|'roll'|'map'} | trial {elem} | mini {zone, i} | boss {zone} | portal | jewel
-// reward tokens: 'W:k' hero weapon tier k, 'WG:k' guardian weapon, 'A:k' armour (hero's style) tier k, or an item id (optionally 'id*n')
+// reward tokens: 'W:k' hero weapon tier k, 'WG:k' guardian weapon, 'A:k' armour (hero's style) tier k, 'HEAL' the heal potion that
+// matches the hero's level when the reward is handed out, or an item id (optionally 'id*n')
 // step.unlock = skill slot (0..3) every hero gains when the step completes; step.ch = chapter index
 export function buildQuest() {
   const S = [], part = (z, f) => Math.round(xpNeed(zoneLevel(z) + 3) * f * 1.15); // story xp: the backbone of levelling (docs/BALANCE.md)
@@ -623,7 +624,7 @@ export function buildQuest() {
       'And every land has fierce mini bosses too — Big Bertha the giant boar has been flattening our farms!',
       'Deal with Bertha, then ring the bell. Touch every waystone you pass: they are linked, and you can travel between them in a blink.'] });
   add({ type: 'mini', zone: 0, i: 0, text: 'Defeat Big Bertha at her hog wallow in the meadows (marked on your map)', xp: part(0, 0.8), sp: 1, coins: 40 });
-  add({ type: 'boss', zone: 0, unlock: 1, text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'potion_m*2'] });
+  add({ type: 'boss', zone: 0, unlock: 1, text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'HEAL*3'] });
   add({ type: 'talk', npc: 'elder', text: 'Tell Elder Rowan that King Gloop is beaten', xp: part(1, 0.2), items: ['potion_s*3'],
     lines: ['Ha! The whole city heard that bell — and then the splat!',
       'And look — a royal herald has been waiting for you all morning. King Aldric himself asks for the heroes who beat King Gloop.',
@@ -645,7 +646,7 @@ export function buildQuest() {
     const z = STORY[ch], zi = ZONE_INFO[z], keeper = 'keeper' + z, mini = zi.minis[0], boss = zi.boss;
     add({ type: 'talk', npc: keeper, zone: z, text: `Travel to ${zi.place} in the ${zi.name} and speak with ${zi.keeper}`, xp: part(z, 0.3), lines: zi.hello });
     add({ type: 'kill', zone: z, n: 6, text: `Defeat monsters in the ${zi.name}`, xp: part(z, 0.4) });
-    add({ type: 'talk', npc: keeper, zone: z, text: `Return to ${zi.keeper} at ${zi.place}`, xp: part(z, 0.6), coins: 30 + ch * 40, sp: 1, items: ['W:' + ch, ch < 4 ? 'potion_m*2' : 'potion_l*2'], lines: zi.done });
+    add({ type: 'talk', npc: keeper, zone: z, text: `Return to ${zi.keeper} at ${zi.place}`, xp: part(z, 0.6), coins: 30 + ch * 40, sp: 1, items: ['W:' + ch, 'HEAL*2'], lines: zi.done });
     if (z === 1) add({ type: 'trial', elem: 'earth', zone: 1, text: 'Find the Temple of Earth in the Woods and pass its trial (touch the temple altar)', xp: part(1, 0.6), sp: 1 });
     add({ type: 'mini', zone: z, i: 0, text: `Defeat the mini boss ${short(mini.name)} at ${mini.lair} (marked on your map)`, xp: part(z, 0.8), sp: 1, coins: 40 + ch * 30 });
     add({ type: 'boss', zone: z, text: `${boss.arena.text}, then defeat ${boss.name}`, xp: part(z, 1.4), sp: 3, coins: 60 + ch * 50, ...(unlockAt[z] !== undefined ? { unlock: unlockAt[z] } : {}),
@@ -654,13 +655,13 @@ export function buildQuest() {
   // chapter 10: Shadow
   ch = 9;
   const zs = ZONE_INFO[8];
-  add({ type: 'talk', npc: 'elder', text: 'Bring the eight shards to Elder Rowan in Valley Village', xp: part(8, 0.4), sp: 3, items: ['potion_l*3', 'A:9'],
+  add({ type: 'talk', npc: 'elder', text: 'Bring the eight shards to Elder Rowan in Valley Village', xp: part(8, 0.4), sp: 3, items: ['HEAL*3', 'A:9'],
     lines: ['All eight... I never thought I would live to see them together again.', 'Listen — the Rift Gate is humming. It will carry you to the Dimension of Shadow, to Malgrath\'s throne.',
       'His creatures wear every element in turn, and so does he. Watch his colour and answer it.', 'Go with all our hope, heroes of the dimensions.'] });
   add({ type: 'portal', text: 'Step through the Rift Gate in the village plaza' });
   add({ type: 'talk', npc: 'keeper8', zone: 8, text: 'Find Warden Sol at Rift Landing', xp: part(8, 0.3), lines: zs.hello });
   add({ type: 'kill', zone: 8, n: 6, text: 'Defeat the creatures of the Void', xp: part(8, 0.4) });
-  add({ type: 'talk', npc: 'keeper8', zone: 8, text: 'Return to Warden Sol', xp: part(8, 0.6), sp: 1, items: ['W:9', 'potion_l*3'], lines: zs.done });
+  add({ type: 'talk', npc: 'keeper8', zone: 8, text: 'Return to Warden Sol', xp: part(8, 0.6), sp: 1, items: ['W:9', 'HEAL*3'], lines: zs.done });
   add({ type: 'mini', zone: 8, i: 0, text: `Defeat ${zs.minis[0].name} at ${zs.minis[0].lair}`, xp: part(8, 0.8), sp: 1 });
   add({ type: 'boss', zone: 8, text: `${zs.boss.arena.text}, then defeat Malgrath, the Void King`, xp: part(8, 1.6), sp: 5, items: ['WG:9'] });
   add({ type: 'jewel', text: 'Claim the Jewel of Dimension' });
@@ -703,7 +704,7 @@ export const SIDE = [
     lines: ['You have the knack! Twenty more harvests and I will call you a master farmer.'], done: ['A master farmer! Take these — starfruit seeds, from beyond the Rift.'] },
   { id: 'chests1', giver: 'v2', name: 'Treasure Hunter', type: 'chests', n: 5, text: 'Open 5 treasure chests anywhere in the world', reward: { xp: 120, coins: 120, items: ['acc_coin'] },
     lines: ['Gran says every little shrine hides a chest! I bet you can\'t find five.'], done: ['FIVE?! You\'re the best treasure hunter ever. Here — my lucky coin.'] },
-  { id: 'chests2', giver: 'v2', req: 'chests1', name: 'Treasure Legend', type: 'chests', n: 25, text: 'Open 25 treasure chests', reward: { xp: 2500, sp: 3, coins: 900, items: ['potion_l*3'] },
+  { id: 'chests2', giver: 'v2', req: 'chests1', name: 'Treasure Legend', type: 'chests', n: 25, text: 'Open 25 treasure chests', reward: { xp: 2500, sp: 3, coins: 900, items: ['HEAL*3'] },
     lines: ['Twenty-five chests. Nobody has ever found twenty-five. Not even Gran!'], done: ['You are a LEGEND. I\'m writing a song about you.'] },
   { id: 'bounty1', giver: 'v4', name: 'Board Regular', type: 'bounties', n: 5, text: 'Complete 5 bounties from any bounty board', reward: { xp: 600, sp: 2, items: ['acc_fang'] },
     lines: ['Those boards in every camp pay good coin for monster hunts. Do five and I will give you my old charm.'], done: ['Five bounties! The boards will run out of monsters at this rate.'] },
@@ -719,7 +720,7 @@ export const SIDE = [
     const zi = ZONE_INFO[z], c = CHAPTER[z], m = zi.mobs[0], itemName = ITEMS[m.drop].name, L = zoneLevel(z), x = (f) => Math.round(xpNeed(L + 3) * f);
     const mini = zi.minis[1], scout = z === 0 ? 'v4' : 'scout' + z;
     const out = [];
-    if (z !== 8) out.push({ id: 'mat' + z, giver: 'merchant' + z, name: `Supplies for ${zi.place}`, type: 'collect', item: m.drop, n: 6, zone: z, text: `Bring 6 ${itemName} to the merchant at ${zi.place} (${m.name}s drop them)`, reward: { xp: x(0.5), coins: 40 + c * 60, items: [c < 3 ? 'potion_m*2' : 'potion_l*2'] },
+    if (z !== 8) out.push({ id: 'mat' + z, giver: 'merchant' + z, name: `Supplies for ${zi.place}`, type: 'collect', item: m.drop, n: 6, zone: z, text: `Bring 6 ${itemName} to the merchant at ${zi.place} (${m.name}s drop them)`, reward: { xp: x(0.5), coins: 40 + c * 60, items: ['HEAL*2'] },
       lines: [`Business is slow with monsters about. Bring me six ${itemName} and I will make it worth your while.`], done: ['Perfect quality! A pleasure doing business.'] });
     out.push({ id: 'mini' + z, giver: scout, name: `Hunt: ${mini.name.split(',')[0]}`, type: 'mini', zone: z, i: 1, n: 1, text: `Defeat the mini boss ${mini.name} at ${mini.lair} in the ${zi.name}`, reward: { xp: x(1), sp: 2, coins: 50 + c * 60, items: [MINI_ACC[z]] },
       lines: [`A beast called ${mini.name} has made its home in ${mini.lair} near here. It is no ordinary monster.`, 'Bring friends if you have them. I have marked it on your map.'], done: [`${mini.name.split(',')[0]} is gone? The whole camp owes you.`] });
@@ -730,12 +731,12 @@ export const SIDE = [
 // ------------------------------------------------------------------ party quests (progress only while 2+ heroes play together)
 // type is the party counter that counts toward it: kills, combos, rifts, riftZones, vaults, revives, bosses, minis
 export const PARTY_QUESTS = [
-  { id: 'p_kills1', name: 'Better Together', type: 'kills', n: 30, text: 'Defeat 30 monsters with a friend beside you', reward: { xp: 400, coins: 150, sp: 1, items: ['potion_m*3'] } },
+  { id: 'p_kills1', name: 'Better Together', type: 'kills', n: 30, text: 'Defeat 30 monsters with a friend beside you', reward: { xp: 400, coins: 150, sp: 1, items: ['HEAL*3'] } },
   { id: 'p_combo1', name: 'Elemental Duet', type: 'combos', n: 5, text: 'Trigger 5 element combos: two heroes hit the same monster with two different elements', reward: { xp: 600, sp: 1, items: ['elixir_atk*2'] } },
   { id: 'p_revive', name: 'No Hero Left Behind', type: 'revives', n: 3, text: 'Revive a fallen friend 3 times', reward: { xp: 500, sp: 1, items: ['acc_bond'] } },
   { id: 'p_vault1', name: 'Twin Seals', type: 'vaults', n: 1, text: 'Open a Twin Seal vault: two heroes stand on its two rune plates at once', reward: { xp: 1200, sp: 2, coins: 400 } },
   { id: 'p_rift1', name: 'Into the Storm', type: 'rifts', n: 1, text: 'Close a Storm Rift together (touch a Rift Stone with 2+ heroes nearby)', reward: { xp: 1500, sp: 2, items: ['acc_storm'] } },
-  { id: 'p_mini', name: 'Pack Hunters', type: 'minis', n: 5, text: 'Defeat 5 mini bosses as a party', reward: { xp: 3000, sp: 2, coins: 800, items: ['potion_l*3'] } },
+  { id: 'p_mini', name: 'Pack Hunters', type: 'minis', n: 5, text: 'Defeat 5 mini bosses as a party', reward: { xp: 3000, sp: 2, coins: 800, items: ['HEAL*3'] } },
   { id: 'p_boss', name: 'Guardian Breakers', type: 'bosses', n: 3, text: 'Defeat 3 guardians as a party (rematches count)', reward: { xp: 5000, sp: 3, coins: 1500 } },
   { id: 'p_kills2', name: 'Unstoppable Team', type: 'kills', n: 300, text: 'Defeat 300 monsters together', reward: { xp: 12000, sp: 3, coins: 3000, items: ['elixir_atk*3', 'elixir_guard*3'] } },
   { id: 'p_combo2', name: 'Perfect Harmony', type: 'combos', n: 50, text: 'Trigger 50 element combos', reward: { xp: 15000, sp: 4, items: ['acc_rift'] } },
@@ -959,7 +960,7 @@ SIDE.push(
   { id: 'queen2', giver: 'queen', req: 'royal1', lvl: 5, name: 'The Queen\'s Locket', type: 'chests', n: 4, text: 'Thieves hid the Queen\'s locket in a treasure chest somewhere. Open 4 chests to find it', reward: { xp: 400, items: ['acc_locket'] },
     lines: ['When the shadow came, thieves used the chaos to rob us. My locket — with Elara\'s portrait — was taken.', 'They hide their loot in old chests out in the wilds. Will you look?'],
     done: ['My locket! Keep it, please. It will remind you who you are fighting for.'] },
-  { id: 'cook1', giver: 'cook', name: 'The Royal Feast', type: 'harvest', n: 8, text: 'Harvest 8 crops for Royal Cook Bertram\'s welcome-home feast', reward: { xp: 500, coins: 250, items: ['pet_treat*6', 'potion_m*2'] },
+  { id: 'cook1', giver: 'cook', name: 'The Royal Feast', type: 'harvest', n: 8, text: 'Harvest 8 crops for Royal Cook Bertram\'s welcome-home feast', reward: { xp: 500, coins: 250, items: ['pet_treat*6', 'HEAL*2'] },
     lines: ['When the princess comes home there will be a FEAST. I am planning it already. Hope is the best spice.', 'Grow me eight crops in the city fields. And here — treats for your little one.'], give: ['seed_carrot*4'],
     done: ['Glorious! The feast will be legendary. Your Companion already had a taste, I think.'] },
   { id: 'captain2', giver: 'captain', req: 'royal2', name: 'Bounties of the Crown', type: 'bounties', n: 3, text: 'Complete 3 bounties from any bounty board', reward: { xp: 900, sp: 1, items: ['acc_signet'] },
