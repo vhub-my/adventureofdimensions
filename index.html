@@ -365,7 +365,9 @@ body.boss-on #toasts { top: calc(50px + var(--st)); } body.boss-on #banner { top
 .toast { background: rgba(8,10,22,.86); border: 2px solid rgba(255,255,255,.14); padding: 3px 12px; border-radius: 14px; font-size: 13px; animation: tin 3s forwards; max-width: 100%; text-align: center; text-shadow: 0 1px 0 #000; }
 .toast canvas { width: 18px; height: 18px; vertical-align: -4px; margin-right: 5px; image-rendering: pixelated; }
 @keyframes tin { 0% { opacity: 0; transform: translateY(8px) scale(.9); } 7%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-body.ui-open #toasts { top: calc(54px + var(--st)); } body.ui-open #toasts .toast:nth-last-child(n+3) { display: none; }
+/* with a page open, notes go over the top of its left column (the hero / Companion picture), not over its tabs and header */
+body.ui-open #toasts, body.touch.ui-open #toasts { left: calc(max(6px + var(--sl), (100vw - 1060px) / 2) + 14px) !important; right: auto !important; top: calc(max(4px + var(--st), (100vh - 680px) / 2) + 62px) !important; transform: none; align-items: flex-start; max-width: min(330px, 34vw); }
+body.ui-open .toast, body.touch.ui-open .toast { text-align: left; } body.ui-open #toasts .toast:nth-last-child(n+3) { display: none; }
 #prompt { left: 50%; bottom: calc(118px + var(--sb)); transform: translateX(-50%); background: rgba(10,13,28,.86); padding: 6px 16px; border-radius: 16px; font-size: 14px; border: 2px solid var(--gold); pointer-events: auto; white-space: nowrap; cursor: pointer; box-shadow: 0 0 12px rgba(255,215,94,.35); }
 #cross { left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; }
 #cross::before, #cross::after { content: ''; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
@@ -505,13 +507,15 @@ body.touch #hud .tc, body.touch #touch .tc { position: absolute; width: calc(var
 #tPow { --x: -2; --y: 82; --s: 58; border-color: #ffd75e; background: radial-gradient(circle at 50% 35%, rgba(150,96,10,.75), rgba(70,36,4,.7) 75%); color: #fff2c0; font-size: 10px; letter-spacing: .02em; transition: box-shadow .08s; }
 #tPow b { display: block; font-size: 20px; line-height: 20px; color: #ffe27a; text-shadow: 0 0 6px rgba(255,200,60,.8), 0 2px 0 rgba(0,0,0,.5); }
 #tPot { --x: 58; --y: 134; --s: 48; border-color: #ff9ab0; background: rgba(110,24,50,.55); }
-#tMount { --x: 130; --y: 42; --s: 44; border-color: #e8c890; }
+#tMount { --x: 172; --y: 84; --s: 44; border-color: #e8c890; }
 #elemBtn { --x: -4; --y: 136; --s: 44; }
 #tUse { --x: 120; --y: 114; --s: 56; border-color: var(--gold); background: rgba(140,100,10,.8); color: #fff6d0; box-shadow: 0 0 12px rgba(255,215,94,.6); animation: usePulse 1.2s ease-in-out infinite; }
 /* skills: one row along the bottom, between the joystick and JUMP; the Ultimate sits nearest the thumb */
 #sk3 { --x: 154; --y: -13; --s: 62; } #sk2 { --x: 220; --y: -17; --s: 54; } #sk1 { --x: 282; --y: -17; --s: 54; } #sk0 { --x: 344; --y: -17; --s: 54; }
 /* Pet Synergy (docs/PET_SYNERGY.md): the bar under the health bar, the Companion portrait button beside ATTACK (its ring
-   fills with the bar, glows when full, then counts the form down) and the two form skill buttons above the skills */
+   fills with the bar, glows when full, then counts the form down) and the two form skill buttons above the skills.
+   On phones the portrait sits right beside ATTACK; while the form lasts its two skills take the RIDE and TALK spots
+   (both hidden then), so nothing lands in the middle of the screen over the monsters' names and health bars */
 #synBar { height: 10px; margin: 0; border: 2px solid var(--line); border-radius: 3px; background: #14183a; box-shadow: 0 0 0 1px rgba(255,215,94,.35); --sc: #d8b060; }
 #synBar > i { background: linear-gradient(90deg, var(--sc), #fff6c8); transition: width .25s; }
 #synBar > span { font-size: 9px; line-height: 7px; letter-spacing: .03em; }
@@ -529,8 +533,8 @@ body.touch #hud .tc, body.touch #touch .tc { position: absolute; width: calc(var
 #tSyn.no { filter: grayscale(.5) brightness(.85); }
 #tSyn.on { transform: scale(.92); }
 @keyframes synPulse { from { box-shadow: 0 0 0 2px #ffd75e, 0 0 8px #ffd75e; } to { box-shadow: 0 0 0 4px #fff, 0 0 24px #ffd75e; } }
-.fsk { --sc: #d8b060; position: relative; width: 62px; height: 62px; border-radius: 16px; border: 3px solid #000; background: linear-gradient(160deg, #3a4688, #1b2348); box-shadow: inset 0 0 0 2px var(--sc), 0 3px 0 rgba(0,0,0,.45); cursor: pointer; touch-action: none; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; text-align: center; animation: fskIn .3s; }
-.fsk::before { content: ''; position: absolute; inset: 0; z-index: 2; background: conic-gradient(transparent calc((1 - var(--cd, 0)) * 360deg), rgba(4,6,14,.78) 0); pointer-events: none; }
+.fsk { --sc: #d8b060; position: relative; width: 62px; height: 62px; border-radius: 16px; border: 3px solid #000; background: linear-gradient(160deg, #3a4688, #1b2348); box-shadow: inset 0 0 0 2px var(--sc), 0 3px 0 rgba(0,0,0,.45); cursor: pointer; touch-action: none; display: flex; align-items: flex-end; justify-content: center; text-align: center; animation: fskIn .3s; }
+.fsk::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: 13px; background: conic-gradient(transparent calc((1 - var(--cd, 0)) * 360deg), rgba(4,6,14,.78) 0); pointer-events: none; }
 .fsk .ic { position: absolute; left: 50%; top: 5px; width: 30px; height: 30px; margin-left: -15px; z-index: 1; pointer-events: none; }
 .fsk .ic .svi { width: 100%; height: 100%; display: block; }
 .fsk > b { position: relative; z-index: 3; font-size: 9.5px; line-height: 1.02; font-weight: 900; padding: 0 2px 3px; text-shadow: 0 1px 0 #000, 0 0 3px #000; pointer-events: none; }
@@ -538,12 +542,14 @@ body.touch #hud .tc, body.touch #touch .tc { position: absolute; width: calc(var
 .fsk.on { transform: scale(.9); filter: brightness(1.4); }
 @keyframes fskIn { from { transform: scale(.3); } }
 body.touch #synGroup { display: contents; }
-body.touch #tSyn { --x: 168; --y: 78; --s: 58; padding: 3px; }
-body.touch #tFs1 { --x: 284; --y: 52; --s: 50; border-radius: 50%; } body.touch #tFs2 { --x: 226; --y: 52; --s: 50; border-radius: 50%; }
+body.touch #tSyn { --x: 126; --y: 50; --s: 58; padding: 3px; }
+body.touch #tFs1 { --x: 124; --y: 114; --s: 52; border-radius: 50%; } body.touch #tFs2 { --x: 180; --y: 92; --s: 52; border-radius: 50%; }
+body.touch .fsk::before { border-radius: 50%; }
 body.touch #tSyn kbd, body.touch .fsk kbd { display: none; }
 body.touch .fsk .ic { top: 50%; width: 56%; height: 56%; margin: 0; left: 50%; transform: translate(-50%, -62%); }
-body.touch .fsk > b { font-size: 8px; padding-bottom: 2px; }
-body.touch #synBar { height: 7px; border-width: 1px; } body.touch #synBar > span { display: none; }
+body.touch .fsk > b { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); width: max-content; max-width: 66px; font-size: 8.5px; line-height: 1.05; padding: 1px 4px; border-radius: 6px; background: rgba(4,6,14,.82); }
+body.touch #synBar { height: 12px; border-width: 2px; } body.touch #synBar > span { font-size: 8px; line-height: 8px; }
+@media (prefers-reduced-motion: reduce) { #tSyn.full { box-shadow: 0 0 0 4px #fff, 0 0 18px #ffd75e; } #synBar.full { box-shadow: 0 0 0 2px #fff, 0 0 10px #ffd75e; } }
 @keyframes usePulse { 0%, 100% { box-shadow: 0 0 8px rgba(255,215,94,.5); } 50% { box-shadow: 0 0 18px 3px rgba(255,215,94,.85); } }
 
 /* phone / touch layout */
@@ -607,7 +613,7 @@ body.touch #hotbar::-webkit-scrollbar { display: none; }
 body.touch #hotbar::before, body.touch #hotbar::after { content: ''; margin: auto; }   /* centres the slots, yet stays scrollable when they do not fit */
 body.touch .slot { width: 40px; height: 40px; } body.touch .slot canvas { width: 26px; height: 26px; }
 body.touch #bossbar { top: calc(49px + var(--st)); width: min(252px, 37.5vw); font-size: 12px; }
-body.touch #banner { font-size: clamp(16px, 5vh, 28px); } body.touch #toasts, body.touch.boss-on #toasts { left: auto; right: calc(var(--sr) + 8px); top: calc(108px + var(--st)); transform: none; align-items: flex-end; max-width: min(330px, 40vw); } body.touch .toast { font-size: 12px; line-height: 15px; padding: 2px 9px; text-align: right; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } body.touch #banner { top: calc(56px + var(--st)); } body.touch.boss-on #banner { top: calc(104px + var(--st)); } body.touch.ui-open #toasts { top: calc(52px + var(--st)); }
+body.touch #banner { font-size: clamp(16px, 5vh, 28px); } body.touch #toasts, body.touch.boss-on #toasts { left: auto; right: calc(var(--sr) + 8px); top: calc(108px + var(--st)); transform: none; align-items: flex-end; max-width: min(330px, 40vw); } body.touch .toast { font-size: 12px; line-height: 15px; padding: 2px 9px; text-align: right; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } body.touch #banner { top: calc(56px + var(--st)); } body.touch.boss-on #banner { top: calc(104px + var(--st)); } 
 body.touch #deskInfo, body.touch #prompt { display: none; }
 @media (min-height: 620px) { body.touch { --k: 1.2; --lw: min(240px, 30vw); } }
 @media (max-height: 345px) { body.touch { --k: .9; } }
@@ -868,7 +874,7 @@ button.armed { animation: armed .5s ease-in-out infinite; } @keyframes armed { 5
 /* companion */
 .pn-pet { grid-template-columns: minmax(190px, .85fr) minmax(220px, 1.15fr); } .pn-pet.one { grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center; }
 /* Companion page tabs (Gear / Skills / Aura / Synergy) and the smith's Companion gear card */
-.ptabs { margin-bottom: 4px; } .ptabs button { padding: 0 6px; font-size: 12px; min-height: 40px; position: relative; } .ptabs button .dot { position: absolute; top: 4px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #ff5a4a; box-shadow: 0 0 0 2px #1d2444; }
+.ptabs { margin-bottom: 4px; } .ptabs button { padding: 0 4px; font-size: 12px; min-height: 44px; min-width: 0; white-space: nowrap; position: relative; } .ptabs button .dot { position: absolute; top: 4px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #ff5a4a; box-shadow: 0 0 0 2px #1d2444; }
 .lrow.pgear, .lrow.prank, .lrow.ptier { gap: 8px; min-height: 50px; padding: 4px 6px; border-left: 4px solid var(--rc, #4b58a8); } .lrow.pgear .cell, .lrow.pgear .ico { flex: none; width: 40px; height: 40px; }
 .lrow.pgear .mid .sub, .lrow.prank .mid .sub, .lrow.ptier .mid .sub { display: block; white-space: normal; line-height: 1.15; } .lrow .sub.bad { color: #ff9a8a; }
 .lrow.pgear button, .lrow.prank button { flex: none; min-height: 44px; min-width: 64px; padding: 0 10px; font-size: 13px; }
@@ -1083,7 +1089,7 @@ body.ui-open #survival, body.ui-open #potBelt { visibility: hidden; }
 #potBelt button.qs + button:not(.qs) { margin-left: 6px; }
 body.touch #potBelt { position: absolute; left: calc(198px + var(--sl)); bottom: calc(84px + var(--sb)); gap: 6px; }
 body.touch #potBelt button { width: 38px; height: 38px; } body.touch #potBelt button canvas { width: 24px; height: 24px; }
-#tDown { --x: 200; --y: 62; --s: 50; border-color: #9fe0ff; background: rgba(20,60,110,.6); }
+#tDown { --x: 234; --y: 64; --s: 50; border-color: #9fe0ff; background: rgba(20,60,110,.6); }
 #tDown.ico::before { inset: 14%; }
 body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp: 2; }
 </style>

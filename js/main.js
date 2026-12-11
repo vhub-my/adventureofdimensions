@@ -4521,7 +4521,7 @@ function updateHud() {
     if (hudCache['ske' + i] !== P.elem) { hudCache['ske' + i] = P.elem; k.el.dataset.elem = P.elem; }
   }
   const eb = $('elemBtn'); if (eb) { setCls(eb, 'hidden', P.elems.length < 2); if (hudCache.eb !== P.elem) { hudCache.eb = P.elem; eb.dataset.elem = P.elem; eb.textContent = ELEMENTS[P.elem].icon; eb.title = `${ELEMENTS[P.elem].name} — switch element (Tab)`; } }
-  const tm = $('tMount'); if (tm) setCls(tm, 'hidden', !P.mount || !isTouch);
+  const tm = $('tMount'); if (tm) setCls(tm, 'hidden', !P.mount || !isTouch || syn.on); // the Synergy skills take its place while the form lasts
   setText('tPot', 'HEAL\n' + pc);
   if (!isTouch) setText('deskInfo', `${flyingNow() ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · Right-click power attack · 5 6 quick slots · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
@@ -4532,7 +4532,7 @@ function updateHud() {
   for (const o of others.values()) if (isMate(o)) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
   setHtml('party', ph);
   curInteract = modal || P.down ? null : interactables();
-  show('prompt', !!curInteract && !isTouch); show('tUse', !!curInteract && isTouch);
+  show('prompt', !!curInteract && !isTouch); show('tUse', !!curInteract && isTouch && !syn.on);
   if (curInteract) { setText('prompt', (isTouch ? '' : '[E] ') + curInteract.label); setText('tUse', curInteract.short); }
   if (bannerT > 0) { bannerT -= 0.016; if (bannerT <= 0) $('banner').style.opacity = 0; }
 }
@@ -6048,15 +6048,18 @@ function synTap() {
   startSynergy();
 }
 function startSynergy() {
+  // the Companion steps out beside the hero first, so the pillar and the growing form are in full view
+  const st = synSpot(null, 0), gy = world.groundBelow(st[0], P.pos.y + 2.5, st[1]);
+  if (gy > 0 && Math.abs(gy - P.pos.y) < 2.5 && !world.solid(Math.floor(st[0]), Math.floor(gy + 0.5), Math.floor(st[1])) && !world.solid(Math.floor(st[0]), Math.floor(gy + 1.5), Math.floor(st[1]))) pet.pos.set(st[0], gy, st[1]);
   const c = petDef(), col = elemColor(c.elem), x = pet.pos.x, y = pet.pos.y, z = pet.pos.z;
   P.pet.syn = 0; did('syn');
-  Object.assign(syn, { on: true, dur: PS.synDuration(P.pet), cd: [0, 0], grow: 0, act: 0, hitDone: true, atkT: 0.7, thinkT: 0, target: null, pose: 0, poseT: 0, used: 0 });
+  Object.assign(syn, { on: true, side: 0, dur: PS.synDuration(P.pet), cd: [0, 0], grow: 0, act: 0, hitDone: true, atkT: 0.7, thinkT: 0, target: null, pose: 0, poseT: 0, used: 0 });
   syn.t = syn.dur;
   if (syn.shrink) dropForm(syn.shrink);
   const f = formModel(P.pet.kind); syn.form = f; syn.base = f.scale.x; f.scale.setScalar(syn.base * 0.25); f.position.set(x, y, z); f.rotation.y = pet.yaw;
   skyFx.prepare(f); skyFx.addBlob(f, 0.6); scene.add(f);
   pet.model.visible = false;
-  fx.pillar(x, y, z, 1.5, col, 22); fx.ring(x, y + 0.1, z, 4, col); fx.ring(x, y + 0.1, z, 2.4, 0xffffff); fx.flash(col, 0.18, 0.5); fx.levelUp(_a.set(x, y, z));
+  fx.pillar(x, y, z, 1.5, col, 22); fx.ring(x, y + 0.1, z, 4, col); fx.ring(x, y + 0.1, z, 2.4, 0xffffff); fx.flash(col, reduceMotion ? 0.07 : 0.18, 0.5); fx.levelUp(_a.set(x, y, z));
   petAuraL.flare(1.6); sfx.ult(c.elem); shake = Math.max(shake, 0.35);
   const short = FORM_INFO[P.pet.kind] ? FORM_INFO[P.pet.kind].name.split(',')[0] : P.pet.name;
   banner(`${short} awakens!`, `${P.pet.name} fights for ${Math.round(syn.dur)} s`);
@@ -6090,10 +6093,10 @@ const synDmg = (mul) => ST.atk * PS.formAtkMul(P.pet) * mul;
 function synHitMob(m, mul, kx = 0, kz = 0, o = {}) { if (m && m.hp > 0) hitMob(m, synDmg(mul), kx, kz, { elem: petDef().elem, pet: true, form: true, skill: !!o.skill }); }
 function synAttack(tgt) {
   const c = petDef(), col = elemColor(c.elem), from = _a.set(pet.pos.x, pet.pos.y + 1.4, pet.pos.z), to = _b.set(tgt.pos.x, tgt.pos.y + tgt.h * 0.5, tgt.pos.z);
-  const dx = tgt.pos.x - pet.pos.x, dz = tgt.pos.z - pet.pos.z, l = Math.hypot(dx, dz) || 1;
   if (SYN_RANGED.has(P.pet.kind)) { fx.beam(from, to, col, 0.22); fx.elemHit(to, c.elem, 0.8); }
   else fx.elemHit(to, c.elem, 1.2);
-  synHitMob(tgt, 1, dx / l * 0.6, dz / l * 0.6);
+  const hx = tgt.pos.x - P.pos.x, hz = tgt.pos.z - P.pos.z, hl = Math.hypot(hx, hz) || 1; // pushed away from the hero, like the skills
+  synHitMob(tgt, 1, hx / hl * 0.6, hz / hl * 0.6);
   sfx.swing();
 }
 const v3a = (v) => [r2(v.x), r2(v.y), r2(v.z)];
@@ -6129,7 +6132,8 @@ function synSkill(n) {
   if (tgt) pet.yaw = Math.atan2(tgt.pos.x - here.x, tgt.pos.z - here.z);
   const a = v3a(here), b = tgt ? v3a(tgt.pos) : [a[0] + Math.sin(pet.yaw) * 4, a[1], a[2] + Math.cos(pet.yaw) * 4];
   floatText(_a.set(here.x, here.y + 3.2, here.z), sk.name + '!', elemCss(e), true); sfx.skill(e, 'nova');
-  const away = (m, k) => { const dx = m.pos.x - here.x, dz = m.pos.z - here.z, l = Math.hypot(dx, dz) || 1; return [dx / l * k, dz / l * k]; };
+  // knock-backs push foes away from the hero (and so away from the camera), not toward it from a form standing beside them
+  const away = (m, k) => { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, l = Math.hypot(dx, dz) || 1; return [dx / l * k, dz / l * k]; };
   const stun = (m, s) => { if (m.mine && !m.still) m.stunT = Math.max(m.stunT || 0, m.big ? s * 0.35 : s); };
   const party = (r) => [...others.values()].some((o) => isMate(o) && o.pos.distanceTo(P.pos) < r);
   switch (sk.k) {
@@ -6159,6 +6163,27 @@ function synSkill(n) {
   if (syn.used === 3 && P.pet && !P.pet.synT) { P.pet.synT = 1; toast('Both Synergy skills used!', '#7dff8a'); sfx.coin(); if (synTrain) synTrain.done = true; UI.badges(); saveGame(); }
   synHud(true);
 }
+// where the form stands, seen from the camera: beside the target (or beside the hero with no target), never between the
+// camera and the fight, where it would fill the screen, nor behind the target, where the monster hides it
+function synSpot(tgt, keep) {
+  const vy = viewYaw(), fx0 = -Math.sin(vy), fz0 = -Math.cos(vy), rx = Math.cos(vy), rz = -Math.sin(vy);
+  if (!tgt) return [P.pos.x + rx * 1.9 + fx0 * 0.9, P.pos.z + rz * 1.9 + fz0 * 0.9];
+  // flank on the side of the screen away from the hero; switch sides only when the target moves well across
+  const side = (tgt.pos.x - P.pos.x) * rx + (tgt.pos.z - P.pos.z) * rz;
+  if (!syn.side || syn.side * side < -1.2) syn.side = side < 0 ? -1 : 1;
+  const k = syn.side;
+  if (keep > 3) { // ranged forms shoot from beside the hero, on the target's side, stepping closer only when it is far
+    let x = P.pos.x + rx * k * 1.8 + fx0 * 1.0, z = P.pos.z + rz * k * 1.8 + fz0 * 1.0;
+    const dx = x - tgt.pos.x, dz = z - tgt.pos.z, d = Math.hypot(dx, dz);
+    if (d > 8.5) { x = tgt.pos.x + dx / d * 8.5; z = tgt.pos.z + dz / d * 8.5; }
+    return [x, z];
+  }
+  // a little toward the camera so its face shows, or past the target when the target is behind the hero (nearer the camera)
+  const depth = (tgt.pos.x - P.pos.x) * fx0 + (tgt.pos.z - P.pos.z) * fz0, f = depth < -0.8 ? 0.7 : -0.25;
+  let dx = rx * k + fx0 * f, dz = rz * k + fz0 * f; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  const x = tgt.pos.x + dx * keep, z = tgt.pos.z + dz * keep, ahead = 0.4 - ((x - P.pos.x) * fx0 + (z - P.pos.z) * fz0);
+  return ahead > 0 ? [x + fx0 * ahead, z + fz0 * ahead] : [x, z]; // never nearer the camera than the hero
+}
 // the form, every frame while it lasts (called from updatePet instead of the Companion's own fighting)
 function synTick(dt) {
   const f = syn.form; if (!f) { endSynergy(true); return; }
@@ -6168,12 +6193,12 @@ function synTick(dt) {
   syn.thinkT -= dt; if (syn.thinkT <= 0) { syn.thinkT = 0.25; syn.target = synFindTarget(); }
   const tgt = syn.target && syn.target.hp > 0 ? syn.target : null, fr = f.userData.r || 0.7, ranged = SYN_RANGED.has(P.pet.kind);
   let gx, gz;
-  if (tgt) { const dx = pet.pos.x - tgt.pos.x, dz = pet.pos.z - tgt.pos.z, l = Math.hypot(dx, dz) || 1, keep = ranged ? 5.5 : (tgt.r || 0.5) + fr + 0.5; gx = tgt.pos.x + dx / l * keep; gz = tgt.pos.z + dz / l * keep; }
-  else { const s = Math.sin(P.yaw), c = Math.cos(P.yaw); gx = P.pos.x + s * 1.2 + c * 2; gz = P.pos.z + c * 1.2 - s * 2; }
+  const sp = synSpot(tgt, ranged ? 5.5 : tgt ? (tgt.r || 0.5) + fr + 0.5 : 0); gx = sp[0]; gz = sp[1];
   const dx = gx - pet.pos.x, dz = gz - pet.pos.z, dist = Math.hypot(dx, dz);
   let moving = false;
+  // it grows in its pillar of light first, then steps in
   if (Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) > 24) pet.pos.set(P.pos.x - Math.sin(P.yaw) * 2, P.pos.y, P.pos.z - Math.cos(P.yaw) * 2);
-  else if (dist > 0.4) { const sp = Math.min(dist * 3.5, 9.5 * (ST.speed || 1)); pet.pos.x += dx / dist * sp * dt; pet.pos.z += dz / dist * sp * dt; moving = sp > 0.8; if (!syn.poseT) pet.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - pet.yaw), Math.cos(Math.atan2(dx, dz) - pet.yaw)) * Math.min(1, dt * 9); }
+  else if (dist > 0.4 && syn.grow >= 1) { const sp = Math.min(dist * 3.5, 9.5 * (ST.speed || 1)); pet.pos.x += dx / dist * sp * dt; pet.pos.z += dz / dist * sp * dt; moving = sp > 0.8; if (!syn.poseT) pet.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - pet.yaw), Math.cos(Math.atan2(dx, dz) - pet.yaw)) * Math.min(1, dt * 9); }
   if (tgt && (!moving || syn.act > 0)) pet.yaw += Math.atan2(Math.sin(Math.atan2(tgt.pos.x - pet.pos.x, tgt.pos.z - pet.pos.z) - pet.yaw), Math.cos(Math.atan2(tgt.pos.x - pet.pos.x, tgt.pos.z - pet.pos.z) - pet.yaw)) * Math.min(1, dt * 12);
   const ground = world.groundBelow(pet.pos.x, Math.max(pet.pos.y, P.pos.y) + 2.5, pet.pos.z), ty = (ground > 0 ? ground : P.pos.y) + (f.userData.fly ? 0.25 : 0);
   pet.pos.y += (ty - pet.pos.y) * Math.min(1, dt * 10);
