@@ -197,6 +197,55 @@ for (const h of HERO_ORDER) {
       desc: `Won from ${boss}. Hums with ${e === 'none' ? 'every element' : e}.` });
   }
 }
+// --- weapon perks: the basic attack grows with the weapon's enhancement. One perk unlocks at each of +3, +5, +7 and +10,
+// by attack style (HEROES[h].style); the +10 finisher is the hero's own. Mostly reach, area and looks; the extra damage
+// is small (see WPERK and docs/BALANCE.md "Weapon perks"). rpg.weaponPerks(P | hero, enh) reads this table.
+export const PERK_STEPS = [3, 5, 7, 10];
+export const WPERK = {
+  reach: 0.15,               // melee +3: reach x1.15
+  speed: 1.15, life: 1.15,   // ranged +3: projectiles fly 15% faster and 15% longer (about 30% more range)
+  arc: -0.3,                 // melee +5: swing arc (min dot) 0.2 -> -0.3 (about 145 degrees wide)
+  splash: 0.3, splashR: 2,   // melee +5: 30% damage to monsters within 2 m of a struck monster
+  blast: 4,                  // bomb +5: blast radius 3.2 -> 4
+  wide: 0.35,                // zia +5: shard hit radius +0.35
+  procEvery: 4, proc: 0.25,  // +7: every 4th basic hit adds a 25% element burst
+  procR: 2.2, zaps: 2,       // fire / water burst radius, wind zaps up to 2 more monsters
+  finEvery: 3, fin: 0.35,    // +10: every 3rd basic attack in a row (no gap over 1.6 s) also fires the finisher at 35%
+  side: 0.5, bomblet: 0.2, chain: 0.4, // finisher extras: side shots 50%, bomblets 20% each, chain jumps 40%
+};
+const PROC_TXT = 'Every 4th hit bursts with your element: fire burns around, water chills, wind zaps, earth knocks back';
+export const WEAPON_PERKS_BY_STYLE = {
+  melee: [['Long Reach', '15% longer reach and a glowing swing trail'], ['Wide Sweep', 'Swings hit a wider arc and splash 30% damage onto monsters next to the target'], ['Element Strike', PROC_TXT]],
+  arrow: [['Far Shot', 'Arrows fly faster and further, with a glowing trail'], ['Piercing Arrow', 'Arrows pass through one monster and hit the one behind it'], ['Element Strike', PROC_TXT]],
+  bolt: [['Far Shot', 'Bolts fly faster and further, with a glowing trail'], ['Piercing Bolt', 'Bolts pass through one monster and hit the one behind it'], ['Element Strike', PROC_TXT]],
+  pierce: [['Far Shot', 'Shards fly faster and further, with a glowing trail'], ['Wide Shards', 'Bigger shards hit monsters a little off their line'], ['Element Strike', PROC_TXT]],
+  bomb: [['Long Throw', 'Bombs fly further, with a fizzing trail'], ['Big Blast', 'Bombs explode over a bigger area'], ['Element Strike', PROC_TXT]],
+};
+// +10 finisher per hero: k = what the game does (nova around the hero, wave ahead, fan of shots, bomblets, chain jumps)
+export const WEAPON_FINISHER = {
+  leo: { k: 'nova', r: 3.6, name: 'Quake Finisher', desc: 'Every 3rd hit in a row slams a shockwave around you' },
+  kael: { k: 'nova', r: 3.6, knock: 2, name: 'Mountain Slam', desc: 'Every 3rd hit in a row slams a shockwave that throws monsters back' },
+  nerissa: { k: 'wave', len: 8, w: 1.8, name: 'Tidal Thrust', desc: 'Every 3rd hit in a row sends a crashing wave ahead' },
+  yuki: { k: 'nova', r: 3.2, name: 'Frost Flurry', desc: 'Every 3rd hit in a row whirls a ring of blades around you' },
+  rokh: { k: 'fan', n: 3, name: 'Triple Shot', desc: 'Every 3rd shot in a row fires three arrows at once' },
+  luna: { k: 'chain', n: 3, range: 8, name: 'Chain Starlight', desc: 'Every 3rd bolt in a row leaps to 3 more monsters' },
+  zia: { k: 'fan', n: 3, name: 'Prism Split', desc: 'Every 3rd shard in a row splits into three' },
+  ignis: { k: 'bomblets', n: 3, name: 'Cluster Bomb', desc: 'Every 3rd bomb in a row bursts into three little bombs' },
+};
+// --- charged attack: hold ATTACK to fill a ring around the hero (half at CHARGE.half s, full at CHARGE.full s), let go
+// to unleash the hero's power attack. Normal attacks keep repeating while the button is held; the power attack is extra,
+// so it costs a recovery (CHARGE.recover x the hero's attack cooldown) and does mult[level] x a basic hit.
+export const CHARGE = { half: 0.55, full: 1.1, show: 0.2, mult: [1, 1.4, 2], recover: 1 };
+export const CHARGE_MOVE = {
+  leo: ['Power Smash', 'a huge swing; full charge slams the ground all around'],
+  kael: ['Power Cleave', 'a huge swing; full charge slams the ground all around'],
+  nerissa: ['Tide Sweep', 'a long trident sweep; full charge slams the ground all around'],
+  yuki: ['Blade Rush', 'dashes forward, slicing everything in her path'],
+  rokh: ['Power Shot', 'an arrow that flies through every monster in a line'],
+  luna: ['Star Burst', 'a big bolt of starlight that bursts on impact'],
+  zia: ['Prism Lance', 'a giant crystal that passes through every monster'],
+  ignis: ['Big Bomb', 'a giant bomb with a huge blast'],
+};
 // --- armour: Mail (tough) and Garb (quick) at every tier; resists the element of the dimension it comes from
 for (let t = 0; t < TIER_COUNT; t++) {
   const e = TIER_ELEM[t], res = e !== 'none' ? { res: { [e]: 0.2 } } : (t === 9 ? { res: ALL4(0.15) } : {});
@@ -725,8 +774,8 @@ export const VILLAGERS = {
 export const GUIDE = [
   { title: 'Your goal', body: ['Malgrath the Void King shattered the world into ten dimensions. Every dimension has a guardian; eight of them hold a shard.', 'Follow the QUEST box: help each camp keeper, beat the mini boss, then call the guardian at its arena — every guardian is called in its own way (ring a bell, light braziers, break seals...). Eight shards open the Rift Gate in Valley Village; beyond it wait Malgrath and the Jewel of Dimension.', 'The gold dot on your minimap points to your current quest. Open Quests (J) to see the whole story, side quests and party quests.'] },
   { title: 'Controls',
-    touch: ['Left stick: move — push it all the way to sprint.', 'Drag the right half of the screen to look around.', 'ATTACK uses the selected slot: weapon, dig tool or a block to place. Tap the slots at the top to switch.', 'JUMP, ROLL (a quick dodge that avoids damage), the three SKILL buttons and ULT are on the right.', 'The round element button switches your element. HEAL drinks a potion. The gold button talks, opens and uses things nearby.', 'Bag, Skills, Quests and Guide are in the Menu.'],
-    desk: ['WASD move · Shift sprint · Space jump · Mouse look · Left click attack / dig / place', 'Ctrl or C: dodge roll (avoids damage for a moment)', '1 2 3: skills · 4 or R: Ultimate · Tab or Z: switch element', 'Q potion · E interact · H mount · B bag · K skills · J quests · M map · G guide · Esc menu', 'Mouse wheel or [ ]: change slot (weapon, dig tool, blocks) · V first person'] },
+    touch: ['Left stick: move — push it all the way to sprint.', 'Drag the right half of the screen to look around.', 'ATTACK uses the selected slot: weapon, dig tool or a block to place. Tap the slots at the top to switch.', 'Hold ATTACK to charge a power attack: a ring fills around your hero. Let go when it is half or completely full.', 'JUMP, ROLL (a quick dodge that avoids damage), the three SKILL buttons and ULT are on the right.', 'The round element button switches your element. HEAL drinks a potion. The gold button talks, opens and uses things nearby.', 'Bag, Skills, Quests and Guide are in the Menu.'],
+    desk: ['WASD move · Shift sprint · Space jump · Mouse look · Left click attack / dig / place', 'Ctrl or C: dodge roll (avoids damage for a moment)', 'Hold the left mouse button to charge a power attack; let go when the ring is half or completely full', '1 2 3: skills · 4 or R: Ultimate · Tab or Z: switch element', 'Q potion · E interact · H mount · B bag · K skills · J quests · M map · G guide · Esc menu', 'Mouse wheel or [ ]: change slot (weapon, dig tool, blocks) · V first person'] },
   { title: 'Levels, XP and SP', body: ['Defeating monsters, finishing quests, opening chests and harvesting crops all give XP. Fill the bar to gain a level: more health and attack, and 1 SP (2 SP every fifth level). The highest level is 100.', 'SP are Skill Points. Spend them in the Skills screen to rank up your skills — up to rank 10, and each rank looks and hits bigger — or to buy passive talents. Higher ranks need a higher level.', 'You also earn SP from guardians, mini bosses, bounties, party quests and many side quests.', 'You know your first skill from the start. Trainer Hale teaches the second, King Gloop\'s fall awakens the third, and your Ultimate awakens at the halfway point.'] },
   { title: 'Monsters', body: ['Every dimension has its own monsters, and they fight in different ways. Some bite, some charge or leap at you, some shoot, lob or breathe from afar.', 'A red mark on the ground shows where a big attack will land: roll or run out of it!', 'Watch for tricks: webs and ice slow you, poison and burns hurt over time, some monsters burrow, turn invisible, hide behind a shield or explode when they fall.', 'Each dimension also has two mini bosses in their dens (red ✖ on the map) and a guardian. Guardians and mini bosses can be fought again for more loot.'] },
   { title: 'The four elements', body: ['Water beats Fire. Fire beats Wind. Wind beats Earth. Earth beats Water.', 'Hit a monster with the element that beats it for big "Weak!" damage. Hit it with the element it beats and it resists. A few monsters are immune to their own element.', 'A monster\'s element shows as a coloured mark on its health bar. Switch your element to match the fight — your attacks and skills change colour with it. A weakness hit also breaks monster shields.', 'You start with one element. Each temple trial you pass (Earth in the Woods, Fire in the Sands, Water at sea, Wind on the peaks) teaches a new one. Pass all four trials to Awaken: more health and power, a mightier Ultimate and a halo of all four elements.', 'Each element also has a side effect: Fire burns, Water chills and slows, Earth staggers, Wind knocks back and exposes.'] },

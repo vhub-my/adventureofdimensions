@@ -5,6 +5,7 @@ import {
   ENH_ORE, SHOP_EXTRA, ZONE_INFO, AVATARS, FEARS, SIDE, STAT_LABEL, STAT_UNIT, MAX_LEVEL, xpNeed, zoneLevel,
   CHAPTER, STORY, spForLevel, rankLevel, MASTERY_PER, PARTY_QUESTS, TIER_COUNT,
   COMPANIONS, HERO_PET, PET_NAMES, PET_MAX, petNeed, petStage, GRADES, gradeFor, healId, BREWS,
+  PERK_STEPS, WPERK, WEAPON_PERKS_BY_STYLE, WEAPON_FINISHER, CHARGE, CHARGE_MOVE,
 } from './data.js';
 
 const ok = (msg = '') => ({ ok: true, msg });
@@ -208,7 +209,56 @@ export function enhance(P, slot) {
   if (P.coins < c.coins) return no('Not enough coins.');
   if (countItem(P, c.ore) < c.n) return no(`You need ${c.n} ${ITEMS[c.ore].name}. Dig ore veins with your dig tool.`);
   P.coins -= c.coins; removeItem(P, c.ore, c.n); e.enh = (e.enh || 0) + 1;
-  return ok(`${entryName(e)}!`);
+  const pk = slot === 'weapon' ? newWeaponPerk(itemOf(e), e.enh) : null;
+  return { ...ok(`${entryName(e)}!${pk ? ` New perk: ${pk.name}!` : ''}`), perk: pk };
+}
+
+// ------------------------------------------------------------------ weapon perks (the basic attack grows with enhancement)
+// the four perks of a hero's weapon line: [{ at: 3|5|7|10, name, desc }]
+export function weaponPerkList(hero) {
+  const h = HEROES[hero]; if (!h) return [];
+  const st = WEAPON_PERKS_BY_STYLE[h.style] || WEAPON_PERKS_BY_STYLE.melee, f = WEAPON_FINISHER[hero];
+  return PERK_STEPS.map((at, i) => (i < 3 ? { at, name: st[i][0], desc: st[i][1] } : { at, name: f ? f.name : 'Finisher', desc: f ? f.desc : '' }));
+}
+// what the basic attack of this hero gets at this enhancement (+tier for looks): numbers the game and the balance model use
+export function weaponPerks(hero, enh = 0, tier = 0) {
+  const h = HEROES[hero] || {}, melee = h.style === 'melee', n = PERK_STEPS.filter((a) => enh >= a).length;
+  return {
+    n, style: h.style, tier,
+    trail: n >= 1,                                                         // +3: swing / projectile trail
+    glow: Math.min(1, 0.35 + 0.065 * tier + 0.03 * enh),                  // trail / glow intensity 0..1 (tier and enhancement)
+    reach: melee && n >= 1 ? 1 + WPERK.reach : 1,
+    speed: !melee && n >= 1 ? WPERK.speed : 1, life: !melee && n >= 1 ? WPERK.life : 1,
+    arc: melee && n >= 2 ? WPERK.arc : 0.2,
+    splash: melee && n >= 2 ? WPERK.splash : 0,
+    pierce1: n >= 2 && (h.style === 'arrow' || h.style === 'bolt'),
+    blast: h.style === 'bomb' ? (n >= 2 ? WPERK.blast : 3.2) : 0,
+    wide: h.style === 'pierce' && n >= 2 ? WPERK.wide : 0,
+    proc: n >= 3, fin: n >= 4 ? WEAPON_FINISHER[hero] || null : null,
+  };
+}
+// the perk a weapon gains on reaching enhancement `enh` (null when that level unlocks nothing)
+export function newWeaponPerk(it, enh) {
+  if (!it || it.type !== 'weapon') return null;
+  return weaponPerkList(it.hero).find((p) => p.at === enh) || null;
+}
+// tooltip lines for a weapon entry: [{ text, on, at, name, desc }] (on = unlocked)
+export function weaponPerkLines(e) {
+  const it = itemOf(e); if (!it || it.type !== 'weapon' || !it.hero) return [];
+  const lv = e.enh || 0;
+  return weaponPerkList(it.hero).map((p) => ({ text: `+${p.at}: ${p.name}: ${p.desc}`, on: lv >= p.at, at: p.at, name: p.name, desc: p.desc }));
+}
+// the hero's charged (hold ATTACK) power attack, for tooltips
+export function chargeLine(hero) {
+  const m = CHARGE_MOVE[hero]; return m ? `Hold ATTACK to charge ${m[0]}: ${m[1]} (x${CHARGE.mult[1]} damage at half charge, x${CHARGE.mult[2]} when full).` : '';
+}
+// expected extra single-target basic damage from the perks (share of a basic hit), for the balance model
+export function weaponPerkDmg(hero, enh) {
+  const k = weaponPerks(hero, enh); let x = 0;
+  if (k.proc) x += WPERK.proc / WPERK.procEvery;
+  if (k.fin && (k.fin.k === 'nova' || k.fin.k === 'wave')) x += WPERK.fin / WPERK.finEvery;
+  if (k.fin && k.fin.k === 'bomblets') x += WPERK.bomblet * k.fin.n * 0.5 / WPERK.finEvery; // about half the bomblets land on a big target
+  return x;
 }
 
 // ------------------------------------------------------------------ stats

@@ -250,6 +250,9 @@ export function initUI(G) {
     const P = G.P, it = D.ITEMS[entry.id], card = el('div', 'card'); card.style.setProperty('--rc', rar(it).css);
     add(card, add(el('div', 'ttl'), icon(entry.id), add(el('div'), el('div', 'nm', rpg.entryName(entry) + (entry.n > 1 ? ` ×${entry.n}` : '')), el('div', 'sub', typeLine(it)))));
     for (const line of rpg.statLines(rpg.entryStats(entry))) card.append(el('div', 'stl', line));
+    const perks = rpg.weaponPerkLines(entry); // weapon perks of the basic attack, unlocked by enhancing at the smith
+    if (perks.length && it.hero === P.hero) card.append(el('div', 'note', rpg.chargeLine(it.hero)));
+    if (perks.length) { card.append(el('div', 'sec', 'Weapon perks (enhance at the smith)')); for (const p of perks) card.append(el('div', 'note' + (p.on ? ' good' : ''), (p.on ? '✓ ' : '○ ') + p.text)); }
     if (it.type === 'mount' && it.mspeed) card.append(el('div', 'stl', `Rides ${pct(it.mspeed - 1)} faster than walking`));
     const slot = rpg.slotOf(it);
     if (it.hero && it.hero !== P.hero) card.append(el('div', 'note bad', `Only ${D.HEROES[it.hero] ? D.HEROES[it.hero].name : 'another hero'} can use this.`));
@@ -762,9 +765,11 @@ export function initUI(G) {
       const it = D.ITEMS[e.id], lv = e.enh || 0, cost = rpg.enhCost(e); c.style.setProperty('--rc', rar(it).css);
       const big = icon(e.id); big.classList.add('big');
       add(c, big, el('div', 'nm', rpg.entryName(e)), pips(lv, D.MAX_ENH, '#ffd75e', st.pop === slot));
+      if (slot === 'weapon') { const have = rpg.weaponPerkLines(e).filter((p) => p.on); if (have.length) c.append(el('div', 'note good', 'Perks: ' + have.map((p) => `+${p.at} ${p.name}`).join(' · '))); }
       if (cost) {
         const a = rpg.entryStats(e), b = rpg.entryStats({ ...e, enh: lv + 1 });
         for (const k of ['atk', 'hp', 'def']) if (a[k] || b[k]) c.append(add(el('div', 'chg'), `${D.STAT_LABEL[k]} ${a[k]}`, el('i', null, '→'), el('span', 'up', String(b[k]))));
+        if (slot === 'weapon') { const nx = rpg.weaponPerkLines(e).find((p) => !p.on); if (nx) c.append(el('div', 'note' + (nx.at === lv + 1 ? ' good' : ''), (nx.at === lv + 1 ? 'Unlocks now! ' : 'Next perk ') + nx.text)); }
         const have = rpg.countItem(P, cost.ore), row = el('div', 'cost'), ore = el('span', have < cost.n ? 'bad' : '');
         add(ore, icon(cost.ore), ` ${cost.n} × ${D.ITEMS[cost.ore].name} (you have ${have})`);
         add(row, el('span', 'price' + (P.coins < cost.coins ? ' bad' : ''), cost.coins), ore); c.append(row);

@@ -151,11 +151,13 @@ const P = {
   ...R.newState('leo'),
 };
 let ST = R.calcStats(P), lookKey = '', mountMesh = null, awakenAura = null;
+let WP = R.weaponPerks(P.hero, 0, 0), wpKey = '', wpShots = 0, wpChain = 0, wpLast = -9; // weapon perks of the basic attack (see doAttack)
 const hero = () => HEROES[P.hero];
 function recalc() {
   ST = R.calcStats(P); P.maxHp = ST.maxHp; if (P.hp > P.maxHp) P.hp = P.maxHp;
   const lk = P.hero + JSON.stringify(ST.look);
   if (lk !== lookKey) { lookKey = lk; buildHeroModel(); }
+  weaponPerkCheck();
 }
 function buildHeroModel() {
   if (awakenAura) { awakenAura.stop(); awakenAura = null; }
@@ -779,10 +781,10 @@ function updatePlayer(dt) {
   // actions
   if (!modal) {
     const s = slots()[P.slot] || { kind: 'weapon' }, act = input.act || input.actEdge;
-    if (s.kind === 'weapon') { if (act && P.atkCd <= 0) doAttack(); mineReset(); }
-    else if (s.kind === 'dig') { if (act) mine(dt); else mineReset(); }
-    else { mineReset(); if (input.actEdge || (input.act && P.atkCd <= 0)) { placeBlock(s.id); P.atkCd = 0.22; } }
-  } else mineReset();
+    if (s.kind === 'weapon') { if (act && P.atkCd <= 0) doAttack(); chargeTick(dt, input.act); mineReset(); }
+    else if (s.kind === 'dig') { chargeCancel(); if (act) mine(dt); else mineReset(); }
+    else { chargeCancel(); mineReset(); if (input.actEdge || (input.act && P.atkCd <= 0)) { placeBlock(s.id); P.atkCd = 0.22; } }
+  } else { mineReset(); chargeCancel(); }
 }
 
 // ------------------------------------------------------------ digging, gathering & building
@@ -840,18 +842,21 @@ function spawnProj(o) {
   // o: x,y,z,vx,vy,vz,c,g,dmg,mine,enemy,pierce,rad,st(yle),e(lem),sk(ill),me(mob elem for enemy shots)
   const m = new THREE.Mesh(PGEO[o.st] || (o.rad ? PGEO.bomb : PGEO.bolt), pMat(o.c));
   m.position.set(o.x, o.y, o.z); scene.add(m);
-  projs.push({ m, hs: o.hs || '', v: new V3(o.vx, o.vy, o.vz), g: o.g || 0, dmg: o.dmg || 0, mine: !!o.mine, enemy: !!o.enemy, pierce: !!o.pierce, rad: o.rad || 0, life: o.life || 2.2, c: o.c, e: o.e, sk: !!o.sk, me: o.me, hitSet: null, tr: 0 });
+  projs.push({ m, hs: o.hs || '', v: new V3(o.vx, o.vy, o.vz), g: o.g || 0, dmg: o.dmg || 0, mine: !!o.mine, enemy: !!o.enemy, pierce: !!o.pierce, rad: o.rad || 0, life: o.life || 2.2, c: o.c, e: o.e, sk: !!o.sk, me: o.me, hitSet: null, tr: 0,
+    pc: o.pc || 0, wide: o.wide || 0, wq: o.wq || 0, proc: !!o.proc, bl: o.bl || 0, ch: o.ch || 0 }); // weapon perks: pierce count, wider hit, trail glow, element strike, bomblets, chain jumps
 }
 const STYLE_ID = ['bolt', 'arrow', 'bomb', 'shard', 'big'];
 function fire(dir, o) {
-  const p = { x: P.pos.x + dir.x * 0.5, y: o.y !== undefined ? P.pos.y + o.y : muzzleY(), z: P.pos.z + dir.z * 0.5, vx: dir.x * o.speed, vy: dir.y * o.speed + (o.up || 0), vz: dir.z * o.speed, c: o.c, g: o.g || 0, rad: o.rad || 0, pierce: o.pierce, st: o.st };
-  spawnProj({ ...p, dmg: o.dmg, mine: true, e: o.elem, sk: o.skill });
-  if (!o.quiet) net.send({ t: 'proj', p: [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz)], c: p.c, g: p.g, r: p.rad, s: STYLE_ID.indexOf(p.st) });
+  const p = { x: P.pos.x + dir.x * 0.5, y: o.y !== undefined ? P.pos.y + o.y : muzzleY(), z: P.pos.z + dir.z * 0.5, vx: dir.x * o.speed, vy: dir.y * o.speed + (o.up || 0), vz: dir.z * o.speed, c: o.c, g: o.g || 0, rad: o.rad || 0, pierce: o.pierce, st: o.st, life: o.life, wq: o.wq || 0 };
+  spawnProj({ ...p, dmg: o.dmg, mine: true, e: o.elem, sk: o.skill, pc: o.pc, wide: o.wide, proc: o.proc, bl: o.bl, ch: o.ch });
+  if (!o.quiet) net.send({ t: 'proj', p: [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz)], c: p.c, g: p.g, r: p.rad, s: STYLE_ID.indexOf(p.st), ...(p.wq ? { q: r2(p.wq) } : {}), ...(o.life ? { l: r2(o.life) } : {}) });
 }
-function explode(pos, rad, dmg, mineOwned, color, elem, skill) {
-  fx.burst(pos, color, 16, 6); fx.ring(pos.x, pos.y - 0.3, pos.z, rad, color); sfx.boom();
-  if (pos.distanceTo(P.pos) < 14) shake = Math.max(shake, 0.2);
-  if (mineOwned) for (const m of foes()) { const d = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z); if (d < rad + m.r && Math.abs(m.pos.y - pos.y) < 4) hitMob(m, dmg, (m.pos.x - pos.x) / (d || 1), (m.pos.z - pos.z) / (d || 1), { elem, skill }); }
+function explode(pos, rad, dmg, mineOwned, color, elem, skill, p) {
+  fx.burst(pos, color, rad < 2.5 ? 8 : 16, rad < 2.5 ? 4 : 6); fx.ring(pos.x, pos.y - 0.3, pos.z, rad, color); sfx.boom();
+  if (pos.distanceTo(P.pos) < 14) shake = Math.max(shake, rad < 2.5 ? 0.08 : 0.2);
+  let first = null;
+  if (mineOwned) for (const m of foes()) { const d = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z); if (d < rad + m.r && Math.abs(m.pos.y - pos.y) < 4) { hitMob(m, dmg, (m.pos.x - pos.x) / (d || 1), (m.pos.z - pos.z) / (d || 1), { elem, skill }); if (!first) first = m; } }
+  if (p && p.mine) { if (p.proc) perkProc(first, pos, elem); if (p.bl) bomblets(pos, p.bl, color, elem); }
 }
 function updateProjs(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
@@ -860,48 +865,236 @@ function updateProjs(dt) {
     for (let s = 0; s < steps && !dead; s++) {
       p.v.y -= p.g * dt / steps; p.m.position.addScaledVector(p.v, dt / steps);
       const q = p.m.position;
-      if (world.solid(Math.floor(q.x), Math.floor(q.y), Math.floor(q.z))) { dead = true; if (p.rad) explode(q, p.rad, p.dmg, p.mine, p.c, p.e, p.sk); else fx.burst(q, p.c, 4, 2); break; }
+      if (world.solid(Math.floor(q.x), Math.floor(q.y), Math.floor(q.z))) { dead = true; if (p.rad) explode(q, p.rad, p.dmg, p.mine, p.c, p.e, p.sk, p); else fx.burst(q, p.c, 4, 2); break; }
       if (!p.enemy) {
         for (const m of foes()) {
           if (p.hitSet && p.hitSet.has(m)) continue;
-          if (Math.hypot(m.pos.x - q.x, m.pos.z - q.z) < m.r + 0.45 && q.y > m.pos.y - 0.4 && q.y < m.pos.y + m.h + 0.4) {
-            if (p.rad) { explode(q, p.rad, p.dmg, p.mine, p.c, p.e, p.sk); dead = true; }
-            else if (p.mine) { hitMob(m, p.dmg, p.v.x / 30, p.v.z / 30, { elem: p.e, skill: p.sk }); if (p.pierce) (p.hitSet || (p.hitSet = new Set())).add(m); else dead = true; }
-            else if (!p.pierce) dead = true;
+          if (Math.hypot(m.pos.x - q.x, m.pos.z - q.z) < m.r + 0.45 + p.wide && q.y > m.pos.y - 0.4 - p.wide && q.y < m.pos.y + m.h + 0.4 + p.wide) {
+            if (p.rad) { explode(q, p.rad, p.dmg, p.mine, p.c, p.e, p.sk, p); dead = true; }
+            else if (p.mine) {
+              hitMob(m, p.dmg, p.v.x / 30, p.v.z / 30, { elem: p.e, skill: p.sk });
+              if (p.proc) { p.proc = false; perkProc(m, q, p.e); }
+              if (p.ch) { chainFrom(m, p.ch, p.e); p.ch = 0; }
+              if (p.pierce || p.pc > 0) { if (!p.pierce) p.pc--; (p.hitSet || (p.hitSet = new Set())).add(m); } else dead = true;
+            }
+            else if (!p.pierce && !(p.pc > 0)) dead = true;
+            else (p.hitSet || (p.hitSet = new Set())).add(m);
             break;
           }
         }
       }
       if (p.enemy && !P.down && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < (p.m.geometry === PGEO.big ? 0.85 : 0.6) && q.y > P.pos.y - 0.2 && q.y < P.pos.y + 2) { hurtPlayer(p.dmg, q, p.me, p.hs); dead = true; }
     }
-    if (!dead) { p.m.lookAt(p.m.position.x + p.v.x, p.m.position.y + p.v.y, p.m.position.z + p.v.z); if ((p.tr ^= 1)) fx.trail(p.m.position, p.c); }
+    if (!dead) { p.m.lookAt(p.m.position.x + p.v.x, p.m.position.y + p.v.y, p.m.position.z + p.v.z); if ((p.tr ^= 1)) fx.trail(p.m.position, p.c); if (p.wq) fx.sparkTrail(p.m.position, p.c, p.wq); }
     else { scene.remove(p.m); projs.splice(i, 1); }
   }
 }
 
 // ------------------------------------------------------------ hero attacks
+// The basic attack grows with the weapon's enhancement (rpg.weaponPerks, data.WPERK): +3 reach / range and a trail,
+// +5 area (wide sweep + splash, pierce one, big blast, wide shards), +7 an element strike every 4th attack,
+// +10 the hero's finisher on every 3rd attack in a row. Weapon tier makes the trails brighter.
 const _d = new V3();
+function weaponPerkCheck() { // after recalc: new perks, and a toast when the smith unlocks one
+  const e = P.equip.weapon, k = P.hero + '|' + (e ? e.id : '');
+  WP = R.weaponPerks(P.hero, ST.look.wEnh, ST.look.wTier);
+  const enh = e ? e.enh || 0 : 0, [k0, e0] = wpKey.split('#');
+  if (k0 === k && enh > +e0) {
+    const pk = R.weaponPerkList(P.hero).filter((x) => x.at > +e0 && x.at <= enh).pop();
+    if (pk && mode === 'play' && modal) { toast(`New weapon perk at +${pk.at}: ${pk.name}! ${pk.desc}.`, '#ffd75e'); fx.levelUp(P.pos); sfx.level(); }
+  }
+  wpKey = k + '#' + enh;
+}
+const wpRank = () => (WP.tier >= 7 ? 4 : WP.tier >= 4 ? 3 : 2);
 function meleeHit(range, dmg, minDot) {
-  const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); let n = 0;
+  const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), hit = [];
   for (const m of foes()) {
     const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz);
     if (d - m.r > range || Math.abs(m.pos.y + m.h / 2 - P.pos.y - 0.9) > 2.6 + m.h / 2) continue;
     if (d > 1.3 + m.r && (dx * fx_ + dz * fz) / d < minDot) continue;
-    hitMob(m, dmg, dx / (d || 1), dz / (d || 1)); n++;
+    hitMob(m, dmg, dx / (d || 1), dz / (d || 1)); hit.push(m);
   }
-  return n;
+  return hit;
+}
+// +5 melee: a little damage spills onto monsters standing next to the ones the swing hit (at most 4)
+function meleeSplash(hit, e) {
+  if (!WP.splash || !hit.length) return;
+  let n = 0;
+  for (const m of foes()) {
+    if (n >= 4 || hit.includes(m)) continue;
+    const near = hit.find((h) => Math.hypot(m.pos.x - h.pos.x, m.pos.z - h.pos.z) < D.WPERK.splashR + m.r + h.r && Math.abs(m.pos.y - h.pos.y) < 2.5);
+    if (!near) continue;
+    const dx = m.pos.x - near.pos.x, dz = m.pos.z - near.pos.z, d = Math.hypot(dx, dz) || 1;
+    hitMob(m, ST.atk * WP.splash, dx / d, dz / d, { elem: e }); n++;
+  }
+}
+// +7: the element strike, on the monster that was hit (pos when it is gone)
+function perkProc(m, pos, e) {
+  e = e || P.elem; const W = D.WPERK, dmg = ST.atk * W.proc, c = m ? new V3(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z) : new V3().copy(pos); // own vector: hitMob reuses the temps
+  fx.perkBurst(c, e, WP.glow); floatText(_b.set(c.x, c.y + 1.4, c.z), (D.ELEMENTS[e] ? D.ELEMENTS[e].icon + ' ' : '') + 'Strike!', elemCss(e));
+  if (e === 'fire' || e === 'water') { // burst around the target: burns or chills everything close
+    for (const o of foes()) { const dx = o.pos.x - c.x, dz = o.pos.z - c.z, d = Math.hypot(dx, dz); if (d < W.procR + o.r && Math.abs(o.pos.y - (c.y - 1)) < 3) hitMob(o, dmg, dx / (d || 1), dz / (d || 1), { elem: e }); }
+  } else if (e === 'wind') { // static: the target and up to 2 more nearby are zapped
+    if (m) { hitMob(m, dmg, 0, 0, { elem: e }); chainFrom(m, W.zaps, e, dmg); }
+  } else if (m) { // earth (and anything else): a heavy knock back
+    const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1;
+    hitMob(m, dmg, dx / d * 3, dz / d * 3, { elem: e });
+  }
+}
+// lightning leaping from monster m to up to n others within range (each new monster once)
+function chainFrom(m, n, e, dmg) {
+  const fin = WP.fin, range = fin && fin.range ? fin.range : 7, d0 = dmg || ST.atk * D.WPERK.chain, done = new Set([m]), pts = [[r2(m.pos.x), r2(m.pos.y + m.h * 0.6), r2(m.pos.z)]];
+  let cur = m;
+  for (let j = 0; j < n; j++) {
+    let best = null, bd = range;
+    for (const o of foes()) { if (done.has(o) || o.hp <= 0) continue; const d = Math.hypot(o.pos.x - cur.pos.x, o.pos.z - cur.pos.z); if (d < bd) { bd = d; best = o; } }
+    if (!best) break;
+    done.add(best); pts.push([r2(best.pos.x), r2(best.pos.y + best.h * 0.6), r2(best.pos.z)]);
+    hitMob(best, d0, 0, 0, { elem: e }); cur = best;
+  }
+  if (pts.length > 1) castFx('chain', { elem: e, rank: wpRank(), pts });
+}
+// +10 Cluster Bomb: little bombs thrown out of the blast
+function bomblets(pos, n, c, e) {
+  for (let j = 0; j < n; j++) {
+    const a = j / n * Math.PI * 2 + rand(-0.4, 0.4), sp = rand(3.5, 5);
+    const o = { x: pos.x, y: pos.y + 0.6, z: pos.z, vx: Math.sin(a) * sp, vy: 7, vz: Math.cos(a) * sp, c, g: 18, rad: 1.8, st: 'bomb' };
+    spawnProj({ ...o, dmg: ST.atk * D.WPERK.bomblet, mine: true, e, life: 2 });
+    net.send({ t: 'proj', p: [r2(o.x), r2(o.y), r2(o.z), r2(o.vx), r2(o.vy), r2(o.vz)], c, g: o.g, r: o.rad, s: STYLE_ID.indexOf('bomb') });
+  }
+}
+// +10 finisher around / ahead of the hero (nova, wave); fan, bomblets and chain ride on the shot itself
+function finisherBlast(f, e) {
+  const dmg = ST.atk * D.WPERK.fin, here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
+  floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), f.name + '!', elemCss(e), true);
+  if (f.k === 'nova') {
+    castFx('nova', { elem: e, rank: wpRank(), pos: here, r: f.r }); sfx.boom(); shake = Math.max(shake, 0.25);
+    for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < f.r + m.r && Math.abs(m.pos.y - P.pos.y) < 3.5) { const k = 1 + (f.knock || 0); hitMob(m, dmg, dx / (d || 1) * k, dz / (d || 1) * k, { elem: e }); } }
+  } else if (f.k === 'wave') {
+    const d = aimDir(_d).clone(); d.y = Math.max(-0.2, Math.min(0.2, d.y)); d.normalize();
+    const o = new V3(P.pos.x, P.pos.y + 0.9, P.pos.z);
+    castFx('beam', { elem: e, rank: wpRank(), pos: arr3(o), dir: arr3(d), len: f.len, w: f.w }); sfx.boom();
+    for (const m of foes()) {
+      _b.set(m.pos.x - o.x, m.pos.y + m.h / 2 - o.y, m.pos.z - o.z); const t = _b.dot(d);
+      if (t < 0 || t > f.len) continue;
+      if (_b.addScaledVector(d, -t).length() < m.r + f.w * 0.5 + m.h * 0.25) hitMob(m, dmg, d.x, d.z, { elem: e });
+    }
+  }
 }
 function doAttack() {
-  const h = hero(), c = elemColor(P.elem), e = P.elem;
+  const h = hero(), c = elemColor(P.elem), e = P.elem, W = D.WPERK;
   if (P.riding) dismount();
   P.atkCd = h.cd; P.atkT = 1; P.atkCount++;
+  // perk counters: every 4th attack is an element strike (+7), every 3rd attack in a row a finisher (+10)
+  wpShots++; if (time - wpLast > 1.6) wpChain = 0; wpChain++; wpLast = time;
+  const proc = WP.proc && wpShots % W.procEvery === 0, fin = WP.fin && wpChain % W.finEvery === 0 ? WP.fin : null;
+  const wq = WP.trail ? WP.glow : 0, shot = (dir, o) => fire(dir, { c, elem: e, wq, life: WP.life * (o.life || 2.2), proc, ...o, speed: o.speed * WP.speed });
+  const fan = (dir, o) => { // +10 fan finisher: two side shots at half damage
+    shot(dir, o);
+    if (fin && fin.k === 'fan') for (const s of [-1, 1]) { const a = s * 0.16, ca = Math.cos(a), sa = Math.sin(a); fire(new V3(dir.x * ca - dir.z * sa, dir.y, dir.x * sa + dir.z * ca), { c, elem: e, wq, life: WP.life * 2.2, ...o, speed: o.speed * WP.speed, dmg: o.dmg * W.side, proc: false }); }
+  };
   switch (h.style) {
-    case 'melee': sfx.swing(); meleeHit(h.range, ST.atk, 0.2); break;
-    case 'bolt': sfx.shoot(); fire(aimDir(_d), { speed: 30, c, dmg: ST.atk, elem: e, st: 'bolt' }); break;
-    case 'arrow': sfx.shoot(); fire(aimDir(_d), { speed: 46, c, g: 3, dmg: ST.atk, elem: e, st: 'arrow' }); break;
-    case 'pierce': sfx.shoot(); fire(aimDir(_d), { speed: 26, c, dmg: ST.atk, pierce: true, elem: e, st: 'shard' }); break;
-    case 'bomb': sfx.swing(); fire(aimDir(_d), { speed: 17, up: 4.5, c, g: 18, dmg: ST.atk * 1.2, rad: 3.2, elem: e, st: 'bomb' }); break;
+    case 'melee': {
+      sfx.swing();
+      const reach = h.range * WP.reach, hit = meleeHit(reach, ST.atk, WP.arc);
+      meleeSplash(hit, e);
+      if (proc && hit.length) perkProc(hit[0], null, e);
+      if (WP.trail) fx.swing({ pos: P.pos, yaw: P.yaw, r: reach * 0.85, elem: e, k: WP.glow, wide: WP.arc < 0.2, tilt: (wpShots & 1 ? 0.45 : -0.45) });
+      break;
+    }
+    case 'bolt': sfx.shoot(); shot(aimDir(_d), { speed: 30, dmg: ST.atk, st: 'bolt', pc: WP.pierce1 ? 1 : 0, ch: fin && fin.k === 'chain' ? fin.n : 0 }); break;
+    case 'arrow': sfx.shoot(); fan(aimDir(_d), { speed: 46, g: 3, dmg: ST.atk, st: 'arrow', pc: WP.pierce1 ? 1 : 0 }); break;
+    case 'pierce': sfx.shoot(); fan(aimDir(_d), { speed: 26, dmg: ST.atk, pierce: true, st: 'shard', wide: WP.wide }); break;
+    case 'bomb': sfx.swing(); shot(aimDir(_d), { speed: 17, up: 4.5, g: 18, dmg: ST.atk * 1.2, rad: WP.blast || 3.2, st: 'bomb', bl: fin && fin.k === 'bomblets' ? fin.n : 0 }); break;
   }
+  if (fin && (fin.k === 'nova' || fin.k === 'wave')) finisherBlast(fin, e);
+  else if (fin) floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), fin.name + '!', elemCss(e), true);
+}
+// ------------------------------------------------------------ charged attack (hold ATTACK)
+// The charge fills while the attack input is held on the weapon slot, next to the normal attacks, which keep repeating
+// (and auto-aiming, when that is on). Let go at half (D.CHARGE.half s) or full (D.CHARGE.full s) for the power attack.
+// Hooks for the controls code: chargeStart() when the attack input goes down, chargeRelease() when it goes up,
+// chargeCancel() to drop it (slot change, menus, mining); chargeTick(dt, held) does all three from input.act.
+const charge = { on: false, t: 0, lvl: 0, ring: null, bg: null };
+function chargeRingMesh() {
+  if (charge.ring) return;
+  const mk = (o, segs) => { const g = new THREE.RingGeometry(0.95, 1.12, segs, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.renderOrder = 3; m.visible = false; m.frustumCulled = false; scene.add(m); return m; };
+  charge.bg = mk(0.18, 48); charge.ring = mk(0.85, 48);
+}
+function chargeStart() { if (charge.on) return; charge.on = true; charge.t = 0; charge.lvl = 0; }
+function chargeCancel() {
+  if (!charge.on) return; charge.on = false; charge.t = 0; charge.lvl = 0;
+  if (charge.ring) charge.ring.visible = charge.bg.visible = false;
+  const b = $('tAct'); if (b) b.style.boxShadow = '';
+}
+function chargeRelease() { const lvl = charge.lvl; chargeCancel(); if (lvl && mode === 'play' && !modal && !P.down) chargedStrike(lvl); return lvl; }
+function chargeTick(dt, held) {
+  if (held && !charge.on) chargeStart();
+  if (!held) { if (charge.on) chargeRelease(); return; }
+  if (P.down) { chargeCancel(); return; }
+  const C = D.CHARGE, c = elemColor(P.elem);
+  charge.t += dt;
+  const lvl = charge.t >= C.full ? 2 : charge.t >= C.half ? 1 : 0;
+  if (lvl > charge.lvl) { // a level reached: ping + flash
+    charge.lvl = lvl;
+    tone(lvl === 2 ? 880 : 560, 0.12, 'square', 0.04, lvl === 2 ? 440 : 160); if (lvl === 2) tone(1320, 0.16, 'triangle', 0.03, 0, 0.06);
+    fx.ring(P.pos.x, P.pos.y + 0.05, P.pos.z, lvl === 2 ? 1.9 : 1.4, lvl === 2 ? 0xffffff : c);
+    if (lvl === 2 && !fx.low) fx.aura(P.model, 'buff', c, 0.5);
+  }
+  if (charge.t < C.show) return; // a quick tap never shows the ring
+  chargeRingMesh();
+  const k = Math.min(1, charge.t / C.full), r = 1.15 + 0.25 * k, n = charge.ring.geometry.index.count;
+  charge.ring.geometry.setDrawRange(0, Math.max(6, Math.round(n * k / 6) * 6));
+  for (const m of [charge.ring, charge.bg]) { m.visible = true; m.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z); m.scale.setScalar(r); m.rotation.y = -P.yaw; }
+  charge.ring.material.color.setHex(lvl === 2 ? 0xffffff : c);
+  charge.ring.material.opacity = lvl === 2 ? 0.7 + 0.3 * Math.sin(time * 18) : 0.45 + 0.4 * k;
+  charge.bg.material.color.setHex(c);
+  if (lvl && Math.random() < dt * (lvl === 2 ? 14 : 6) * (fx.low ? 0.5 : 1)) fx.mote(_a.set(P.pos.x + rand(-0.6, 0.6), P.pos.y + rand(0.2, 1.6), P.pos.z + rand(-0.6, 0.6)), c, lvl / 2);
+  const b = $('tAct'); if (b) b.style.boxShadow = `0 0 0 ${Math.round(2 + 5 * k)}px ${lvl === 2 ? '#ffffff' : elemCss(P.elem)}${lvl ? '' : '88'}`;
+}
+// the power attack itself: lvl 1 (half) or 2 (full); weapon perks ride along (element strike, finisher)
+function chargedStrike(lvl) {
+  const h = hero(), e = P.elem, c = elemColor(e), M = D.CHARGE.mult[lvl], full = lvl === 2, fin = WP.fin, move = D.CHARGE_MOVE[P.hero];
+  if (P.riding) dismount();
+  P.atkCd = h.cd * D.CHARGE.recover + 0.08; P.atkT = 1; P.atkCount++; wpChain = 0;
+  shake = Math.max(shake, full ? 0.3 : 0.16);
+  tone(full ? 160 : 220, 0.25, 'sawtooth', 0.06, -90); sfx.boom();
+  floatText(_a.set(P.pos.x, P.pos.y + 2.6, P.pos.z), (move ? move[0] : 'Power attack') + (full ? '!!' : '!'), full ? '#ffffff' : elemCss(e), true);
+  const rank = Math.min(5, wpRank() + lvl - 1), wq = Math.max(0.7, WP.glow), here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
+  const muzzle = (d) => castFx('volley', { elem: e, rank, pos: [here[0], r2(muzzleY()), here[2]], dir: arr3(d) });
+  const sides = (d, o) => { if (fin && fin.k === 'fan') for (const sg of [-1, 1]) { const a = sg * 0.16, ca = Math.cos(a), sa = Math.sin(a); fire(new V3(d.x * ca - d.z * sa, d.y, d.x * sa + d.z * ca), { ...o, dmg: o.dmg * D.WPERK.side, proc: false }); } };
+  switch (h.style) {
+    case 'melee': {
+      if (P.hero === 'yuki') { runEffect({ kind: 'dash', dist: full ? 7 : 4.5, dmg: M }, { rank, ult: false, elem: e, mul: 1 }); break; }
+      const reach = h.range * WP.reach * (full ? 1.4 : 1.2), hit = meleeHit(reach, ST.atk * M, full ? -1.01 : -0.35);
+      meleeSplash(hit, e); if (WP.proc && hit.length) perkProc(hit[0], null, e);
+      fx.swing({ pos: P.pos, yaw: P.yaw, r: reach * 0.9, elem: e, k: 1, wide: true, tilt: 0.3 });
+      if (full) castFx('nova', { elem: e, rank, pos: here, r: reach });
+      break;
+    }
+    case 'arrow': { const d = aimDir(_d).clone(), o = { speed: 52, g: 1, c, elem: e, dmg: ST.atk * M, st: 'arrow', pierce: true, wide: 0.25, wq: 1, life: 2.6, proc: WP.proc }; fire(d, o); sides(d, o); muzzle(d); break; }
+    case 'bolt': { const d = aimDir(_d).clone(); fire(d, { speed: 28, c, elem: e, dmg: ST.atk * M, st: 'big', rad: full ? 3 : 2.2, wq: 1, life: 2.4, proc: WP.proc, ch: fin && fin.k === 'chain' ? fin.n : 0 }); muzzle(d); break; }
+    case 'pierce': { const d = aimDir(_d).clone(), o = { speed: 24, c, elem: e, dmg: ST.atk * M, st: 'big', pierce: true, wide: full ? 0.7 : 0.45, wq: 1, life: 2.6, proc: WP.proc }; fire(d, o); sides(d, o); muzzle(d); break; }
+    case 'bomb': { const d = aimDir(_d).clone(); fire(d, { speed: 18, up: 5, g: 18, c, elem: e, dmg: ST.atk * 1.2 * M, st: 'big', rad: (WP.blast || 3.2) + (full ? 1.6 : 0.8), wq, proc: WP.proc, bl: fin && fin.k === 'bomblets' ? fin.n : 0 }); muzzle(d); break; }
+  }
+  if (full && fin && (fin.k === 'nova' || fin.k === 'wave')) finisherBlast(fin, e); // +10: a full charge also lets the finisher go
+}
+// the glow of an enhanced weapon (+7 and up) sheds motes; runs for my hero and for other players' heroes alike
+function weaponMotes(model, dt, elem) {
+  const u = model && model.userData, lk = u && u.look, p = u && u.parts;
+  if (!lk || lk.wEnh < 7 || !p || !p.wTip || !model.visible) return;
+  u.wmAcc = (u.wmAcc || 0) + dt * (lk.wEnh >= 10 ? 7 : lk.wEnh >= 9 ? 4.5 : 2.5) * (fx.low ? 0.5 : 1);
+  if (u.wmAcc < 1) return;
+  u.wmAcc -= 1; if (u.wmAcc > 2) u.wmAcc = 0;
+  p.wTip.getWorldPosition(_a);
+  const e = elem && D.ELEMENTS[elem] ? elem : lk.elem;
+  fx.mote(_a, D.ELEMENTS[e] ? elemColor(e) : 0xffe9a0, Math.min(1, (lk.wEnh - 6) / 4 + lk.wTier * 0.03));
+}
+// another player's basic swing: drawn here from their hero and weapon look (nothing extra sent over the network)
+function peerSwing(o, s) {
+  const h = HEROES[o.hero]; if (!h || h.style !== 'melee' || !o.model || o.pos.distanceTo(P.pos) > 45) return;
+  const lk = o.model.userData.look || {}, wp = R.weaponPerks(o.hero, lk.wEnh || 0, lk.wTier || 0);
+  if (wp.trail) fx.swing({ pos: o.pos, yaw: o.yaw, r: h.range * wp.reach * 0.85, elem: ELEM_ORDER[s.el] || lk.elem, k: wp.glow, wide: wp.arc < 0.2, tilt: s.ac & 1 ? 0.45 : -0.45 });
 }
 // One of my attacks lands on a monster: element, crit and status are worked out here, then the owner applies the damage.
 function hitMob(m, dmg, kx, kz, o = {}) {
@@ -2437,7 +2630,7 @@ function syncPeers() {
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
     o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0;
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
-    if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; }
+    if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; peerSwing(o, s); }
     // shared quest progress
     if (mode === 'play') {
       // live progress (one step) is shared by everyone; a bigger catch-up only flows from the party's host
@@ -2466,7 +2659,7 @@ function updateOthers(dt) {
     o.model.position.copy(o.pos); o.model.position.y += up; o.model.rotation.y = o.yaw + Math.PI; o.model.rotation.x = o.down ? -1.4 : 0;
     if (o.down) o.model.position.y += 0.3;
     if (o.mount) { o.mount.position.copy(o.pos); o.mount.rotation.y = o.yaw + Math.PI; if (o.mount.userData.anim) o.mount.userData.anim(o.t, o.moving); }
-    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, false, { mounted: !!o.mount });
+    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, false, { mounted: !!o.mount }); weaponMotes(o.model, dt, o.el);
   }
 }
 function netState() {
@@ -2497,7 +2690,7 @@ function netEvent(d, from) {
     case 'rift': riftEvent(d); break;
     case 'revived': if (Array.isArray(d.by) && d.by.includes(net.id)) { partyTick('revives'); toast('You revived a teammate!', '#7dff8a'); } break;
     case 'mfx': if (MFX_KINDS.has(d.k)) fx.mobFx(d.k, { a: d.a, b: d.b, pos: d.a, r: clamp(num(d.r, 6), 1, 20), color: d.c === undefined ? undefined : num(d.c) }); break;
-    case 'proj': spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: d.p[3], vy: d.p[4], vz: d.p[5], c: num(d.c, 0xffffff), g: num(d.g), rad: num(d.r), enemy: !!d.e, dmg: num(d.d), life: d.e ? 3 : 2.2, st: STYLE_ID[d.s], me: ELEM_ORDER[d.me], hs: typeof d.hs === 'string' ? d.hs : '' }); break;
+    case 'proj': spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: d.p[3], vy: d.p[4], vz: d.p[5], c: num(d.c, 0xffffff), g: num(d.g), rad: num(d.r), enemy: !!d.e, dmg: num(d.d), life: d.e ? 3 : d.l ? clamp(num(d.l, 2.2), 0.3, 4) : 2.2, wq: clamp(num(d.q), 0, 1), st: STYLE_ID[d.s], me: ELEM_ORDER[d.me], hs: typeof d.hs === 'string' ? d.hs : '' }); break;
     case 'ringv': { const n = clamp(num(d.n) | 0, 1, 40); for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2 + num(d.a), sp = clamp(num(d.sp, 20), 5, 60); spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: Math.sin(a) * sp, vy: -0.02 * sp, vz: Math.cos(a) * sp, c: num(d.c, 0xffffff), st: STYLE_ID[d.s], pierce: true }); } break; }
     case 'slam': fx.ring(d.x, d.y, d.z, d.r, d.c); sfx.boom(); if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 30) shake = Math.max(shake, 0.5); if (!P.down && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < d.r && Math.abs(P.pos.y - d.y) < 2.2 && P.onGround) hurtPlayer(num(d.d), d, ELEM_ORDER[d.e]); break;
     case 'mark': fx.marker(num(d.x), num(d.y), num(d.z), clamp(num(d.r, 3), 0.5, 12), num(d.c, 0xffffff), clamp(num(d.d, 1), 0.2, 3)); break;
@@ -3573,7 +3766,7 @@ function frame(now) {
   // hero model (and mount)
   const M = P.model, up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0; M.visible = !P.fp && !camClose;
   M.position.copy(P.pos); M.position.y += up; M.rotation.y = P.yaw + Math.PI; M.rotation.x = P.down ? -1.4 : 0; if (P.down) M.position.y += 0.3;
-  animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0 });
+  animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0 }); weaponMotes(M, dt, P.elem);
   if (mountMesh) { mountMesh.visible = !P.fp && !camClose; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
   if (P.hurtT > 0) M.visible = M.visible && Math.sin(time * 50) > 0;
   // jewel
@@ -4041,3 +4234,4 @@ buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
 window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
+Object.assign(window.AOD, { doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
