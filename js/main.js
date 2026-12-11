@@ -208,7 +208,13 @@ function saveGame(now, unload) {
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
   // the server keeps the real save; it is sent every 20 s, and right away when asked (quit, tab hidden, page closing)
-  if (account.signedIn && (now || unload || performance.now() - cloudT > 20000)) { cloudT = performance.now(); account.save(str, { now: !!now, unload: !!unload }).catch(() => {}); }
+  if (account.signedIn && (now || unload || performance.now() - cloudT > 20000)) { cloudT = performance.now(); account.save(str, { now: !!now, unload: !!unload }).then(saveTrouble, () => {}); }
+}
+// the server refused the save for good (too big, or not a save): it only lives on this device now, so say so once
+let saveWarned = false;
+function saveTrouble(r) {
+  if (!r || r.ok || saveWarned || (r.err !== 'big' && r.err !== 'badsave')) return;
+  saveWarned = true; toast('Your adventure could not be saved online. It is still saved on this device: tell the game master.', '#ffb0a0');
 }
 const cacheKey = () => SAVE_KEY + ':' + (account.user || '').toLowerCase();
 function parseSave(v) { try { const s = typeof v === 'string' ? JSON.parse(v) : v; return s && s.v === 2 && HEROES[s.hero] ? s : null; } catch (e) { return null; } }
