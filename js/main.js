@@ -24,6 +24,7 @@ import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } fr
 import { initGameMenu } from './gamemenu.js';
 import { LevelAura } from './levelaura.js';
 import { ArGuide } from './arguide.js';
+import { createCityMap } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
@@ -4042,16 +4043,30 @@ function openMap(pick) {
   mapPick = pick || null;
   modal = 'map'; exitLock(); show('mapview');
   { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'map') later(0.3, () => { if (quest[P.step] === s) advance(); }); }
-  mapView.x = P.pos.x; mapView.z = P.pos.z; if (mapView.zoom < 1.5) mapView.zoom = 2;
+  CITYMAP.refresh(); mapShowCity(!pick && world.inCity(P.pos.x, P.pos.z));
+}
+// ---- the detailed city map (js/citymap.js): a City / World tab pair; City is the default while you are inside the walls
+const CITYMAP = createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names: NPC_NAMES });
+let mapCity = false;
+const mapTabs = CITYMAP.mountTabs($('mapSide'), (city) => mapShowCity(city));
+function mapShowCity(city) {
+  const was = mapCity; mapCity = !!city && !!world.city;
+  if (mapCity) { const c = CITYMAP.center(), inC = world.inCity(P.pos.x, P.pos.z); mapView.x = inC ? c[0] + (P.pos.x - c[0]) * 0.3 : c[0]; mapView.z = inC ? c[1] + (P.pos.z - c[1]) * 0.3 : c[1]; mapView.zoom = CITYMAP.fitZoom() * 1.12; }
+  else { mapView.x = P.pos.x; mapView.z = P.pos.z; if (mapView.zoom < 1.5 || was) mapView.zoom = 2; }
+  if (mapTabs) mapTabs.set(mapCity, !!mapPick);
   renderMap();
 }
 function mapSize() { const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), w = Math.max(64, Math.round(r.width * dpr)), h = Math.max(64, Math.round(r.height * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return { cv, w, h, dpr }; }
-function mapClamp() { mapView.zoom = clamp(mapView.zoom, 1, 10); const half = WORLD / 2 / mapView.zoom; mapView.x = clamp(mapView.x, half, WORLD - half); mapView.z = clamp(mapView.z, half, WORLD - half); }
+function mapClamp() { if (mapCity) return CITYMAP.clamp(mapView); mapView.zoom = clamp(mapView.zoom, 1, 10); const half = WORLD / 2 / mapView.zoom; mapView.x = clamp(mapView.x, half, WORLD - half); mapView.z = clamp(mapView.z, half, WORLD - half); }
 function renderMap() {
   if (modal !== 'map') return;
   mapClamp();
   const { cv, w, h, dpr } = mapSize(), g = cv.getContext('2d'), base = Math.min(w, h) / WORLD, k = base * mapView.zoom; // canvas pixels per block
   const ox = w / 2 - mapView.x * k, oz = h / 2 - mapView.z * k, X = (x) => ox + x * k, Z = (z) => oz + z * k;
+  if (mapCity) {
+    const home = world.homes && world.homes[P.hero], others2 = [...others.values()].filter((o) => o.pos).map((o) => ({ x: o.pos.x, z: o.pos.z, mate: isMate(o), name: o.name }));
+    return CITYMAP.draw({ g, w, h, dpr, k, X, Z, me: { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, home, others: others2, quest: questTarget(), worldImg: mapImg });
+  }
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060810'; g.fillRect(0, 0, w, h);
   g.imageSmoothingEnabled = false; g.drawImage(mapImg, X(0), Z(0), WORLD * k, WORLD * k);
   g.imageSmoothingEnabled = true; g.drawImage(fogCanvas(), X(0), Z(0), WORLD * k, WORLD * k);
