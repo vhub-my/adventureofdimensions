@@ -3464,7 +3464,7 @@ function addNpc(key, name, spot, model) {
 const CHAMP_HOME = { kael: 4, rokh: 2, ignis: 7, nerissa: 3, zia: 6, yuki: 5 };
 const CHAMP_LINES = {
   leo: ['I\'ll keep watch over the village while you\'re gone.', 'Find the Jewel of Dimension — it\'s the only way home!'],
-  luna: ['Did you see? The scroll gave me wings!', 'Be careful out there. And bring back the Jewel!'],
+  luna: ['Did you see? The scroll gave me a halo! One day I will have wings too.', 'Be careful out there. And bring back the Jewel!'],
   kael: ['Highpass has never fallen, and it will not fall today.', 'A good shield wins more fights than a good sword. Wear the best armour you can find.'],
   rokh: ['The dunes teach patience. Keep your distance and let your arrows do the walking.', 'Fire beats Wind, but Water douses Fire. Know what you are aiming at.'],
   ignis: ['Careful — these are live bombs. Mostly.', 'Bring ore to Brenna in the village. An enhanced weapon is worth ten ordinary ones.'],

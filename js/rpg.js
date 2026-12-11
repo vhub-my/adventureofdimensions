@@ -63,7 +63,11 @@ export function fixState(P) {
   for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
   if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };
   for (const s of ['accessory', ...GEAR_SLOTS]) if (P.equip[s] && slotOf(ITEMS[P.equip[s].id]) !== s) P.equip[s] = null; // never a ring on the head
-  if (HEROES[P.hero].startWings && !ownsWings(P)) P.equip.wings = { id: HEROES[P.hero].startWings, enh: 0 }; // Luna: older saves get her wings
+  // Luna's early wings (wings_luna, 2.0) are gone: below level 30 they are taken away; from 30 they become the Glimmer Wings everyone gets
+  { let enh = -1; const drop = (e) => { if (e && e.id === 'wings_luna') { enh = Math.max(enh, e.enh || 0); return true; } return false; };
+    if (drop(P.equip.wings)) P.equip.wings = null;
+    for (const a of [P.bag, P.stash]) if (Array.isArray(a)) for (let i = 0; i < a.length; i++) if (drop(a[i])) a[i] = null;
+    if (enh >= 0 && P.level >= WING_LVL && !ownsWings(P)) P.equip.wings = { id: 'wings_1', enh }; }
   const fit = (a, n) => { a = (a || []).map((e) => (e && ITEMS[e.id] ? e : null)); while (a.length < n) a.push(null); return a.slice(0, n); };
   P.bag = fit(P.bag, bagCap); P.stash = fit(P.stash, STASH_SIZE);
   while (P.farm.length < 8) P.farm.push(null);

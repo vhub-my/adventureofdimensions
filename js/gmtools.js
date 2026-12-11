@@ -70,7 +70,7 @@ export function initGMTools(H) {
     if (list) return list;
     list = [];
     for (const id in D.ITEMS) {
-      const it = D.ITEMS[id]; if (!it || !it.name) continue;
+      const it = D.ITEMS[id]; if (!it || !it.name || id === 'wings_luna') continue; // retired (Luna's early wings)
       const cat = (CATS.find((c) => c[0] !== 'all' && c[2] && c[2](it)) || ['other'])[0];
       const hero = it.hero && D.HEROES[it.hero] ? D.HEROES[it.hero].name : '';
       list.push({ key: id, id, it, cat, name: it.name, hay: `${it.name} ${id} ${hero} ${TYPE_NAME[it.type] || ''} ${it.desc || ''}`.toLowerCase(), order: [it.type, it.hero || '', it.tier || 0, it.lvl || 0] });

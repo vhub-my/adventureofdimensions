@@ -676,7 +676,7 @@ const HERO = {
     h.add(spk); fxOrbit(p, spk, 'y', 2.4);
     return g;
   },
-  luna(a, aT, hs) { // angel girl: glowing halo, white dress, long golden hair (her wings are gear: wings_luna)
+  luna(a, aT, hs) { // angel girl: glowing halo, white dress, long golden hair (wings come at level 30, like every hero)
     const HAIR = 0xf2d060, HL = 0xfae6a0, WH = 0xfaf8f2, SKY = 0x7ac0f0;
     const g = heroBody({ skin: 0xf6d2b4, shirt: WH, pants: 0xf6d2b4, hips: WH, hair: HAIR, eye: 0x3a7ac8, lash: true, blush: true, brow: -0.12, boot: WH, cuff: GOLD, sleeveLen: 0.3, shoulder: 0xffffff, browC: 0xc8a040 });
     const p = g.userData.parts, t = p.torso, h = p.head;
@@ -704,7 +704,7 @@ const HERO = {
     for (let i = 0; i < 8; i++) { const an = i / 8 * PI * 2; p.halo.add(rot(rb(0.16, 0.045, 0.05, hc, C(an) * R, 0, S(an) * R, 0.015, 1, 1, 1), 0, PI / 2 - an, 0)); }
     for (let i = 0; i < 4; i++) { const an = (i + 0.5) / 4 * PI * 2; p.halo.add(rot(B(0.035, 0.035, 0.035, 0xffffff, C(an) * (R + 0.05), 0.02, S(an) * (R + 0.05), 1), 0.6, 0.6, 0)); }
     p.halo.rotation.x = -0.22; p.halo.userData.y0 = 0.67; h.add(p.halo);
-    // her wings are gear now (wings_luna, a glowing wing aura: js/wings.js), drawn by wearGear()
+    // wings are gear (a glowing wing aura: js/wings.js), drawn by wearGear() from level 30
     circlet(p, aT, 0.39);
     p.stride = 0.6;
     return g;
@@ -1154,7 +1154,7 @@ export function heroModel(key, look) {
     for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; o.add(rot(B(0.07, 0.24, 0.04, i % 2 ? 0xff7cf0 : 0x5ff0ff, S(a) * 0.46, C(a) * 0.46, 0, 1), 0, 0, -a)); }
     p.torso.add(o, B(0.09, 0.09, 0.03, 0xff7cf0, 0, 0.46, 0.22, 1)); fxOrbit(p, o, 'z', 0.7);
   }
-  const gl = lk.gear === undefined ? (k === 'luna' ? { w: 'luna', wt: 1 } : null) : lk.gear; // Luna is born with wings
+  const gl = lk.gear === undefined ? null : lk.gear;
   wearGear(g, p, k, gl, elem);
   g.userData.hero = k; g.userData.look = { wTier: wT, wEnh, aTier: aT, elem: elem || 'none', harmony: !!lk.harmony, style: st, gear: gl };
   return bake(g);
