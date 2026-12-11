@@ -73,6 +73,12 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
   bounties; track one quest on the HUD.
 - Party-only activities: Storm Rifts (waves, then a Rift Horror, rewards for everyone), Twin Seal
   vaults (two heroes on two rune plates), element combos and reviving friends.
+- Things to do between fights: **fishing** (Angler Gilly by the south bridge of Valley City gives you a rod; 31 fish
+  across every dimension, by day or night, through the Frost ice and even in lava, a tap-timing reel game, rods and
+  bait, a Fish Book and a Catch of the Day), **cooking** (ten meals from fish and farm crops at Baker Suli's pot or in
+  your own cottage, each healing and giving a buff), the **Adventurer's Journal** (48 stickers with rewards for
+  exploring, fighting, farming, fishing, cooking and playing with friends; Menu or L), and Little Pip's daily
+  **Star Hunt** (five lucky stars hidden around the city each day, the same for friends).
 - Coins, merchants in every dimension, a bag and a shared storage chest, farm plots, bounty
   boards, mounts, waystones for fast travel, free rest in your own home and paid inns in every town.
 - Sunlight with real-time shadows, soft ambient occlusion, dark caves lit by lanterns and lava;
@@ -104,8 +110,10 @@ state in `rooms/`.
 - `js/models.js`, `js/scenes.js` – character and creature models, portraits, cutscene set
 - `js/fx.js` – particles and skill effects
 - `js/music.js` – soundtrack (Web Audio synthesis, no audio files)
+- `js/activities.js` – fishing, cooking, the Adventurer's Journal and the Star Hunt (content, rules, the reel game and the Journal panel)
 - `js/ui.js` – bag, skills, shop, smith, storage, quest, Monster Book, Companion and guide panels
 - `js/icons.js` – icons for skills, weapons, controls, elements, companions and monsters
 - `js/net.js`, `api.php` – co-op networking
 - `js/vendor/` – three.js (MIT)
 - `docs/DESIGN.md` – design notes and module contracts
+- `docs/REVIEW.md` – developer review: gaps, bugs, phone UX and ranked ideas

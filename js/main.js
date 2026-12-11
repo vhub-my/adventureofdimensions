@@ -14,6 +14,7 @@ import { initUI } from './ui.js';
 import { Sky } from './sky.js';
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
+import { Activities } from './activities.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -130,7 +131,7 @@ function setMusic(id, opts) { if (!AC || musicWant === id) return; musicWant = i
 
 // ------------------------------------------------------------ game state
 let mode = 'boot'; // boot | title | cut | select | play
-let modal = null;  // null | 'dialog' | 'menu' | 'map' | 'ui'
+let modal = null;  // null | 'dialog' | 'menu' | 'map' | 'ui' | 'fish' (activities.js)
 let time = 0, curZone = 0;
 const quest = D.buildQuest();
 const net = new Net(), account = new Account(), voice = new Voice(net);
@@ -2261,6 +2262,7 @@ function interactables() {
   for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v && v.chest) add(v.chest.x + 0.5, v.chest.y, v.chest.z + 0.5, 2.8, P.vaults[z] ? 'Vault chest (empty)' : 'Open the vault chest', 'OPEN', () => openVaultChest(z)); }
   for (const e in world.temples || {}) { const t = world.temples[e]; add(t.x, t.y, t.z, 4, 'Touch the altar of the ' + TEMPLE_NAME[e], 'TRIAL', () => touchTemple(t, e)); }
   royalInteract(add);
+  ACT.interact(add);
   const hm = world.homes && world.homes[P.hero]; if (hm && hm.bed) add(hm.bed[0], hm.bed[1], hm.bed[2], 2.6, 'Sleep in your own bed (free)', 'SLEEP', restHome);
   for (const s of world.restSpots || []) {
     const tz = s.inn !== undefined ? s.inn : townAt(s.x, s.z);
@@ -2320,6 +2322,7 @@ function talk(n) {
   for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 2) { say(n.name, q.done, () => { stinger('quest'); sfx.coin(); announce(R.claimSide(P, q, ST), 'Quest complete: ' + q.name); }); return; }
   for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 0 && sideAvailable(q)) { say(n.name, q.lines, () => { R.acceptSide(P, q); toast('New quest: ' + q.name, '#ffd75e'); toast(q.text); sfx.coin(); UI.badges(); saveGame(); }); return; }
   if (royalTalk(n)) return;
+  if (ACT.talk(n)) return;
   const k = n.key;
   if (k === 'elder') {
     say(n.name, !s ? ['The world is whole again. We will sing of you for a thousand years.']
@@ -2611,6 +2614,7 @@ function openPause() {
     { label: 'Skills and elements', desc: P.sp ? `You have ${P.sp} skill points to spend!` : 'Rank up skills and talents with SP', btn: 'Skills', fn: () => openUI('skills') },
     { label: 'Quests', desc: 'Story, side quests and bounties', btn: 'Quests', fn: () => openUI('quests') },
     { label: 'Companion', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one at the Companion Grove after King Gloop falls', btn: 'Open', fn: () => openUI('pet') },
+    ...ACT.menuItems(),
     { label: 'Monster Book', desc: 'Every monster you have met: health, attacks and weaknesses', btn: 'Open', fn: () => openUI('book') },
     { label: 'Guide', desc: 'How to play: controls, levels, elements, gear, travel', btn: 'Guide', fn: () => openUI('guide') },
     { label: 'Save game', desc: 'Your progress also saves automatically every few seconds.', btn: 'Save', fn: () => { saveGame(); toast('Game saved'); closeModal(); } },
@@ -2675,7 +2679,7 @@ function updateHud() {
   const eb = $('elemBtn'); if (eb) { setCls(eb, 'hidden', P.elems.length < 2); if (hudCache.eb !== P.elem) { hudCache.eb = P.elem; eb.dataset.elem = P.elem; eb.textContent = ELEMENTS[P.elem].icon; eb.title = `${ELEMENTS[P.elem].name} — switch element (Tab)`; } }
   const tm = $('tMount'); if (tm) setCls(tm, 'hidden', !P.mount || !isTouch);
   setText('tPot', 'HEAL\n' + pc);
-  if (!isTouch) setText('deskInfo', `${hasFx('fly') ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide`);
+  if (!isTouch) setText('deskInfo', `${hasFx('fly') ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide · L journal`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss);
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
@@ -2876,6 +2880,12 @@ const G = {
   onOpen() { modal = 'ui'; exitLock(); }, onClose() { if (modal === 'ui') modal = null; P.safeT = Math.max(P.safeT, 0.5); },
 };
 const UI = initUI(G);
+// fishing, cooking, the Journal and the Star Hunt (js/activities.js)
+const ACT = new Activities({
+  P, world, scene, fx, UI, isTouch, toast, say, openMenu, closeModal, openUI, nameSprite, addNpc, npcs, floatText, gainXp, dismount,
+  sfx: G.sfx, stinger, grant: giveReward, changed: G.changed, zone: () => curZone, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
+  setModal(v) { modal = v; if (v) exitLock(); }, partyNear, progress: shardCount, trainingDone: () => trainingDone(),
+});
 // ------------------------------------------------------------ realm: players, party, chat, voice
 const muted = new Set((() => { try { return JSON.parse(store.get('aod_muted') || '[]').map(String); } catch (e) { return []; } })());
 const partyOthers = () => (net.party && net.party.members ? net.party.members.map(String).filter((p) => p !== String(net.id)) : []);
@@ -3149,7 +3159,7 @@ function frame(now) {
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
-  fogReveal(dt); updatePet(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
+  fogReveal(dt); ACT.update(dt); updatePet(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) {
@@ -3629,7 +3639,7 @@ function royalInteract(add) {
 
 // network runs on a timer so the party stays alive even while the tab is in the background
 setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 200);
-buildNpcs();
+buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
 window.AOD = { sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
-  stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; } };
+  stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };

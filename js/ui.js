@@ -72,6 +72,8 @@ const SPR = {
   core: ['................', '.....oooooo.....', '...ooaaxaaaoo...', '..oaaxxyxaaaco..', '..oaxyyyxaaaco..', '.oaaaxyxaaxacco.', '.oaaaaxaaxyxaco.', '.oaxaaaaaaxaaco.', '.oxyxaaaxaaaaco.', '.oaxaaaxyxaacco.', '..oaaaaaxaaccco.', '..oaccaaaacccoo.', '...ooccccccoo...', '.....oooooo.....', '................', '................'],
   unknown: ['................', '................', '..oooooooooooo..', '..oaaaaaaaaaao..', '..oaaaawwaaaao..', '..oaaawaawaaao..', '..oaaaaaawaaao..', '..oaaaaawaaaao..', '..oaaaawaaaaao..', '..oaaaaaaaaaao..', '..oaaaawaaaaao..', '..oaaaaaaaaaao..', '..oooooooooooo..', '................', '................', '................'],
 };
+// extra 16 x 16 sprites from other modules (drawn the same way; add them before their icons are first drawn)
+function addSprites(o) { for (const k in o) if (!SPR[k]) SPR[k] = o[k]; }
 const PAL = { o: '#10131f', w: '#ffffff', h: '#9a6a36', H: '#6a4420', g: '#f2c230', G: '#b8860b', s: '#959bab', S: '#666c7e', k: '#2a2d3a', r: '#e24a4a', e: '#58b848', E: '#357a2c' };
 // item id -> [sprite, main colour, second colour, palette overrides]
 const ICON = {
@@ -1103,7 +1105,11 @@ export function initUI(G) {
   G.wardrobe = () => open('style');
 
   const PANELS = { social: pSocial, account: pAccount, bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm, style: pStyle };
+  // panels added by other modules (js/activities.js): render(body, opts), title(opts) -> [title, subtitle]
+  const EXTRA_TITLE = {};
+  function addPanel(name, renderFn, titleFn) { PANELS[name] = renderFn; if (titleFn) EXTRA_TITLE[name] = titleFn; }
   function titleOf() {
+    if (EXTRA_TITLE[cur]) return EXTRA_TITLE[cur](opts);
     const zone = opts.zone != null ? opts.zone : (G.zone ? G.zone() : 0), place = (D.ZONE_INFO[zone] || {}).place || '';
     switch (cur) {
       case 'shop': return [D.NPC_NAMES[opts.npc] || 'Merchant', place];
@@ -1144,7 +1150,7 @@ export function initUI(G) {
     if (cur !== 'social' && cur !== 'account' && cur !== 'style') res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp);
     const x = btn('✕', 'plain pn-x', () => { G.sfx('ui'); close(); }); x.setAttribute('aria-label', 'Close');
     add(hd, res, x); add(win, hd, body); root.append(win);
-    try { PANELS[cur](body); } catch (err) { console.error('UI panel "' + cur + '" failed', err); body.append(el('div', 'note bad', 'Something went wrong showing this screen.')); }
+    try { PANELS[cur](body, opts); } catch (err) { console.error('UI panel "' + cur + '" failed', err); body.append(el('div', 'note bad', 'Something went wrong showing this screen.')); }
     root.querySelectorAll('[data-sc]').forEach((n) => { if (keep[n.dataset.sc]) n.scrollTop = keep[n.dataset.sc]; });
     fresh = false;
   }
@@ -1722,7 +1728,7 @@ export function initUI(G) {
   if ($('mapZoomIn')) $('mapZoomIn').title = 'Zoom in'; if ($('mapZoomOut')) $('mapZoomOut').title = 'Zoom out'; if ($('mapCenter')) $('mapCenter').title = 'Center on me';
 
   const UI = {
-    open, close, tip, showSelect, icon, badges,
+    open, close, tip, showSelect, icon, badges, addPanel, addSprites,
     authShow, chatAdd, chatOpen, chatClose, chatIsOpen: () => C.open, invite, partyChanged, voiceChanged: updMic,
     isOpen: () => !!cur,
     refresh() { if (cur) render(); },
