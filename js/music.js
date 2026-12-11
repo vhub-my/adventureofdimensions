@@ -12,12 +12,14 @@
 //                             setNight(true) (or play(id, {night:true})) is a variation applied to the
 //                             zone track that is playing: ~10 % slower, drums / busy layers muted, a
 //                             soft low-pass over the whole mix and the odd cricket. Use whichever suits.
-//   Music.setIntensity(0..1)  phases for tracks that have them (boss0, boss8, boss9, miniboss, rift):
+//   Music.setIntensity(0..1)  phases for tracks that have them (boss0, boss8, boss9, miniboss, rift, titan):
 //                             <.34 phase 0, <.67 phase 1, else phase 2; the switch lands on the next bar.
 //                             null (default) = the track walks through its phases by itself.
 //   tracks 'castle' (castle interior) and 'grove' (Companion Grove) are ordinary looping tracks: play(id).
 //   places: 'city' (Valley City streets by day), 'citynight' (the city by lantern light), 'home' (the hero's house),
 //   'town' (a small village in the wilds), 'inn' (tavern) — ordinary looping tracks too.
+//   areas: 'abyss' (Sunken Abyss), 'skyisles' (Sky Isles), 'magma' (Magma Heart); 'titan' = their guardians' boss
+//   theme, with intensity phases like the boss tracks.
 //   stingers 'coin' 'item' 'rare' (pickups: no ducking, may retrigger fast), 'hatch' (egg / adoption), 'petlvl', 'royal'.
 //   Like every stinger they are silent while setEnabled(false) — they ride the music bus and volume.
 //   Music.has(id)             true when id is a looping track this build knows (for callers that fall back)
@@ -228,6 +230,16 @@ const FX = {
     g.gain.setValueAtTime(0, t); [0.0, 0.26, 0.5, 0.78, 1.02].forEach((d, i) => { g.gain.linearRampToValueAtTime(v * (i % 2 ? 0.7 : 1), t + d + 0.07); g.gain.linearRampToValueAtTime(v * 0.12, t + d + 0.2); });
     g.gain.linearRampToValueAtTime(0, t + 1.4); s.connect(fl); fl.connect(g); g.connect(o); fin(s, [s, fl, g]);
   },
+  // distant whale song: two soft partials gliding up and settling (n = midi note of the call)
+  whale: (t, o, n, v) => {
+    const f = mtof(n || 55), d = 2.6, end = t + d + 1.2, g = G(0), bg = G(0.25), lp = F('lowpass', 1100, 0.7);
+    const a = O('sine', f, t, end), b = O('triangle', f * 2, t, end, 5);
+    [[a, 1], [b, 2]].forEach(([x, k]) => { x.frequency.setValueAtTime(f * k, t); x.frequency.linearRampToValueAtTime(f * k * 1.33, t + 0.9); x.frequency.linearRampToValueAtTime(f * k * 1.12, t + d); });
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((v || 1) * 0.08, t + 0.5); g.gain.setTargetAtTime(0, t + d - 0.5, 0.25);
+    a.connect(lp); b.connect(bg); bg.connect(lp); lp.connect(g); g.connect(o); fin(a, [a, b, bg, lp, g]);
+  },
+  bubble: (t, o, v) => { for (let i = 0; i < 4; i++) tone(t + i * 0.08 + rnd() * 0.05, 450 + rnd() * 450, 1300 + rnd() * 900, 0.05, (v || 1) * 0.05, 0.03, o); },
+  chimes: (t, o, n, v) => { const pc = [0, 2, 4, 7, 9, 12, 14, 16]; for (let i = 0; i < 5; i++) fm(t + i * 0.12 + rnd() * 0.07, mtof((n || 84) + pc[Math.floor(rnd() * pc.length)]), (v || 1) * 0.055, o, 3.5, 0.5, 0.9); }, // wind chimes (major pentatonic above n)
 };
 
 // ------------------------------------------------------------------ pattern compiler
@@ -636,6 +648,48 @@ T.rift = { key: 64, sc: 'dor', bpm: 160, s: [
   { ph: 2, bars: 8, ch: '1 | 4 1 | 3 4 | 1 7 | 1 | 4 1 | 7 | 1', p: [m('brass', TH), m('fiddle', TH, { o: 1, v: 0.55 }), m('horn', TH, { o: -1, v: 0.4 }), RFG, a('bell', '0 2 4 2 3 2 4 2', { r: 76, v: 0.28 }), c('choir', { v: 0.45, r: 64 }), dr(Object.assign({ c: head(128, 'x'), tk: 'x.......', ti: tail(128, 'x.x.xxxx') }, RFD), { v: 0.9 })] },
 ] };
 
+// ---- abyss: the Sunken Abyss — slow, muffled D dorian; low drone, distant celesta, harp bubbles, whale song
+const AB_A = "5 - - - - - - - | 4 - 3 - - - - - | 1 - - - 2 - 3 - | 2 - - - - - . . | 5 - - - 7 - - - | 6 - 5 - - - - - | 4 - 3 - 2 - 1 - | 1 - - - - - . .";
+const AB_B = "1' - - - 7 - 6 - | 5 - - - - - . . | 6 - - - 5 - 4 - | 2 - - - - - . . | 1' - - - 2' - 1' - | 7 - 6 - 5 - - - | 4 - 5 - 6 - 5 - | 5 - - - - - . .";
+const AB_CA = '1 | 4 | 1 | 7 | 1 | 4 | 7 | 1', AB_CB = '1 | 3 | 4 | 7 | 1 | 3 | 4 7 | 1';
+const AB_DRONE = a('bass', '0 - - - - - - - - - - - - - - -', { r: 38, v: 0.5 });
+T.abyss = { key: 62, sc: 'dor', bpm: 66, s: [
+  { bars: 8, ch: AB_CA, p: [m('glass', AB_A, { o: 1, v: 0.75 }), a('harp', '0 . . 2 . . 3 .', { r: 50, v: 0.3 }), AB_DRONE, c('warm', { v: 0.5, r: 45 }), c('pad', { v: 0.22, r: 57, alt: 2 }), fx([[12, 'bubble', 0.8], [40, 'whale', 57, 0.9], [92, 'bubble', 0.7]])] },
+  { bars: 8, ch: AB_CB, p: [m('flute', AB_B, { v: 0.5 }), m('glass', AB_B, { o: 1, v: 0.35, alt: 2 }), a('harp', '0 . . 2 . . 3 .', { r: 50, v: 0.3 }), AB_DRONE, c('warm', { v: 0.5, r: 45 }), fx([[28, 'bubble', 0.7], [72, 'whale', 53, 0.8], [116, 'bubble', 0.6]])] },
+] };
+// ---- skyisles: floating islands above the peaks — airy E lydian; pan-pipe flute, rippling harp, light strings, wind chimes
+const SK_A = "5 - - 6 1' - 2' - | 3' - - - 2' - 1' - | 7 - - 1' 2' - 5 - | 4 - - - - - . . | 3' - - 2' 1' - 6 - | 4 - - 5 6 - 4 - | 6 - 5 - 2 - 3 - | 1 - - - - - . .";
+const SK_B = "1' - - - - - 7 - | 6 - - - 5 - - - | 4 - - - 5 - 6 - | 5 - - - - - . . | 3' - - - 2' - - - | 1' - - - 6 - - - | 2' - - - 1' - 7 - | 1' - - - - - . .";
+const SK_CA = '1 | 3 | 5 | 2 | 6 | 2 | 6 5 | 1', SK_CB = '1 | 6 | 2 | 1 | 3 | 6 | 2 | 1';
+const SK_HARP = a('harp', '0 1 2 3 4 3 2 1', { d: 1, r: 59, v: 0.32 }), SK_BASS = a('bass', '0 - - - 2 - - -', { r: 40, v: 0.55 });
+T.skyisles = { key: 64, sc: 'lyd', bpm: 100, s: [
+  { bars: 8, ch: SK_CA, p: [m('flute', SK_A), SK_HARP, SK_BASS, c('pad', { v: 0.35, r: 59 }), fx([[0, 'whoosh', 3, 0.35], [56, 'chimes', 88, 0.8]])] },
+  { bars: 8, ch: SK_CA, p: [m('flute', SK_A), m('glass', SK_A, { o: 1, v: 0.3 }), m('fiddle', SK_A, { o: -1, v: 0.3, alt: 2 }), SK_HARP, SK_BASS, c('pad', { v: 0.4, r: 59 }), dr({ sh: '..o...o...o...o.' }, { v: 0.4 }), fx([[24, 'chimes', 88, 0.7], [96, 'chimes', 88, 0.6]])] },
+  { bars: 8, ch: SK_CB, p: [m('whistle', SK_B), m('fiddle', SK_B, { o: -1, v: 0.4 }), a('harp', '0 2 4 2 3 2 4 2', { d: 1, r: 59, v: 0.3 }), SK_BASS, c('pad', { v: 0.45, r: 59 }), dr({ sh: '..o...o...o...o.' }, { v: 0.4 }), fx([[0, 'whoosh', 3, 0.3], [64, 'chimes', 88, 0.8]])] },
+] };
+// ---- magma: the Magma Heart — driving D minor; low brass, taiko, anvil, a hot sixteenth ostinato
+const MG_A = "1 - - - 5 - - - | 4 - 3 - 4 - 5 - | 6 - - - 1' - - - | 4 - 3 - 2 - - - | 1 - - - 5 - - - | 6 - 7 - 1' - - - | 7 - 6 - 5 - 4 - | 5 - - - - - - -";
+const MG_B = "5 - - 6 7 - 1' - | 2' - - - 1' - 7 - | 1' - - 7 6 - 5 - | 4 - - - 5 - - - | 5 - - 6 7 - 1' - | 2' - - - 3' - 2' - | 1' - 7 - 6 - 7 - | 5 - - - - - - -";
+const MG_CA = '1 | 4 | 6 | 7 | 1 | 6 | 7 | 5M', MG_CB = '1 | 7 | 6 | 4 5M | 1 | 7 | 6 7 | 5M';
+const MG_OST = a('sbass', '0 . 0 2 0 . 3 2 0 . 0 2 1 . 3 2', { d: 1, r: 38, v: 0.6, g: 0.8 });
+const MG_D1 = { tk: 'X.....x...x.....', T: '........o...o.o.' }, MG_D2 = { tk: 'X.....x...x...x.', T: '....x.......x.xx', a: '......x.......x.', h: 'x.x.x.x.x.x.x.x.' };
+T.magma = { key: 62, sc: 'min', bpm: 120, s: [
+  { bars: 8, ch: MG_CA, p: [m('horn', MG_A, { o: -1 }), m('cello', MG_A, { o: -1, v: 0.45 }), MG_OST, c('warm', { v: 0.4, r: 50 }), dr(MG_D1, { v: 0.85 }), fx([[0, 'rock', 0.6]])] },
+  { bars: 8, ch: MG_CA, p: [m('brass', MG_A), m('horn', MG_A, { o: -1, v: 0.55 }), MG_OST, a('marimba', '0 2 3 2', { d: 1, r: 62, v: 0.25 }), c('warm', { v: 0.4, r: 50 }), dr(MG_D2, { v: 0.85 })] },
+  { bars: 8, ch: MG_CB, p: [m('brass', MG_B), m('fiddle', MG_B, { o: -1, v: 0.4 }), MG_OST, c('trem', { v: 0.2, r: 57 }), dr(MG_D2, { v: 0.85 }), fx([[64, 'rock', 0.7]])] },
+  { bars: 8, ch: MG_CB, p: [m('brass', MG_B), m('lead', MG_B, { v: 0.4, alt: 2 }), m('horn', MG_B, { o: -1, v: 0.5 }), MG_OST, c('choir', { v: 0.3, r: 57 }), dr(Object.assign({ ti: tail(128, 'x.x.xxxx') }, MG_D2), { v: 0.9 })] },
+] };
+// ---- titan: the three great guardians of the Abyss, the Sky Isles and the Magma Heart — epic C minor, three phases
+const TT_0 = "1 - - - 5, - - - | 1 - - - 6, - - - | 1 - - - 5, - - - | 2 - - - #7, - - -";
+const TT_A = "1 - - 5, 1 - 2 - | 3 - - 2 1 - 7, - | 1 - - 5, 1 - 2 - | 3 - 4 - 5 - - - | 6 - - 5 4 - 3 - | 4 - - 3 2 - 1 - | 7, - 1 - 2 - 3 - | 5 - - - #7, - - -";
+const TT_B = "5 - - 6 5 - 3 - | 4 - - 5 6 - - - | 5 - - 6 5 - 3 - | 2 - - 3 #7, - - - | 1' - - 7 6 - 5 - | 4 - 5 - 6 - - - | 7 - 6 - 5 - 4 - | 5 - - - #7, - - -";
+const TT_CA = '1 | 6 7 | 1 | 4 1 | 6 | 4 | 7 | 5M', TT_CB = '1 | 4 | 1 | 5M | 6 | 4 | 7 | 5M';
+const TT_OST = a('sbass', '0 0 2 0 0 0 3 0 0 0 2 0 1 0 2 0', { d: 1, r: 36, v: 0.6, g: 0.75 });
+T.titan = { key: 60, sc: 'min', bpm: 138, s: [
+  { ph: 0, bars: 4, ch: '1 | 6 | 1 | 5M', p: [m('horn', TT_0, { o: -1 }), m('brass', TT_0, { o: -1, v: 0.5 }), TT_OST, c('trem', { v: 0.25, r: 55 }), dr({ tk: 'X.......x.......', ti: '..........o.o.oo' }, { v: 0.85 })] },
+  { ph: 1, bars: 8, ch: TT_CA, p: [m('brass', TT_A), m('fiddle', TT_A, { o: 1, v: 0.4 }), m('horn', TT_A, { o: -1, v: 0.45 }), TT_OST, c('choir', { v: 0.35, r: 55 }), dr({ tk: 'X.......x.....x.', k: 'x.....x...x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: head(128, 'x') }, { v: 0.85 })] },
+  { ph: 2, bars: 8, ch: TT_CB, p: [m('brass', TT_B), m('lead', TT_B, { o: 1, v: 0.35 }), m('horn', TT_B, { o: -1, v: 0.5 }), TT_OST, c('choir', { v: 0.5, r: 55 }), dr({ tk: 'X.....x...x...x.', k: 'x...x...x...x.o.', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: head(128, 'x'), ti: tail(128, 'x.x.xxxxxxxx') }, { v: 0.9 })] },
+] };
 // ------------------------------------------------------------------ cutscenes (one section per slide)
 const HD = { k: 'x.......x.......', s: 'x.oox.oox.ooxxoo', ti: 'x.....x.x.......' };
 // soft looping vamp on the main theme, played after the last slide until the game moves on
@@ -707,7 +761,7 @@ const CS = {
   ] },
 };
 // per-track loudness trim (measured offline so every track sits at a similar level)
-const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11, castle: 1.08, grove: 1.04, city: 0.95, citynight: 0.91, home: 0.86, town: 1.4, inn: 1.26 };
+const TRIM = { title: 0.86, zone0: 1.03, zone1: 1.03, zone2: 1.28, zone3: 1.01, zone4: 0.99, zone5: 1.27, zone6: 1.02, zone7: 0.94, zone8: 1.24, night: 1.2, boss1: 1.13, boss2: 1.12, boss3: 1.08, boss4: 1.11, boss5: 1.06, boss6: 1.03, boss7: 1.14, boss8: 1.07, trial: 1.17, victory: 1.11, rest: 1.19, ending: 0.95, intro_solo: 1.15, intro_party: 0.98, ending_solo: 1.08, ending_party: 0.9, zone9: 1.35, boss0: 1.04, boss9: 1.03, miniboss: 1.1, rift: 1.11, castle: 1.08, grove: 1.04, city: 0.95, citynight: 0.91, home: 0.86, town: 1.4, inn: 1.26, abyss: 1.59, skyisles: 0.91, magma: 0.83, titan: 0.99 };
 
 // ------------------------------------------------------------------ engine
 function mkBus(g) {

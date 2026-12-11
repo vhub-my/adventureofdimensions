@@ -701,6 +701,37 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
 .danger .row button { flex: none; min-height: 42px; }
 .danger .msg { font-size: 13px; font-weight: 700; color: var(--bad); min-height: 1em; } .danger .msg:empty { display: none; }
 .tgl { min-width: 74px; }
+
+/* ================================================================== survival: potion timers, air, heat, quick potions, Down (js/ui.js) */
+#survival { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-height: 22px; flex-wrap: wrap; }
+#effects { display: flex; gap: 4px; } #effects:empty { display: none; }
+.fx { position: relative; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(var(--fc, #9fe0ff) calc(var(--p, 1) * 360deg), rgba(255,255,255,.12) 0); padding: 2px; flex: none; }
+.fx > span { display: flex; width: 100%; height: 100%; border-radius: 50%; background: #10142a; align-items: center; justify-content: center; }
+.fx canvas { width: 16px; height: 16px; image-rendering: pixelated; }
+.fx b { position: absolute; right: -5px; bottom: -4px; font-size: 9px; line-height: 11px; padding: 0 3px; border-radius: 5px; background: rgba(8,10,20,.9); color: #fff; font-weight: 900; }
+.fx.low { animation: blink .5s steps(2, start) infinite; --fc: #ff9080; }
+@keyframes blink { 50% { opacity: .35; } }
+#airMeter { display: flex; gap: 2px; align-items: center; }
+#airMeter i { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 18%, #9fe0ff 22%, #3c9ad8 75%); border: 1px solid #0a2a4a; transition: transform .2s, opacity .2s; }
+#airMeter i.gone { transform: scale(.4); opacity: .22; background: #9fe0ff; }
+#airMeter.low i:not(.gone) { background: radial-gradient(circle at 35% 30%, #fff 0 18%, #ffb0a0 22%, #e2504a 75%); animation: blink .45s steps(2, start) infinite; }
+#heatMeter { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 70px; max-width: 150px; }
+#heatMeter .ti { width: 18px; height: 18px; flex: none; } #heatMeter .ti svg { width: 100%; height: 100%; display: block; }
+#heatMeter .tb2 { flex: 1; height: 9px; border-radius: 5px; background: rgba(0,0,0,.55); border: 2px solid var(--line); overflow: hidden; }
+#heatMeter .tb2 i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd75e, #ff9a3c); transition: width .15s; }
+#heatMeter.warm .tb2 i { background: linear-gradient(90deg, #ff9a3c, #ff6a2c); }
+#heatMeter.hot .tb2 i { background: linear-gradient(90deg, #ff6a2c, #e2302a); } #heatMeter.hot { animation: blink .5s steps(2, start) infinite; }
+body.ui-open #survival, body.ui-open #potBelt { visibility: hidden; }
+#potBelt { display: flex; gap: 6px; align-items: flex-end; pointer-events: auto; }
+#potBelt button { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; border-width: 2px; background: radial-gradient(circle at 50% 35%, #36417a, #131830 75%); display: flex; align-items: center; justify-content: center; }
+#potBelt button canvas { width: 28px; height: 28px; image-rendering: pixelated; pointer-events: none; }
+#potBelt button b { position: absolute; right: -3px; bottom: -3px; font-size: 10px; line-height: 13px; padding: 0 4px; border-radius: 7px; background: rgba(8,10,20,.9); border: 1px solid #5a648f; font-weight: 900; }
+#potBelt button.on { box-shadow: 0 0 0 2px #7fe37f, 0 0 10px #7fe37f; }
+body.touch #potBelt { position: absolute; left: calc(198px + var(--sl)); bottom: calc(84px + var(--sb)); gap: 6px; }
+body.touch #potBelt button { width: 38px; height: 38px; } body.touch #potBelt button canvas { width: 24px; height: 24px; }
+#tDown { --x: 200; --y: 62; --s: 50; border-color: #9fe0ff; background: rgba(20,60,110,.6); }
+#tDown.ico::before { inset: 14%; }
+body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp: 2; }
 </style>
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev" } }</script>
@@ -718,6 +749,7 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
       <div id="statRow"><span id="coins">0</span><span id="spText"></span><span id="pots">0</span><span id="clock"></span></div>
       <div id="buffs"></div>
       <div id="debuffs"></div>
+      <div id="survival" class="hidden"><div id="effects"></div><div id="airMeter" class="hidden" role="img"></div><div id="heatMeter" class="hidden" role="img"><span class="ti"></span><span class="tb2"><i></i></span></div></div>
       <div id="shards"></div>
       <div id="petChip" class="hidden" role="button" aria-label="Companion"></div>
     </div>
@@ -746,6 +778,7 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
       <div id="sk3" class="sk tc ult locked" role="button"><span class="ic"></span><span class="key">4</span><span class="nm"></span><span class="cd"></span></div>
     </div>
     <div id="hotbar"></div>
+    <div id="potBelt" class="hidden"></div>
   </div>
   <div id="deskInfo"></div>
   <div id="floats"></div>
@@ -767,6 +800,7 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
   <div id="tPot" class="tb tc" role="button">HEAL</div>
   <div id="tMount" class="tb tc hidden" role="button">RIDE</div>
   <div id="tUse" class="tb tc hidden" role="button">TALK</div>
+  <div id="tDown" class="tb tc hidden" role="button" aria-label="Go down">DOWN</div>
 </div>
 
 <div id="toasts"></div>

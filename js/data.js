@@ -213,6 +213,9 @@ acc('acc_lens', "Scholar's Lens", 1, 140, { xp: 12 }, 'You learn faster from eve
 acc('acc_coin', "Merchant's Coin", 1, 140, { coin: 20 }, 'Monsters seem to carry more coins.');
 acc('acc_locket', 'Mending Locket', 2, 360, { regen: 4, hp: 80 }, 'Slowly knits wounds closed.', 20);
 acc('acc_earth', 'Stone Sigil', 2, 300, { elemDmg: { earth: 0.15 }, res: { wind: 0.15 } }, 'Earth strikes harder; wind hurts less.', 8);
+acc('acc_pearl', 'Pearl of the Deep', 3, 1800, { hp: 120, res: { water: 0.15 } }, 'Hold your breath twice as long underwater. Dropped by Mawdeep.', 30);
+acc('acc_feather', 'Stormcrown Feather', 3, 2400, { speed: 8, res: { wind: 0.15 } }, 'Flying potions last half as long again. Dropped by Stormcrown.', 40);
+acc('acc_ember', 'Heart of Embers', 3, 6000, { atk: 40, res: { fire: 0.2 } }, 'Volcano heat builds up half as fast. Dropped by Pyrrhus.', 75);
 acc('acc_fire', 'Ember Ring', 2, 300, { elemDmg: { fire: 0.15 }, res: { water: 0.15 } }, 'Fire strikes harder; water hurts less.', 8);
 acc('acc_water', 'Tide Pearl', 2, 300, { elemDmg: { water: 0.15 }, res: { earth: 0.15 } }, 'Water strikes harder; earth hurts less.', 8);
 acc('acc_wind', 'Gale Feather', 2, 300, { elemDmg: { wind: 0.15 }, res: { fire: 0.15 } }, 'Wind strikes harder; fire hurts less.', 8);
@@ -238,6 +241,10 @@ item('elixir_guard', { type: 'consumable', name: 'Elixir of Stone', price: 60, r
 item('scroll_home', { type: 'consumable', name: 'Waystone Scroll', price: 40, rarity: 1, use: { home: true }, desc: 'Whisks you to the last waystone you rested at.' });
 item('carrot', { type: 'consumable', name: 'Carrot', price: 6, use: { heal: 0.15 }, desc: 'Crunchy. Restores 15% health.' });
 item('pumpkin', { type: 'consumable', name: 'Pumpkin Pie', price: 18, use: { heal: 0.3, buff: { regen: 0.02, dur: 30 } }, desc: 'Restores 30% health and mends you for a while.' });
+// survival potions for the special areas: timed effects (main.js: effects)
+item('potion_breath', { type: 'consumable', name: 'Bubble Brew', price: 45, rarity: 1, use: { effect: 'breath', dur: 120 }, desc: 'Breathe underwater for 2 minutes. Sold at Port Coral.' });
+item('potion_fly', { type: 'consumable', name: 'Cloudwalk Draught', price: 70, rarity: 1, use: { effect: 'fly', dur: 60 }, desc: 'Fly for 1 minute: hold JUMP to rise, DOWN to sink. You float gently down when it ends. Sold at Highpass Lodge.' });
+item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, rarity: 1, use: { effect: 'heat', dur: 120 }, desc: 'Shrug off volcano heat and wade through lava for 2 minutes. Sold at Cinder Outpost.' });
 item('starfruit', { type: 'consumable', name: 'Starfruit', price: 40, rarity: 2, use: { buff: { xp: 20, dur: 300 } }, desc: '+20% XP for five minutes.' });
 item('cactus_fruit', { type: 'consumable', name: 'Cactus Fruit', price: 7, use: { heal: 0.12 }, desc: 'Juicy. Restores 12% health.' });
 item('glowcap', { type: 'consumable', name: 'Glowcap Stew', price: 30, rarity: 1, use: { heal: 0.4, buff: { speed: 0.15, dur: 60 } }, desc: 'Restores 40% health and quickens your step.' });
@@ -246,6 +253,9 @@ item('seed_carrot', { type: 'seed', name: 'Carrot Seeds', price: 8, crop: 'carro
 item('seed_pumpkin', { type: 'seed', name: 'Pumpkin Seeds', price: 16, crop: 'pumpkin', gives: 'pumpkin', grow: 330, yield: [1, 3], desc: 'Slow, but worth it.' });
 item('seed_starfruit', { type: 'seed', name: 'Starfruit Seeds', price: 45, rarity: 2, crop: 'starfruit', gives: 'starfruit', grow: 600, yield: [1, 2], desc: 'A rare crop from beyond the Rift.' });
 const mat = (id, name, price, rarity = 0, desc = 'A material. Smiths use ore; merchants buy the rest.') => item(id, { type: 'material', name, price, rarity, desc });
+mat('mat_pearl', 'Abyss Pearl', 120, 2, 'A glowing pearl from the Sunken Abyss. Merchants pay well for it.');
+mat('mat_skystone', 'Skystone', 160, 2, 'A stone that floats a little above your hand. From the Sky Isles.');
+mat('mat_magmacore', 'Magma Core', 320, 2, 'Still warm. Found deep in the Magma Heart.');
 mat('wheat', 'Wheat', 5); mat('herb', 'Wild Herb', 6); mat('wood', 'Timber', 3); mat('crystal_shard', 'Crystal Shard', 14, 1);
 mat('ore_copper', 'Copper Ore', 8); mat('ore_iron', 'Iron Ore', 14); mat('ore_silver', 'Silver Ore', 24, 1); mat('ore_gold', 'Gold Ore', 40, 1); mat('ore_void', 'Void Ore', 70, 2);
 // monster materials, roughly priced by the chapter they come from
@@ -272,11 +282,11 @@ export const SHOP_EXTRA = [
   ['potion_s', 'antidote', 'carrot', 'seed_wheat', 'seed_carrot', 'seed_pumpkin', 'scroll_home', 'acc_vigor'],
   ['potion_s', 'potion_m', 'antidote', 'scroll_home', 'acc_fang', 'acc_boots', 'acc_earth'],
   ['potion_s', 'potion_m', 'antidote', 'elixir_atk', 'scroll_home', 'acc_lens', 'acc_coin', 'acc_fire'],
-  ['potion_m', 'antidote', 'elixir_guard', 'scroll_home', 'acc_locket', 'acc_water', 'seed_starfruit'],
-  ['potion_m', 'potion_l', 'antidote', 'elixir_atk', 'scroll_home', 'acc_wind', 'acc_tooth'],
+  ['potion_m', 'potion_breath', 'antidote', 'elixir_guard', 'scroll_home', 'acc_locket', 'acc_water', 'seed_starfruit'],
+  ['potion_m', 'potion_l', 'potion_fly', 'antidote', 'elixir_atk', 'scroll_home', 'acc_wind', 'acc_tooth'],
   ['potion_m', 'potion_l', 'antidote', 'elixir_guard', 'scroll_home', 'acc_glass', 'mount_wolf'],
   ['potion_l', 'antidote', 'elixir_atk', 'elixir_guard', 'scroll_home', 'acc_emblem'],
-  ['potion_l', 'antidote', 'elixir_atk', 'elixir_guard', 'scroll_home', 'acc_fury', 'mount_drake'],
+  ['potion_l', 'potion_heat', 'antidote', 'elixir_atk', 'elixir_guard', 'scroll_home', 'acc_fury', 'mount_drake'],
   ['potion_l', 'antidote', 'elixir_atk', 'elixir_guard'],
   ['potion_m', 'potion_l', 'antidote', 'glowcap', 'elixir_guard', 'scroll_home', 'acc_lantern'],
 ];
@@ -578,6 +588,29 @@ export const CHAPTER_NAMES = STORY.map((z, c) => `Chapter ${c + 1}: ${ZONE_INFO[
 // type: collect {item,n} | mini {zone,i} | harvest {n} | chests {n} | elements {n} | bounties {n}
 // req: id of a side quest that must be finished first; lvl: level needed to be offered it
 const MINI_ACC = ['acc_vigor', 'acc_boots', 'acc_lens', 'acc_water', 'acc_wind', 'acc_glass', 'acc_emblem', 'acc_fury', 'acc_heart', 'acc_lantern'];
+// ------------------------------------------------------------------ special areas: places you only survive with a potion
+// codes in main.js: 20, 21 = the two species, 22 = the titan (a boss that is not the dimension's guardian)
+export const SPECIAL = {
+  3: { area: 'abyss', potion: 'potion_breath', accessory: 'acc_pearl', material: 'mat_pearl',
+    mobs: [
+      { name: 'Gloomlure Angler', lair: 'Sunken Abyss', model: 'anglerfish', color: 0x2a3550, accent: 0x9ff0ff, elem: 'water', atk: 'bite', alt: 'charge', altCd: 6, swim: true, hp: 1.3, drop: 'mat_pearl' },
+      { name: 'Volt Eel', lair: 'Sunken Abyss', model: 'volteel', color: 0x2e5f7a, accent: 0xfff26a, elem: 'wind', atk: 'charge', alt: 'beam', altCd: 7, swim: true, hp: 1.1, drop: 'mat_pearl' },
+    ],
+    boss: { name: 'Mawdeep, the Trench Leviathan', lair: 'Sunken Abyss', model: 'leviathan', color: 0x1d3b5c, accent: 0x6ff7ff, elem: 'water', swim: true, moves: ['charge', 'beam', 'summon', 'pull', 'charge'], summon: [20, 21] } },
+  4: { area: 'sky', potion: 'potion_fly', accessory: 'acc_feather', material: 'mat_skystone',
+    mobs: [
+      { name: 'Galewing Roc', lair: 'Sky Isles', model: 'stormroc', color: 0x8fa6c8, accent: 0xffffff, elem: 'wind', atk: 'swoop', alt: 'spread', altCd: 6, fly: 'fly', sky: true, drop: 'mat_skystone' },
+      { name: 'Puffcloud Sprite', lair: 'Sky Isles', model: 'puffsprite', color: 0xeef4ff, accent: 0xffe066, elem: 'wind', atk: 'shot', fly: 'float', sky: true, small: true, drop: 'mat_skystone' },
+    ],
+    boss: { name: 'Stormcrown, the Thunder Roc', lair: 'Sky Isles', model: 'thunderroc', color: 0x4a5a8a, accent: 0xffe066, elem: 'wind', fly: 'fly', sky: true, moves: ['swoop', 'beam', 'summon', 'spread', 'swoop'], summon: [21, 20] } },
+  7: { area: 'magma', potion: 'potion_heat', accessory: 'acc_ember', material: 'mat_magmacore',
+    mobs: [
+      { name: 'Cinder Slug', lair: 'Magma Heart', model: 'cinderslug', color: 0x5a2a1a, accent: 0xff7a1a, elem: 'fire', atk: 'lob', alt: 'bite', altCd: 5, armor: true, hp: 1.4, lavaproof: true, drop: 'mat_magmacore' },
+      { name: 'Ember Drakeling', lair: 'Magma Heart', model: 'emberdrake', color: 0xc0401a, accent: 0xffc040, elem: 'fire', atk: 'breath', fly: 'fly', lavaproof: true, drop: 'mat_magmacore' },
+    ],
+    boss: { name: 'Pyrrhus, the Molten Colossus', lair: 'Magma Heart', model: 'moltencolossus', color: 0x3a2a28, accent: 0xff6a10, elem: 'fire', lavaproof: true, moves: ['slam', 'lob', 'summon', 'beam', 'slam'], summon: [20, 21] } },
+};
+
 export const SIDE = [
   { id: 'farm1', giver: 'v1', name: 'Green Thumbs', type: 'harvest', n: 3, text: 'Harvest 3 crops from the village farm plots', reward: { xp: 60, sp: 1, items: ['seed_pumpkin*3', 'seed_carrot*3'] },
     lines: ['Monsters trampled my field! Take these seeds — plant them in the soil plots in the fenced field.', 'Crops keep growing while you adventure. Come back, harvest them, and eat or sell what you grow.'], give: ['seed_wheat*4'], done: ['A fine harvest! Farming pays: every crop gives XP, and steady farmers earn skill points too.'] },
@@ -811,6 +844,15 @@ SHOP_EXTRA.push(['pet_treat', 'pet_feast', 'potion_s', 'potion_m', 'antidote']);
 // ------------------------------------------------------------------ the castle: the lost princess and royal errands
 // extra side quest types: search {spot} (inspect a place) | talk {npc} (speak to someone) | rescue (free the princess) | pettrain {n} | petlvl {n}
 SIDE.push(
+  { id: 'abyss1', giver: 'keeper3', lvl: 30, name: 'The Sunken Abyss', type: 'mini', zone: 3, i: 't', text: 'Dive into the Sunken Abyss with Bubble Brew and defeat Mawdeep, the Trench Leviathan (bring a party!)', reward: { xp: 9000, coins: 900, sp: 3, items: ['potion_breath*3'] }, give: ['potion_breath*3'],
+    lines: ['See that dark water past the reef? That is the Sunken Abyss. Something enormous lives at the bottom.', 'You cannot hold your breath long enough to reach it. Drink a Bubble Brew and you will breathe like a fish for two minutes.', 'Watch your air bubbles! If they run out, swim up fast, or find the bubble vents on the sea floor.', 'Take these three brews. More are sold at my stall. And take friends: Mawdeep is far stronger than any guardian.'],
+    done: ['You beat Mawdeep?! The whole port will sing about this!'] },
+  { id: 'sky1', giver: 'keeper4', lvl: 40, name: 'The Sky Isles', type: 'mini', zone: 4, i: 't', text: 'Fly up to the Sky Isles with a Cloudwalk Draught and defeat Stormcrown, the Thunder Roc (bring a party!)', reward: { xp: 16000, coins: 1400, sp: 3, items: ['potion_fly*3'] }, give: ['potion_fly*3'],
+    lines: ['Look up, way up. Those islands float above the clouds: the Sky Isles. Stormcrown, the Thunder Roc, nests on the highest one.', 'Climb to the launch ledge on the peak and drink a Cloudwalk Draught. Hold JUMP to rise and DOWN to sink.', 'A draught lasts one minute. Land on an island before it runs out! If it does, you will float down gently.', 'Here are three. Fly together with friends: Stormcrown is the strongest bird in any dimension.'],
+    done: ['Stormcrown is beaten! The skies are calm for the first time in years.'] },
+  { id: 'magma1', giver: 'keeper7', lvl: 75, name: 'The Magma Heart', type: 'mini', zone: 7, i: 't', text: 'Enter the Magma Heart with Ember Ward Tonic and defeat Pyrrhus, the Molten Colossus (bring a party!)', reward: { xp: 60000, coins: 4000, sp: 4, items: ['potion_heat*3'] }, give: ['potion_heat*3'],
+    lines: ['Deep inside the volcano is the Magma Heart. The heat in there would cook an egg in its shell.', 'Drink an Ember Ward Tonic before you go in: it keeps the heat off you and even lets you wade through lava. Watch the heat meter!', 'Pyrrhus, the Molten Colossus, sleeps on the ring of stone in the middle. Take friends, and plenty of tonic.'],
+    done: ['You came back from the Magma Heart, AND you beat Pyrrhus? Remarkable!'] },
   { id: 'royal1', giver: 'queen', name: 'The Empty Room', type: 'search', spot: 'princessRoom', text: 'Search Princess Elara\'s bedroom on the royal floor of the castle', reward: { xp: 120, coins: 80 }, pet: true,
     lines: ['You are the heroes my husband spoke of. Please... I cannot sleep for worrying.', 'Elara\'s room is just along the hall. The guards found nothing, but they did not have a Companion\'s nose. Look again, for me.'],
     found: ['A torn black feather, cold as ice... and a smear of glowing moss on the windowsill.', 'Your Companion sniffs the moss and shivers. Whatever took the princess came from somewhere deep and dark.'],

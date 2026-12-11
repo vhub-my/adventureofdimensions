@@ -86,6 +86,7 @@ export const WEAPON_ICONS = {
 
 // ------------------------------------------------------------------ control icons
 export const CONTROL_ICONS = {
+  down: wrap(p('M6 8Q24 12 42 8', 'none', ` stroke="${C.water}" stroke-width="3"`) + p('M24 45L39 29L30 29L30 15L18 15L18 29L9 29Z', C.white) + hl('M24 41L33 31L28 31L28 17L25 17L25 31Z', 'rgba(159,224,255,.65)')),
   jump: wrap(p('M6 42Q24 38 42 42', 'none', ` stroke="${C.green}" stroke-width="3"`) + p('M24 3L39 19L30 19L30 33L18 33L18 19L9 19Z', C.white) + hl('M24 7L33 17L28 17L28 31L25 31L25 17Z', 'rgba(159,224,255,.65)') + c(12, 41, 3, '#e8e8e8', ' stroke-width="2"') + c(37, 41, 2.6, '#e8e8e8', ' stroke-width="2"')),
   roll: wrap(stick('M39 26A15 15 0 1 1 25 10', '#b8f0c0', 5) + p('M22 2L34 10L22 18Z', '#b8f0c0') + c(24, 25, 6.5, C.white) + hl('M20 23A4 4 0 0 1 24 20L24 22A2 2 0 0 0 22 24Z', 'rgba(159,224,255,.9)')),
   heal: wrap(p('M18 3H30V9H18Z', C.wood) + p('M20 9L28 9L28 16Q38 20 38 30A14 14 0 0 1 10 30Q10 20 20 16Z', C.red) + p('M11.5 26Q24 30 36.5 26', 'none', ' stroke="#ff9a9a" stroke-width="2"') + hl('M14 28Q14 22 20 19L21 21Q16 24 16 29Z', 'rgba(255,255,255,.7)') + p('M21 26H27V30H31V36H27V40H21V36H17V30H21Z', C.white, ' stroke-width="2"')),
@@ -270,5 +271,6 @@ export const UI_ICONS = {
   center: wrap(c(24, 24, 15, 'none', ` stroke="${C.white}" stroke-width="3"`) + c(24, 24, 15, 'none', ' stroke-width="1.2"') + p('M24 2V12M24 36V46M2 24H12M36 24H46', 'none', ' stroke-width="3"') + p('M24 15L31 31L24 27L17 31Z', C.gold)),
   eye: wrap(p('M3 24Q24 4 45 24Q24 44 3 24Z', C.white) + c(24, 24, 8, C.water) + dot(24, 24, 3.4, O) + dot(26.5, 21.5, 1.6, C.white)),
   eyeOff: wrap(p('M3 24Q24 4 45 24Q24 44 3 24Z', C.stone) + c(24, 24, 8, C.stoneD) + slashX),
+  thermo: wrap(p('M19 8A5 5 0 0 1 29 8V28A9 9 0 1 1 19 28Z', C.white) + p('M22 18H26V31A5.5 5.5 0 1 1 22 31Z', C.fire, ' stroke="none"') + c(24, 35, 5.5, C.fire, ' stroke="none"') + p('M31 12H35M31 18H35M31 24H35', 'none', ' stroke-width="2"')),
   send: wrap(p('M4 22L44 5L33 44L23 29Z', C.water) + p('M23 29L44 5L18 25Z', C.waterL, ' stroke-width="2"')),
 };

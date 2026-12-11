@@ -66,6 +66,10 @@ const SPR = {
   whistle: ['................', '................', '................', '..oo............', '.o..o...........', '..ooooooo.......', '..obbbbbaoooooo.', '.obbwaaaaaaaaao.', '.obaakkaaaaccco.', '.oaaakkaaooooo..', '.oaaaaaaco......', '..oaaaacco......', '...oooooo.......', '................', '................', '................'],
   horn: ['................', '................', '...........oooo.', '.........oobbgo.', '........obaaago.', '.......obaaaago.', '......obaaaacgo.', '.....obaaaaccoo.', '....obaaaacco...', '...obaaaacco....', '..obaaaccoo.....', '.ogaaccoo.......', '.oggooo.........', '..oo............', '................', '................'],
   shovel: ['................', '.............oo.', '............ohho', '...........ohho.', '..........ohho..', '.........ohho...', '........ohho....', '...oo..ohho.....', '..oaaoohho......', '.obaaaaho.......', '.obaaaao........', '.oaaaaaao.......', '..oaaacao.......', '...occco........', '....ooo.........', '................'],
+  potBubble: ['..........w.....', '.....w...w.w....', '....w.w...w.....', '.....w..........', '......oooo......', '......ohho......', '......oyyo......', '.....oyyyyo.....', '....oyaaaayo....', '...oabwaaaaao...', '...oabaaawaao...', '...oawaaaaaco...', '...oaaaawaaco...', '....oaaaacco....', '.....oooooo.....', '................'],
+  potWing: ['................', '......oooo......', '......ohho......', '......oyyo......', '.ww..oyyyyo..ww.', 'wwww.oyaayo.wwww', '.wwwoyaaaayowww.', '..wwoabaaaaoww..', '...oabaaaaaao...', '...oabaaaaaco...', '...oaaaaaaaco...', '...oaaaaaacco...', '....oaaaacco....', '.....oooooo.....', '................', '................'],
+  potFlame: ['.......x........', '......xyx.......', '......xyx.......', '......oooo......', '......ohho......', '......oyyo......', '....ooyyyyoo....', '...oyaaaaaayo...', '..oabaaxaaaaao..', '..oabaxyxaaaco..', '..oaaxyyyxaaco..', '..oaaxyyyxaaco..', '..oaaaxxxaacco..', '...oaaaaaacco...', '....oooooooo....', '................'],
+  core: ['................', '.....oooooo.....', '...ooaaxaaaoo...', '..oaaxxyxaaaco..', '..oaxyyyxaaaco..', '.oaaaxyxaaxacco.', '.oaaaaxaaxyxaco.', '.oaxaaaaaaxaaco.', '.oxyxaaaxaaaaco.', '.oaxaaaxyxaacco.', '..oaaaaaxaaccco.', '..oaccaaaacccoo.', '...ooccccccoo...', '.....oooooo.....', '................', '................'],
   unknown: ['................', '................', '..oooooooooooo..', '..oaaaaaaaaaao..', '..oaaaawwaaaao..', '..oaaawaawaaao..', '..oaaaaaawaaao..', '..oaaaaawaaaao..', '..oaaaawaaaaao..', '..oaaaaaaaaaao..', '..oaaaawaaaaao..', '..oaaaaaaaaaao..', '..oooooooooooo..', '................', '................', '................'],
 };
 const PAL = { o: '#10131f', w: '#ffffff', h: '#9a6a36', H: '#6a4420', g: '#f2c230', G: '#b8860b', s: '#959bab', S: '#666c7e', k: '#2a2d3a', r: '#e24a4a', e: '#58b848', E: '#357a2c' };
@@ -83,6 +87,9 @@ const ICON = {
   m_scale: ['scale', '#4ab89a'], m_brine: ['drop', '#4cc0ff'], m_stone: ['ore', '#ffd75e', null, { s: '#7a7c88', S: '#55586a' }], m_feather: ['feather', '#c8d8ff'], m_frostfur: ['hide', '#e6f2fa'], m_shard: ['crystal', '#e07cc4'],
   m_ember: ['heart', '#ff7a2c'], m_void: ['dust', '#8a4ae0'], m_trophy: ['trophy'],
   mount_strider: ['whistle', '#e8c85a'], mount_wolf: ['horn', '#e6eef6'], mount_drake: ['whistle', '#e2504a'],
+  potion_breath: ['potBubble', '#3cb8ff', '#bfe8ff'], potion_fly: ['potWing', '#e8f6ff', '#bfe8ff', { a: '#a8d8ff', b: '#e8f6ff', c: '#6a9ad8' }], potion_heat: ['potFlame', '#c0442e', '#ffb020'],
+  mat_pearl: ['pearl', '#7a6ae0'], mat_skystone: ['crystal', '#cfe8ff', null, { c: '#7fa8d8' }], mat_magmacore: ['core', '#5a3a3a', '#ff7a2c'],
+  acc_pearl: ['charm', '#dff4ff', '#7a6ae0'], acc_feather: ['feather', '#ffd75e'], acc_ember: ['heart', '#ff5a2c'],
   coin: ['coin'], dig: ['shovel', '#c8d0dc'], sp: ['star', '#ffd75e'], xp: ['star', '#8af07a'],
 };
 const HERO_SPR = { leo: 'pick', kael: 'blade', rokh: 'bow', ignis: 'bomb', luna: 'staff', nerissa: 'trident', zia: 'orb', yuki: 'daggers' };
@@ -835,14 +842,15 @@ export function initUI(G) {
 
   // ---------------------------------------------------------------- MONSTER BOOK (bestiary)
   // G.book() -> { seen: { 'z:code': 1 }, kills: { 'z:code': n } }; G.mobInfo(zone, code) -> details (see docs). Both optional.
-  const BOOK_CODES = [0, 1, 2, 3, 11, 16, 10];
-  const KIND_NAME = { mob: 'Monster', mini: 'Mini boss', boss: 'Guardian' };
+  // monster codes of a dimension: every regular monster (0..9, so new ones show up by themselves), then the mini bosses (11, 16) and the guardian (10)
+  const BOOK_CODES = (z) => { const n = Math.min(10, ((D.ZONE_INFO[z] || {}).mobs || []).length); const sp = (D.SPECIAL || {})[z]; return [...Array.from({ length: n }, (_, i) => i), ...(sp ? [20, 21] : []), 11, 16, ...(sp ? [22] : []), 10]; };
+  const KIND_NAME = { mob: 'Monster', mini: 'Mini boss', boss: 'Guardian', titan: 'Titan' };
   const safe = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
   const zoneShort = (z) => ((D.ZONE_INFO[z] || {}).name || `Dimension ${z}`).replace(/^Dimension of /, '');
   function rawMob(z, code) {   // what data.js alone knows: used when G.mobInfo is missing or incomplete
-    const zi = D.ZONE_INFO[z] || {}, m = code === 10 ? zi.boss : code === 11 ? (zi.minis || [])[0] : code === 16 ? (zi.minis || [])[1] : (zi.mobs || [])[code];
+    const zi = D.ZONE_INFO[z] || {}, sp = (D.SPECIAL || {})[z] || {}, m = code === 10 ? zi.boss : code === 11 ? (zi.minis || [])[0] : code === 16 ? (zi.minis || [])[1] : code === 22 ? sp.boss : code >= 20 ? (sp.mobs || [])[code - 20] : (zi.mobs || [])[code];
     if (!m) return null;
-    return { name: m.name, kind: code === 10 ? 'boss' : code >= 11 ? 'mini' : 'mob', elem: m.elem, color: m.color != null ? hex(m.color) : '#8a93b8', lair: m.lair || (m.arena && m.arena.name) || '' };
+    return { name: m.name, kind: code === 10 ? 'boss' : code === 22 ? 'titan' : code >= 20 ? 'mob' : code >= 11 ? 'mini' : 'mob', elem: m.elem, color: m.color != null ? hex(m.color) : '#8a93b8', lair: m.lair || (m.arena && m.arena.name) || '' };
   }
   function mobData(z, code) {
     const raw = rawMob(z, code); if (!raw) return null;
@@ -858,7 +866,7 @@ export function initUI(G) {
   }
   function monPortrait(m, seen, cls) {
     const box = el('span', 'mport ' + (m.kind || 'mob') + (cls ? ' ' + cls : '') + (seen ? '' : ' unseen'));
-    if (seen && m.img) { const img = el('img'); img.alt = ''; img.src = m.img; box.append(img); } else box.innerHTML = IC.monsterIcon(m.kind, m.color, seen);
+    if (seen && m.img) { const img = el('img'); img.alt = ''; img.src = m.img; box.append(img); } else box.innerHTML = IC.monsterIcon(m.kind === 'titan' ? 'boss' : m.kind, m.color, seen);
     return box;
   }
   function dropChip(drop) {
@@ -875,7 +883,7 @@ export function initUI(G) {
     const c1 = el('div', 'col'), list = el('div', 'scroll glist zlist'); list.dataset.sc = 'bz';
     let total = 0, seenAll = 0;
     for (const z of zones) {
-      const n = BOOK_CODES.filter((cd) => rawMob(z, cd) && isSeen(bk, z, cd)).length, of = BOOK_CODES.filter((cd) => rawMob(z, cd)).length; total += of; seenAll += n;
+      const n = BOOK_CODES(z).filter((cd) => rawMob(z, cd) && isSeen(bk, z, cd)).length, of = BOOK_CODES(z).filter((cd) => rawMob(z, cd)).length; total += of; seenAll += n;
       const b = btn('', z === st.bz ? 'on' : '', () => { if (st.bz !== z) { st.bz = z; st.bm = null; G.sfx('ui'); render(); } });
       b.dataset.elem = (D.ZONE_ELEM || [])[z] || 'none';
       add(b, el('span', 'zn', zoneShort(z)), el('span', 'zc' + (n === of ? ' full' : ''), `${n}/${of}`)); list.append(b);
@@ -883,12 +891,12 @@ export function initUI(G) {
     add(c1, el('div', 'col-h', `Found ${seenAll} / ${total}`), list);
     // creatures of the chosen dimension
     const z = st.bz, c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'bm' + z;
-    const codes = BOOK_CODES.filter((cd) => rawMob(z, cd));
+    const codes = BOOK_CODES(z).filter((cd) => rawMob(z, cd));
     if (st.bm == null || !codes.includes(st.bm)) st.bm = codes.find((cd) => isSeen(bk, z, cd)) ?? codes[0];
     let lastKind = '';
     for (const cd of codes) {
       const m = rawMob(z, cd), seen = isSeen(bk, z, cd), kills = bk.kills[bookKey(z, cd)] || 0;
-      if (m.kind !== lastKind) { lastKind = m.kind; sc2.append(el('div', 'sec', m.kind === 'mob' ? 'Monsters' : m.kind === 'mini' ? 'Mini bosses' : 'Guardian')); }
+      if (m.kind !== lastKind) { lastKind = m.kind; sc2.append(el('div', 'sec', m.kind === 'mob' ? 'Monsters' : m.kind === 'mini' ? 'Mini bosses' : m.kind === 'titan' ? 'Titans' : 'Guardian')); }
       const row = el('div', 'lrow mrow ' + m.kind + (st.bm === cd ? ' sel' : '') + (seen ? '' : ' unseen'));
       add(row, monPortrait(m, seen), add(el('div', 'mid'), el('b', null, seen ? m.name : '???'), el('span', 'sub', seen ? (kills ? `Defeated ${kills}` : 'Spotted') : KIND_NAME[m.kind])));
       if (seen) { const d = el('i', 'edot'); d.dataset.elem = D.ELEMENTS[m.elem] ? m.elem : 'none'; row.firstChild.append(d); }
@@ -903,7 +911,7 @@ export function initUI(G) {
     else if (!seen) {
       add(card, add(el('div', 'ttl'), monPortrait(m, false, 'big'), add(el('div'), el('div', 'nm', '???'), el('div', 'sub', `${KIND_NAME[m.kind]} · ${zoneShort(z)}`))));
       card.append(el('div', 'desc', m.kind === 'boss' ? `The guardian of the ${(D.ZONE_INFO[z] || {}).name || 'dimension'}. Face it to fill in this page.`
-        : m.kind === 'mini' ? `A mini boss rules this dimension. Rumour says it lairs in ${m.lair || 'a hidden den'}.` : 'An unknown creature. Spot it in the wild to fill in this page.'));
+        : m.kind === 'titan' ? `A titan sleeps in the ${m.lair || 'deep places'}. You can only get there with the right potion.` : m.kind === 'mini' ? `A mini boss rules this dimension. Rumour says it lairs in ${m.lair || 'a hidden den'}.` : 'An unknown creature. Spot it in the wild to fill in this page.'));
     } else {
       const kills = bk.kills[bookKey(z, st.bm)] || 0, nm = el('div', 'nm', m.name); nm.style.color = m.kind === 'boss' ? 'var(--gold)' : '';
       add(card, add(el('div', 'ttl'), monPortrait(m, true, 'big'), add(el('div'), nm, el('div', 'sub', `${KIND_NAME[m.kind] || 'Monster'} · ${zoneShort(z)}`))));
@@ -914,7 +922,7 @@ export function initUI(G) {
       if (m.weak) card.append(add(el('div', 'mline'), el('span', 'note', 'Weak to'), elemTag(m.weak)));
       else if (m.full) card.append(add(el('div', 'mline'), el('span', 'note', 'Weak to'), el('span', 'note', m.elem === 'random' ? 'whatever beats its current element' : 'nothing in particular')));
       if (m.drop) card.append(add(el('div', 'mline'), el('span', 'note', 'Drops'), dropChip(m.drop)));
-      if (m.lair) card.append(add(el('div', 'mline'), el('span', 'note', m.kind === 'boss' ? 'Arena' : 'Lair'), el('span', 'stl', m.lair)));
+      if (m.lair) card.append(add(el('div', 'mline'), el('span', 'note', m.kind === 'boss' ? 'Arena' : m.kind === 'titan' ? 'Home' : 'Lair'), el('span', 'stl', m.lair)));
       if (Array.isArray(m.moves) && m.moves.length) {
         card.append(el('div', 'sec', 'Moves'));
         for (const mv of m.moves) {
@@ -1459,6 +1467,76 @@ export function initUI(G) {
     checkParty(); updMic(); chatTabsDraw(); chatChDraw();
     if (cur === 'social' && !root.querySelector('.armed')) render();
   }
+
+  // ---------------------------------------------------------------- survival HUD: potion timers, air, heat, quick potions, touch Down button
+  const SV = { box: $('survival'), fx: $('effects'), air: $('airMeter'), heat: $('heatMeter'), belt: $('potBelt'), down: $('tDown'), fxKey: '', beltKey: '', airN: -1, downOn: false, t: 0 };
+  const AIR_N = 10, FX_COL = { potion_breath: '#4cc0ff', potion_fly: '#cfe8ff', potion_heat: '#ff7a3c' };
+  if (SV.heat) { const ti = SV.heat.querySelector('.ti'); if (ti) ti.innerHTML = UIC.thermo; }
+  if (SV.air) for (let i = 0; i < AIR_N; i++) SV.air.append(el('i'));
+  if (SV.down) {
+    setIcDown(SV.down);
+    const set = (on) => { if (SV.downOn === on) return; SV.downOn = on; SV.down.classList.toggle('on', on); gcall('input', 'down', on); };
+    SV.down.addEventListener('pointerdown', (e) => { e.preventDefault(); set(true); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) SV.down.addEventListener(ev, () => set(false));
+    SV.downSet = set;
+  }
+  function setIcDown(e) { e.classList.add('ico'); e.style.setProperty('--ic', IC.iconUrl(IC.CONTROL_ICONS.down)); }
+  const fmtLeft = (s) => (s >= 60 ? Math.ceil(s / 60) + 'm' : Math.max(0, Math.ceil(s)) + '');
+  function survivalTick() {
+    if (!SV.box) return;
+    const m = G.P && isFn(G.meters) ? gcall('meters') : null;
+    // potion timers
+    const effs = m && Array.isArray(m.effects) ? m.effects.filter((f) => f && f.left > 0) : [];
+    const key = effs.map((f) => f.id).join(',');
+    if (key !== SV.fxKey) {
+      SV.fxKey = key; SV.fx.textContent = '';
+      for (const f of effs) { const d = el('div', 'fx'); d.dataset.id = f.id; const inner = el('span'); inner.append(icon(f.id)); add(d, inner, el('b')); SV.fx.append(d); }
+    }
+    effs.forEach((f, i) => {
+      const d = SV.fx.children[i]; if (!d) return;
+      const p = f.total > 0 ? Math.max(0, Math.min(1, f.left / f.total)) : 1;
+      d.style.setProperty('--p', p.toFixed(3)); d.classList.toggle('low', f.left < 10);
+      const it = D.ITEMS[f.id]; d.style.setProperty('--fc', f.left < 10 ? '#ff9080' : (FX_COL[f.id] || '#9fe0ff'));
+      const t = fmtLeft(f.left); if (d.lastChild.textContent !== t) d.lastChild.textContent = t;
+      d.title = `${f.name || (it && it.name) || 'Potion'}: ${Math.ceil(f.left)} s left`;
+    });
+    // air: a row of bubbles that pop as it runs out
+    const air = m && m.air != null ? Math.max(0, Math.min(1, +m.air)) : null;
+    SV.air.classList.toggle('hidden', air == null);
+    if (air != null) {
+      const n = Math.ceil(air * AIR_N - 0.001);
+      if (n !== SV.airN) { SV.airN = n; [...SV.air.children].forEach((b, i) => b.classList.toggle('gone', i >= n)); }
+      SV.air.classList.toggle('low', air < 0.25); SV.air.title = `Air ${Math.round(air * 100)}%`; SV.air.setAttribute('aria-label', SV.air.title);
+    } else SV.airN = -1;
+    // heat: a thermometer bar, orange then red, blinking when nearly too hot
+    const heat = m && m.heat != null ? Math.max(0, Math.min(1, +m.heat)) : null;
+    SV.heat.classList.toggle('hidden', heat == null);
+    if (heat != null) {
+      SV.heat.querySelector('.tb2 i').style.width = (heat * 100).toFixed(1) + '%';
+      SV.heat.classList.toggle('warm', heat >= 0.45 && heat < 0.75); SV.heat.classList.toggle('hot', heat >= 0.75);
+      SV.heat.title = `Heat ${Math.round(heat * 100)}%`; SV.heat.setAttribute('aria-label', SV.heat.title);
+    }
+    SV.box.classList.toggle('hidden', !effs.length && air == null && heat == null);
+    // touch Down button: only while flying or swimming
+    if (SV.down) { const show = !!(m && (m.flying || m.swimming)) && G.isTouch; SV.down.classList.toggle('hidden', !show); if (!show && SV.downOn) SV.downSet(false); }
+    // quick potion belt (refreshed a few times a second)
+    if (++SV.t % 4 === 0 && SV.belt) beltDraw(effs);
+  }
+  function beltDraw(effs) {
+    const q = G.P && isFn(G.quickItems) ? (gcall('quickItems') || []).filter((x) => x && x.id && x.n > 0) : [];
+    const active = new Set((effs || []).map((f) => f.id));
+    const key = q.map((x) => x.id + ':' + x.n + (active.has(x.id) ? '*' : '')).join(',');
+    if (key === SV.beltKey) return; SV.beltKey = key;
+    SV.belt.textContent = ''; SV.belt.classList.toggle('hidden', !q.length);
+    for (const x of q) {
+      const it = D.ITEMS[x.id], name = (it && it.name) || x.id;
+      const b = btn('', active.has(x.id) ? 'on' : '', (e) => { e.stopPropagation(); G.sfx('ui'); gcall('useItemId', x.id); SV.beltKey = ''; setTimeout(() => beltDraw(), 60); });
+      add(b, icon(x.id), el('b', null, x.n > 99 ? '99+' : x.n)); b.title = `${name} (${x.n})`; b.setAttribute('aria-label', `Drink ${name}, ${x.n} left`);
+      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+      SV.belt.append(b);
+    }
+  }
+  setInterval(survivalTick, 100);
 
   // ---------------------------------------------------------------- social panel: Party / Players nearby
   const S = { tab: 'party', pid: null, invited: new Map(), timer: 0, scrolled: false };

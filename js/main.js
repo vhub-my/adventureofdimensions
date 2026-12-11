@@ -449,6 +449,11 @@ function useItem(i) {
   if (u.home) { const w = homeSpot(); if (UI.isOpen()) UI.close(); flash(); teleport(w.x, w.y, w.z); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); }
   if (u.cure) { if (!(P.deb.poison > 0 || P.deb.burn > 0 || P.deb.slow > 0 || P.deb.root > 0) && !u.heal) return { ok: false, msg: 'Nothing to cure.' }; P.deb.poison = P.deb.burn = P.deb.slow = P.deb.root = 0; }
   if (u.heal) heal(P.maxHp * u.heal);
+  if (u.effect) {
+    addEffect(u.effect, u.dur); e.n--; if (e.n <= 0) P.bag[i] = null; sfx.level();
+    const how = u.effect === 'fly' ? (isTouch ? 'Hold JUMP to rise, DOWN to sink.' : 'Hold SPACE to rise, SHIFT to sink.') : u.effect === 'breath' ? 'Breathe underwater: no air needed.' : 'Heat and lava cannot burn you.';
+    return { ok: true, msg: `${it.name}: ${EFFECT_NAME[u.effect]} for ${Math.round(effects[u.effect])} s. ${how}` };
+  }
   if (u.buff) { for (const k of ['atk', 'guard', 'speed', 'regen', 'xp']) if (u.buff[k]) R.addBuff(P, k, u.buff[k], u.buff.dur); recalc(); fx.aura(P.model, 'buff', 0xffd75e, 1.5); }
   e.n--; if (e.n <= 0) P.bag[i] = null; sfx.coin();
   return { ok: true, msg: `Used ${it.name}.` };
@@ -467,6 +472,88 @@ const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
 let gmWays = false, gmGod = false; // game master switches (test mode, this session only)
 const wayOpen = (w) => gmWays || w.id === 'village' || bossBeaten(w.zone);
 const isMate = (o) => isMatePid(o.pid);
+
+// ------------------------------------------------------------ survival potions: flying, water breathing, heat ward
+// The Sunken Abyss, the Sky Isles and the Magma Heart (world.special) can only be reached and survived with these.
+// Effects run on a timer; air runs out underwater (surface or find a bubble vent), heat builds up in the Magma Heart.
+const AIR_MAX = 15, HEAT_FILL = 12, FEATHER_T = 6;
+const EFFECT_ITEM = { breath: 'potion_breath', fly: 'potion_fly', heat: 'potion_heat' };
+const EFFECT_NAME = { breath: 'Water breathing', fly: 'Flying', heat: 'Heat ward' };
+const EFFECT_COL = { breath: 0x4cc0ff, fly: 0xe8f6ff, heat: 0xff7a3c };
+const QUICK_ITEMS = ['potion_breath', 'potion_fly', 'potion_heat'];
+const effects = {}, effTotal = {};
+const SURV = { air: AIR_MAX, heat: 0, hurtT: 0, feather: 0, down: false, under: false, hot: false, vent: false, said: {} };
+const accIs = (id) => !!(P.equip.accessory && P.equip.accessory.id === id);
+const airMax = () => AIR_MAX * (accIs('acc_pearl') ? 2 : 1);
+const hasFx = (k) => (effects[k] || 0) > 0;
+const downHeld = () => !modal && (SURV.down || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyX'));
+function sayOnce(k, msg, col, every = 20) { if ((SURV.said[k] || -1e9) + every > time) return; SURV.said[k] = time; toast(msg, col); }
+function addEffect(k, dur) {
+  if (k === 'fly' && accIs('acc_feather')) dur *= 1.5;
+  effects[k] = Math.min((effects[k] || 0) + dur, dur * 2); effTotal[k] = effects[k];
+  if (k === 'fly') { SURV.feather = 0; if (P.riding) dismount(); P.vel.y = Math.max(P.vel.y, 4); }
+  if (k === 'breath') SURV.air = airMax();
+  if (k === 'heat') SURV.heat = 0;
+  fx.aura(P.model, 'buff', EFFECT_COL[k], 1.5);
+}
+function effectEnded(k) {
+  if (k === 'fly') { SURV.feather = FEATHER_T; toast('Your flight is over. You float gently down…', '#cfe8ff'); }
+  else if (k === 'breath') toast(SURV.under ? 'Water breathing is over: swim up for air!' : 'Water breathing has worn off.', '#ff9080');
+  else toast(SURV.hot ? 'Heat ward is over: get out of the heat!' : 'Heat ward has worn off.', '#ff9080');
+  sfx.error();
+}
+// harm from the surroundings (drowning, heat): armour does not help
+function envHurt(d, why) {
+  if (gmGod || mode !== 'play' || P.down || P.safeT > 0 || modal === 'menu') return;
+  d = Math.max(1, Math.round(d)); P.hp -= d; P.hurtT = 0.35; sfx.hurt(); shake = Math.max(shake, 0.2);
+  $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180);
+  floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), '-' + d, why === 'air' ? '#9fe0ff' : '#ff9a4c');
+  if (P.hp <= 0) downPlayer();
+}
+function updateSurvival(dt) {
+  for (const k in effects) {
+    const was = effects[k]; effects[k] -= dt;
+    if (was > 10 && effects[k] <= 10) { toast(`${EFFECT_NAME[k]} ends in 10 seconds!`, '#ffd75e'); sfx.error(); }
+    if (effects[k] <= 0) { delete effects[k]; effectEnded(k); }
+  }
+  if (SURV.feather > 0) SURV.feather -= dt;
+  // air: drains while your head is under water
+  const under = fluidAt(P.pos.x, P.pos.y + 1.55, P.pos.z) === B.WATER;
+  const vent = under && !!(world.inVent && world.inVent(P.pos.x, P.pos.y + 1, P.pos.z));
+  SURV.under = under;
+  if (vent && !SURV.vent) { toast('Bubble vent: you breathe the bubbles!', '#9fe0ff'); sfx.coin(); }
+  SURV.vent = vent;
+  if (!under || vent) { SURV.air = Math.min(airMax(), SURV.air + dt * (vent ? 8 : 6)); SURV.hurtT = 0; }
+  else if (!hasFx('breath') && !P.down) {
+    const was = SURV.air; SURV.air = Math.max(0, SURV.air - dt);
+    if (was > airMax() * 0.34 && SURV.air <= airMax() * 0.34) sayOnce('air', 'Running out of air: swim up!', '#ff9080', 8);
+    if (SURV.air <= 0) { SURV.hurtT -= dt; if (SURV.hurtT <= 0) { SURV.hurtT = 1; envHurt(P.maxHp * 0.12, 'air'); sayOnce('drown', 'No air left! Swim up or drink a Bubble Brew!', '#ff9080', 4); } }
+  }
+  // heat: builds up inside the Magma Heart unless you drank an Ember Ward Tonic
+  const hot = !!(world.isHot && world.isHot(P.pos.x, P.pos.y + 1, P.pos.z));
+  if (hot && !SURV.hot && !hasFx('heat')) sayOnce('hot', 'It is scorching in here! Drink an Ember Ward Tonic or get out.', '#ff9a4c', 15);
+  SURV.hot = hot;
+  if (hot && !hasFx('heat') && !P.down) {
+    SURV.heat = Math.min(1, SURV.heat + dt / (HEAT_FILL * (accIs('acc_ember') ? 2 : 1)));
+    if (SURV.heat >= 1) { SURV.hurtT -= dt; if (SURV.hurtT <= 0) { SURV.hurtT = 1; envHurt(P.maxHp * 0.1, 'heat'); sayOnce('burn', 'Too hot! You are burning!', '#ff9a4c', 4); } }
+  } else SURV.heat = Math.max(0, SURV.heat - dt / 4);
+}
+function resetSurvival() { SURV.air = airMax(); SURV.heat = 0; SURV.hurtT = 0; SURV.feather = 0; }
+function survivalMeters() {
+  const am = airMax();
+  return {
+    air: SURV.under || SURV.air < am - 0.05 ? SURV.air / am : null,
+    heat: SURV.hot || SURV.heat > 0.01 ? SURV.heat : null,
+    flying: hasFx('fly'), swimming: !!P.inFluid,
+    effects: Object.keys(effects).filter((k) => effects[k] > 0).map((k) => ({ id: EFFECT_ITEM[k], name: EFFECT_NAME[k], left: effects[k], total: effTotal[k] || effects[k] })),
+  };
+}
+function quickItems() { const n = {}; for (const e of P.bag) if (e && QUICK_ITEMS.includes(e.id)) n[e.id] = (n[e.id] || 0) + e.n; return QUICK_ITEMS.filter((id) => n[id]).map((id) => ({ id, n: n[id] })); }
+function useItemId(id) {
+  const i = P.bag.findIndex((e) => e && e.id === id);
+  if (i < 0) { toast('You have none left.'); return { ok: false }; }
+  const r = useItem(i); recalc(); UI.badges(); if (r && r.msg) toast(r.msg, r.ok ? '#7dff8a' : undefined); return r;
+}
 function hurtPlayer(d, src, me, st) {
   if (gmGod) return;
   if (mode !== 'play' || P.down || P.safeT > 0 || modal === 'dialog' || modal === 'menu' || modal === 'ui') return;
@@ -494,7 +581,7 @@ function downPlayer() {
 }
 function respawn() {
   P.down = false; show('downed', false);
-  P.coins -= R.deathCost(P); recalc(); P.hp = P.maxHp;
+  P.coins -= R.deathCost(P); recalc(); P.hp = P.maxHp; resetSurvival();
   const w = homeSpot();
   teleport(w.x, w.y, w.z);
   P.safeT = 3; toast(`You wake up in ${w.name}`);
@@ -564,22 +651,31 @@ function updatePlayer(dt) {
     mx += joy.x; my -= joy.y;
   }
   const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
-  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(joy.x, joy.y) > 0.92;
+  const fl = fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z), flying = hasFx('fly');
+  // Shift sinks while flying or swimming; otherwise it is sprint
+  const sprint = (!fl && !flying && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || Math.hypot(joy.x, joy.y) > 0.92;
   const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
   wish.set(fx_ * my + rx * mx, 0, fz * my + rz * mx);
-  const fl = fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z);
-  P.inFluid = !!fl; if (fl && P.riding) dismount();
-  updateDebuffs(dt); if (P.down) return;
+  P.inFluid = !!fl; if ((fl || flying) && P.riding) dismount();
+  updateDebuffs(dt); updateSurvival(dt); if (P.down) return;
   const T = updateMechanics(dt), rooted = P.deb.root > 0;
   let speed = 6.2 * h.speed * ST.speed * (P.riding ? mountSpeed() : sprint ? 1.35 : 1) * T.spd * (P.deb.slow > 0 ? 0.55 : 1) * (rooted ? 0 : 1);
-  if (fl) speed *= h.swim ? 1.1 : 0.62;
-  const acc = Math.min(1, dt * (P.onGround || fl ? 14 : 6) * T.acc);
+  if (fl) speed *= (h.swim ? 1.1 : 0.62) * (fl === B.WATER && hasFx('breath') ? 1.45 : fl === B.LAVA && hasFx('heat') ? 1.3 : 1);
+  else if (flying) speed *= 1.3;
+  const acc = Math.min(1, dt * (P.onGround || fl ? 14 : flying ? 9 : 6) * T.acc);
   P.vel.x += (wish.x * speed - P.vel.x) * acc; P.vel.z += (wish.z * speed - P.vel.z) * acc;
   if (P.rollT > 0) { P.rollT -= dt; P.vel.x = P.rollX * 13; P.vel.z = P.rollZ * 13; }
   const jumpHeld = !modal && (keys.has('Space') || input.jump), jumpEdge = !modal && input.jumpEdge;
-  if (fl) {
+  if (flying && !(fl && downHeld())) {
+    // Cloudwalk Draught: hold jump to rise, down to sink, otherwise drift very slowly down
+    const vy = jumpHeld ? 6 : downHeld() ? -7 : -0.6;
+    P.vel.y += (vy - P.vel.y) * Math.min(1, dt * 6);
+    if (P.pos.y > WH - 4 && P.vel.y > 0) P.vel.y = 0;
+    P.jumps = 0;
+  } else if (fl) {
     P.vel.y = Math.max(-3, P.vel.y - 8 * dt);
     if (jumpHeld) P.vel.y = 4.4;
+    else if (downHeld()) P.vel.y = -4.2;
     P.jumps = 0;
   } else {
     P.vel.y = Math.max(-30, P.vel.y - gravity() * dt);
@@ -587,6 +683,7 @@ function updatePlayer(dt) {
     if (jumpEdge && P.onGround && !rooted) { P.vel.y = jv; sfx.jump(); }
     else if (jumpEdge && h.wings && P.jumps < 1 && !P.riding) { P.vel.y = 8.6; P.jumps++; sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1, P.pos.z), 0xffffff, 6, 2); }
     if (h.wings && jumpHeld && P.vel.y < -2.4) P.vel.y = -2.4;
+    if (SURV.feather > 0 && P.vel.y < -2.6) P.vel.y = -2.6; // the draught wears off gently
   }
   if (boxHits(P.pos.x, P.pos.y, P.pos.z, P.hw, P.h)) P.pos.y += 0.25; // un-stick
   const hit = moveBody(P, dt);
@@ -594,7 +691,7 @@ function updatePlayer(dt) {
   if (hit && P.onGround && (ml > 0.2 || P.rollT > 0) && !boxHits(P.pos.x + wish.x * 0.6, P.pos.y + 1.05, P.pos.z + wish.z * 0.6, P.hw, P.h)) P.vel.y = 8.8;
   P.pos.x = clamp(P.pos.x, 2, WORLD - 2); P.pos.z = clamp(P.pos.z, 2, WORLD - 2);
   if (P.pos.y < -8) respawn();
-  if (fl === B.LAVA) { P.lavaT -= dt; if (P.lavaT <= 0) { P.lavaT = 0.5; hurtPlayer(6 + P.maxHp * 0.06, null, 'fire'); } }
+  if (fl === B.LAVA && !hasFx('heat')) { P.lavaT -= dt; if (P.lavaT <= 0) { P.lavaT = 0.5; hurtPlayer(6 + P.maxHp * 0.06, null, 'fire'); } }
   P.moving = ml > 0.15; if (P.moving) P.walkT += dt * (sprint || P.riding ? 1.3 : 1);
   P.playTime += dt;
   // whirl skills keep hitting while they last
@@ -625,6 +722,7 @@ function mine(dt) {
   const t = targetBlock();
   if (!t || BLOCKS[t.id].unbreakable || NO_DIG.has(t.id)) { mineReset(); return; }
   if (inCity(t.x, t.z)) { mineReset(); cityNoDig(); return; }
+  if (world.specialAt && world.specialAt(t.x + 0.5, t.y + 0.5, t.z + 0.5)) { mineReset(); sayOnce('nodig', 'Ancient magic protects this place: it cannot be dug.', '#ffd75e', 4); return; }
   if (P.riding) dismount();
   const k = t.x + ',' + t.y + ',' + t.z;
   if (k !== mineKey) { mineKey = k; mineProg = 0; }
@@ -651,6 +749,7 @@ function placeBlock(id) {
   const x = t.x + t.nx, y = t.y + t.ny, z = t.z + t.nz;
   if (y < 1 || y >= WH - 1 || world.solid(x, y, z)) return;
   if (inCity(x, z)) { cityNoDig(); return; }
+  if (specialNoBuild(x, y, z)) return;
   if (x + 1 > P.pos.x - P.hw && x < P.pos.x + P.hw && z + 1 > P.pos.z - P.hw && z < P.pos.z + P.hw && y + 1 > P.pos.y && y < P.pos.y + P.h) return;
   world.set(x, y, z, id); net.send({ t: 'blk', x, y, z, id });
   P.blocks[id]--; if (P.blocks[id] <= 0) delete P.blocks[id];
@@ -868,8 +967,10 @@ function runEffect(ef, { rank, ult, elem, mul }) {
 const mobs = [];
 const mobById = new Map();
 let mobSeq = 0, spawnT = 2;
-// mob codes: 0..3 zone monsters, 10 guardian, 11 / 16 mini bosses, 12..15 temple avatars, 17 ritual totem, 18 Rift Horror
-const BOSS = 10, MINI0 = 11, MINI1 = 16, AVATAR = 12, TOTEM = 17, HORROR = 18;
+// mob codes: 0..3 zone monsters, 10 guardian, 11 / 16 mini bosses, 12..15 temple avatars, 17 ritual totem, 18 Rift Horror,
+// 20 / 21 potion-area monsters, 22 potion-area titan (data.js SPECIAL)
+const BOSS = 10, MINI0 = 11, MINI1 = 16, AVATAR = 12, TOTEM = 17, HORROR = 18, SPEC0 = 20, TITAN = 22;
+const SPECIAL = D.SPECIAL || {};
 const miniIdx = (code) => (code === MINI0 ? 0 : code === MINI1 ? 1 : -1);
 const defCache = new Map();
 function mobDef(zone, code) {
@@ -881,11 +982,13 @@ function mobDef(zone, code) {
     else if (code >= AVATAR && code < AVATAR + 4) d = AVATARS[ELEM_ORDER[code - AVATAR]];
     else if (code === TOTEM) d = TOTEMS[(zi.boss && zi.boss.arena && zi.boss.arena.variant) || 'root'] || null;
     else if (code === HORROR) d = RIFT_HORROR || null;
+    else if (code === TITAN) d = SPECIAL[zone] && SPECIAL[zone].boss ? { ...SPECIAL[zone].boss, titan: true } : null;
+    else if (code >= SPEC0 && code < TITAN) d = (SPECIAL[zone] && SPECIAL[zone].mobs[code - SPEC0]) || null;
     else d = zi.mobs[code] || null;
   }
   defCache.set(key, d); return d;
 }
-const kindOf = (code) => (code === BOSS ? 'boss' : miniIdx(code) >= 0 ? 'mini' : code === TOTEM ? 'totem' : code === HORROR ? 'rift' : code >= AVATAR && code < AVATAR + 4 ? 'avatar' : 'mob');
+const kindOf = (code) => (code === TITAN ? 'titan' : code === BOSS ? 'boss' : miniIdx(code) >= 0 ? 'mini' : code === TOTEM ? 'totem' : code === HORROR ? 'rift' : code >= AVATAR && code < AVATAR + 4 ? 'avatar' : 'mob');
 const lairList = (z) => { const l = world.lairs && world.lairs[z]; return !l ? [] : Array.isArray(l) ? l.filter(Boolean) : [l]; };
 // boss arena for a zone: the v3 world's arena, or the old altar as a plain "touch" arena
 function arenaOf(z) {
@@ -908,21 +1011,24 @@ function inSafe(x, z, pad = 0) {
   return false;
 }
 const RANGED = new Set(['shot', 'spread', 'lob', 'beam']);
+const bossy = (m) => m.kind === 'boss' || m.kind === 'rift' || m.kind === 'titan';
 function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
   const def = mobDef(zone, code), kind = kindOf(code);
   const lvl = o.lvl || (kind === 'avatar' ? def.lvl : R.mobLevel(zone, kind, nightF > 0.6));
   const st = R.mobStats(lvl, def, kind);
   let elem = o.elem || def.elem; if (elem === 'random' || (def.cycle && !o.elem)) elem = ELEM_ORDER[Math.random() * 4 | 0];
-  const model = mobModel({ ...def, elem, mini: kind === 'mini', boss: kind === 'boss' || kind === 'rift' }); scene.add(model);
+  const model = mobModel({ ...def, elem, mini: kind === 'mini', boss: kind === 'boss' || kind === 'rift' || kind === 'titan' }); scene.add(model);
   skyFx.prepare(model);
-  const fly = model.userData.fly || def.fly || (def.model === 'flyer' || def.model === 'wisp' ? 'fly' : '');
+  const swim = !!(model.userData.swim || def.swim);
+  const fly = swim ? '' : model.userData.fly || def.fly || (def.model === 'flyer' || def.model === 'wisp' ? 'fly' : '');
+  if (swim) model.rotation.order = 'YXZ';
   const big = kind !== 'mob';
   const m = {
     id, mine, owner, zone, code, kind, def, boss: kind === 'boss', big, name: def.name, lvl, elem, immune: def.immune || null, model,
     pos: new V3(x, y, z), vel: new V3(), tgt: new V3(x, y, z), home: new V3(x, y, z), yaw: rand(-3, 3), tyaw: 0,
-    r: model.userData.r, h: model.userData.h, hw: Math.min(0.6, model.userData.r), fly, flyer: !!fly, blob: !!def.hop, still: !!def.still || kind === 'totem',
+    r: model.userData.r, h: model.userData.h, hw: Math.min(0.6, model.userData.r), fly, flyer: !!fly, swim, tgtY: null, blob: !!def.hop, still: !!def.still || kind === 'totem',
     atk: def.atk || (kind === 'totem' ? 'slam' : big ? (fly || RANGED.has(def.moves && def.moves[0]) ? 'shot' : 'bite') : 'bite'),
-    sc: kind === 'boss' || kind === 'rift' ? 1.8 : kind === 'mini' || kind === 'avatar' ? 1.4 : kind === 'totem' ? 1.2 : 1,
+    sc: kind === 'boss' || kind === 'rift' || kind === 'titan' ? 1.8 : kind === 'mini' || kind === 'avatar' ? 1.4 : kind === 'totem' ? 1.2 : 1,
     maxHp: Math.round(st.hp * (o.hpMul || 1)), dmg: st.dmg, xp: st.xp, coins: st.coins, spd: st.spd,
     t: rand(10), atkCd: rand(0.8, 2), altCd: rand(2, def.altCd || 6), moveCd: big ? 3 : 0, mvI: Math.random() * 4 | 0, lastMove: '',
     act: null, wind: 0, wanderT: 0, wdx: 0, wdz: 0, phase: 0, cycleT: 10, splitI: 0,
@@ -1072,6 +1178,11 @@ function creditKill(ev) {
     if (mates > 0) partyTick('minis');
     sfx.level(); banner(short + ' is slain!', 'A mini boss of ' + ZONE_INFO[ev.z].name); fx.pillar(ev.x, ev.y || P.pos.y, ev.zz, 2, 0xffd75e); victoryMusic();
     if (s && s.type === 'mini' && s.zone === ev.z && (s.i ?? 0) === i) advance();
+  } else if (kind === 'titan') {
+    const key = ev.z + '-t', sp = SPECIAL[ev.z] || {};
+    P.minis[key] = (P.minis[key] || 0) + 1; titanCd[ev.z] = time + 180; if (mates > 0) partyTick('minis');
+    if (sp.accessory && ITEMS[sp.accessory] && (P.minis[key] === 1 || Math.random() < 0.1)) dropLoot(pos, 'gear', { id: sp.accessory, n: 1, rarity: ITEMS[sp.accessory].rarity || 3 });
+    sfx.level(); banner(short + ' is defeated!', 'A titan of ' + ZONE_INFO[ev.z].name); fx.pillar(ev.x, ev.y || P.pos.y, ev.zz, 3, 0xffd75e, 30); victoryMusic();
   } else if (kind === 'avatar') { victoryMusic(); trialPassed(ELEM_ORDER[ev.k - AVATAR]); }
   else if (kind === 'rift') riftReward(ev.z);
   else if (kind === 'mob' && s && s.type === 'kill' && s.zone === ev.z) { P.kc++; if (P.kc >= s.n) advance(); }
@@ -1239,7 +1350,8 @@ function summonMinions(m, n) {
   const codes = m.def.summon || [0, 1];
   for (let i = 0; i < Math.min(n, cap - minions); i++) {
     const a = rand(Math.PI * 2), x = m.pos.x + Math.sin(a) * 4, z = m.pos.z + Math.cos(a) * 4, code = codes[i % codes.length], d = mobDef(m.zone, code); if (!d) continue;
-    const mm = makeMob(m.zone, code, x, groundAt(x, m.pos.y + 3, z) + (d.fly ? 2 : 0), z, true, net.id + ':' + (++mobSeq), null, { bound: true, rift: m.rift });
+    const y = d.swim || d.sky ? m.pos.y + 1 : groundAt(x, m.pos.y + 3, z) + (d.fly ? 2 : 0);
+    const mm = makeMob(m.zone, code, x, y, z, true, net.id + ':' + (++mobSeq), null, { bound: true, rift: m.rift });
     mm.aggro = true; mm.rift = m.rift; fx.mobFx('summon', { pos: mm.pos, color: m.def.accent });
   }
   return true;
@@ -1327,7 +1439,7 @@ function startAct(m, k, t) {
       break;
     }
     case 'shield': A.dur = 0.6; m.shieldT = 7; m.state.cast = 1; UI.tip('shield'); break;
-    case 'summon': A.dur = 0.9; m.state.cast = 1; if (!summonMinions(m, m.kind === 'boss' ? 3 : 2)) { m.act = null; startAct(m, m.atk, t); return; } break;
+    case 'summon': A.dur = 0.9; m.state.cast = 1; if (!summonMinions(m, m.kind === 'boss' || m.kind === 'titan' ? 3 : 2)) { m.act = null; startAct(m, m.atk, t); return; } break;
     default: A.dur = 0.3;
   }
 }
@@ -1371,7 +1483,7 @@ function updateAct(m, dt) {
         A.hit = true;
         if (A.k === 'shot') mobShoot(m, t, 0, m.big ? 14 : 12, m.big ? 0.9 : 1);
         else if (m.def.ring) { for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; mobShoot(m, t, 0, 10, 0.6, m.pos.x + Math.sin(a) * 5, m.pos.z + Math.cos(a) * 5); } }
-        else { const n = m.kind === 'boss' || m.kind === 'rift' ? 3 : m.big ? 2 : 1; for (let i = -n; i <= n; i++) mobShoot(m, t, i * 0.2, 13, 0.6); }
+        else { const n = bossy(m) ? 3 : m.big ? 2 : 1; for (let i = -n; i <= n; i++) mobShoot(m, t, i * 0.2, 13, 0.6); }
       }
       break;
     case 'burrow':
@@ -1391,9 +1503,9 @@ function updateAct(m, dt) {
 function pickMove(m, td) {
   const mv = m.def.moves; if (!mv || !mv.length) return null;
   for (let tries = 0; tries < mv.length; tries++) {
-    const k = m.kind === 'boss' || m.kind === 'rift' ? mv[Math.random() * mv.length | 0] : mv[m.mvI++ % mv.length];
+    const k = bossy(m) ? mv[Math.random() * mv.length | 0] : mv[m.mvI++ % mv.length];
     if (k === m.lastMove && mv.length > 2 && m.kind === 'boss') continue;
-    if ((k === 'slam' || k === 'leap' || k === 'burrow') && m.flyer) continue;
+    if ((k === 'slam' || k === 'leap' || k === 'burrow') && (m.flyer || m.swim)) continue;
     if (k === 'shield' && m.shieldT > 0) continue;
     const [a, b] = moveRange(k, m); if (td >= a && td <= b + (m.big ? 4 : 0)) return k;
   }
@@ -1427,10 +1539,12 @@ function updateMob(m, dt) {
     if (t) { dx = t.pos.x - m.pos.x; dz = t.pos.z - m.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
     const spd = m.spd * (m.chillT > 0 ? 0.6 : 1) * (m.buffT > 0 ? 1.25 : 1) * (m.phase === 2 ? 1.2 : 1);
     let sx = 0, sz = 0, moving = false;
-    if (m.stunT > 0) { m.stunT -= dt; m.vel.x *= 0.8; m.vel.z *= 0.8; if (!m.flyer) groundMove(m, dt, false); }
+    m.tgtY = t && m.aggro ? t.pos.y : null;
+    if (m.stunT > 0) { m.stunT -= dt; m.vel.x *= 0.8; m.vel.z *= 0.8; if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z); else if (!m.flyer) groundMove(m, dt, false); }
     else if (m.act) {
       moving = updateAct(m, dt);
       if (m.act && m.act.k === 'leap') { /* leap moves the body itself */ }
+      else if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z);
       else if (m.flyer) { if (!m.act || m.act.k !== 'swoop') hover(m, dt, m.vel.x, m.vel.z); else m.pos.addScaledVector(m.vel, dt); }
       else if (!m.still) { groundMove(m, dt, moving); if (!mobById.has(m.id)) return; }
     } else {
@@ -1446,7 +1560,7 @@ function updateMob(m, dt) {
         let k = null;
         if (m.def.moves && m.big) {
           m.moveCd -= dt;
-          const phase = m.kind === 'boss' || m.kind === 'rift' ? (m.hp < m.maxHp * 0.35 ? 2 : m.hp < m.maxHp * 0.7 ? 1 : 0) : 0;
+          const phase = bossy(m) ? (m.hp < m.maxHp * 0.35 ? 2 : m.hp < m.maxHp * 0.7 ? 1 : 0) : 0;
           if (phase === 2 && m.phase !== 2) { bannerAll(m.name.split(',')[0] + ' is enraged!', ' '); m.auraS = fx.aura(m.model, 'enrage', m.def.accent || 0xff4040, 600); }
           m.phase = phase;
           if (m.moveCd <= 0) { k = pickMove(m, td); if (k) m.moveCd = (m.kind === 'mini' ? 4.2 : [4.4, 3.5, 2.6][phase]) + rand(1); else m.moveCd = 0.5; }
@@ -1460,6 +1574,7 @@ function updateMob(m, dt) {
         sx = m.wdx * 1.3; sz = m.wdz * 1.3; moving = sx !== 0 || sz !== 0; if (moving) m.tyaw = Math.atan2(sx, sz);
       }
       if (m.still) { m.vel.set(0, 0, 0); }
+      else if (m.swim) swimMove(m, dt, sx, sz);
       else if (m.flyer) hover(m, dt, sx, sz);
       else {
         if (m.blob) { if (m.onGround) { m.vel.x *= 0.6; m.vel.z *= 0.6; if (moving && m.atkCd < 0.6) { m.vel.x = sx * 1.5; m.vel.z = sz * 1.5; m.vel.y = 6.5; } } }
@@ -1492,6 +1607,7 @@ function updateMob(m, dt) {
   S.burrow += ((m.anim & 32 ? 1 : 0) - S.burrow) * Math.min(1, dt * 8); S.stealth += ((m.anim & 64 ? 0.85 : 0) - S.stealth) * Math.min(1, dt * 5);
   S.shield = !!(m.anim & 128); S.charge = !!(m.anim & 256); S.cast = m.anim & 512 ? 1 : 0;
   m.model.position.copy(m.pos); m.model.rotation.y = m.yaw;
+  if (m.swim && m.model.userData.pitch) m.model.rotation.x += (clamp(-Math.atan2(m.vel.y, Math.hypot(m.vel.x, m.vel.z) + 0.5), -0.7, 0.7) - m.model.rotation.x) * Math.min(1, dt * 4);
   const base = (m.model.userData.s || 1) * (m.child ? 0.7 : 1), s = base * (1 + m.flash * 1.2 + (S.charge ? Math.sin(m.t * 30) * 0.05 : 0)); m.model.scale.setScalar(s);
   m.model.userData.anim(m.t, (m.anim & 1) === 1 && !(m.anim & 16), (m.anim & 2) ? 0.5 + 0.5 * Math.sin(m.t * 12) : 0, S);
   if (m.bar) m.bar.visible = S.stealth < 0.5 && S.burrow < 0.5;
@@ -1501,9 +1617,22 @@ function updateMob(m, dt) {
 function hover(m, dt, sx, sz) {
   m.vel.x += (sx - m.vel.x) * Math.min(1, dt * 4); m.vel.z += (sz - m.vel.z) * Math.min(1, dt * 4);
   const lift = m.fly === 'float' ? 0.15 : m.big ? 2.8 : 2.2; // floaters are modelled at hover height
-  const g = Math.max(world.groundBelow(m.pos.x, Math.min(WH - 2, m.pos.y + 3), m.pos.z), SEA + 1) + lift + Math.sin(m.t * 2) * (m.fly === 'float' ? 0.25 : 0.4);
+  const floor = Math.max(world.groundBelow(m.pos.x, Math.min(WH - 2, m.pos.y + 3), m.pos.z), SEA + 1) + lift;
+  const g = (m.def.sky ? Math.max(floor, clamp(m.tgtY != null ? m.tgtY + 1.2 : m.home.y, 4, WH - 4)) : floor) + Math.sin(m.t * 2) * (m.fly === 'float' ? 0.25 : 0.4);
   m.vel.y = (g - m.pos.y) * 3;
   m.pos.addScaledVector(m.vel, dt);
+}
+// swimmers move in 3D under the surface: towards the hero's height, never out of the water
+function swimMove(m, dt, sx, sz) {
+  m.vel.x += (sx - m.vel.x) * Math.min(1, dt * 4); m.vel.z += (sz - m.vel.z) * Math.min(1, dt * 4);
+  let ty = (m.tgtY != null ? m.tgtY + 0.4 : m.home.y) + Math.sin(m.t * 1.3) * 0.5;
+  const floor = world.groundBelow(m.pos.x, m.pos.y + 1, m.pos.z) + 0.4;
+  ty = Math.max(ty, floor);
+  if (!fluidAt(m.pos.x, m.pos.y + m.h + 0.4, m.pos.z)) ty = Math.min(ty, m.pos.y - 0.6); // head out of the water: dive
+  m.vel.y = clamp((ty - m.pos.y) * 2, -4.5, 4.5);
+  moveBody(m, dt);
+  if (!fluidAt(m.pos.x, m.pos.y + m.h * 0.5, m.pos.z) && m.pos.y > SEA - 1) m.pos.y -= dt * 3;
+  if (m.pos.y < -5) { m.pos.copy(m.home); m.vel.set(0, 0, 0); }
 }
 function groundMove(m, dt, moving) {
   if (fluidAt(m.pos.x, m.pos.y + 0.4, m.pos.z)) m.vel.y = 2.6; else m.vel.y = Math.max(-30, m.vel.y - gravity() * dt);
@@ -1537,6 +1666,7 @@ function unstickCheck(m, dt) {
 
 // ---- spawning
 function spawnMobs(dt) {
+  spawnSpecial(dt);
   spawnT -= dt; if (spawnT > 0 || P.down) return;
   const night = nightF > 0.6; spawnT = night ? 0.7 : 1.1;
   // mini bosses wait at their dens
@@ -1551,6 +1681,7 @@ function spawnMobs(dt) {
       m.maxHp = Math.round(m.maxHp * (1 + 0.5 * (partyNear(x, zz, 50) - 1))); m.hp = m.maxHp;
     });
   }
+  if (specialKey()) return; // the special areas have their own monsters
   let near = 0; for (const m of mobs) if (!m.big && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 48) near++;
   if (near >= (night ? 12 : 8)) return;
   const a = rand(Math.PI * 2), d = rand(20, 36), x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d;
@@ -1573,6 +1704,51 @@ function spawnMobs(dt) {
   }
   makeMob(zone, ti, x, y, z, true, net.id + ':' + (++mobSeq), null);
   UI.tip('mob');
+}
+// ---- the potion-only areas: their own monsters, and a titan waiting in each one's arena
+const titanCd = {};
+let specT = 0;
+// which special area the hero is in (for the sky, anywhere above its islands' lowest level counts)
+function specialKey(x = P.pos.x, y = P.pos.y, z = P.pos.z) {
+  const S = world.special; if (!S) return null;
+  if (world.specialAt) { const k = world.specialAt(x, y, z); if (k) return k; }
+  const sk = S.sky;
+  if (sk && Math.hypot(x - sk.x, z - sk.z) < sk.r && y > skyFloor() - 4) return 'sky';
+  return null;
+}
+function skyFloor() { const sk = world.special && world.special.sky; if (!sk) return WH; if (sk.minY == null) sk.minY = Math.min(...(sk.islands || [sk.arena]).map((i) => i.y)); return sk.minY; }
+// no building up to the Sky Isles, and no blocks inside any special area
+function specialNoBuild(x, y, z) {
+  const S = world.special; if (!S) return false;
+  let no = !!(world.specialAt && world.specialAt(x + 0.5, y + 0.5, z + 0.5));
+  const sk = S.sky; if (sk && Math.hypot(x - sk.x, z - sk.z) < sk.r + 30 && y > skyFloor() - 20) no = true;
+  if (no) sayOnce('nobuild', 'The wind blows your blocks away here. Only a Cloudwalk Draught gets you up!', '#cfe8ff', 4);
+  return no;
+}
+function spawnSpecial(dt) {
+  specT -= dt; if (specT > 0 || P.down || !world.special) return; specT = 1.2;
+  const k = specialKey(); if (!k) return;
+  const a = world.special[k], zone = a.zone, sp = SPECIAL[zone]; if (!sp) return;
+  // the titan wakes when a hero steps into its arena
+  const ar = a.arena;
+  if (ar && Math.hypot(P.pos.x - ar.x, P.pos.z - ar.z) < ar.r + 8 && Math.abs(P.pos.y - ar.y) < 16 && (titanCd[zone] || 0) < time
+    && !mobs.some((m) => m.zone === zone && m.code === TITAN) && leaderAt(ar.x, ar.z, 45)) {
+    const d = sp.boss, y = d.swim || d.fly ? ar.y + 3 : ar.y + 0.05;
+    const m = makeMob(zone, TITAN, ar.x, y, ar.z, true, net.id + ':t' + (++mobSeq), null);
+    m.home.set(ar.x, y, ar.z); m.aggro = true; titanCd[zone] = time + 30;
+    m.maxHp = Math.round(m.maxHp * (1 + 0.5 * (partyNear(ar.x, ar.z, 50) - 1))); m.hp = m.maxHp;
+    fx.ritual('bossArrive', { pos: m.pos, r: 7, color: d.accent }); sfx.boss(); shake = Math.max(shake, 0.6);
+    bannerAll(d.name.split(',')[0] + ' awakens!', 'Titan of the ' + (a.name || 'deep'));
+    return;
+  }
+  let near = 0; for (const m of mobs) if (m.zone === zone && m.code >= SPEC0 && m.code < TITAN && m.pos.distanceTo(P.pos) < 60) near++;
+  if (near >= 6 || !a.spawns || !a.spawns.length) return;
+  const opts = a.spawns.filter((p) => { const d = Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z); return d > 12 && d < 45; });
+  if (!opts.length) return;
+  const p = opts[Math.random() * opts.length | 0];
+  for (const o of others.values()) if (Math.hypot(o.pos.x - p[0], o.pos.z - p[2]) < 10) return;
+  const code = SPEC0 + (Math.random() < 0.55 ? 0 : 1), m = makeMob(zone, code, p[0] + 0.5, p[1], p[2] + 0.5, true, net.id + ':' + (++mobSeq), null);
+  m.home.set(p[0] + 0.5, p[1], p[2] + 0.5);
 }
 // is the hero under a roof of rock (inside the caves)?
 function underground() { const sy = world.surfaceY(P.pos.x, P.pos.z); return curZone === 9 && P.pos.y < sy - 3; }
@@ -2404,7 +2580,7 @@ function updateHud() {
   const eb = $('elemBtn'); if (eb) { setCls(eb, 'hidden', P.elems.length < 2); if (hudCache.eb !== P.elem) { hudCache.eb = P.elem; eb.dataset.elem = P.elem; eb.textContent = ELEMENTS[P.elem].icon; eb.title = `${ELEMENTS[P.elem].name} — switch element (Tab)`; } }
   const tm = $('tMount'); if (tm) setCls(tm, 'hidden', !P.mount || !isTouch);
   setText('tPot', 'HEAL\n' + pc);
-  if (!isTouch) setText('deskInfo', `E interact · Q potion (${pc}) · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide`);
+  if (!isTouch) setText('deskInfo', `${hasFx('fly') ? 'FLYING: Space rise · Shift sink · ' : P.inFluid ? 'Space swim up · Shift dive · ' : ''}E interact · Q potion (${pc}) · C roll · ${P.elems.length > 1 ? 'Tab element · ' : ''}${P.mount ? 'H mount · ' : ''}B bag · K skills · J quests · N monsters · O companion · M map · G guide`);
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss);
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
@@ -2455,7 +2631,9 @@ function updateMusic(dt) {
   if (!Music.has || !Music.has(want)) { if (want === 'citynight' || want === 'city' || want === 'home') want = 'castle'; else if (want === 'town') want = 'zone' + curZone; }
   let big = null;
   if (rift && riftOf(rift.z) && Math.hypot(P.pos.x - riftOf(rift.z).x, P.pos.z - riftOf(rift.z).z) < 60) want = 'rift';
-  for (const m of mobs) if (m.big && m.kind !== 'totem' && m.pos.distanceTo(P.pos) < 60 && (!big || m.boss)) { big = m; want = m.kind === 'boss' ? 'boss' + m.zone : m.kind === 'mini' ? 'miniboss' : m.kind === 'rift' ? 'rift' : 'trial'; }
+  const sk = specialKey(); if (sk) want = sk === 'sky' ? 'skyisles' : sk;
+  for (const m of mobs) if (m.big && m.kind !== 'totem' && m.pos.distanceTo(P.pos) < 60 && (!big || m.boss)) { big = m; want = m.kind === 'boss' ? 'boss' + m.zone : m.kind === 'titan' ? 'titan' : m.kind === 'mini' ? 'miniboss' : m.kind === 'rift' ? 'rift' : 'trial'; }
+  if (Music.has && !Music.has(want)) want = want === 'titan' ? 'miniboss' : sk ? 'zone' + curZone : want;
   setMusic(want);
   // boss themes build as the fight goes on
   try { if (AC && Music.setIntensity) Music.setIntensity(big ? clamp(1 - big.hp / big.maxHp, 0, 1) : null); } catch (e) { /* optional */ }
@@ -2570,6 +2748,8 @@ const G = {
   P, stats: () => ST, isTouch, toast,
   changed(what) { if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
   useItem(i) { const r = useItem(i); recalc(); UI.badges(); return r; },
+  meters: survivalMeters, quickItems, useItemId,
+  input(k, v) { if (k === 'down') SURV.down = !!v; },
   claimBounty() { const g = R.claimBounty(P, ST); if (g.ok) { stinger('quest'); sfx.coin(); announce(g, 'Bounty complete!'); } return g; },
   sfx(n) { (sfx[n] || sfx.ui)(); },
   portrait: (k) => portraits[k],
@@ -2767,6 +2947,11 @@ function openGM() {
     { label: 'Pass all four temple trials', desc: 'Learn every element and Awaken', btn: 'Pass', fn: () => { for (const e of ELEM_ORDER) R.passTrial(P, e); done('All elements learned'); } },
     { label: 'Coins +5000', btn: '+5000', fn: () => { P.coins += 5000; done('+5000 coins'); } },
     { label: 'Large potions ×10', btn: 'Give', fn: () => { R.addItem(P, 'potion_l', 10); done('10 large potions'); } },
+    { label: 'Survival potions ×5 each', desc: 'Bubble Brew, Cloudwalk Draught and Ember Ward Tonic', btn: 'Give', fn: () => { for (const id of QUICK_ITEMS) R.addItem(P, id, 5); done('Survival potions added'); } },
+    ...['abyss', 'sky', 'magma'].filter((k) => world.special && world.special[k]).map((k) => {
+      const a = world.special[k], p = k === 'sky' ? a.launch : a.entrance || [a.x, a.y || SEA, a.z];
+      return { label: `Go to the ${a.name}`, desc: k === 'sky' ? 'To the launch ledge on the peak' : 'To its entrance', btn: 'Go', fn: () => { closeModal(); flash(); teleport(p[0] + 0.5, k === 'abyss' ? Math.max(p[1], SEA + 1) : p[1] + 0.5, p[2] + 0.5); toast(`The ${a.name}`, '#c8a8ff'); } };
+    }),
     { label: 'Companion +5 levels', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one first', btn: '+5', enabled: !!P.pet, fn: () => { for (let i = 0; i < 5; i++) R.petGainXp(P, D.petNeed(P.pet.lvl)); buildPet(); done('Companion level ' + P.pet.lvl); } },
     { label: 'Complete this quest step', desc: quest[P.step] ? quest[P.step].text : 'Story finished', btn: 'Done', enabled: P.step < quest.length, fn: () => { advance(); done('Quest step completed'); } },
     { label: 'Open every waystone', desc: gmWays ? 'On for this session' : 'Travel anywhere (this session only)', btn: gmWays ? 'Off' : 'On', fn: () => { gmWays = !gmWays; if (gmWays) for (const w of world.waystones) if (!P.ways.includes(w.id)) P.ways.push(w.id); done(gmWays ? 'All waystones open' : 'Waystones back to normal'); } },
@@ -2875,7 +3060,7 @@ const MOVE_INFO = {
 };
 function mobInfo(zone, code) {
   const def = mobDef(zone, code); if (!def) return null;
-  const kind = kindOf(code), L = D.zoneLevel(zone), lvl = kind === 'boss' ? [L + 10, L + 10] : kind === 'mini' ? [L + 5, L + 5] : [L, L + 5];
+  const kind = kindOf(code), L = D.zoneLevel(zone), lvl = kind === 'titan' ? [L + 14, L + 14] : kind === 'boss' ? [L + 10, L + 10] : kind === 'mini' ? [L + 5, L + 5] : [L, L + 5];
   const st = R.mobStats(lvl[0], def, kind), ids = [...new Set([def.atk, ...(def.moves || [])].filter(Boolean))];
   if (!ids.length) ids.push(kind === 'mob' ? 'bite' : 'slam');
   const elem = def.elem && def.elem !== 'random' ? def.elem : D.ZONE_ELEM ? D.ZONE_ELEM[zone] : 'none';

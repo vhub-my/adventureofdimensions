@@ -323,10 +323,11 @@ export function grant(P, r, stats) {
 }
 
 // ------------------------------------------------------------------ monsters
-// kind: 'mob' | 'mini' | 'boss' | 'avatar' | 'rift' | 'totem'
+// kind: 'mob' | 'mini' | 'boss' | 'avatar' | 'rift' | 'totem' | 'titan' (the potion-only areas' great monsters)
 export function mobLevel(zone, kind = 'mob', night = false, rnd = Math.random) {
   const L = zoneLevel(zone);
   if (kind === 'boss') return L + 10;
+  if (kind === 'titan') return L + 14;
   if (kind === 'mini') return L + 5;
   if (kind === 'rift') return L + 8;
   if (kind === 'totem') return L + 6;
@@ -338,6 +339,7 @@ export function mobStats(L, def = {}, kind = 'mob') {
   if (['shot', 'spread', 'lob', 'beam'].includes(def.atk)) hp *= 0.85;
   if (kind === 'mini') { hp *= 9; dmg *= 1.5; xp *= 10; coins *= 10; spd += 0.4; }
   if (kind === 'boss') { hp *= 52; dmg *= 2.5; xp *= 40; coins *= 35; spd = 3.9 + Math.min(1, L * 0.01); } // built for a party of three or four
+  if (kind === 'titan') { hp *= 45; dmg *= 2.4; xp *= 35; coins *= 30; spd = 4 + Math.min(1, L * 0.01); } // a party fight in a place you need a potion to reach
   if (kind === 'avatar') { hp *= 10; dmg *= 1.6; xp *= 8; coins *= 8; spd = 3.8; }
   if (kind === 'rift') { hp *= 14; dmg *= 1.6; xp *= 15; coins *= 15; spd = 3.6; }
   if (kind === 'totem') { hp *= 3; dmg *= 0.6; xp *= 2; coins = 0; spd = 0; }
@@ -355,6 +357,9 @@ export function rollDrops(P, def, zone, kind = 'mob', rnd = Math.random) {
   } else if (kind === 'mini' || kind === 'avatar') {
     out.push({ id: 'm_trophy', n: 1 }, { id: pot, n: 2 }, { id: ENH_ORE[t], n: 3 });
     if (rnd() < 0.35) out.push({ id: rnd() < 0.5 ? `w_${P.hero}_${t}` : `a_${t}_${HEROES[P.hero].gear}`, n: 1 });
+  } else if (kind === 'titan') {
+    out.push({ id: pot, n: 3 }, { id: ENH_ORE[t], n: 6 }, { id: 'm_trophy', n: 1 });
+    if (rnd() < 0.35) out.push({ id: `w_${P.hero}_${t}g`, n: 1 });
   } else if (kind === 'boss') {
     out.push({ id: pot, n: 3 }, { id: ENH_ORE[t], n: 5 });
     if (rnd() < 0.25) out.push({ id: `w_${P.hero}_${t}g`, n: 1 });
