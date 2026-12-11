@@ -12,7 +12,9 @@ export const CHANGELOG = [
       'Party quest rewards now grow with your level, and helper rewards are shared when you help several friends.',
       'Bosses, mini bosses and monsters are a little tougher when friends fight together, so everyone gets a turn.',
       'Skip ahead to your party\'s story and a card now shows everything you gained. Story progress from a friend only reaches you when you are near them.',
-      'The coach card and the stronger-gear message now only pop up in Valley City and the camps, not out in the wild. The Leave castle button now sits under the map.',
+      'A calmer coach: its card shows only in Valley City and the camps, once per visit, and tucks itself away after a little while. Tips you have seen a few times stop coming back, and experienced heroes see fewer and shorter tips.',
+      'New players now start with Easy controls and auto-aim on (change them any time in Menu > Controls).',
+      'The stronger-gear message only pops up in Valley City and the camps, and the Leave castle button now sits under the map.',
     ],
   },
   {
