@@ -4545,7 +4545,7 @@ const gateIdx = quest.findIndex((q) => q.id === 'firstHunt');
 const trainingDone = () => gateIdx < 0 || P.step >= gateIdx;
 let gateLast = null, gateMsgT = 0;
 function updateGate() {
-  if (trainingDone() || P.down) { gateLast = null; return; }
+  if (trainingDone() || P.down || account.test) { gateLast = null; return; } // the game master may always leave the city
   if (inCity(P.pos.x, P.pos.z)) { (gateLast || (gateLast = new V3())).copy(P.pos); return; }
   if (gateLast && P.pos.distanceTo(gateLast) < 8) {
     P.pos.copy(gateLast); P.vel.x = P.vel.z = 0;
@@ -4643,6 +4643,7 @@ function openGM() {
     { label: 'Companion +5 levels', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one first', btn: '+5', enabled: !!P.pet, fn: () => { for (let i = 0; i < 5; i++) R.petGainXp(P, D.petNeed(P.pet.lvl)); buildPet(); done('Companion level ' + P.pet.lvl); } },
     { label: 'Reset my hero to level 1', desc: 'A brand-new start for this hero (same hero, name and look). A backup is kept.', btn: 'Reset', cls: 'warn', fn: () => gmResetMine(0) },
     sec('Story'),
+    ...(trainingDone() ? [] : [{ label: 'Skip the training', desc: 'Jump to the first hunt outside the city walls', btn: 'Skip', fn: () => skipTraining() }]),
     { label: 'Complete this quest step', desc: quest[P.step] ? quest[P.step].text : 'Story finished', btn: 'Done', enabled: P.step < quest.length, fn: () => { advance(); done('Quest step completed'); } },
     { label: 'Skip ahead to a chapter', desc: 'Completes every story step before it', btn: 'Pick', enabled: P.step < quest.length, fn: () => openGMChapters() },
     sec('Powers (this session only)'),

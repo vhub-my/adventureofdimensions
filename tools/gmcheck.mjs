@@ -41,7 +41,7 @@ async function enter(page, user, pass, seed) {
   if (!/\?|#/.test(page.url()) || page.url() === 'about:blank') await page.goto(URL);
   await page.waitForFunction(() => window.AOD && AOD.mode === 'title', null, { timeout: 120000, polling: 200 });
   const r = await page.evaluate(async ([user, pass, seed]) => {
-    localStorage.setItem('aod_news_seen', '2.0'); localStorage.setItem('aod_ctl_hint', '1');
+    localStorage.setItem('aod_news_seen', (await import('./js/news.js')).VERSION); localStorage.setItem('aod_ctl_hint', '1');
     localStorage.setItem('aod_controls', JSON.stringify({ scheme: 'classic', aim: false, cam: 1, chosen: true }));
     const r = await AOD.G.auth.login(user, pass); if (!r.ok) return r;
     if (seed) localStorage.setItem('aod_save_v2:' + user.toLowerCase(), JSON.stringify({ ...AOD.R.newState(seed.hero), v: 2, name: user, x: seed.x, y: 40, z: seed.z, yaw: 0, hp: 999, blocks: {}, slot: 0,
