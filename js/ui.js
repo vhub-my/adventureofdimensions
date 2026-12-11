@@ -5,7 +5,7 @@ import * as D from './data.js';
 import * as rpg from './rpg.js';
 import * as IC from './icons.js';
 import * as THREE from 'three';
-import { heroModel, animateHumanoid, petModel } from './models.js';
+import { heroModel, animateHumanoid, petModel, HERO_STYLE, STYLE_KEYS, cleanStyle, heroColors, randomStyle } from './models.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -305,12 +305,12 @@ export function initUI(G) {
       return true;
     } catch (e) { PV.failed = true; console.warn('Hero preview unavailable', e); return false; }
   }
-  function pvLook(look) {
-    const P = G.P, key = P.hero + '|' + JSON.stringify(look || {});
+  function pvLook(look, heroKey) {
+    const P = G.P, hk = heroKey || P.hero, key = hk + '|' + JSON.stringify(look || {});
     if (key !== PV.key) {
       const old = PV.key; PV.key = key;
       if (PV.hero) PV.spin.remove(PV.hero);
-      try { PV.hero = heroModel(P.hero, look); PV.spin.add(PV.hero); } catch (e) { PV.hero = null; console.error(e); }
+      try { PV.hero = heroModel(hk, look); PV.spin.add(PV.hero); } catch (e) { PV.hero = null; console.error(e); }
       if (old) PV.swing = 1; // a little flourish when the gear changes
       const ec = (D.ELEMENTS[look && look.elem] || {}).css || '#ffd75e'; if (PV.ring) PV.ring.material.color.set(ec);
       if (PV.bgKey !== ec) { // navy wall with a soft glow in the element colour behind the hero
@@ -320,7 +320,7 @@ export function initUI(G) {
         PV.bg.needsUpdate = true;
       }
     }
-    let pk = ''; const pet = petOut(); if (pet) pk = pet.kind + ':' + pet.stage;
+    let pk = ''; const pet = cur === 'style' ? null : petOut(); if (pet) pk = pet.kind + ':' + pet.stage;
     if (pk !== PV.petKey) {
       PV.petKey = pk; if (PV.pet) PV.spin.remove(PV.pet); PV.pet = null;
       if (pet) { try { PV.pet = petModel(pet.kind, pet.stage); PV.pet.position.set(0.72, 0, 0.42); PV.pet.rotation.y = -0.4; PV.pet.scale.setScalar(0.62); PV.spin.add(PV.pet); } catch (e) { PV.pet = null; } }
@@ -330,7 +330,7 @@ export function initUI(G) {
   function pvFrame(now) {
     PV.raf = 0;
     const cv = PV.r && PV.r.domElement;
-    if (cur !== 'bag' || !cv || !cv.isConnected || document.hidden) return; // stops when the page closes
+    if ((cur !== 'bag' && cur !== 'style') || !cv || !cv.isConnected || document.hidden) return; // stops when the page closes
     PV.raf = requestAnimationFrame(pvFrame);
     const dt = Math.min(0.05, (now - (PV.last || now)) / 1000); PV.last = now;
     const host = cv.parentElement, w = host.clientWidth, h = host.clientHeight;
@@ -356,12 +356,12 @@ export function initUI(G) {
     if (PV.pet) PV.pet.position.y = Math.abs(Math.sin(now / 420)) * 0.05;
     PV.r.render(PV.scene, PV.cam);
   }
-  function pvStart(host, look) {
+  function pvStart(host, look, heroKey) {
     if (!pvInit()) { host.classList.add('nogl'); return; }
-    host.prepend(PV.r.domElement); pvLook(look);
+    host.prepend(PV.r.domElement); pvLook(look, heroKey);
     if (!PV.raf) { PV.last = 0; PV.raf = requestAnimationFrame(pvFrame); }
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && cur === 'bag' && PV.r && !PV.raf) PV.raf = requestAnimationFrame(pvFrame); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (cur === 'bag' || cur === 'style') && PV.r && !PV.raf) PV.raf = requestAnimationFrame(pvFrame); });
 
   // trying on: stats and look as if the entry were equipped (a shallow copy of the player; nothing is changed)
   function withItem(entry) {
@@ -385,7 +385,8 @@ export function initUI(G) {
     const h = heroOf(), base = rpg.calcStats(P);
     const stage = el('div', 'gear'); stage.dataset.elem = P.elem;
     const tryOn = sel && sel.src === 'bag' ? withItem(P.bag[sel.key]) : null;
-    const topRow = add(el('div', 'gear-top'), elemBadge(P.elem, true), el('b', null, P.name && P.name !== h.name ? P.name : h.name), el('span', 'lv', 'Lv ' + P.level));
+    const topRow = add(el('div', 'gear-top'), elemBadge(P.elem, true), el('b', null, P.name && P.name !== h.name ? P.name : h.name), el('span', 'lv', 'Lv ' + P.level),
+      btn('Wardrobe', 'plain wd-open', () => { G.sfx('ui'); open('style', { back: 'bag' }); }));
     const tryTag = el('div', 'gear-try'), stats = el('div', 'gear-stats');
     const setTry = (t) => {
       if (pvInit()) pvLook(t ? t.stats.look : base.look);
@@ -1040,7 +1041,68 @@ export function initUI(G) {
   }
 
   // ---------------------------------------------------------------- frame: header, tabs, open / close
-  const PANELS = { social: pSocial, account: pAccount, bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm };
+  // ---------------------------------------------------------------- WARDROBE: skin, hair, outfit, trim and eye colours and a hair style
+  // In game it edits P.styles[hero] (saved, sent to the realm); from hero select it edits opts.pending (put on the hero when play starts).
+  const STYLE_ROWS = [['skin', 'Skin'], ['hair', 'Hair'], ['hairStyle', 'Hair style'], ['outfit', 'Outfit'], ['trim', 'Trim'], ['eyes', 'Eyes']];
+  const zeroStyle = () => Object.fromEntries(STYLE_KEYS.map((k) => [k, 0]));
+  const styleHeroKey = () => (opts.hero && D.HEROES[opts.hero] ? opts.hero : G.P.hero);
+  const styleOf = (P) => ({ ...zeroStyle(), ...(cleanStyle(P && P.styles && P.styles[P.hero]) || {}) });
+  function setPlayerStyle(s) {
+    const P = G.P, c = cleanStyle(s);
+    if (!P.styles || typeof P.styles !== 'object') P.styles = {};
+    if (c) P.styles[P.hero] = c; else delete P.styles[P.hero];
+    G.changed('style'); // rebuilds the hero in place (gear kept), saves, and the realm state carries it to other players
+  }
+  function pStyle(body) {
+    const k = styleHeroKey(), h = D.HEROES[k], own = heroColors(k), pending = opts.pending || null;
+    const s = pending || styleOf(G.P);
+    const lookOf = () => (pending ? { elem: h.elem, style: cleanStyle(s) } : rpg.calcStats(G.P).look);
+    const c1 = el('div', 'col'), stage = el('div', 'gear wd-stage'); stage.dataset.elem = h.elem;
+    add(stage, add(el('div', 'wd-name'), elemBadge(h.elem, true), el('b', null, h.name)), el('div', 'gear-hint wd-hint', 'Drag to turn'));
+    c1.append(stage);
+    const c2 = el('div', 'col'), sc = el('div', 'scroll wd-rows'); sc.dataset.sc = 'wd';
+    const rows = {};
+    const mark = () => { for (const key in rows) rows[key].forEach((b, i) => b.classList.toggle('on', s[key] === i)); };
+    const apply = (next) => {
+      for (const key of STYLE_KEYS) s[key] = next[key] | 0;
+      if (!pending) setPlayerStyle(s);
+      mark(); if (pvInit()) { pvLook(lookOf(), k); PV.swing = 1; }
+    };
+    for (const [key, label] of STYLE_ROWS) {
+      const row = el('div', 'wd-row'), sw = el('div', 'wd-sw'); rows[key] = [];
+      HERO_STYLE[key].forEach((v, i) => {
+        let b;
+        if (key === 'hairStyle') b = btn(v, 'wd-chip');
+        else {
+          b = btn('', 'wd-c' + (i ? '' : ' own')); b.style.setProperty('--c', i ? hex(v) : own[key]);
+          b.title = i ? `${label} ${i}` : `${h.name}'s own ${label.toLowerCase()}`; b.setAttribute('aria-label', b.title);
+        }
+        b.addEventListener('click', () => { if (s[key] === i) return; G.sfx('ui'); apply({ ...s, [key]: i }); });
+        rows[key].push(b); sw.append(b);
+      });
+      add(sc, add(row, el('div', 'wd-l', label), sw));
+    }
+    mark();
+    const done = () => { G.sfx('ui'); if (opts.back) open(opts.back); else { const d = opts.done; close(); if (d) d(); } };
+    const acts = add(el('div', 'acts'),
+      btn('Random', 'alt', () => { G.sfx('equip'); apply(randomStyle()); }),
+      btn('Reset', 'plain', () => { G.sfx('ui'); apply(zeroStyle()); }),
+      btn(opts.back ? 'Back to bag' : 'Done', 'gold', done));
+    add(c2, add(el('div', 'col-h'), el('span', null, pending ? 'Make your hero your own' : 'Other players see your style')), sc, acts);
+    add(body, c1, c2);
+    pvStart(stage, lookOf(), k);
+  }
+  // G API: G.style() -> { skin, hair, hairStyle, outfit, trim, eyes } (indexes, 0 = the hero's own)
+  //        G.setStyle(partial | null) -> the new style;  G.styleOptions() -> rows with labels and choices ('#rrggbb' colours or hair style names)
+  G.style = () => styleOf(G.P);
+  G.setStyle = (o) => { setPlayerStyle(o ? { ...styleOf(G.P), ...o } : null); if (cur === 'style') render(); return styleOf(G.P); };
+  G.styleOptions = (heroKey) => {
+    const own = heroColors(heroKey || G.P.hero);
+    return STYLE_ROWS.map(([key, label]) => ({ key, label, choices: HERO_STYLE[key].map((v, i) => (key === 'hairStyle' ? v : i ? hex(v) : own[key])) }));
+  };
+  G.wardrobe = () => open('style');
+
+  const PANELS = { social: pSocial, account: pAccount, bag: pBag, skills: pSkills, quests: pQuests, guide: pGuide, book: pBook, pet: pPet, shop: pShop, smith: pSmith, stash: pStash, board: pBoard, farm: pFarm, style: pStyle };
   function titleOf() {
     const zone = opts.zone != null ? opts.zone : (G.zone ? G.zone() : 0), place = (D.ZONE_INFO[zone] || {}).place || '';
     switch (cur) {
@@ -1050,6 +1112,7 @@ export function initUI(G) {
       case 'board': return ['Bounty board', place];
       case 'farm': return ['Farm plot', 'Valley Village'];
       case 'account': return ['Account', ''];
+      case 'style': return ['Wardrobe', (D.HEROES[styleHeroKey()] || {}).name || ''];
     }
     return [cap(cur), ''];
   }
@@ -1058,7 +1121,7 @@ export function initUI(G) {
     const P = G.P, keep = {};
     if (!fresh) root.querySelectorAll('[data-sc]').forEach((n) => { keep[n.dataset.sc] = n.scrollTop; });
     root.textContent = ''; root.dataset.panel = cur;
-    const win = el('div', 'pn-win frame' + (cur === 'social' ? ' small' : cur === 'account' ? ' tiny' : '')), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
+    const win = el('div', 'pn-win frame' + (cur === 'social' ? ' small' : cur === 'account' ? ' tiny' : cur === 'style' ? ' small' : '')), hd = el('div', 'pn-head'), body = el('div', 'pn-body pn-' + cur);
     if (cur === 'social') {
       const tabs = el('div', 'pn-tabs');
       for (const [k, label] of [['party', 'Party'], ['nearby', 'Players nearby']]) {
@@ -1078,7 +1141,7 @@ export function initUI(G) {
     } else { const [t, sub] = titleOf(), tt = el('div', 'pn-title', t); if (sub) tt.append(el('small', null, sub)); hd.append(tt); }
     const res = el('div', 'pn-res'), coin = el('span', 'res coin', P.coins), sp = el('span', 'res sp' + (P.sp > 0 ? ' has' : ''), 'SP ' + P.sp);
     if (st.coins != null && st.coins !== P.coins) coin.classList.add('bump'); if (st.sp != null && st.sp !== P.sp) sp.classList.add('bump'); st.coins = P.coins; st.sp = P.sp;
-    if (cur !== 'social' && cur !== 'account') res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp);
+    if (cur !== 'social' && cur !== 'account' && cur !== 'style') res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp);
     const x = btn('✕', 'plain pn-x', () => { G.sfx('ui'); close(); }); x.setAttribute('aria-label', 'Close');
     add(hd, res, x); add(win, hd, body); root.append(win);
     try { PANELS[cur](body); } catch (err) { console.error('UI panel "' + cur + '" failed', err); body.append(el('div', 'note bad', 'Something went wrong showing this screen.')); }
@@ -1165,6 +1228,7 @@ export function initUI(G) {
     const box = $('select'); if (!box) return; box.textContent = ''; box.classList.remove('hidden');
     const order = D.HERO_ORDER, taken = o.taken || [];
     let chosen = o.current && D.HEROES[o.current] ? o.current : order[0];
+    const pend = {}; // hero -> Wardrobe style picked here, put on the new hero when play starts
     const mx = (k) => Math.max(...order.map((h) => D.HEROES[h][k] || 0));
     const grid = el('div', 'sel-grid'), info = el('div', 'sel-info frame'), cards = {};
     const portrait = (k) => { try { return G.portrait(k) || ''; } catch (e) { return ''; } };
@@ -1176,8 +1240,12 @@ export function initUI(G) {
       add(sc, h3, el('div', 't', h.title), el('div', 'blurb', h.blurb), chips);
       for (const [k, label, cls] of [['hp', 'Health', ''], ['atk', 'Attack', 'atk'], ['speed', 'Speed', 'spd']]) { const row = el('div', 'sbar ' + cls), f = el('i'); f.style.width = Math.round((h[k] || 0) / mx(k) * 100) + '%'; add(row, label, add(el('div'), f)); sc.append(row); }
       h.skills.forEach((s, i) => { const c = el('div', 'sel-sk' + (s.ult ? ' ult' : '')); add(c, add(el('span', 'slotn'), svgEl(IC.skillIcon(chosen, i)), s.ult ? 'ULT' : String(i + 1)), el('b', null, s.name), el('span', 'd', s.desc), el('span', 'src', D.SKILL_SOURCE[i])); sc.append(c); });
-      const go = btn(`Play as ${h.name}`, 'gold', () => { G.sfx('level'); box.classList.add('hidden'); cb(chosen); });
-      add(info, sc, go);
+      const go = btn(`Play as ${h.name}`, 'gold', () => {
+        G.sfx('level'); box.classList.add('hidden'); const k = chosen, ps = cleanStyle(pend[k]); cb(k);
+        if (ps && G.P && G.P.hero === k) { G.P.styles = { [k]: ps }; G.changed('style'); }
+      });
+      const look = btn(cleanStyle(pend[chosen]) ? 'Change look ✓' : 'Change look', 'alt wd-open', () => { G.sfx('ui'); open('style', { hero: chosen, pending: pend[chosen] || (pend[chosen] = zeroStyle()), done: drawInfo }); });
+      add(info, sc, look, go);
     }
     for (const k of order) {
       const h = D.HEROES[k], c = el('div', 'hcard' + (k === chosen ? ' sel' : '') + (taken.includes(k) ? ' taken' : '')); c.dataset.k = k; c.dataset.elem = h.elem;

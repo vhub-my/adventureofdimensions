@@ -611,21 +611,21 @@ const HERO = {
     t.add(p.cape);
     return g;
   },
-  ignis(a, aT) { // bombardier: flame-tipped hair, goggles up, leather apron, bandolier of bombs, sparks
+  ignis(a, aT, hs) { // bombardier: flame-tipped hair, goggles up, leather apron, bandolier of bombs, sparks
     const frame = aT >= 2 ? a.m : 0x6a6a70, RED = 0xc8381c, APR = 0x8a5a36;
     const g = heroBody({ skin: 0xb8845c, shirt: 0x5a2a22, pants: 0x2a2424, boot: 0x1c1818, cuff: 0x5a3a2a, glove: 0x3a3a40, hair: RED, eye: 0xff9a3c, sleeveLen: 0.4, brows: [0.18, -0.12], browLift: 0.015, mouth: 'grin' });
     const p = g.userData.parts, t = p.torso, h = p.head;
     // spiky red hair swept back; the tips burn
     hairBase(h, RED, 0.26, 0.52);
     const sp = [[-0.15, 0.52, 0.12, 0.22, -0.25, 0.4], [0, 0.56, 0.1, 0.26, -0.35, 0], [0.15, 0.52, 0.12, 0.22, -0.25, -0.4], [-0.12, 0.53, -0.06, 0.24, -0.85, 0.3], [0.12, 0.53, -0.06, 0.24, -0.85, -0.3], [0, 0.47, -0.2, 0.24, -1.35, 0]];
-    for (const [x, y, z, hh, rx, rz] of sp) h.add(rot(rb(0.16, hh, 0.16, RED, x, y, z, 0.02, 0.25, 0.25), rx, 0, rz));
+    if (!hs) for (const [x, y, z, hh, rx, rz] of sp) h.add(rot(rb(0.16, hh, 0.16, RED, x, y, z, 0.02, 0.25, 0.25), rx, 0, rz));
     bangs(h, RED, [[-0.14, 0.1, 0.1, -0.35, 0.4], [0.0, 0.12, 0.11, 0.05, 0.4], [0.14, 0.09, 0.09, 0.35, 0.4]], 0.236);
-    const fl = pivot(0, 0.5, 0), tipAt = (x, y, z, rx, rz, L) => [x - L * S(rz), y - 0.5 + L * C(rz) * C(rx), z + L * C(rz) * S(rx)];
+    if (!hs) { const fl = pivot(0, 0.5, 0), tipAt = (x, y, z, rx, rz, L) => [x - L * S(rz), y - 0.5 + L * C(rz) * C(rx), z + L * C(rz) * S(rx)];
     for (const [x, y, z, hh, rx, rz] of sp) {
       fl.add(rot(rb(0.085, 0.13, 0.085, 0xff8a2c, ...tipAt(x, y, z, rx, rz, hh / 2 + 0.01), 0.015, 0.25, 0.25, 0.8, 0xff7a2c), rx, 0, rz),
         rot(rb(0.05, 0.09, 0.05, 0xffd040, ...tipAt(x, y, z, rx, rz, hh / 2 + 0.1), 0.01, 0.2, 0.2, 1, 0xffc040), rx, 0, rz));
     }
-    h.add(fl); fxPulse(p, fl, 1.3);
+    h.add(fl); fxPulse(p, fl, 1.3); }
     // goggles pushed up on the forehead, soot smudge
     h.add(rb(0.53, 0.07, 0.5, 0x2a2424, 0, 0.36, 0, 0.03), rb(0.16, 0.13, 0.06, frame, -0.09, 0.38, 0.245, 0.04), rb(0.16, 0.13, 0.06, frame, 0.09, 0.38, 0.245, 0.04),
       rb(0.11, 0.085, 0.02, 0xffb040, -0.09, 0.38, 0.28, 0.02, 1, 1, 0.9, 0xff9a2c), rb(0.11, 0.085, 0.02, 0xffb040, 0.09, 0.38, 0.28, 0.02, 1, 1, 0.9, 0xff9a2c),
@@ -651,7 +651,7 @@ const HERO = {
     h.add(spk); fxOrbit(p, spk, 'y', 2.4);
     return g;
   },
-  luna(a, aT) { // winged angel girl: layered feather wings, glowing halo, white dress, long golden hair
+  luna(a, aT, hs) { // winged angel girl: layered feather wings, glowing halo, white dress, long golden hair
     const HAIR = 0xf2d060, HL = 0xfae6a0, WH = 0xfaf8f2, SKY = 0x7ac0f0;
     const g = heroBody({ skin: 0xf6d2b4, shirt: WH, pants: 0xf6d2b4, hips: WH, hair: HAIR, eye: 0x3a7ac8, lash: true, blush: true, brow: -0.12, boot: WH, cuff: GOLD, sleeveLen: 0.3, shoulder: 0xffffff, browC: 0xc8a040 });
     const p = g.userData.parts, t = p.torso, h = p.head;
@@ -665,12 +665,14 @@ const HERO = {
     for (const l of [p.legL, p.legR]) l.add(rb(0.04, 0.12, 0.02, GOLD, 0, -0.56, 0.12, 0.008));
     // long golden hair: crown, side locks, bangs, star clip; the long back sways
     hairBase(h, HAIR, 0.34, 0.53);
-    h.add(rb(0.075, 0.42, 0.15, HAIR, -0.25, 0.17, 0.08, 0.03, 1.25), rb(0.075, 0.42, 0.15, HAIR, 0.25, 0.17, 0.08, 0.03, 1.25), rb(0.05, 0.3, 0.06, HL, -0.25, 0.16, 0.14, 0.015), rb(0.05, 0.3, 0.06, HL, 0.25, 0.16, 0.14, 0.015));
+    if (!hs) h.add(rb(0.075, 0.42, 0.15, HAIR, -0.25, 0.17, 0.08, 0.03, 1.25), rb(0.075, 0.42, 0.15, HAIR, 0.25, 0.17, 0.08, 0.03, 1.25), rb(0.05, 0.3, 0.06, HL, -0.25, 0.16, 0.14, 0.015), rb(0.05, 0.3, 0.06, HL, 0.25, 0.16, 0.14, 0.015));
     bangs(h, HAIR, [[-0.17, 0.13, 0.11, -0.25], [-0.08, 0.16, 0.12, -0.08], [0.02, 0.12, 0.12, 0.05], [0.11, 0.15, 0.11, 0.15], [0.19, 0.11, 0.09, 0.3]]);
     h.add(rot(rb(0.08, 0.08, 0.03, 0xffe680, 0.18, 0.42, 0.245, 0.01, 1, 1, 1), 0, 0, PI / 4), rb(0.04, 0.04, 0.03, 0xffffff, 0.18, 0.42, 0.26, 0.01, 1, 1, 1));
-    const hb = pivot(0, 0.32, -0.2, rb(0.5, 0.22, 0.1, HAIR, 0, -0.08, -0.02, 0.04));
-    [[-0.19, 0.6, -0.08], [-0.1, 0.7, 0.04], [0, 0.76, -0.04], [0.1, 0.7, 0.05], [0.19, 0.6, 0.1]].forEach(([x, len, rz], i) => hb.add(rot(leaf(len, 0.15, 0.085, i % 2 ? HL : HAIR, x, 0, -0.035 - (i % 2) * 0.02, 0, 0.82), 0, 0, rz)));
-    h.add(hb); sway(p, hb, 0.4, 0.06, 1.5);
+    if (!hs) {
+      const hb = pivot(0, 0.32, -0.2, rb(0.5, 0.22, 0.1, HAIR, 0, -0.08, -0.02, 0.04));
+      [[-0.19, 0.6, -0.08], [-0.1, 0.7, 0.04], [0, 0.76, -0.04], [0.1, 0.7, 0.05], [0.19, 0.6, 0.1]].forEach(([x, len, rz], i) => hb.add(rot(leaf(len, 0.15, 0.085, i % 2 ? HL : HAIR, x, 0, -0.035 - (i % 2) * 0.02, 0, 0.82), 0, 0, rz)));
+      h.add(hb); sway(p, hb, 0.4, 0.06, 1.5);
+    }
     // glowing halo: eight bright segments and four sparkles, tilted back
     const hc = 0xffe680, R = 0.18;
     p.halo = pivot(0, 0.67, -0.03);
@@ -691,7 +693,7 @@ const HERO = {
     p.stride = 0.6;
     return g;
   },
-  nerissa(a, aT) { // tidecaller: coral crown, fin ear frills, flowing sea-green robes, wavy blue hair
+  nerissa(a, aT, hs) { // tidecaller: coral crown, fin ear frills, flowing sea-green robes, wavy blue hair
     const tc = aT >= 3 ? a.m : 0xf6e8c8, HAIR = 0x2a5ac8, HL = 0x4a8ae8, ROBE = 0x2ca89a, RD = 0x1c7a7a, FOAM = 0xe8fbf8, CORAL = 0xff7a6a;
     const g = heroBody({ skin: 0xe8c8a8, shirt: ROBE, pants: 0x1c6a8a, hips: ROBE, hair: HAIR, eye: 0x1c9a9a, lash: true, blush: true, brow: -0.08, boot: 0x165a78, cuff: 0x9be8d8, sleeveLen: 0.35, shoulder: 0x9be8d8, ears: false });
     const p = g.userData.parts, t = p.torso, h = p.head;
@@ -706,14 +708,14 @@ const HERO = {
     p.armR.add(rot(rb(0.22, 0.08, 0.26, 0xf6e8c8, 0.02, 0.08, 0, 0.04, 0.6, 0.9), 0, 0, -0.2), rot(rb(0.04, 0.07, 0.27, 0xe8d0a8, 0.02, 0.09, 0, 0.012), 0, 0, -0.2));
     // wavy hair with side locks and a flowing back
     hairBase(h, HAIR, 0.34, 0.53);
-    for (const s of [-1, 1]) h.add(rb(0.075, 0.22, 0.15, HAIR, s * 0.255, 0.27, 0.06, 0.03), rb(0.075, 0.2, 0.14, HAIR, s * 0.27, 0.08, 0.08, 0.03), rb(0.07, 0.16, 0.12, HL, s * 0.255, -0.08, 0.07, 0.03, 0.8));
+    if (!hs) for (const s of [-1, 1]) h.add(rb(0.075, 0.22, 0.15, HAIR, s * 0.255, 0.27, 0.06, 0.03), rb(0.075, 0.2, 0.14, HAIR, s * 0.27, 0.08, 0.08, 0.03), rb(0.07, 0.16, 0.12, HL, s * 0.255, -0.08, 0.07, 0.03, 0.8));
     bangs(h, HAIR, [[-0.18, 0.14, 0.12, -0.5], [-0.08, 0.17, 0.12, -0.4], [0.02, 0.14, 0.12, -0.3], [0.12, 0.1, 0.1, -0.15], [0.19, 0.08, 0.08, 0.1]]);
     const hb = pivot(0, 0.32, -0.2, rb(0.5, 0.24, 0.1, HAIR, 0, -0.09, -0.02, 0.04));
-    [[-0.19, 0.72], [-0.1, 0.84], [0, 0.9], [0.1, 0.82], [0.19, 0.7]].forEach(([x, len], i) => {
+    if (!hs) [[-0.19, 0.72], [-0.1, 0.84], [0, 0.9], [0.1, 0.82], [0.19, 0.7]].forEach(([x, len], i) => {
       const c = i % 2 ? HL : HAIR, w = i % 2 ? -1 : 1, z = -0.035 - (i % 2) * 0.02;
       hb.add(rot(leaf(len * 0.62, 0.15, 0.08, c, x, 0, z, 0, 0.92), 0, 0, w * 0.07), rot(leaf(len * 0.45, 0.13, 0.075, c, x + w * 0.035, -len * 0.56, z - 0.005, 0, 0.75), 0, 0, -w * 0.14));
     });
-    h.add(hb); sway(p, hb, 0.35, 0.07, 1.3, 1);
+    if (!hs) { h.add(hb); sway(p, hb, 0.35, 0.07, 1.3, 1); }
     // fin-like ear frills
     for (const s of [-1, 1]) h.add(rot(poly([[0, 0.05], [0, -0.07], [0.15, -0.03], [0.2, 0.09], [0.11, 0.15]], 0.025, 0x9be8d8, s * 0.255, 0.22, 0.02, 0.3), 0, PI / 2 - s * 0.5, 0),
       rot(rb(0.13, 0.02, 0.03, 0x58c6c8, s * 0.275, 0.24, -0.04, 0.005), 0, PI / 2 - s * 0.5, 0.5));
@@ -727,7 +729,7 @@ const HERO = {
     p.stride = 0.55;
     return g;
   },
-  zia(a, aT) { // crystal mage: tall star hat with a drooping tip, starry robe, white bob, orbiting crystals
+  zia(a, aT, hs) { // crystal mage: tall star hat with a drooping tip, starry robe, white bob, orbiting crystals
     const C2 = aT >= 4 ? a.t : 0x7ae0ff, HAT = 0x4a2c8a, ROBE = 0x3a2a7a, RL = 0x5a3aa8, STAR = 0xfff0a0, HAIR = 0xe8deff, HL = 0xb8a8f0;
     const g = heroBody({ skin: 0xd8a888, shirt: ROBE, pants: 0x2a1a5a, hips: ROBE, hair: HAIR, browC: 0xb8b8d8, eye: 0xc86ae8, lash: true, blush: true, brow: -0.06, boot: 0x3a1c5a, cuff: C2, sleeveLen: 1, shoulder: RL });
     const p = g.userData.parts, t = p.torso, h = p.head;
@@ -743,9 +745,9 @@ const HERO = {
     for (const ar of [p.armL, p.armR]) ar.add(rb(0.26, 0.28, 0.27, ROBE, 0, -0.4, 0, 0.04, 0.62, 0.62), rb(0.27, 0.04, 0.28, C2, 0, -0.535, 0, 0.012, 1, 1, 0.3, C2));
     p.armL.add(rot(rb(0.09, 0.2, 0.09, 0xe07cff, -0.03, 0.15, 0, 0.02, 0.3, 0.3, 0.7), 0, 0, 0.35), rot(rb(0.07, 0.14, 0.07, 0x7ae0ff, 0.05, 0.1, 0.06, 0.02, 0.3, 0.3, 0.7), 0.2, 0, -0.1));
     // white bob with blunt bangs
-    hairBase(h, HAIR, 0, 0.53);
-    [[-0.19, 0.34, -0.06], [-0.1, 0.38, 0.03], [0, 0.4, 0], [0.1, 0.38, -0.03], [0.19, 0.34, 0.06]].forEach(([x, len, rz], i) => h.add(rot(leaf(len, 0.13, 0.09, i % 2 ? HL : HAIR, x, 0.46, -0.19 - (i % 2) * 0.015, 0, 0.8), 0, 0, rz)));
-    for (const s of [-1, 1]) h.add(rb(0.065, 0.3, 0.34, HAIR, s * 0.255, 0.23, -0.03, 0.03, 1.1, 0.9), rot(leaf(0.16, 0.13, 0.07, HAIR, s * 0.25, 0.1, 0.06, 0, 0.6), 0, PI / 2, -0.3), rb(0.07, 0.2, 0.04, HL, s * 0.26, 0.24, -0.15, 0.015));
+    hairBase(h, HAIR, hs ? 0.3 : 0, 0.53);
+    if (!hs) [[-0.19, 0.34, -0.06], [-0.1, 0.38, 0.03], [0, 0.4, 0], [0.1, 0.38, -0.03], [0.19, 0.34, 0.06]].forEach(([x, len, rz], i) => h.add(rot(leaf(len, 0.13, 0.09, i % 2 ? HL : HAIR, x, 0.46, -0.19 - (i % 2) * 0.015, 0, 0.8), 0, 0, rz)));
+    if (!hs) for (const s of [-1, 1]) h.add(rb(0.065, 0.3, 0.34, HAIR, s * 0.255, 0.23, -0.03, 0.03, 1.1, 0.9), rot(leaf(0.16, 0.13, 0.07, HAIR, s * 0.25, 0.1, 0.06, 0, 0.6), 0, PI / 2, -0.3), rb(0.07, 0.2, 0.04, HL, s * 0.26, 0.24, -0.15, 0.015));
     h.add(rb(0.4, 0.075, 0.04, HAIR, 0, 0.375, 0.235, 0.015));
     bangs(h, HAIR, [[-0.15, 0.07, 0.09, 0], [-0.05, 0.08, 0.1, 0], [0.05, 0.07, 0.1, 0], [0.15, 0.08, 0.09, 0]], 0.238);
     h.add(rb(0.06, 0.06, 0.04, 0xe07cff, -0.24, 0.05, 0.14, 0.015, 0.3, 0.3, 0.8));
@@ -766,9 +768,9 @@ const HERO = {
     p.stride = 0.55;
     return g;
   },
-  yuki(a, aT) { // frost blade: ninja mask, headband with long tails, high ponytail, long trailing scarf, crossed sheaths
+  yuki(a, aT, hs) { // frost blade: ninja mask, headband with long tails, high ponytail, long trailing scarf, crossed sheaths
     const plate = aT >= 2 ? a.m : 0xd8f0ff, HAIR = 0x14141c, NAVY = 0x33476e, MASK = 0x1c2438;
-    const g = heroBody({ skin: 0xf0d8c0, shirt: NAVY, pants: MASK, boot: 0x14141c, cuff: ICE, glove: MASK, hair: HAIR, eye: 0x66c8ff, lash: true, brow: 0.16, mouth: 'none', browC: 0x14141c });
+    const g = heroBody({ skin: 0xf0d8c0, shirt: NAVY, pants: MASK, boot: 0x14141d, cuff: ICE, glove: MASK, hair: HAIR, eye: 0x66c8fe, lash: true, brow: 0.16, mouth: 'none', browC: 0x14141c });
     const p = g.userData.parts, t = p.torso, h = p.head;
     // hair, mask, headband with a snowflake plate
     hairBase(h, HAIR, 0.3, 0.52);
@@ -779,8 +781,9 @@ const HERO = {
       rot(B(0.02, 0.075, 0.02, 0x2a6aa8, 0, 0.375, 0.288), 0, 0, 0), rot(B(0.02, 0.075, 0.02, 0x2a6aa8, 0, 0.375, 0.288), 0, 0, PI / 3), rot(B(0.02, 0.075, 0.02, 0x2a6aa8, 0, 0.375, 0.288), 0, 0, -PI / 3));
     if (aT >= 4) h.add(rb(0.06, 0.06, 0.03, a.t, 0, 0.375, 0.29, 0.012, 1, 1, Math.max(a.g, 0.4), a.t));
     // high ponytail + headband tails (sway together)
-    const pt = pivot(0, 0.44, -0.2, rb(0.12, 0.08, 0.12, ICE, 0, 0, -0.03, 0.03), rot(rb(0.14, 0.28, 0.15, HAIR, 0, -0.11, -0.12, 0.05, 1.2, 1.1), 0.6), rot(rb(0.12, 0.28, 0.12, HAIR, 0, -0.33, -0.2, 0.045, 1.1, 1.1), 0.25),
-      rot(leaf(0.18, 0.11, 0.09, HAIR, 0, -0.45, -0.23), 0.1), rot(leaf(0.3, 0.07, 0.02, ICE, -0.05, -0.04, 0.03), 0.2, 0, -0.15), rot(leaf(0.24, 0.07, 0.02, ICE, 0.05, -0.04, 0.03), 0.3, 0, 0.18));
+    const pt = hs ? pivot(0, 0.38, -0.25, rb(0.1, 0.08, 0.06, ICE, 0, 0, 0, 0.02), rot(leaf(0.3, 0.07, 0.02, ICE, -0.05, -0.02, 0), 0.2, 0, -0.15), rot(leaf(0.24, 0.07, 0.02, ICE, 0.05, -0.02, 0), 0.3, 0, 0.18))
+      : pivot(0, 0.44, -0.2, rb(0.12, 0.08, 0.12, ICE, 0, 0, -0.03, 0.03), rot(rb(0.14, 0.28, 0.15, HAIR, 0, -0.11, -0.12, 0.05, 1.2, 1.1), 0.6), rot(rb(0.12, 0.28, 0.12, HAIR, 0, -0.33, -0.2, 0.045, 1.1, 1.1), 0.25),
+        rot(leaf(0.18, 0.11, 0.09, HAIR, 0, -0.45, -0.23), 0.1), rot(leaf(0.3, 0.07, 0.02, ICE, -0.05, -0.04, 0.03), 0.2, 0, -0.15), rot(leaf(0.24, 0.07, 0.02, ICE, 0.05, -0.04, 0.03), 0.3, 0, 0.18));
     h.add(pt); sway(p, pt, 0.55, 0.1, 2.2);
     // gi with an ice sash, tassets, crossed sheaths on the back
     t.add(rot(rb(0.05, 0.42, 0.03, 0x3a4a6e, 0.05, 0.42, 0.142, 0.01), 0, 0, -0.35), rot(rb(0.05, 0.42, 0.03, 0x3a4a6e, -0.05, 0.42, 0.142, 0.01), 0, 0, 0.35),
@@ -1010,7 +1013,8 @@ export function heroModel(key, look) {
   const lk = look || {}, k = HERO[key] ? key : 'leo';
   const wT = clamp(Math.round(lk.wTier || 0), 0, 9), wEnh = clamp(Math.round(lk.wEnh || 0), 0, 10), aT = clamp(Math.round(lk.aTier || 0), 0, 9);
   const E = wEnh >= 9 ? 3 : wEnh >= 6 ? 2 : wEnh >= 3 ? 1 : 0, elem = elemOf(lk.elem);
-  const g = HERO[k](AT[aT], aT), p = g.userData.parts;
+  const st = cleanStyle(lk.style), g = HERO[k](AT[aT], aT, st ? st.hairStyle : 0), p = g.userData.parts;
+  if (st) styleHero(g, p, k, st, aT);
   armour(p, aT, k === 'kael' ? { paul: false, knee: false, chest: false } : k === 'ignis' ? { chest: false } : undefined);
   const K = weaponCtx(k, wT, E, elem), r = WEAPON[k](K, p);
   p.weapon = r.w; p.style = r.style; p.wUp = r.up;
@@ -1028,8 +1032,125 @@ export function heroModel(key, look) {
     p.torso.add(o, B(0.09, 0.09, 0.03, 0xff7cf0, 0, 0.46, 0.22, 1)); fxOrbit(p, o, 'z', 0.7);
   }
   if (lk.harmony) harmonyAura(g, p);
-  g.userData.hero = k; g.userData.look = { wTier: wT, wEnh, aTier: aT, elem: elem || 'none', harmony: !!lk.harmony };
+  g.userData.hero = k; g.userData.look = { wTier: wT, wEnh, aTier: aT, elem: elem || 'none', harmony: !!lk.harmony, style: st };
   return bake(g);
+}
+
+// ---------------------------------------------------------------------------------------
+// hero style (the Wardrobe): players pick skin, hair colour, hair style, outfit, trim and eye colours,
+// so two players with the same hero look different.  look.style = { skin, hair, hairStyle, outfit, trim, eyes }
+// holds indexes into HERO_STYLE; 0 (or a missing field / missing style) is the hero's own look.
+// Colours are swapped on the pieces before baking (same draw calls); hair styles add a few pieces.
+// ---------------------------------------------------------------------------------------
+export const HERO_STYLE = {
+  skin: [null, 0xfbe2cc, 0xf0c8a0, 0xdcaa80, 0xbc875e, 0x94603e, 0x6a4430],
+  hair: [null, 0x1e1814, 0x5a3a1c, 0x9a5a2a, 0xeac25a, 0xf2efe8, 0xd8402c, 0xf47cbc, 0x3a78e8, 0x46c47a, 0x9a5ae8],
+  hairStyle: ['Classic', 'Short', 'Long', 'Ponytail', 'Braids', 'Bun'],
+  outfit: [null, 0xd83a3a, 0xf08a2a, 0xf2c83a, 0x4aa84a, 0x2ab8b0, 0x3a6ad8, 0x7a4ad8, 0xf27ab8, 0xf2efe6, 0x3a3a4a],
+  trim: [null, 0xf2c230, 0xc8d0dc, 0xe83a3a, 0x3ac8f0, 0x5ad85a, 0xff8ad8, 0xb47aff, 0xfafafa],
+  eyes: [null, 0x6a3e1c, 0x3a7ac8, 0x3a9a4a, 0x8a5ad8, 0xe0a030, 0x7a8a9a],
+};
+export const STYLE_KEYS = ['skin', 'hair', 'hairStyle', 'outfit', 'trim', 'eyes'];
+// a clean copy (whole numbers in range) or null when everything is the hero's own; safe on anything from the network
+export function cleanStyle(s) {
+  if (!s || typeof s !== 'object') return null;
+  let any = false; const o = {};
+  for (const k of STYLE_KEYS) { const n = Number(s[k]); o[k] = Number.isFinite(n) ? clamp(Math.floor(n), 0, HERO_STYLE[k].length - 1) : 0; if (o[k]) any = true; }
+  return any ? o : null;
+}
+// compact form for the realm state: [skin, hair, hairStyle, outfit, trim, eyes], or 0 for the hero's own look
+export function styleCode(s) { const c = cleanStyle(s); return c ? STYLE_KEYS.map((k) => c[k]) : 0; }
+export function styleFrom(a) { return Array.isArray(a) ? cleanStyle(Object.fromEntries(STYLE_KEYS.map((k, i) => [k, a[i]]))) : null; }
+export function randomStyle(rnd = Math.random) { const o = {}; for (const k of STYLE_KEYS) o[k] = Math.floor(rnd() * HERO_STYLE[k].length); return o; }
+
+// the colours each hero is built with, by role (the first is the main one, the rest are its shades and highlights)
+//   fit: where hair can show.  cap = the top of the head is covered (helmet, hood, hat): hair comes out low at the back.
+const HERO_ROLES = {
+  leo: { skin: [0xf0c8a0], hair: [0x7a4a26], eyes: [0x4a8a3a], outfit: [0xd9642c, 0xe88a4c], trim: [0x3a6ac8], fit: { cap: 1, y: 0.3, z: -0.25, side: 1 } },
+  kael: { skin: [0xe0b088], hair: [0x4a3020], eyes: [0x3a5a9a], outfit: [0x2f52a4], trim: [0xc83030, 0xa82828, 0xe05a3a], fit: { cap: 1, y: 0.06, z: -0.25, side: 0 } },
+  rokh: { skin: [0xc8946a], hair: [0x1c1410], eyes: [0xe0a030], outfit: [0x3c8a8a, shade(0x3c8a8a, 0.75)], trim: [0xb8482a], fit: { cap: 1, y: 0.06, z: -0.27, side: 0 } },
+  ignis: { skin: [0xb8845c], hair: [0xc8381c], eyes: [0xff9a3c], outfit: [0x8a5a36, 0x6a4028, 0x5a2a22, 0x7a3a2c], trim: [0xd8a030], fit: { cap: 0, y: 0.44, z: -0.2, side: 1 } },
+  luna: { skin: [0xf6d2b4], hair: [0xf2d060, 0xfae6a0, 0xc8a040], eyes: [0x3a7ac8], outfit: [0xfaf8f2, 0xd8e8ff], trim: [GOLD, 0x7ac0f0], fit: { cap: 0, y: 0.44, z: -0.2, side: 1 } },
+  nerissa: { skin: [0xe8c8a8], hair: [0x2a5ac8, 0x4a8ae8], eyes: [0x1c9a9a], outfit: [0x2ca89a, 0x1c7a7a, 0x1c6a8a, 0x165a78], trim: [0x9be8d8, 0x58c6c8], fit: { cap: 0, y: 0.44, z: -0.2, side: 1 } },
+  zia: { skin: [0xd8a888], hair: [0xe8deff, 0xb8a8f0, 0xb8b8d8], eyes: [0xc86ae8], outfit: [0x3a2a7a, 0x5a3aa8, 0x4a2c8a, 0x2a1a5a, 0x3a1c5a], trim: [0x7ae0ff], fit: { cap: 1, y: 0.36, z: -0.24, side: 1 } },
+  yuki: { skin: [0xf0d8c0], hair: [0x14141c], eyes: [0x66c8fe], outfit: [0x33476e, 0x3a4a6e, 0x4a5a7e], trim: [ICE], fit: { cap: 0, y: 0.44, z: -0.2, side: 1 } },
+};
+// the hero's own colours for each role ('#rrggbb'), for the Wardrobe's first swatch
+export function heroColors(key) {
+  const R = HERO_ROLES[key] || HERO_ROLES.leo, o = {};
+  for (const k of ['skin', 'hair', 'outfit', 'trim', 'eyes']) o[k] = '#' + R[k][0].toString(16).padStart(6, '0');
+  return o;
+}
+const STYLE_SHADES = [1, 0.3, 0.5, 0.55, 0.6, 0.7, 0.75, 0.78, 0.8, 0.82, 0.85, 0.9];
+// plain sRGB hex <-> hsl (no colour management: these are the authored colours)
+function hexHsl(c) {
+  const r = (c >> 16 & 255) / 255, g = (c >> 8 & 255) / 255, b = (c & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+function hslHex(h, s, l) {
+  const f = (n) => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return f(0) << 16 | f(8) << 8 | f(4);
+}
+// c was authored relative to base; give it the same lightness / saturation offset relative to the new colour t
+function restyleColour(c, base, t) {
+  if (c === base) return t;
+  const [, s1, l1] = hexHsl(c), [, s0, l0] = hexHsl(base), [h2, s2, l2] = hexHsl(t);
+  return hslHex(h2, clamp(s2 + (s1 - s0) * 0.5, 0, 1), clamp(l2 + (l1 - l0), 0.04, 0.97));
+}
+// hair pieces for the chosen style, in the hero's own hair colour (recoloured with everything else); tie = trim colour
+function hairDo(p, R, hs) {
+  const h = p.head, f = R.fit, c = R.hair[0], c2 = shade(c, 0.85), tie = R.trim[0], cap = f.cap;
+  const name = HERO_STYLE.hairStyle[hs];
+  if (name === 'Short') return; // the hero's own crown and nape, without the long locks
+  if (name === 'Long') {
+    const y = cap ? f.y : 0.32, z = cap ? f.z + 0.03 : -0.2, hb = pivot(0, y, z, rb(0.5, 0.24, 0.1, c, 0, -0.08, -0.02, 0.04));
+    [[-0.19, 0.62, -0.08], [-0.1, 0.72, 0.03], [0, 0.78, -0.02], [0.1, 0.72, 0.04], [0.19, 0.62, 0.09]].forEach(([x, len, rz], i) => hb.add(rot(leaf(len * (cap && f.y < 0.2 ? 0.8 : 1), 0.15, 0.085, i % 2 ? c2 : c, x, 0, -0.035 - (i % 2) * 0.02, 0, 0.82), 0, 0, rz)));
+    h.add(hb); sway(p, hb, 0.4, 0.06, 1.5);
+    if (f.side) for (const s of [-1, 1]) h.add(rb(0.075, 0.4, 0.15, c, s * 0.255, cap ? 0.12 : 0.17, 0.06, 0.03, 1.2));
+    return;
+  }
+  if (name === 'Ponytail') {
+    const y = cap ? f.y : 0.44, z = cap ? f.z : -0.2;
+    const pt = pivot(0, y, z, rb(0.12, 0.08, 0.12, tie, 0, 0, -0.03, 0.03), rot(rb(0.14, 0.28, 0.15, c, 0, -0.11, -0.12, 0.05, 1.2, 1.1), 0.6), rot(rb(0.12, 0.28, 0.12, c2, 0, -0.33, -0.2, 0.045, 1.1, 1.1), 0.25),
+      rot(leaf(0.2, 0.11, 0.09, c, 0, -0.45, -0.23), 0.1));
+    h.add(pt); sway(p, pt, 0.55, 0.1, 2.2);
+    return;
+  }
+  if (name === 'Braids') {
+    for (const s of [-1, 1]) {
+      const b = sg(s * 0.255, cap && !f.side ? 0.06 : 0.2, 0.02, -0.5, 0, s * 0.1, rb(0.1, 0.1, 0.11, c, 0, 0, 0, 0.03));
+      for (let i = 1; i < 5; i++) b.add(rb(0.1 - i * 0.008, 0.1, 0.11 - i * 0.008, i % 2 ? c2 : c, s * (i % 2 ? 0.012 : -0.012), -i * 0.085, 0, 0.03));
+      b.add(rb(0.075, 0.04, 0.08, tie, 0, -0.43, 0, 0.012), rot(leaf(0.1, 0.08, 0.06, c, 0, -0.45, 0), 0, 0, 0));
+      h.add(b);
+    }
+    return;
+  }
+  if (name === 'Bun') {
+    if (cap) h.add(rr(0.24, 0.2, 0.18, c, 0, f.y - 0.04, f.z - 0.06, 0.08), rb(0.2, 0.05, 0.1, tie, 0, f.y + 0.06, f.z - 0.04, 0.02));
+    else h.add(rr(0.24, 0.22, 0.24, c, 0, 0.55, -0.17, 0.09), rr(0.16, 0.14, 0.16, c2, 0, 0.66, -0.2, 0.06), rb(0.26, 0.05, 0.25, tie, 0, 0.49, -0.16, 0.02));
+  }
+}
+// apply a cleaned style to a freshly built hero (before armour and weapon go on)
+function styleHero(g, p, k, st, aT) {
+  const R = HERO_ROLES[k]; if (!R) return;
+  if (st.hairStyle) hairDo(p, R, st.hairStyle);
+  const keep = new Set(), a = AT[aT]; if (a) keep.add(a.m).add(a.t);
+  const map = new Map();
+  for (const role of ['eyes', 'hair', 'skin', 'trim', 'outfit']) {
+    const t = HERO_STYLE[role][st[role]]; if (t == null) continue;
+    const base = R[role][0];
+    for (const src of R[role]) for (const f of STYLE_SHADES) { const c = f === 1 ? src : shade(src, f); if (!map.has(c) && !keep.has(c)) map.set(c, restyleColour(c, base, t)); }
+  }
+  if (!map.size) return;
+  g.traverse((m) => {
+    if (!m.isMesh || !m.userData.b || !m.material || !m.material.isMeshLambertMaterial || m.material.userData.vc) return;
+    const mt = m.material, c = mt.color.getHex(), nc = map.get(c), ei = mt.emissiveIntensity, e = ei ? mt.emissive.getHex() : 0, ne = ei ? map.get(e) : undefined;
+    if (nc === undefined && ne === undefined) return;
+    m.material = mat(nc ?? c, ei, ei ? ne ?? e : undefined);
+  });
 }
 
 // ---------------------------------------------------------------------------------------

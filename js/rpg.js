@@ -36,6 +36,7 @@ export function newState(hero) {
     tips: {},
     pet: null,                            // { kind, name, lvl, xp, out, trainAt (ms), trains }
     book: {},                             // 'zone:code' -> kills (0 = seen)
+    styles: {},                           // hero key -> Wardrobe style { skin, hair, hairStyle, outfit, trim, eyes } (indexes, see models.js HERO_STYLE)
   };
   addItem(P, 'potion_s', 2);
   return P;
@@ -53,10 +54,11 @@ export function fixState(P) {
   P.bag = fit(P.bag, BAG_SIZE); P.stash = fit(P.stash, STASH_SIZE);
   while (P.farm.length < 8) P.farm.push(null);
   if (!P.elems.includes(P.elem)) P.elem = P.elems[0];
+  if (typeof P.styles !== 'object' || Array.isArray(P.styles)) P.styles = {};
   return P;
 }
 export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
-  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'pet', 'book'];
+  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'pet', 'book', 'styles'];
 
 // ------------------------------------------------------------------ items
 export const itemOf = (e) => (e ? ITEMS[e.id] : null);
@@ -232,7 +234,7 @@ export function calcStats(P) {
     regen: g.regen + buffValue(P, 'regen') * maxHp,                        // health per second
     guard: buffValue(P, 'guard'),                                           // 0..0.9 damage reduction
     res, elemDmg, awakened: aw,
-    look: { wTier: w ? w.tier : 0, wEnh: P.equip.weapon ? P.equip.weapon.enh || 0 : 0, wGuardian: !!(w && w.guardian), aTier: a ? a.tier : -1, aStyle: a ? a.style : '', aEnh: P.equip.armor ? P.equip.armor.enh || 0 : 0, elem: P.elem, harmony: aw },
+    look: { wTier: w ? w.tier : 0, wEnh: P.equip.weapon ? P.equip.weapon.enh || 0 : 0, wGuardian: !!(w && w.guardian), aTier: a ? a.tier : -1, aStyle: a ? a.style : '', aEnh: P.equip.armor ? P.equip.armor.enh || 0 : 0, elem: P.elem, harmony: aw, style: (P.styles && P.styles[P.hero]) || null },
   };
 }
 // adds xp; returns the number of levels gained (each level also grants SP: see spForLevel)
