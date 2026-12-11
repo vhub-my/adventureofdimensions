@@ -1,4 +1,4 @@
-// Adventure of Dimensions — procedural soundtrack (WebAudio only, no asset files).
+// Adventure of Dimensions — procedural soundtrack (WebAudio; recorded instrument notes optional, see the sampler layer).
 //
 // Everything is written as pattern data (melody in scale degrees, chord progressions, bass / arpeggio
 // patterns, drum grids) and performed by a look-ahead scheduler that runs on setInterval against
@@ -29,6 +29,10 @@
 //   play('xmasnight') = the night rotation regardless of setNight. Music.track = the carol sounding, Music.skip() = next carol,
 //   Music.playlist('xmas') = the rotation order.
 //   Music.section             cutscene section that is sounding right now (-1 when no cutscene)
+//   Music.loadSamples(base, onProgress) -> Promise   RECORDED INSTRUMENTS: downloads assets/music/ (manifest.json + one mp3
+//                             per voice, ~1.9 MB) and switches each voice from synth to recording as its bank decodes; never
+//                             rejects, a voice whose bank fails keeps its synth. Music.samples = progress / result,
+//                             Music.setSampled(false) = synth only. Can run before init (no AudioContext needed to decode).
 //   Music.onSection = fn(i)   optional callback fired when a cutscene section starts sounding
 // Notation used by the data below:
 //   melody  "1 - 2 3' b7, . |"  scale degree, ' / , = octave up / down, b / # = chromatic, - hold, . rest
@@ -175,18 +179,19 @@ const SB = {};
 let sampOn = true;
 // per voice: g = level (matched to the synth voice: K-weighted energy of the same notes, measured offline);
 // struck / plucked: ring = how long a note may ring past its written length (s), rel = damping time constant (s);
-// sustained (looped): a = attack ramp (s), rel = release time constant (s); maxd = longer notes keep the synth (drones)
+// sustained (looped): a = attack ramp (s), rel = release time constant (s), o = skip this much of a slow recorded attack
+// (all of it for short notes, half for long ones) so quick lines stay on the beat; maxd = longer notes keep the synth (drones)
 const SV = {
   harp: { g: 0.74, ring: 0.45, rel: 0.22 }, pluck: { g: 0.84, ring: 0.25, rel: 0.12 }, oud: { g: 0.73, ring: 0.18, rel: 0.1 },
   pizz: { g: 0.76, ring: 0.12, rel: 0.08 }, marimba: { g: 0.83, ring: 0.3, rel: 0.12 }, bell: { g: 0.83, ring: 0.5, rel: 0.35 },
   mbox: { g: 1.05, ring: 0.45, rel: 0.25 }, glass: { g: 0.98, ring: 0.6, rel: 0.3 }, mand: { g: 0.88, ring: 0.2, rel: 0.1 },
   piano: { g: 1.1, ring: 0.4, rel: 0.2 }, glock: { g: 0.77, ring: 0.5, rel: 0.25 }, cel: { g: 1.39, ring: 0.45, rel: 0.25 },
   bass: { g: 1.21, ring: 0.1, rel: 0.08, maxd: 3 }, sbass: { g: 0.64, ring: 0.06, rel: 0.05 }, timp: { g: 1.09, ring: 0.6, rel: 0.3 },
-  flute: { g: 1.13, a: 0.012, rel: 0.07 }, clar: { g: 0.83, a: 0.01, rel: 0.07 }, reed: { g: 0.9, a: 0.01, rel: 0.06 },
-  fiddle: { g: 0.77, a: 0.012, rel: 0.08 }, cello: { g: 0.75, a: 0.02, rel: 0.12 }, brass: { g: 0.77, a: 0.008, rel: 0.08 },
-  horn: { g: 0.9, a: 0.015, rel: 0.1 }, lead: { g: 0.66, a: 0.006, rel: 0.07 }, tuba: { g: 1.69, a: 0.006, rel: 0.06 },
-  whistle: { g: 1.15, a: 0.01, rel: 0.05 }, accord: { g: 0.48, a: 0.01, rel: 0.06 },
-  pad: { g: 0.41 }, warm: { g: 0.45 }, choir: { g: 0.41 }, trem: { g: 0.52 },
+  flute: { g: 1.02, a: 0.012, o: 0.03, rel: 0.07 }, clar: { g: 0.73, a: 0.01, o: 0.02, rel: 0.07 }, reed: { g: 0.69, a: 0.01, o: 0.03, rel: 0.06 },
+  fiddle: { g: 0.7, a: 0.012, o: 0.06, rel: 0.08 }, cello: { g: 0.68, a: 0.02, o: 0.07, rel: 0.12 }, brass: { g: 0.71, a: 0.008, rel: 0.08 },
+  horn: { g: 0.9, a: 0.015, rel: 0.1 }, lead: { g: 0.66, a: 0.006, rel: 0.07 }, tuba: { g: 1.19, a: 0.006, rel: 0.06 },
+  whistle: { g: 1.05, a: 0.01, rel: 0.05 }, accord: { g: 0.42, a: 0.01, rel: 0.06 },
+  pad: { g: 0.41 }, warm: { g: 0.45 }, choir: { g: 0.39 }, trem: { g: 0.51 },
 };
 const nearest = (bk, f) => { const m = 69 + 12 * Math.log2(f / 440), ns = bk.n; let k = 0; for (let i = 1; i < ns.length; i++) if (Math.abs(ns[i] - m) < Math.abs(ns[k] - m)) k = i; return k; };
 function src(bk, k, f) {
@@ -199,7 +204,7 @@ function smp(bk, sv, t, f, dur, v, out) {
   const k = nearest(bk, f), s = src(bk, k, f), g = G(0), p = g.gain, lvl = v * sv.g; let end;
   if (bk.ls) { const a = Math.min(sv.a, dur * 0.5), off = t + Math.max(dur, a + 0.01); p.setValueAtTime(0, t); p.linearRampToValueAtTime(lvl, t + a); p.setTargetAtTime(0, off, sv.rel); end = off + sv.rel * 5; }
   else { const off = t + dur + sv.ring; p.setValueAtTime(lvl, t); p.setTargetAtTime(0, off, sv.rel); end = Math.min(off + sv.rel * 5, t + bk.b[k].duration / s.playbackRate.value); }
-  s.connect(g); g.connect(out); s.start(t); s.stop(end); fin(s, [s, g]);
+  s.connect(g); g.connect(out); s.start(t, sv.o ? (dur < 0.5 ? sv.o : sv.o * 0.5) : 0); s.stop(end); fin(s, [s, g]);
 }
 // recorded chord pad: one looped source per chord tone into one envelope (attack / release as the synth pads)
 function spad(kind, t, fs, dur, v, out) {

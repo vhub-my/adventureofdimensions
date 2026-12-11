@@ -12,6 +12,7 @@ export const CHANGELOG = [
       'Laser Grid: red lines cross the stage twice. Stand in a gap between the lines.',
       'Find a safe spot! When the whole stage glows red, run into a green circle of light before it goes off.',
       'Some bosses get dizzy after a big move. When you see "Dizzy! Hit it now!" they take extra damage for a few seconds.',
+      'The music now plays real recorded instruments (harp, flute, violin, trumpet, choir and more) instead of beeps. They download while the game loads, about 2 MB.',
     ],
   },
   {
@@ -193,7 +194,7 @@ function entryHtml(e, open) {
 
 // the changelog panel (Menu → What's new); all versions, the newest open
 export function renderNews(body) {
-  body.innerHTML = `<div class="news">${CHANGELOG.map((e, i) => entryHtml(e, i === 0)).join('')}</div>`;
+  body.innerHTML = `<div class="news">${CHANGELOG.map((e, i) => entryHtml(e, i === 0)).join('')}<p class="credits">Music instruments: FluidR3 GM sound set by Frank Wen, via midi-js-soundfonts by Benjamin Gleitzman, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</p></div>`;
 }
 
 // popup the first time a player is in the world after an update. Returns true when shown.

@@ -63,10 +63,25 @@ const SAMP = window.SAMP = {
     opts = opts || {};
     const c = new OfflineAudioContext(2, Math.ceil(SR * secs), SR); fresh(c); Music.setSampled(sampled); Music.setNight(!!opts.night);
     let maxLive = 0, errs = 0;
-    for (let t = 0.1; t < secs - 0.05; t += 0.1) c.suspend(+t.toFixed(3)).then(() => { try { Music._tick(); const s = Music._stats(); if (s.live > maxLive) maxLive = s.live; } catch (e) { errs++; } c.resume(); });
+    let stopped = false;
+    for (let t = 0.1; t < secs - 0.05; t += 0.1) {
+      const at = +t.toFixed(3);
+      c.suspend(at).then(() => {
+        try {
+          if (opts.stop != null && !stopped && at >= opts.stop) { stopped = true; if (opts.disable) Music.setEnabled(false); else Music.stop(0.5); }
+          Music._tick(); const s = Music._stats(); if (s.live > maxLive) maxLive = s.live;
+        } catch (e) { errs++; }
+        c.resume();
+      });
+    }
     Music.play(id, { fade: 0.02, restart: true, intensity: opts.intensity });
     const b = await c.startRendering(); const st = stats(b); Music.stop(0.02); Music.setSampled(true); Music.setNight(false);
     Object.assign(st, { maxLive, errs, made: Music._stats().made });
+    if (opts.stop != null) { // what is left once a stop / disable has faded (+ reverb tail): should be silence
+      const a = Math.floor((opts.stop + 2.6) * SR); let e = 0, n = 0; for (let ch = 0; ch < 2; ch++) { const x = b.getChannelData(ch); for (let i = a; i < x.length; i++) { e += x[i] * x[i]; n++; } }
+      st.tailDb = 10 * Math.log10(e / Math.max(1, n) + 1e-20); const pre = stats({ numberOfChannels: 1, getChannelData: () => b.getChannelData(0).subarray(Math.floor((opts.stop - 2) * SR), Math.floor(opts.stop * SR)) }); st.beforeDb = pre.db;
+    }
+    if (opts.disable) Music.setEnabled(true);
     if (opts.wav) st.wav = wav(b);
     return st;
   },

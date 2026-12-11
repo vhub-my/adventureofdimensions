@@ -26,7 +26,7 @@ const OUT = join(ROOT, 'assets', 'music');
 const CACHE = process.env.AOD_SAMPLE_CACHE || join(tmpdir(), 'aod-fluidr3');
 const SRC = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
 const SRC2 = 'https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/';
-const KBPS = 48; // mono mp3 bit rate (iOS Safari decodes mp3 everywhere; ~48 kbit/s is transparent enough for these timbres)
+const KBPS = 56; // mono mp3 bit rate (iOS Safari decodes mp3 everywhere; 56 kbit/s mono keeps these timbres clean at ~1.9 MB in all)
 const LEAD = 0.06; // silence before each note inside its slot (s)
 const SYNC = 0.04, HEAD = 0.1; // sync click position and where the first slot starts (s)
 const THR = 0.02; // onset threshold (normalised samples), the same value the runtime uses

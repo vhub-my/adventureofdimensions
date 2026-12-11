@@ -160,6 +160,11 @@ export const Music = {
   current,                        // id of what is playing
 };
 ```
+Recorded instruments (optional): `Music.loadSamples(baseUrl = 'assets/music/', onProgress) -> Promise<Music.samples>`
+(never rejects) downloads one small mp3 bank per voice (FluidR3_GM, CC BY 3.0, see docs/CREDITS.md; built by
+`tools/buildsamples.mjs`, checked by `tools/samplecheck.mjs`); each voice plays its recording as soon as its bank is
+decoded and its synth until then (or for good if the download fails). `Music.samples = { ready, done, loaded, failed,
+total, bytes, totalBytes, seconds, error }`, `Music.setSampled(bool)` switches back to the synth voices.
 Track ids: `title`, `zone0`..`zone8`, `night` (overlay/variation is fine), `boss1`..`boss8`
 (each clearly different; boss8 = final boss, multi-phase feel), `trial` (element temple fight),
 `rest`, `victory`, `ending`. Stingers: `levelup, quest, shard, element, chest, death, boss_appear,

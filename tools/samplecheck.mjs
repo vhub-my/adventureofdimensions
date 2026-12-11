@@ -5,7 +5,7 @@
 //  3. renders tracks offline with and without samples: RMS / peak / NaN / clipping / voice count, WAVs to $AUDIO_OUT
 // Needs a server for this folder:  php -S 127.0.0.1:8174 -t .   then   node tools/samplecheck.mjs [--calib] [--wav]
 // (AOD_URL overrides the page URL.)
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 let chromium;
@@ -28,7 +28,8 @@ await page.goto(URL); await page.waitForFunction(() => window.SAMP_READY);
 
 const ld = await page.evaluate(() => SAMP.load());
 const s = ld.samples;
-ok(s.ready && !s.failed, `samples: ${s.loaded}/${s.total} banks, ${(s.bytes / 1024).toFixed(0)} KB downloaded, ${s.seconds.toFixed(1)} s of audio (~${(s.seconds * 4 * 32000 / 1048576).toFixed(1)} MB decoded), ${ld.ms} ms load+decode${s.error ? ' error ' + s.error : ''}`);
+const MF = JSON.parse(readFileSync(new globalThis.URL('../assets/music/manifest.json', import.meta.url), 'utf8')), MEM = Object.values(MF.banks).reduce((m, b) => m + b.len.reduce((a, c) => a + c, 0) * b.sr * 4, 0);
+ok(s.ready && !s.failed, `samples: ${s.loaded}/${s.total} banks, ${(s.bytes / 1024).toFixed(0)} KB downloaded, ${s.seconds.toFixed(1)} s of audio (${(MEM / 1048576).toFixed(1)} MB as decoded PCM), ${ld.ms} ms load+decode${s.error ? ' error ' + s.error : ''}`);
 
 if (CALIB) {
   console.log('voice     synth dB  sample dB  ratio  -> g');
@@ -60,6 +61,11 @@ for (const [id, o] of TRACKS) {
   const d = b.db - a.db;
   console.log(name.padEnd(16), a.db.toFixed(1).padStart(8), a.peak.toFixed(2).padStart(6), b.db.toFixed(1).padStart(12), b.peak.toFixed(2).padStart(6), d.toFixed(1).padStart(8), String(a.maxLive).padStart(8), '/', b.maxLive);
   ok(!b.nan && !a.nan && b.errs === 0 && b.peak < 0.9 && Math.abs(d) < 2.5 && b.maxLive < 120, `${name}: no NaN, no clip, level within 2.5 dB, voices sane`);
+}
+// stopping / disabling silences the recorded notes too (pads hold up to 14 s, loops would ring on otherwise)
+for (const [id, dis] of [['abyss', false], ['xmas5', true], ['boss8', false]]) {
+  const r = await page.evaluate(([i, d]) => SAMP.track(i, 9, true, { stop: 4, disable: d }), [id, dis]);
+  ok(r.tailDb < -80 && r.beforeDb > -40, `${id}: ${dis ? 'setEnabled(false)' : 'stop(0.5)'} silences samples (before ${r.beforeDb.toFixed(1)} dB, 2.6 s after ${r.tailDb.toFixed(1)} dB)`);
 }
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
 await browser.close();
