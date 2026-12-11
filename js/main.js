@@ -16,6 +16,7 @@ import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities } from './activities.js';
 import { applyHints, TravelTips, compass } from './hints.js';
+import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } from './controls.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -283,13 +284,14 @@ window.addEventListener('keydown', (e) => {
   if (mode !== 'play') return;
   if (modal === 'dialog') { if (['Space', 'Enter', 'KeyE'].includes(e.code)) dialogNext(); e.preventDefault(); return; }
   if (modal === 'ui') { if (e.code === 'Escape' || (e.code === 'KeyB' && UI.current === 'bag') || (e.code === 'KeyK' && UI.current === 'skills') || (e.code === 'KeyJ' && UI.current === 'quests') || (e.code === 'KeyG' && UI.current === 'guide') || (e.code === 'KeyN' && UI.current === 'book') || (e.code === 'KeyO' && UI.current === 'pet')) UI.close(); return; }
+  if (modal === 'ctl') { if (e.code === 'Enter' || e.code === 'Escape') { const b = $('ctlGo'); if (b) b.click(); } return; }
   if (modal) { if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyP') closeModal(); return; }
   switch (e.code) {
     case 'Space': input.jumpEdge = true; e.preventDefault(); break;
     case 'KeyE': doInteract(); break;
     case 'KeyQ': usePotion(); break;
-    case 'Digit1': useSkill(0); break; case 'Digit2': useSkill(1); break; case 'Digit3': useSkill(2); break;
-    case 'Digit4': case 'KeyR': useSkill(3); break;
+    case 'Digit1': skillKey(0); break; case 'Digit2': skillKey(1); break; case 'Digit3': skillKey(2); break;
+    case 'Digit4': case 'KeyR': skillKey(3); break;
     case 'Tab': case 'KeyZ': switchElem(); break;
     case 'KeyC': case 'ControlLeft': case 'ControlRight': doRoll(); break;
     case 'KeyH': toggleMount(); break;
@@ -315,7 +317,7 @@ window.addEventListener('mouseup', (e) => { mouseDown = false; if (e.button === 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousemove', (e) => {
   if (isTouch || mode !== 'play' || modal) return;
-  if (locked || mouseDown) { P.yaw -= e.movementX * 0.0026; P.pitch = clamp(P.pitch - e.movementY * 0.0026, -1.45, 1.45); }
+  if (locked || mouseDown) lookBy(e.movementX * 0.0026, e.movementY * 0.0026);
 });
 window.addEventListener('wheel', (e) => { if (mode !== 'play' || modal) return; cycleSlot(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 // no page zoom during play: block pinch (iOS ignores user-scalable=no), double-tap and ctrl+wheel zoom.
@@ -333,7 +335,7 @@ function cycleSlot(d) { const n = slots().length; P.slot = (P.slot + d + n) % n;
 
 // touch: joystick, look-drag, buttons
 const joy = { id: null, x: 0, y: 0 };
-let lookId = null, lookX = 0, lookY = 0;
+let lookId = null, lookX = 0, lookY = 0, tapStart = null;
 function joyMove(t) {
   const r = $('joy').getBoundingClientRect();
   let dx = (t.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (t.clientY - (r.top + r.height / 2)) / (r.height / 2);
@@ -345,13 +347,13 @@ $('joy').addEventListener('touchstart', (e) => { e.preventDefault(); audioInit()
 canvas.addEventListener('touchstart', (e) => {
   e.preventDefault(); audioInit();
   if (mode !== 'play' || modal) return;
-  for (const t of e.changedTouches) if (lookId === null) { lookId = t.identifier; lookX = t.clientX; lookY = t.clientY; }
+  for (const t of e.changedTouches) if (lookId === null) { lookId = t.identifier; lookX = t.clientX; lookY = t.clientY; tapStart = { id: t.identifier, x: t.clientX, y: t.clientY, t: performance.now() }; }
 }, { passive: false });
 window.addEventListener('touchmove', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === joy.id) joyMove(t);
     else if (t.identifier === lookId) {
-      P.yaw -= (t.clientX - lookX) * 0.0058; P.pitch = clamp(P.pitch - (t.clientY - lookY) * 0.0046, -1.45, 1.45);
+      lookBy((t.clientX - lookX) * 0.0058, (t.clientY - lookY) * 0.0046);
       lookX = t.clientX; lookY = t.clientY;
     }
   }
@@ -360,6 +362,10 @@ const touchEnd = (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; $('joyKnob').style.transform = ''; }
     if (t.identifier === lookId) lookId = null;
+    if (tapStart && t.identifier === tapStart.id) {
+      const ts = tapStart; tapStart = null;
+      if (e.type === 'touchend' && performance.now() - ts.t < 350 && Math.hypot(t.clientX - ts.x, t.clientY - ts.y) < 16) screenTap(t.clientX, t.clientY);
+    }
   }
 };
 window.addEventListener('touchend', touchEnd); window.addEventListener('touchcancel', touchEnd);
@@ -377,7 +383,7 @@ holdBtn('tPot', () => usePotion());
 holdBtn('tUse', () => doInteract());
 holdBtn('tMount', () => toggleMount());
 holdBtn('elemBtn', () => switchElem());
-for (let i = 0; i < 4; i++) holdBtn('sk' + i, () => useSkill(i));
+for (let i = 0; i < 4; i++) holdBtn('sk' + i, () => skillKey(i));
 onTap('prompt', () => doInteract());
 onTap('bMap', () => openMap()); onTap('mini', () => openMap());
 onTap('bBag', () => openUI('bag')); onTap('bSkills', () => openUI('skills'));
@@ -415,13 +421,188 @@ function drawHotbar() {
   $('tAct').textContent = kind === 'weapon' ? 'ATTACK' : kind === 'dig' ? 'DIG' : 'PLACE';
 }
 
+// ------------------------------------------------------------ control schemes, auto camera, auto-aim and tap to go
+// Settings and the chooser screen live in js/controls.js. In the Easy and Tap schemes the camera has its own yaw
+// (camYaw) that follows the hero by itself; P.yaw is always the way the hero faces (melee, skills, the model, the net).
+const CTL = loadControls(isTouch);
+const autoCam = () => CTL.scheme !== 'classic' && !P.fp;
+let camYaw = P.yaw, yawSeen = NaN, lookT = -9;
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const viewYaw = () => (autoCam() ? camYaw : P.yaw);
+// camera look from the mouse or a right-thumb drag
+function lookBy(dx, dy) {
+  dx *= CTL.sens; dy *= CTL.sens; lookT = time;
+  if (autoCam()) camYaw -= dx; else P.yaw -= dx;
+  P.pitch = clamp(P.pitch - dy, -1.45, 1.45);
+}
+// lock-on: m = the locked monster, hold = seconds the lock stays after ATTACK is let go (so skills aim at it too)
+const aim = { m: null, hold: 0, pickT: 0, losT: 0, on: false };
+let tapGoal = null, tapFightM = null;
+const marker = targetMarker(THREE, scene);
+const aimRange = () => { const h = hero(); return h.style === 'melee' ? Math.max(9, h.range + 6) : h.style === 'bomb' ? 22 : 28; };
+const aimAlive = (m) => !!m && m.hp > 0 && foes().includes(m);
+const flatDist = (m) => Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z);
+function canSee(m) {
+  const ox = P.pos.x, oy = P.pos.y + 1.5, oz = P.pos.z;
+  const dx = m.pos.x - ox, dy = m.pos.y + m.h * 0.5 - oy, dz = m.pos.z - oz, d = Math.hypot(dx, dy, dz);
+  if (d < 1.6) return true;
+  const hit = world.raycast(ox, oy, oz, dx / d, dy / d, dz / d, d);
+  return !hit || hit.dist > d - Math.max(0.9, m.r);
+}
+// the best monster to fight: close, in front of the hero or the camera, already fighting us, and visible
+function pickTarget(prev, range = aimRange()) {
+  const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), vx = -Math.sin(viewYaw()), vz = -Math.cos(viewYaw());
+  let best = null, bs = Infinity;
+  for (const m of foes()) {
+    if (!(m.hp > 0) || m.stealth > 0.5 || m.burrow > 0.5) continue;
+    const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, hd = Math.hypot(dx, dz), d = Math.max(0, hd - m.r);
+    if (d > range || Math.abs(m.pos.y - P.pos.y) > 9) continue;
+    const c = hd > 0.01 ? Math.max((dx * fx_ + dz * fz) / hd, (dx * vx + dz * vz) / hd) : 1;
+    let sc = (d + 1.5) * (1 + (1 - c) * 0.9);
+    if (m.aggro) sc *= 0.8;
+    if (m === prev) sc *= 0.55;
+    if (sc >= bs || !canSee(m)) continue;
+    bs = sc; best = m;
+  }
+  return best;
+}
+// turn the hero (and in Classic the camera) toward a monster; k = how quickly (1 = at once)
+function faceTo(m, k) {
+  const want = Math.atan2(-(m.pos.x - P.pos.x), -(m.pos.z - P.pos.z));
+  P.yaw += wrapA(want - P.yaw) * Math.min(1, k);
+}
+function aimPitch(m, dt, k) {
+  const hd = Math.max(0.5, flatDist(m)), dy = m.pos.y + m.h * 0.5 - (P.pos.y + 1.6);
+  const want = clamp(Math.atan2(dy, hd) * 0.7 - 0.16, -0.65, 0.4);
+  P.pitch += (want - P.pitch) * Math.min(1, dt * k);
+}
+// is the ground ahead safe to walk onto by itself (no lava, no deep drop)?
+function safeAhead(dx, dz) {
+  const x = P.pos.x + dx * 1.1, z = P.pos.z + dz * 1.1, y = Math.floor(P.pos.y);
+  for (let i = 0; i <= 4; i++) {
+    const b = world.get(Math.floor(x), y - i, Math.floor(z));
+    if (b === B.LAVA) return false;
+    if (b === B.WATER) return i > 0;
+    if (world.solid(Math.floor(x), y - i, Math.floor(z))) return true;
+  }
+  return false;
+}
+function tapReach(m) {
+  const h = hero(), d = flatDist(m) - m.r;
+  return h.style === 'melee' ? d <= h.range + 0.2 : d <= aimRange() * 0.85;
+}
+// movement the game makes for the player: tap to go, tap a monster, or a melee hero stepping up to the locked monster
+function autoMoveDir(dt) {
+  let dx = 0, dz = 0, s = 1;
+  if (tapFightM && !aimAlive(tapFightM)) tapFightM = null;
+  if (tapFightM) {
+    const m = tapFightM, h = hero(), hd = flatDist(m), want = h.style === 'melee' ? h.range * 0.7 : aimRange() * 0.65;
+    if (hd - m.r <= want || hd < 0.01) return null;
+    dx = (m.pos.x - P.pos.x) / hd; dz = (m.pos.z - P.pos.z) / hd;
+  } else if (tapGoal) {
+    const g = tapGoal; g.t += dt; const gx = g.x - P.pos.x, gz = g.z - P.pos.z, d = Math.hypot(gx, gz);
+    if (d < 0.6 || g.t > 14) { tapGoal = null; return null; }
+    if (g.t - g.lastT > 1.4) { if (g.best - d < 0.6) { tapGoal = null; return null; } g.best = d; g.lastT = g.t; }
+    dx = gx / d; dz = gz / d; s = Math.min(1, 0.5 + d * 0.25);
+  } else {
+    const m = aim.m, h = hero();
+    if (!m || !aim.on || !input.act || h.style !== 'melee') return null;
+    const hd = flatDist(m); if (hd - m.r <= h.range * 0.8 || hd - m.r > aimRange() + 2) return null;
+    dx = (m.pos.x - P.pos.x) / hd; dz = (m.pos.z - P.pos.z) / hd;
+  }
+  if (!P.inFluid && !safeAhead(dx, dz)) { tapGoal = null; tapFightM = null; return null; }
+  return { x: dx, z: dz, s };
+}
+// called from updatePlayer each frame (before the hero acts): keeps or finds the lock and turns toward it
+function updateAim(dt) {
+  const s = slots()[P.slot], weapon = !s || s.kind === 'weapon';
+  const holding = weapon && !modal && ((CTL.aim && (input.act || input.actEdge)) || !!tapFightM);
+  aim.on = holding;
+  if (aim.m && (!aimAlive(aim.m) || flatDist(aim.m) - aim.m.r > aimRange() * 1.4)) { aim.m = null; aim.pickT = 0; }
+  if (holding) {
+    aim.hold = 1.6; aim.pickT -= dt;
+    if (tapFightM) aim.m = tapFightM;
+    else if (!aim.m || aim.pickT <= 0) {
+      aim.pickT = 0.35;
+      if (aim.m) { aim.losT = canSee(aim.m) ? 0 : aim.losT + 0.35; if (aim.losT > 1.2) aim.m = null; }
+      // dragging to look while holding ATTACK picks what the crosshair is on
+      const c = time - lookT < 0.5 ? crossMob(aimRange()) : null;
+      aim.m = c || pickTarget(aim.m) || aim.m;
+    }
+    if (aim.m && (autoCam() || time - lookT > 0.45)) { faceTo(aim.m, dt * 14); if (!autoCam()) aimPitch(aim.m, dt, 3); }
+  } else if (aim.hold > 0) { aim.hold -= dt; if (aim.hold <= 0) aim.m = null; }
+  if (!CTL.aim && !tapFightM) aim.m = null;
+}
+// hero facing and the camera that follows behind (Easy and Tap schemes)
+function steerHero(dt, ml) {
+  if (!autoCam()) return;
+  const locked = !!aim.m && aim.on;
+  if (!locked && ml > 0.15 && P.rollT <= 0) P.yaw += wrapA(Math.atan2(-wish.x, -wish.z) - P.yaw) * Math.min(1, dt * 10);
+  if (time - lookT < 1.2) return; // the player just looked around: leave the camera alone for a moment
+  const diff = wrapA(P.yaw - camYaw);
+  if (locked) { camYaw += diff * Math.min(1, dt * 3); aimPitch(aim.m, dt, 2); }
+  else if (ml > 0.15) {
+    if (Math.abs(diff) < 2.5) camYaw += Math.sin(diff) * 1.15 * Math.min(1, ml) * dt;
+    P.pitch += (-0.22 - P.pitch) * Math.min(1, dt * 1.2);
+  }
+}
+// Tap scheme: a quick tap on the screen walks to that spot, or fights the monster under the finger
+const _ray = new V3();
+function screenTap(cx, cy) {
+  if (CTL.scheme !== 'tap' || mode !== 'play' || modal || P.down) return;
+  const r = canvas.getBoundingClientRect(); let best = null, bd = 64;
+  for (const m of foes()) {
+    if (!(m.hp > 0) || m.stealth > 0.5) continue;
+    _a.set(m.pos.x, m.pos.y + m.h * 0.5, m.pos.z);
+    if (_a.distanceTo(camera.position) > 60) continue;
+    _a.project(camera); if (_a.z > 1 || _a.z < -1) continue;
+    const d = Math.hypot(r.left + (_a.x + 1) / 2 * r.width - cx, r.top + (1 - _a.y) / 2 * r.height - cy);
+    if (d < bd) { bd = d; best = m; }
+  }
+  if (best) {
+    const s = slots()[P.slot]; if (s && s.kind !== 'weapon') { P.slot = 0; drawHotbar(); }
+    tapFightM = best; aim.m = best; aim.hold = 1.6; tapGoal = null; sfx.ui(); return;
+  }
+  _ray.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
+  const hit = world.raycast(camera.position.x, camera.position.y, camera.position.z, _ray.x, _ray.y, _ray.z, 60);
+  if (!hit) return;
+  const x = hit.x + hit.nx + 0.5, z = hit.z + hit.nz + 0.5, y = hit.ny === 1 ? hit.y + 1 : hit.y;
+  if (Math.hypot(x - P.pos.x, z - P.pos.z) < 1) return;
+  tapFightM = null; tapGoal = { x, y, z, t: 0, lastT: 0, best: Infinity }; sfx.ui();
+}
+// skill buttons and keys: with auto-aim, face the locked (or best) monster first so the skill flies at it
+function skillKey(i) {
+  if (CTL.aim && mode === 'play' && !modal && !P.down && P.skills[i] && !(P.cds[i] > 0)) {
+    let m = aimAlive(aim.m) ? aim.m : null;
+    if (!m) m = crossMob(30) || pickTarget(null, aimRange() + 6);
+    if (m) { aim.m = m; aim.hold = Math.max(aim.hold, 1.6); faceTo(m, 1); if (autoCam()) yawSeen = P.yaw; }
+  }
+  useSkill(i);
+}
+// the Controls screen: after a new hero's first dialog, and from the Menu (openControls is also on G for ui.js)
+function openControls(first = false, done) {
+  if (mode !== 'play' || modal === 'ctl' || chooserOpen()) return;
+  if (modal === 'ui') UI.close();
+  if (modal === 'menu') show('menu', false);
+  modal = 'ctl'; exitLock(); input.act = false; tapGoal = null; tapFightM = null;
+  openChooser({ isTouch, ctl: CTL, first, sfx: (n) => { if (sfx[n]) sfx[n](); }, onDone: () => {
+    modal = null; P.safeT = Math.max(P.safeT, 0.5); camYaw = P.yaw; aim.m = null;
+    if (!first) toast(`Controls: ${ctlName()}${CTL.aim ? ' · auto-aim on' : ''}`, '#9fe0ff');
+    if (done) done();
+  } });
+}
+const ctlName = () => ({ classic: isTouch ? 'Classic' : 'Mouse camera', easy: isTouch ? 'Easy' : 'Auto camera', tap: 'Tap to go' }[CTL.scheme]);
+function askControls(next) {
+  if (!CTL.chosen) openControls(true, next); else if (next) next();
+}
+
 // ------------------------------------------------------------ camera & aiming
 const camT = new V3(), fwd = new V3(), _a = new V3(), _b = new V3(), _c = new V3();
 let camClose = false; // the camera is squeezed against the hero: hide the model so it does not fill the screen
 function updateCamera() {
-  const cp = Math.cos(P.pitch);
-  fwd.set(-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp);
-  const rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0;
+  const cp = Math.cos(P.pitch), vy = viewYaw(); yawSeen = P.yaw;
+  fwd.set(-Math.sin(vy) * cp, Math.sin(P.pitch), -Math.cos(vy) * cp);
+  const rx = Math.cos(vy), rz = -Math.sin(vy), up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0;
   if (P.fp) { camT.set(P.pos.x, P.pos.y + 1.62 + up, P.pos.z); camera.position.copy(camT); }
   else {
     camT.set(P.pos.x, P.pos.y + 1.75 + up, P.pos.z);
@@ -439,8 +620,12 @@ function updateCamera() {
   camera.lookAt(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
 }
 let shake = 0;
-// the monster under the crosshair (with a little aim assist), or null
+// the monster to aim at: the auto-aim lock, else the one under the crosshair (with a little aim assist), or null
 function aimMob(maxDist = 34) {
+  if (aim.m && aim.hold > 0 && aimAlive(aim.m) && flatDist(aim.m) - aim.m.r <= maxDist) return aim.m;
+  return crossMob(maxDist);
+}
+function crossMob(maxDist) {
   let best = null, bd = isTouch ? 0.9 : 0.97;
   for (const m of foes()) {
     _b.set(m.pos.x - camT.x, m.pos.y + m.h * 0.5 - camT.y, m.pos.z - camT.z);
@@ -453,6 +638,11 @@ function aimMob(maxDist = 34) {
 function aimPoint(out, maxDist = 40) {
   const best = aimMob(maxDist);
   if (best) return out.set(best.pos.x, best.pos.y + best.h * 0.5, best.pos.z);
+  if (autoCam()) { // the camera may look elsewhere: shoot the way the hero faces
+    const p = clamp(P.pitch + 0.2, -0.8, 0.8), cp = Math.cos(p), dx = -Math.sin(P.yaw) * cp, dy = Math.sin(p), dz = -Math.cos(P.yaw) * cp, oy = muzzleY();
+    const h = world.raycast(P.pos.x, oy, P.pos.z, dx, dy, dz, maxDist), d = h ? Math.max(3, h.dist) : maxDist;
+    return out.set(P.pos.x + dx * d, oy + dy * d, P.pos.z + dz * d);
+  }
   const hit = world.raycast(camT.x, camT.y, camT.z, fwd.x, fwd.y, fwd.z, maxDist);
   const d = hit ? Math.max(3, hit.dist) : maxDist;
   return out.set(camT.x + fwd.x * d, camT.y + fwd.y * d, camT.z + fwd.z * d);
@@ -720,18 +910,22 @@ function updatePlayer(dt) {
     return;
   }
   if (ST.regen > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + ST.regen * dt);
+  if (!autoCam() || P.yaw !== yawSeen) camYaw = P.yaw; // classic, or something else turned the hero (teleport, load)
   let mx = 0, my = 0;
   if (!modal) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) my += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) my -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1; if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
     mx += joy.x; my -= joy.y;
   }
-  const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  let ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
   const fl = fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z), flying = hasFx('fly');
   // Shift sinks while flying or swimming; otherwise it is sprint
   const sprint = (!fl && !flying && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || Math.hypot(joy.x, joy.y) > 0.92;
-  const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  const vy = viewYaw(), fx_ = -Math.sin(vy), fz = -Math.cos(vy), rx = Math.cos(vy), rz = -Math.sin(vy);
   wish.set(fx_ * my + rx * mx, 0, fz * my + rz * mx);
+  if (ml > 0.15 || modal) { tapGoal = null; if (ml > 0.15) tapFightM = null; }
+  else { const am = autoMoveDir(dt); if (am) { wish.set(am.x * am.s, 0, am.z * am.s); ml = am.s; } }
+  steerHero(dt, ml);
   P.inFluid = !!fl; if ((fl || flying) && P.riding) dismount();
   updateDebuffs(dt); updateSurvival(dt); if (P.down) return;
   const T = updateMechanics(dt), rooted = P.deb.root > 0;
@@ -777,8 +971,9 @@ function updatePlayer(dt) {
     P.atkT = 1; if (s.t <= 0) P.spin = null;
   }
   // actions
+  updateAim(dt);
   if (!modal) {
-    const s = slots()[P.slot] || { kind: 'weapon' }, act = input.act || input.actEdge;
+    const s = slots()[P.slot] || { kind: 'weapon' }, act = input.act || input.actEdge || (!!tapFightM && tapReach(tapFightM));
     if (s.kind === 'weapon') { if (act && P.atkCd <= 0) doAttack(); mineReset(); }
     else if (s.kind === 'dig') { if (act) mine(dt); else mineReset(); }
     else { mineReset(); if (input.actEdge || (input.act && P.atkCd <= 0)) { placeBlock(s.id); P.atkCd = 0.22; } }
@@ -2984,6 +3179,7 @@ function openPause() {
     ...(account.test ? [{ label: 'Game master tools', desc: 'Approvals, switch hero, levels, skills, gear and shortcuts', btn: 'Open', cls: 'alt', fn: openGM }] : []),
     ...(account.test && !trainingDone() ? [{ label: 'Skip the beginner training (game master)', btn: 'Skip', cls: 'alt', fn: skipTraining }] : []),
     { label: 'Account', desc: `Logged in as ${account.user || '?'}. Chat settings, log out, or start over.`, btn: 'Open', fn: () => openUI('account') },
+    { label: 'Controls', desc: `${ctlName()} · auto-aim ${CTL.aim ? 'on' : 'off'}`, btn: 'Change', cls: 'alt', fn: () => openControls() },
     { label: 'Music', desc: musicOn ? 'On' : 'Off', btn: 'Toggle', cls: 'alt', fn: () => { setMusicOn(!musicOn); openPause(); } },
     { label: 'Graphics', desc: { auto: 'Auto — adjusts to your device', 2: 'High — sharp sunlight shadows', 1: 'Medium — soft shadows, faster', 0: 'Low — fastest, for older phones' }[G.quality()], btn: 'Change', cls: 'alt', fn: () => { const o = ['auto', 2, 1, 0], q = o[(o.indexOf(G.quality()) + 1) % 4]; G.setQuality(q); openPause(); } },
     { label: 'Full screen', btn: 'Toggle', cls: 'alt', fn: () => { goFullscreen(true); closeModal(); } },
@@ -3214,7 +3410,8 @@ async function beginPlay(fresh) {
       `Morning light falls through the window. ${P.name} wakes up in a cosy little house in Valley City: a home of your very own, given to every hero who answers the Beacon.`,
       'Your bed here is free. Sleep in it any time to heal, and if you fall in battle, you will wake up here.',
       'Other heroes are arriving from every dimension. Say hello, team up in a party of up to four, and take on the great guardians together.',
-      'First things first: Elder Rowan is waiting in his hall in the north of the city. Follow the arrow in the QUEST box.'], () => UI.tip('move')); }
+      'First things first: Elder Rowan is waiting in his hall in the north of the city. Follow the arrow in the QUEST box.'], () => askControls(() => UI.tip('move'))); }
+  else if (!CTL.chosen && !store.get('aod_ctl_hint')) { store.set('aod_ctl_hint', '1'); later(4, () => toast('New: easier controls and auto-aim! Open the Menu and pick Controls.', '#9fe0ff')); }
   saveGame(); checkStep();
 }
 
@@ -3548,6 +3745,7 @@ function frame(now) {
     const a = time * 0.07; camera.position.set(fx0 + Math.sin(a) * 46, fy + 24, fz0 + Math.cos(a) * 46); camera.lookAt(fx0, fy, fz0);
     updateSky(dt, fx0, fz0);
     if (P.model) P.model.visible = false;
+    marker.update(null); marker.goal(null);
     fx.update(dt, time); renderer.render(scene, camera); return;
   }
 
@@ -3580,7 +3778,8 @@ function frame(now) {
   const js = quest[P.step]; const showJ = !!js && js.type === 'jewel', ja = world.altars[8];
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
-  updateCamera(); updateSky(dt); fx.update(dt, time); updateAuras(dt); if (holiday) holiday.update(dt, time, camera.position);
+  updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
+  updateSky(dt); fx.update(dt, time); updateAuras(dt); if (holiday) holiday.update(dt, time, camera.position);
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
@@ -4041,3 +4240,7 @@ buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
 window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
+// controls (js/controls.js): the Menu's Controls entry and tests use these
+G.openControls = openControls;
+Object.assign(window.AOD, { openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
