@@ -9,6 +9,7 @@ landscape. Solo or co-op up to 4. Everything is procedural (no image/audio asset
 | `js/world.js` | world builder | terrain, zones, structures, chunk meshing |
 | `js/models.js` | artist | hero / NPC / monster / mount / crop models and animation |
 | `js/music.js` | composer | procedural soundtrack + stingers (WebAudio) |
+| `js/sfx.js` | sound designer | procedural sound effects (WebAudio), own bus, voice limiting |
 | `js/data.js`, `js/rpg.js` | lead | heroes, elements, skills, items, quests; pure game logic |
 | `js/ui.js` + CSS in `index.html` | UI | bag, shop, skills, quest log, guide panels |
 | `js/main.js` | lead | loop, combat, monsters, net sync, HUD, cutscenes |
@@ -208,6 +209,61 @@ main theme) · 2 the champions say farewell (bittersweet) · 3 the light carries
 the windowsill (tender, a wink) · 6 THE END (final cadence, may loop softly).
 `ending_party` sections: 0 Jewel blazes (triumph) · 1 dimensions rejoin (sweeping) · 2 feast in Valley
 Village (the title village theme, joyful) · 3 one world, whole again (grand finale) · 4 THE END.
+
+## Sound effects (`js/sfx.js`)
+Procedural only (oscillators, filtered noise from one cached 1.5 s buffer, envelopes, two-operator FM): no audio files.
+It shares the game's AudioContext (`audioInit`) but has its own bus:
+voices -> bus -> level gain -> 45 Hz high-pass -> compressor (-14 dB, 8:1, 2 ms / 120 ms) -> soft clipper
+(linear to 0.4, ceiling 0.5 = **-6 dBFS**) -> destination. Music has its own chain (ceiling 0.89 x volume, default 0.5).
+- **Setting**: Menu > Settings > *Sound effects* cycles Off / Low / Medium / High (`localStorage.aod_sfx` 0..3,
+  default 2 = Medium; gains 0, 0.4, 0.7, 1). Music on/off is separate.
+- **API**: `Sfx.play(name, { hero, elem, kind, tier, mat, full, dur, big, peer, dist })`, `Sfx.hold(id, k)` for
+  sustained voices ('charge' hum, 'fly' wind; they fade out on their own ~0.4 s after the calls stop), `Sfx.release(id)`.
+  main.js keeps the stable `sfx.*` wrappers (`sfx.swing(hero?)`, `sfx.whiff()`, `sfx.hit(m?, crit?)`, `sfx.weak(m, crit)`,
+  `sfx.skill(elem, kind, dur)`, `sfx.ult(elem)`, `sfx.power(full)`, `sfx.slam(x, z)`, ...): every argument is optional.
+- **Anti-clutter**: voice budget 12 (phones) / 20 (desktop) with priorities (3 = always: ult, power, level, hurt, UI;
+  0 = other players and far ambience, dropped first at 60 % of the budget); per sound a minimum gap (hits 30 ms) and a
+  concurrency cap (hits 4); a sound repeating within 0.3 s (multi-hits, AoE, perks) is ducked 1/(1 + 0.35 n). Every play
+  varies pitch +-5 % and level -10..+4 %. Nothing is scheduled while the context is suspended (no burst after the iOS
+  unlock); everything is a no-op without a context.
+- **Other players**: their attacks (`peerSwing`) and skills (the networked 'cast' fx) play at 45 % and fade out by 40 m;
+  boss / monster sounds fade by 55 m. Never louder than your own.
+- Thumps always carry an octave above the fundamental so they read on phone speakers (which drop < 200 Hz).
+
+| hero (weapon) | basic attack | power attack (release) |
+|---|---|---|
+| Leo (pickaxe) | chunky low whoosh + triangle "heft" | + heavy thump, earth rumble/crunch |
+| Kael (blade) | bright whoosh + FM steel ring | + thump, element layer |
+| Nerissa (trident) | swish + two rising water blips | + thump, splash/bubbles |
+| Yuki (daggers) | two quick high swishes + icy tink | (dash) + thump, splash |
+| Rokh (bow) | low-passed string twang + slap + arrow whoosh | + crack of the full draw |
+| Luna (staff) | FM shimmer + upward zip + sparkle | + thump, gust |
+| Zia (orb) | three glassy pings + shard launch | + thump, gust |
+| Ignis (bombs) | throw whoosh + fuse fizz/crackle; blast = boom | + thump, fire whoosh-crackle |
+Weapon tier 4+ / 7+ adds a quiet high shimmer. Melee that misses plays only a thin airy **whiff**; a swing that
+connects plays the full weapon sound plus the **hit** (flesh: soft thump; stone (golems, crystals, earth monsters):
+crunchy click; armour: FM clank). Crit adds a bright "shing", super-effective a two-note chime, resisted a dull
+muted tonk, shield / immune a light metallic tink, a defeat a bubbly pop + sparkle (bigger thump for bosses).
+
+| element | layer (skills, perk strikes, finishers, power, meteors) |
+|---|---|
+| fire | low-pass noise swell (whoosh) + crackle spikes + low roar |
+| water | falling band-passed splash + 3-5 rising sine bubbles |
+| earth | low thump + rumble + band-passed crunch |
+| wind | resonant band-pass gust sweep + soft whistle |
+Skill kinds add a body: nova = thump + expanding whoosh; volley = the hero's attack sound; beam = resonant saw sweep;
+dash = rising whoosh; meteor = falling whistle (each impact: thump + element); buff = rising major arpeggio; heal =
+soft sine bells + air; spin = pulsing whirl for its duration; chain = buzzing zap + crackle. **Ultimate**: noise riser
+(0.45 s) -> big drop -> double-size element layer -> FM bell chord on the element's root.
+Charge (POWER): a saw + octave hum through a resonant low-pass that rises an octave and opens while held (after the
+0.2 s tap window), a two-note chime at half, a bright 4-note sparkle at full.
+Movement & world: jump "hup", double jump puff + sparkle, wing flap "fwump", flight wind (hold), dodge whoosh; hurt =
+soft "oof" thud (+ heartbeat under 30 % HP, at most every 1.2 s); dig crunch, place "tock"; coin two-note chime,
+loot pickup chirp, level-up arpeggio, equip clink, error "uh-oh", UI click. Bosses: warm low horn swell on arrival,
+rising whine during wind-ups, thud + rumble + debris for slams, growl for phase changes, crack for lightning strikes.
+
+Measured (OfflineAudioContext, High, through the limiter): peaks attacks -17..-23 dBFS, hits -19..-21, crit -16,
+skills -6..-20, power -6..-9, ult -6, boss roar / strike -7, UI / pickup / jump / dig -26..-31; 30 hits + 10 big booms + power + ult at once: -6.1 dBFS.
 
 ## FX contract (`js/fx.js`, owned by the VFX agent)
 

@@ -23,6 +23,7 @@ import { initGMTools } from './gmtools.js';
 import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } from './controls.js';
 import { initGameMenu } from './gamemenu.js';
 import { LevelAura } from './levelaura.js';
+import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -131,33 +132,34 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sett
 if (window.visualViewport) { visualViewport.addEventListener('resize', fixViewport); visualViewport.addEventListener('scroll', fixViewport); }
 
 // ------------------------------------------------------------ audio
-let AC = null, musicOn = store.get('aod_music') !== '0';
+let AC = null, musicOn = store.get('aod_music') !== '0', sfxLvl = clamp(+(store.get('aod_sfx') ?? 2) || 0, 0, 3);
 function audioInit() {
-  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); Music.init(AC); Music.setEnabled(musicOn); } catch (e) { AC = null; } }
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); Music.init(AC); Music.setEnabled(musicOn); Sfx.init(AC); Sfx.setLevel(sfxLvl); } catch (e) { AC = null; } }
   if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
 }
-function tone(f, dur = 0.1, type = 'square', vol = 0.06, slide = 0, delay = 0) {
-  if (!AC) return;
-  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
-}
+function setSfxLevel(n) { sfxLvl = clamp(n | 0, 0, 3); store.set('aod_sfx', String(sfxLvl)); Sfx.setLevel(sfxLvl); sfx.coin(); }
+// sound effects: js/sfx.js (procedural). The names stay stable for every call site; o.dist / peer make far or other
+// players' sounds quieter. Materials for hit sounds come from the monster's look.
+const STONE_MOB = /golem|colossus|titan|shard|prism|glass|mirror|gem|icicle|totem|crystal|tortoise|crab|beetle/;
+const hitMat = (m) => (!m || !m.def ? 'flesh' : STONE_MOB.test(m.def.model || '') || m.elem === 'earth' ? 'stone' : m.def.armor ? 'armor' : 'flesh');
+const wpTier = () => (WP && WP.tier >= 7 ? 3 : WP && WP.tier >= 4 ? 2 : WP && WP.tier >= 1 ? 1 : 0);
+const sfxAt = (x, z, o = {}) => (x === undefined ? o : { ...o, dist: Math.hypot(P.pos.x - x, P.pos.z - z) });
 const sfx = {
-  swing: () => tone(300, 0.09, 'triangle', 0.05, -180), shoot: () => tone(720, 0.1, 'square', 0.03, -400),
-  hit: () => tone(180, 0.08, 'sawtooth', 0.06, -90), hurt: () => tone(140, 0.2, 'sawtooth', 0.08, -80),
-  weak: () => { tone(520, 0.08, 'square', 0.05, 300); tone(180, 0.1, 'sawtooth', 0.06, -90); }, resist: () => tone(120, 0.1, 'triangle', 0.06, -30),
-  jump: () => tone(330, 0.1, 'square', 0.03, 200), roll: () => tone(240, 0.16, 'triangle', 0.04, 260),
-  coin: () => { tone(880, 0.07, 'square', 0.04); tone(1320, 0.12, 'square', 0.04, 0, 0.07); },
-  level: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.05, 0, i * 0.1)),
-  equip: () => { tone(300, 0.06, 'square', 0.04); tone(450, 0.1, 'triangle', 0.05, 0, 0.06); }, error: () => tone(130, 0.14, 'square', 0.04, -20),
-  dig: () => tone(110, 0.06, 'square', 0.04, -30), place: () => tone(220, 0.05, 'square', 0.04),
-  boom: () => tone(90, 0.35, 'sawtooth', 0.09, -60), ui: () => tone(600, 0.04, 'square', 0.03),
-  boss: () => [196, 185, 174, 146].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.07, 0, i * 0.22)),
-  skill: () => { tone(440, 0.25, 'triangle', 0.06, 500); tone(660, 0.25, 'sine', 0.05, 500, 0.05); },
-  ult: () => { [220, 330, 440, 660, 880].forEach((f, i) => tone(f, 0.4, 'sawtooth', 0.05, f, i * 0.06)); tone(70, 0.7, 'sine', 0.1, -30); },
-  elem: () => { tone(500, 0.12, 'sine', 0.06, 400); tone(900, 0.2, 'triangle', 0.04, -300, 0.1); },
+  swing: (h) => Sfx.play('swing', { hero: h || P.hero, tier: wpTier() }), shoot: (h) => Sfx.play('shoot', { hero: h || P.hero, tier: wpTier() }),
+  whiff: (h) => Sfx.play('whiff', { hero: h || P.hero }),
+  hit: (m, crit) => Sfx.play(crit ? 'crit' : 'hit', { mat: hitMat(m) }), crit: (m) => Sfx.play('crit', { mat: hitMat(m) }),
+  weak: (m, crit) => { Sfx.play('weak', { mat: hitMat(m) }); if (crit) Sfx.play('crit', { mat: hitMat(m) }); },
+  resist: () => Sfx.play('resist'), block: () => Sfx.play('block'), kill: (big, x, z) => Sfx.play('kill', sfxAt(x, z, { big })),
+  hurt: () => { Sfx.play('hurt'); if (P.hp > 0 && P.hp < P.maxHp * 0.3) Sfx.play('lowhp'); },
+  jump: () => Sfx.play('jump'), djump: () => Sfx.play('djump'), flap: () => Sfx.play('flap'), roll: () => Sfx.play('roll'),
+  coin: () => Sfx.play('coin'), pickup: () => Sfx.play('pickup'), level: () => Sfx.play('level'), equip: () => Sfx.play('equip'), error: () => Sfx.play('error'),
+  dig: () => Sfx.play('dig'), place: () => Sfx.play('place'), ui: () => Sfx.play('ui'), boss: () => Sfx.play('boss'),
+  boom: (o) => Sfx.play('boom', o || {}), slam: (x, z) => Sfx.play('slam', sfxAt(x, z)), impact: (e, x, z) => Sfx.play('impact', sfxAt(x, z, { elem: e })),
+  skill: (e, kind, dur) => Sfx.play('skill', { elem: e || P.elem, kind, dur, hero: P.hero }), ult: (e) => Sfx.play('ult', { elem: e || P.elem }),
+  elem: (e) => Sfx.play('elem', { elem: e || P.elem }), proc: (e) => Sfx.play('proc', { elem: e || P.elem }), finisher: (e) => Sfx.play('finisher', { elem: e || P.elem, tier: wpTier() }),
+  power: (full) => Sfx.play('power', { hero: P.hero, elem: P.elem, full, tier: wpTier() }), chargeHalf: () => Sfx.play('chargeHalf'), chargeFull: () => Sfx.play('chargeFull'),
+  warn: (dur, x, z) => Sfx.play('warn', sfxAt(x, z, { dur })), roar: (x, z) => Sfx.play('roar', sfxAt(x, z)), strike: (x, z) => Sfx.play('strike', sfxAt(x, z)),
+  whirl: (dur, x, z) => Sfx.play('whirl', sfxAt(x, z, { dur })), pew: (x, z) => Sfx.play('pew', sfxAt(x, z)),
 };
 const stinger = (n) => { try { if (AC) Music.stinger(n); } catch (e) { /* no music */ } };
 let musicWant = '', musicHold = 0;
@@ -822,7 +824,7 @@ function wingTakeOff() {
   if (WING.fly || wingMax() < 0 || P.riding || P.inFluid || P.down) return false;
   if (arenaFight()) { sayOnce('arenafly', 'No flying in an arena fight!', '#ffd75e', 6); return false; }
   if (wingMax() > 0 && WING.left < 1) { sayOnce('wingtired', 'Your wings are tired: land to let them rest.', '#cfe8ff', 4); return false; }
-  WING.fly = true; WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.jump();
+  WING.fly = true; WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.flap(); sfx.djump();
   fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xe8f6ff, 12, 3); UI.tip('wingfly');
   return true;
 }
@@ -839,6 +841,7 @@ function updateWings(dt) {
     else if (mx > 0) { WING.left -= dt; if (WING.left <= 0) { WING.left = 0; wingLand('Your wings are tired. You float gently down…'); } else if (WING.left + dt > 5 && WING.left <= 5) sayOnce('wing5', 'Wings tiring: find a place to land!', '#ffd75e', 6); }
   } else if (mx > 0 && (P.onGround || P.inFluid)) WING.left = Math.min(mx, WING.left + dt * mx / 6); // rest on the ground: full again in 6 s
   if (mx > 0 && WING.left > mx) WING.left = mx;
+  if (WING.fly && !P.onGround) Sfx.hold('fly', Math.min(1, Math.hypot(P.vel.x, P.vel.y, P.vel.z) / 14)); else Sfx.release('fly');
 }
 // gear that lets you walk on water / lava: stand on the top of the surface unless you hold DOWN
 function fluidWalk() {
@@ -994,7 +997,7 @@ function teleport(x, y, z) {
 function switchElem() {
   if (mode !== 'play' || modal || P.down) return;
   if (P.elems.length < 2) { toast('You know only one element. Pass a temple trial to learn another.'); return; }
-  const e = R.nextElem(P); recalc(); sfx.elem();
+  const e = R.nextElem(P); recalc(); sfx.elem(e);
   floatText(_a.set(P.pos.x, P.pos.y + 2.3, P.pos.z), ELEMENTS[e].icon + ' ' + ELEMENTS[e].name, elemCss(e), true);
   fx.ring(P.pos.x, P.pos.y, P.pos.z, 2.2, elemColor(e));
 }
@@ -1087,7 +1090,7 @@ function updatePlayer(dt) {
     P.vel.y = Math.max(-30, P.vel.y - gravity() * dt);
     const jv = (curZone === 8 ? 10.6 : 8.8) * T.jump * (gear('jump') ? 1.18 : 1);
     if (jumpEdge && P.onGround && !rooted) { P.vel.y = jv; sfx.jump(); }
-    else if (jumpEdge && gear('djump') && P.jumps < 1 && !P.riding && !rooted) { P.vel.y = 8.6; P.jumps++; WING.beat = 1; sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xe8f6ff, 6, 2); }
+    else if (jumpEdge && gear('djump') && P.jumps < 1 && !P.riding && !rooted) { P.vel.y = 8.6; P.jumps++; WING.beat = 1; if (ST.wing && ST.wing.t > 0) sfx.flap(); sfx.djump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xe8f6ff, 6, 2); }
     else if (jumpEdge && P.jumps >= 1 && wingMax() >= 0 && !P.riding && !rooted) wingTakeOff();
     WING.glide = false;
     if (gear('glide') && jumpHeld && P.vel.y < -1.3 && !P.riding) { P.vel.y = -1.3; WING.glide = true; } // spread wings: a long, fast glide
@@ -1187,7 +1190,7 @@ function fire(dir, o) {
   if (!o.quiet) net.send({ t: 'proj', p: [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz)], c: p.c, g: p.g, r: p.rad, s: STYLE_ID.indexOf(p.st), ...(p.wq ? { q: r2(p.wq) } : {}), ...(o.life ? { l: r2(o.life) } : {}) });
 }
 function explode(pos, rad, dmg, mineOwned, color, elem, skill, p) {
-  fx.burst(pos, color, rad < 2.5 ? 8 : 16, rad < 2.5 ? 4 : 6); fx.ring(pos.x, pos.y - 0.3, pos.z, rad, color); sfx.boom();
+  fx.burst(pos, color, rad < 2.5 ? 8 : 16, rad < 2.5 ? 4 : 6); fx.ring(pos.x, pos.y - 0.3, pos.z, rad, color); sfx.boom(sfxAt(pos.x, pos.z, { elem, big: rad >= 4, peer: !mineOwned && !(p && p.enemy) }));
   if (pos.distanceTo(P.pos) < 14) shake = Math.max(shake, rad < 2.5 ? 0.08 : 0.2);
   let first = null;
   if (mineOwned) for (const m of foes()) { const d = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z); if (d < rad + m.r && Math.abs(m.pos.y - pos.y) < 4) { hitMob(m, dmg, (m.pos.x - pos.x) / (d || 1), (m.pos.z - pos.z) / (d || 1), { elem, skill }); if (!first) first = m; } }
@@ -1266,7 +1269,7 @@ function meleeSplash(hit, e) {
 // +7: the element strike, on the monster that was hit (pos when it is gone)
 function perkProc(m, pos, e) {
   e = e || P.elem; const W = D.WPERK, dmg = ST.atk * W.proc, c = m ? new V3(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z) : new V3().copy(pos); // own vector: hitMob reuses the temps
-  fx.perkBurst(c, e, WP.glow); floatText(_b.set(c.x, c.y + 1.4, c.z), (D.ELEMENTS[e] ? D.ELEMENTS[e].icon + ' ' : '') + 'Strike!', elemCss(e));
+  fx.perkBurst(c, e, WP.glow); sfx.proc(e); floatText(_b.set(c.x, c.y + 1.4, c.z), (D.ELEMENTS[e] ? D.ELEMENTS[e].icon + ' ' : '') + 'Strike!', elemCss(e));
   if (e === 'fire' || e === 'water') { // burst around the target: burns or chills everything close
     for (const o of foes()) { const dx = o.pos.x - c.x, dz = o.pos.z - c.z, d = Math.hypot(dx, dz); if (d < W.procR + o.r && Math.abs(o.pos.y - (c.y - 1)) < 3) hitMob(o, dmg, dx / (d || 1), dz / (d || 1), { elem: e }); }
   } else if (e === 'wind') { // static: the target and up to 2 more nearby are zapped
@@ -1303,12 +1306,12 @@ function finisherBlast(f, e) {
   const dmg = ST.atk * D.WPERK.fin, here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
   floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), f.name + '!', elemCss(e), true);
   if (f.k === 'nova') {
-    castFx('nova', { elem: e, rank: wpRank(), pos: here, r: f.r }); sfx.boom(); shake = Math.max(shake, 0.25);
+    castFx('nova', { elem: e, rank: wpRank(), pos: here, r: f.r }); sfx.finisher(e); shake = Math.max(shake, 0.25);
     for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < f.r + m.r && Math.abs(m.pos.y - P.pos.y) < 3.5) { const k = 1 + (f.knock || 0); hitMob(m, dmg, dx / (d || 1) * k, dz / (d || 1) * k, { elem: e }); } }
   } else if (f.k === 'wave') {
     const d = aimDir(_d).clone(); d.y = Math.max(-0.2, Math.min(0.2, d.y)); d.normalize();
     const o = new V3(P.pos.x, P.pos.y + 0.9, P.pos.z);
-    castFx('beam', { elem: e, rank: wpRank(), pos: arr3(o), dir: arr3(d), len: f.len, w: f.w }); sfx.boom();
+    castFx('beam', { elem: e, rank: wpRank(), pos: arr3(o), dir: arr3(d), len: f.len, w: f.w }); sfx.finisher(e);
     for (const m of foes()) {
       _b.set(m.pos.x - o.x, m.pos.y + m.h / 2 - o.y, m.pos.z - o.z); const t = _b.dot(d);
       if (t < 0 || t > f.len) continue;
@@ -1330,8 +1333,8 @@ function doAttack() {
   };
   switch (h.style) {
     case 'melee': {
-      sfx.swing();
       const reach = h.range * WP.reach, hit = meleeHit(reach, ST.atk, WP.arc);
+      if (hit.length) sfx.swing(); else sfx.whiff();
       meleeSplash(hit, e);
       if (proc && hit.length) perkProc(hit[0], null, e);
       if (WP.trail) fx.swing({ pos: P.pos, yaw: P.yaw, r: reach * 0.85, elem: e, k: WP.glow, wide: WP.arc < 0.2, tilt: (wpShots & 1 ? 0.45 : -0.45) });
@@ -1340,10 +1343,10 @@ function doAttack() {
     case 'bolt': sfx.shoot(); shot(aimDir(_d), { speed: 30, dmg: ST.atk, st: 'bolt', pc: WP.pierce1 ? 1 : 0, ch: fin && fin.k === 'chain' ? fin.n : 0 }); break;
     case 'arrow': sfx.shoot(); fan(aimDir(_d), { speed: 46, g: 3, dmg: ST.atk, st: 'arrow', pc: WP.pierce1 ? 1 : 0 }); break;
     case 'pierce': sfx.shoot(); fan(aimDir(_d), { speed: 26, dmg: ST.atk, pierce: true, st: 'shard', wide: WP.wide }); break;
-    case 'bomb': sfx.swing(); shot(aimDir(_d), { speed: 17, up: 4.5, g: 18, dmg: ST.atk * 1.2, rad: WP.blast || 3.2, st: 'bomb', bl: fin && fin.k === 'bomblets' ? fin.n : 0 }); break;
+    case 'bomb': sfx.shoot(); shot(aimDir(_d), { speed: 17, up: 4.5, g: 18, dmg: ST.atk * 1.2, rad: WP.blast || 3.2, st: 'bomb', bl: fin && fin.k === 'bomblets' ? fin.n : 0 }); break;
   }
   if (fin && (fin.k === 'nova' || fin.k === 'wave')) finisherBlast(fin, e);
-  else if (fin) floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), fin.name + '!', elemCss(e), true);
+  else if (fin) { floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), fin.name + '!', elemCss(e), true); sfx.finisher(e); }
 }
 // ------------------------------------------------------------ charged attack (hold POWER, or the right mouse button)
 // The charge fills while the power input (input.pow) is held, whatever slot is selected; quick attacks pause meanwhile.
@@ -1360,6 +1363,7 @@ function chargeStart() { if (charge.on) return; charge.on = true; charge.t = 0; 
 function chargeCancel() {
   if (!charge.on) return; charge.on = false; charge.t = 0; charge.lvl = 0;
   if (charge.ring) charge.ring.visible = charge.bg.visible = false;
+  Sfx.release('charge');
   const b = $('tPow'); if (b) b.style.boxShadow = '';
 }
 function chargeRelease() { const lvl = charge.lvl; chargeCancel(); if (lvl && mode === 'play' && !modal && !P.down) chargedStrike(lvl); return lvl; }
@@ -1372,11 +1376,12 @@ function chargeTick(dt, held) {
   const lvl = charge.t >= C.full ? 2 : charge.t >= C.half ? 1 : 0;
   if (lvl > charge.lvl) { // a level reached: ping + flash
     charge.lvl = lvl;
-    tone(lvl === 2 ? 880 : 560, 0.12, 'square', 0.04, lvl === 2 ? 440 : 160); if (lvl === 2) tone(1320, 0.16, 'triangle', 0.03, 0, 0.06);
+    if (lvl === 2) sfx.chargeFull(); else sfx.chargeHalf();
     fx.ring(P.pos.x, P.pos.y + 0.05, P.pos.z, lvl === 2 ? 1.9 : 1.4, lvl === 2 ? 0xffffff : c);
     if (lvl === 2 && !fx.low) fx.aura(P.model, 'buff', c, 0.5);
   }
-  if (charge.t < C.show) return; // a quick tap never shows the ring
+  if (charge.t < C.show) return; // a quick tap never shows the ring (nor hums)
+  Sfx.hold('charge', Math.min(1, charge.t / C.full), { elem: P.elem });
   chargeRingMesh();
   const k = Math.min(1, charge.t / C.full), r = 1.15 + 0.25 * k, n = charge.ring.geometry.index.count;
   charge.ring.geometry.setDrawRange(0, Math.max(6, Math.round(n * k / 6) * 6));
@@ -1393,7 +1398,7 @@ function chargedStrike(lvl) {
   if (P.riding) dismount();
   P.atkCd = h.cd * D.CHARGE.recover + 0.08; P.atkT = 1; P.atkCount++; wpChain = 0;
   shake = Math.max(shake, full ? 0.3 : 0.16);
-  tone(full ? 160 : 220, 0.25, 'sawtooth', 0.06, -90); sfx.boom();
+  sfx.power(full);
   floatText(_a.set(P.pos.x, P.pos.y + 2.6, P.pos.z), (move ? move[0] : 'Power attack') + (full ? '!!' : '!'), full ? '#ffffff' : elemCss(e), true);
   const rank = Math.min(5, wpRank() + lvl - 1), wq = Math.max(0.7, WP.glow), here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
   const muzzle = (d) => castFx('volley', { elem: e, rank, pos: [here[0], r2(muzzleY()), here[2]], dir: arr3(d) });
@@ -1427,7 +1432,9 @@ function weaponMotes(model, dt, elem) {
 }
 // another player's basic swing: drawn here from their hero and weapon look (nothing extra sent over the network)
 function peerSwing(o, s) {
-  const h = HEROES[o.hero]; if (!h || h.style !== 'melee' || !o.model || o.pos.distanceTo(P.pos) > 45) return;
+  const h = HEROES[o.hero]; if (!h) return;
+  Sfx.play(h.style === 'melee' ? 'swing' : 'shoot', sfxAt(o.pos.x, o.pos.z, { peer: true, hero: o.hero }));
+  if (h.style !== 'melee' || !o.model || o.pos.distanceTo(P.pos) > 45) return;
   const lk = o.model.userData.look || {}, wp = R.weaponPerks(o.hero, lk.wEnh || 0, lk.wTier || 0);
   if (wp.trail) fx.swing({ pos: o.pos, yaw: o.yaw, r: h.range * wp.reach * 0.85, elem: ELEM_ORDER[s.el] || lk.elem, k: wp.glow, wide: wp.arc < 0.2, tilt: s.ac & 1 ? 0.45 : -0.45 });
 }
@@ -1437,19 +1444,19 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   if (m.burrow || (m.anim & 32) || m.hp <= 0) return;
   m.hitT = time; if (!o.pet) lastHitMob = m;
   const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + m.h + 0.4, m.pos.z);
-  if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.resist(); UI.tip('immune'); } return; }
+  if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.block(); UI.tip('immune'); } return; }
   const crit = Math.random() * 100 < ST.crit;
   let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1))), brk = 0;
   if (m.shieldT > 0 || (m.anim & 128)) {
     if (em.tag === 'weak') { brk = 1; floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), 'Shield broken!', '#ffd75e', true); }
-    else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.resist(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; send(); return; }
+    else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.block(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; send(); return; }
   }
   if (m.def.armor && !o.skill && em.tag !== 'weak') { d = Math.max(1, Math.round(d * 0.55)); if (time - (m.arT || 0) > 1.5) { m.arT = time; UI.tip('armor'); } }
   helped.add(m.id); if (helped.size > 400) helped.delete(helped.values().next().value);
   function send() { if (m.mine) damageMob(m, d, kx, kz, e, o.skill ? 1 : 0, net.id, brk); else net.send({ t: 'dmg', m: m.id, d, kx: r2(kx), kz: r2(kz), e: ELEM_ORDER.indexOf(e), s: o.skill ? 1 : 0, b: brk }); }
-  if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true); sfx.weak(); UI.tip('weak'); }
+  if (em.tag === 'weak') { floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true); sfx.weak(m, crit); UI.tip('weak'); }
   else if (em.tag === 'resist') { floatText(top, d + ' Resist', '#9aa2b0'); sfx.resist(); UI.tip('resist'); }
-  else { floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit); sfx.hit(); }
+  else { floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit); sfx.hit(m, crit); }
   fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15;
   if (ST.lifesteal > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + Math.max(1, d * ST.lifesteal));
   send();
@@ -1471,7 +1478,7 @@ function useSkill(i) {
   const info = R.skillInfo(P.hero, i, rank), e = P.elem;
   P.cds[i] = R.skillCd(P, i, ST); P.atkT = 1; P.castT = 0.5; P.atkCount++;
   const ctx = { rank, ult: info.ult, elem: e, mul: info.ult && ST.awakened ? 1.25 : 1 };
-  if (info.ult) { sfx.ult(); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
+  if (info.ult) { sfx.ult(e); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && info.e[0].kind, info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
   castFx('cast', { pos: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], elem: e, rank: D.skillTier ? D.skillTier(rank) : rank, ult: info.ult });
   for (const ef of info.e) runEffect(ef, ctx);
 }
@@ -1479,13 +1486,13 @@ function runEffect(ef, { rank, ult, elem, mul }) {
   const base = { elem, rank: D.skillTier ? D.skillTier(rank) : rank, ult }, here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)], dmg = ST.atk * (ef.dmg || 0) * mul, col = elemColor(elem);
   switch (ef.kind) {
     case 'nova': {
-      castFx('nova', { ...base, pos: here, r: ef.r }); sfx.boom(); shake = Math.max(shake, 0.35);
+      castFx('nova', { ...base, pos: here, r: ef.r }); shake = Math.max(shake, 0.35);
       for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - P.pos.y) < 4.5) { const k = 1 + (ef.knock || 0); hitMob(m, dmg, dx / (d || 1) * k, dz / (d || 1) * k, { elem, skill: true }); } }
       break;
     }
     case 'volley': {
       const d = aimDir(_d).clone(), n = ef.n, ring = ef.spread === 'ring', st = ef.style === 'bomb' ? 'bomb' : ef.style === 'arrow' ? 'arrow' : ef.style === 'shard' ? 'shard' : 'bolt';
-      castFx('volley', { ...base, pos: [here[0], r2(muzzleY()), here[2]], dir: arr3(d) }); sfx.shoot();
+      castFx('volley', { ...base, pos: [here[0], r2(muzzleY()), here[2]], dir: arr3(d) });
       for (let j = 0; j < n; j++) {
         let dir;
         if (ring) { const a = j / n * Math.PI * 2 + P.yaw; dir = new V3(Math.sin(a), -0.02, Math.cos(a)); }
@@ -1529,7 +1536,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
       }
       castFx('meteor', { ...base, pts, r: ef.r, dur });
       pts.forEach((p, j) => later(fx.meteorDelay(j, n, dur), () => {
-        sfx.boom(); if (Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z) < 20) shake = Math.max(shake, ult ? 0.45 : 0.25);
+        sfx.impact(elem, p[0], p[2]); if (Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z) < 20) shake = Math.max(shake, ult ? 0.45 : 0.25);
         for (const m of foes()) { const dx = m.pos.x - p[0], dz = m.pos.z - p[2], d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - p[1]) < 5) hitMob(m, dmg, dx / (d || 1), dz / (d || 1), { elem, skill: true }); }
       }));
       break;
@@ -1561,7 +1568,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
         let next = null, bd = ef.range; for (const m of foes()) { if (done.has(m)) continue; const d = m.pos.distanceTo(from.pos); if (d < bd) { bd = d; next = m; } }
         cur = next;
       }
-      castFx('chain', { ...base, pts }); sfx.shoot();
+      castFx('chain', { ...base, pts });
       break;
     }
   }
@@ -1770,6 +1777,7 @@ function storyKillNearby(ev) {
 function creditKill(ev) {
   if (Math.hypot(ev.x - P.pos.x, ev.zz - P.pos.z) > 55) return;
   const def = mobDef(ev.z, ev.k); if (!def) return;
+  sfx.kill(kindOf(ev.k) !== 'mob', ev.x, ev.zz);
   const kind = kindOf(ev.k), pos = new V3(ev.x, (ev.y || P.pos.y) + 1, ev.zz), short = def.name.split(',')[0];
   let mates = 0; for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) mates++;
   gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * (1 + 0.1 * mates) * (nightF > 0.6 ? 1.25 : 1) * R.catchUpXp(P, ev.z));
@@ -1880,8 +1888,8 @@ function hazardFx(h, start) {
     else if (h.fs === 'leap') fx.mobFx('leap', { a: org, b: pos, dur: h.w, r: h.r, color: c });
     return;
   }
-  if (h.ff === 'slam' || h.ff === 'leap' || h.ff === 'burrowOut' || h.ff === 'meteor' || h.ff === 'lob') { if (h.ff === 'slam' || h.ff === 'burrowOut') fx.mobFx(h.ff, { pos, r: h.r, color: c }); if (h.ff !== 'lob') sfx.boom(); if (Math.hypot(P.pos.x - h.x, P.pos.z - h.z) < 26) shake = Math.max(shake, h.r > 4 ? 0.5 : 0.25); }
-  else if (h.ff === 'explode') { fx.mobFx('explode', { pos, r: h.r, color: c }); sfx.boom(); }
+  if (h.ff === 'slam' || h.ff === 'leap' || h.ff === 'burrowOut' || h.ff === 'meteor' || h.ff === 'lob') { if (h.ff === 'slam' || h.ff === 'burrowOut') fx.mobFx(h.ff, { pos, r: h.r, color: c }); if (h.ff === 'meteor') sfx.impact(ELEM_ORDER[h.e], h.x, h.z); else if (h.ff !== 'lob') sfx.slam(h.x, h.z); if (Math.hypot(P.pos.x - h.x, P.pos.z - h.z) < 26) shake = Math.max(shake, h.r > 4 ? 0.5 : 0.25); }
+  else if (h.ff === 'explode') { fx.mobFx('explode', { pos, r: h.r, color: c }); sfx.boom(sfxAt(h.x, h.z)); }
   else if (h.ff === 'beam') fx.mobFx('beam', { a: pos, b: [h.bx, h.y + 0.8, h.bz], dur: 0.35, w: h.lw || 1.5, color: c });
   else if (h.ff === 'pull') fx.mobFx('pull', { a: pos, b: [h.bx, h.y + 1, h.bz], color: c });
   else if (SIG_FF.has(h.ff)) sigHazardFx(h, pos, c);
@@ -1892,11 +1900,11 @@ const SIG_FF = new Set(['wave', 'whirl', 'spikes', 'strike', 'meteorHit', 'nova'
 let sigBoomT = 0;
 function sigHazardFx(h, pos, c) {
   const elem = ELEM_ORDER[h.e] || 'none', near = Math.hypot(P.pos.x - h.x, P.pos.z - h.z), loud = near < 40 && time - sigBoomT > 0.12;
-  if (h.ff === 'wave') { fx.mobFx('shockwave', { pos, r: h.r, sp: h.sp, color: c, elem }); if (loud) { sigBoomT = time; sigSound('boom'); } bossShake(0.3, h.x, h.z); }
-  else if (h.ff === 'whirl') { fx.mobFx('whirl', { pos, dir: [h.dx, 0, h.dz], sp: h.sp, dur: h.lf, r: h.r, color: c, elem }); if (loud) { sigBoomT = time; tone(180, h.lf * 0.6, 'sawtooth', 0.025, 120); } }
-  else if (h.ff === 'spikes') { fx.mobFx('spikes', { a: pos, b: [h.bx, h.y, h.bz], color: c, elem }); if (loud) { sigBoomT = time; sfx.boom(); } bossShake(0.2, h.x, h.z); }
-  else if (h.ff === 'strike') { fx.mobFx('strike', { pos, r: h.r, color: c }); if (loud) { sigBoomT = time; tone(1400, 0.2, 'sawtooth', 0.04, -1300); tone(60, 0.4, 'square', 0.06, -20); } bossShake(0.25, h.x, h.z); }
-  else if (h.ff === 'meteorHit') { fx.mobFx('meteorHit', { pos, r: h.r, color: c, elem }); if (loud) { sigBoomT = time; sfx.boom(); } bossShake(0.3, h.x, h.z); }
+  if (h.ff === 'wave') { fx.mobFx('shockwave', { pos, r: h.r, sp: h.sp, color: c, elem }); if (loud) { sigBoomT = time; sigSound('boom', 1, h.x, h.z); } bossShake(0.3, h.x, h.z); }
+  else if (h.ff === 'whirl') { fx.mobFx('whirl', { pos, dir: [h.dx, 0, h.dz], sp: h.sp, dur: h.lf, r: h.r, color: c, elem }); if (loud) { sigBoomT = time; sfx.whirl(h.lf * 0.6, h.x, h.z); } }
+  else if (h.ff === 'spikes') { fx.mobFx('spikes', { a: pos, b: [h.bx, h.y, h.bz], color: c, elem }); if (loud) { sigBoomT = time; sfx.slam(h.x, h.z); } bossShake(0.2, h.x, h.z); }
+  else if (h.ff === 'strike') { fx.mobFx('strike', { pos, r: h.r, color: c }); if (loud) { sigBoomT = time; sfx.strike(h.x, h.z); } bossShake(0.25, h.x, h.z); }
+  else if (h.ff === 'meteorHit') { fx.mobFx('meteorHit', { pos, r: h.r, color: c, elem }); if (loud) { sigBoomT = time; sfx.impact(elem, h.x, h.z); } bossShake(0.3, h.x, h.z); }
   else if (h.ff === 'nova') { fx.mobFx('nova', { pos, r: h.r, color: c, elem }); sigSound('boom', 1, h.x, h.z); bossShake(0.8, h.x, h.z); bossFlash(c, 0.16, h.x, h.z); }
 }
 // travelling hazards: a shockwave ring ('r', hits a hero standing on the ground where the front passes: jump it) and a
@@ -2272,9 +2280,9 @@ function bossFlash(c, s, x, z) { if (Math.hypot(P.pos.x - x, P.pos.z - z) < 40) 
 // sounds: a rising whine while it charges, a rumble when it lands, a roar for a phase change
 function sigSound(kind, dur = 1, x, z) {
   if (x !== undefined && Math.hypot(P.pos.x - x, P.pos.z - z) > 45) return;
-  if (kind === 'wind') { tone(110, dur, 'sawtooth', 0.05, 330); tone(220, dur, 'triangle', 0.035, 660); }
-  else if (kind === 'boom') { tone(70, 0.5, 'sawtooth', 0.09, -40); tone(140, 0.25, 'square', 0.04, -90); }
-  else if (kind === 'roar') { [98, 92, 82, 73].forEach((f, i) => tone(f, 0.4, 'sawtooth', 0.08, -20, i * 0.12)); tone(55, 1.2, 'sine', 0.1, -15); }
+  if (kind === 'wind') sfx.warn(dur, x, z);
+  else if (kind === 'boom') sfx.slam(x, z);
+  else if (kind === 'roar') sfx.roar(x, z);
 }
 // boss name + ability name banner under the boss bar (built here so index.html stays untouched)
 let callEl = null, callTm = 0;
@@ -2434,7 +2442,7 @@ function updateSig(m, A, dt) {
   if (ab.k === 'barrage' && alive && A.shots < A.waves && A.t >= A.wu + A.shots * 0.45) {
     const n = 10 + (m.phase || 0) * 2, off = A.shots * 0.5 / n * Math.PI * 2;
     for (let i = 0; i < n; i++) { const a = off + i / n * Math.PI * 2; mobShoot(m, t, 0, 9.5, 0.45, m.pos.x + Math.sin(a) * 6, m.pos.z + Math.cos(a) * 6); }
-    A.shots++; tone(520 - A.shots * 60, 0.14, 'square', 0.03, -200);
+    A.shots++; sfx.pew(m.pos.x, m.pos.z);
   }
   return false;
 }
@@ -3252,9 +3260,9 @@ function netEvent(d, from) {
     case 'mfx': if (MFX_KINDS.has(d.k)) fx.mobFx(d.k, { a: d.a, b: d.b, pos: d.a, r: clamp(num(d.r, 6), 1, 20), color: d.c === undefined ? undefined : num(d.c) }); break;
     case 'proj': spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: d.p[3], vy: d.p[4], vz: d.p[5], c: num(d.c, 0xffffff), g: num(d.g), rad: num(d.r), enemy: !!d.e, dmg: num(d.d), life: d.e ? 3 : d.l ? clamp(num(d.l, 2.2), 0.3, 4) : 2.2, wq: clamp(num(d.q), 0, 1), st: STYLE_ID[d.s], me: ELEM_ORDER[d.me], hs: typeof d.hs === 'string' ? d.hs : '' }); break;
     case 'ringv': { const n = clamp(num(d.n) | 0, 1, 40); for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2 + num(d.a), sp = clamp(num(d.sp, 20), 5, 60); spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: Math.sin(a) * sp, vy: -0.02 * sp, vz: Math.cos(a) * sp, c: num(d.c, 0xffffff), st: STYLE_ID[d.s], pierce: true }); } break; }
-    case 'slam': fx.ring(d.x, d.y, d.z, d.r, d.c); sfx.boom(); if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 30) shake = Math.max(shake, 0.5); if (!P.down && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < d.r && Math.abs(P.pos.y - d.y) < 2.2 && P.onGround) hurtPlayer(num(d.d), d, ELEM_ORDER[d.e]); break;
+    case 'slam': fx.ring(d.x, d.y, d.z, d.r, d.c); sfx.slam(num(d.x), num(d.z)); if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 30) shake = Math.max(shake, 0.5); if (!P.down && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < d.r && Math.abs(P.pos.y - d.y) < 2.2 && P.onGround) hurtPlayer(num(d.d), d, ELEM_ORDER[d.e]); break;
     case 'mark': fx.marker(num(d.x), num(d.y), num(d.z), clamp(num(d.r, 3), 0.5, 12), num(d.c, 0xffffff), clamp(num(d.d, 1), 0.2, 3)); break;
-    case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); break; }
+    case 'fx': { if (!FX_KINDS.has(d.k) || !d.o || typeof d.o !== 'object') break; const o = { ...d.o }, p = others.get(from); if (d.f && p && p.model) o.obj = p.model; fx.skill(d.k, o); if (d.k === 'cast' && Array.isArray(o.pos)) Sfx.play(o.ult ? 'ult' : 'skill', sfxAt(num(o.pos[0]), num(o.pos[2]), { peer: true, elem: ELEMENTS[o.elem] ? o.elem : 'none', kind: 'nova', hero: p && p.hero })); break; }
     case 'kill': if (isMatePid(from) || helped.has(d.id) || storyKillNearby(d)) creditKill(d); helped.delete(d.id); break;
     case 'rtc': voice.onSignal(from, d); break;
     case 'pvp': pvpReceive(d, from); break;
@@ -3793,7 +3801,7 @@ const GMENU = initGameMenu({
   netInfo: () => (net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now'),
   actItems: () => ACT.menuItems(),
   openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), skipTraining: () => skipTraining(), openControls: () => openControls(),
-  musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
+  musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n], quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
   fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
   save: () => { saveGame(); toast('Game saved'); }, quit: () => { saveGame(true); net.stop(); voice.stop(); account.flush().finally(() => location.reload()); },
   whatsNew: { desc: () => `Version ${VERSION}: what changed in every update`, open: () => openUI('news') },
@@ -4698,7 +4706,7 @@ function startLootFly(l, d) {
   const p = l.mesh.position;
   l.fly = { t: 0, dur: clamp(0.35 + d * 0.022, 0.4, 1.35), sx: p.x, sy: p.y, sz: p.z, arc: Math.min(3.2, 0.9 + d * 0.09), sw: rand(-1, 1) * Math.min(1.5, d * 0.08) };
   l.rest = false;
-  if (time - lootChirp > 0.09) { lootChirp = time; tone(700 + rand(300), 0.09, 'sine', 0.018, 500); }
+  if (time - lootChirp > 0.09) { lootChirp = time; sfx.pickup(); }
 }
 function updateLoot(dt) {
   if (!loot.length) return;
