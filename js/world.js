@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { HEROES, HERO_ORDER } from './data.js';
 
-export const CH = 16, WH = 64, SEA = 20, WORLD = 1280, LAVA_LVL = 23;
+export const CH = 16, WH = 80, SEA = 20, WORLD = 1280, LAVA_LVL = 23;
 
 // ---------------------------------------------------------------- blocks
 export const B = {
@@ -24,6 +24,8 @@ export const B = {
   SEAL: 101, VAULTSTONE: 102, GLOWSHROOM: 103, DEEPSTONE: 104, MUD: 105, SIGIL: 106, GLOWMOSS: 107,
   // v4: the walled city
   BOOKSHELF: 108, EGG: 109,
+  // v5: slate roofs for the castle spires
+  SLATE: 110,
 };
 
 // tile indices in the atlas
@@ -44,7 +46,7 @@ const T = {
   quicksand: 96, bounceTop: 97, bounceSide: 98, ventTop: 99, ventSide: 100, web: 101, brazierOff: 102, brazierOn: 103,
   brazierTopOff: 104, brazierTopOn: 105, lanternOff: 106, lanternOn: 107, pylonOff: 108, pylonOn: 109, bell: 110,
   gong: 111, geyserTop: 112, prism: 113, riftStone: 114, runePlate: 115, seal: 116, vaultstone: 117, glowshroom: 118,
-  deepstone: 119, mud: 120, sigil: 121, glowmoss: 122, bookshelf: 123, eggTop: 124, egg: 125,
+  deepstone: 119, mud: 120, sigil: 121, glowmoss: 122, bookshelf: 123, eggTop: 124, egg: 125, slate: 126,
 };
 
 // [name, top, side, bottom, flags, glow]  flags: s=solid o=opaque f=fluid u=unbreakable b=bright
@@ -167,6 +169,7 @@ def(B.SIGIL, 'Ritual Sigil', T.sigil, T.vaultstone, T.vaultstone, 'sou', 0.4);
 def(B.GLOWMOSS, 'Glow Moss', T.glowmoss, T.deepstone, T.deepstone, 'so', 0.35);
 def(B.BOOKSHELF, 'Bookshelf', T.planks, T.bookshelf, T.planks);
 def(B.EGG, 'Companion Egg', T.eggTop, T.egg, T.eggTop, 'soub', 0.3);
+def1(B.SLATE, 'Slate Roof', T.slate);
 { // light emitted by the v1/v2 blocks
   const G = { LAVA: 1, GLOW: 1, MAGMA: 0.6, LANTERN: 0.9, CRYS_PINK: 0.45, CRYS_CYAN: 0.45, CRYS_PURPLE: 0.45, PORTAL: 0.8,
     WAYSTONE: 0.5, ALTAR: 0.5, ORE_VOID: 0.3, RUNE_EARTH: 0.35, RUNE_FIRE: 0.35, RUNE_WATER: 0.35, RUNE_WIND: 0.35 };
@@ -376,6 +379,11 @@ function makeAtlas() {
   // companion egg: a cream shell with teal and rose speckles
   tile(T.egg, [238, 228, 204], 6, (x, y, r) => (r() < 0.09 ? [90, 200, 190] : r() < 0.06 ? [240, 130, 170] : (y > 11 ? 0.9 : 1)));
   tile(T.eggTop, [244, 236, 214], 6, (x, y, r) => (Math.hypot(x - 7.5, y - 7.5) < 3 ? [250, 246, 230] : r() < 0.08 ? [90, 200, 190] : 1));
+  // slate roof: overlapping rows of rounded blue-grey shingles
+  tile(T.slate, [72, 82, 102], 8, (x, y) => {
+    const row = y >> 2, xo = (x + (row & 1) * 2) & 3, yo = y & 3;
+    return yo === 3 || (yo === 2 && (xo === 0 || xo === 3)) ? 0.62 : xo === 0 ? 0.82 : yo === 0 ? 1.12 : 1;
+  });
   atlasCanvas = c;
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
@@ -508,6 +516,8 @@ const CITY_X = VILLAGE[0], CITY_Z = VILLAGE[1];
 const C_WALL0 = 66, C_WALL1 = 70, C_MOAT0 = 72, C_MOAT1 = 83, C_R = 85; // wall band, moat band, outer edge
 const MOAT_PROF = [25, 24, 23, 22, 21, 21, 21, 22, 23, 24, 25], MOAT_LVL = 23; // terraced banks: you can always climb out
 const C_GATES = [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]];
+// the PvP arena (south-west quarter): centre offset from the city centre, fightable floor radius, outer radius
+const C_ARENA = [-40, 25], ARENA_R = 9, ARENA_OUT = 13;
 function octD(dx, dz) { const a = dx < 0 ? -dx : dx, b = dz < 0 ? -dz : dz; return Math.max(a, b, (a + b) * Math.SQRT1_2); }
 // true inside the city's outer edge (wall, moat and bridges included)
 export function cityHas(x, z) { return octD(Math.floor(x) - CITY_X, Math.floor(z) - CITY_Z) < C_R; }
@@ -1072,7 +1082,7 @@ export function calcColumn(x, z, out) {
         if (od >= C_MOAT0 && od < C_MOAT1) { city = ap <= 3 ? 5 : 3; h = MOAT_PROF[Math.floor(od) - C_MOAT0]; lvl = MOAT_LVL; fl = 0; }
         else if ((od >= C_WALL0 && od < C_WALL1) || (ap <= 6 && od >= 62 && od < C_MOAT0)) city = ap <= 2 ? 1 : 2;
         else if ((adx <= 16 && adz <= 16) || Math.hypot(adx - 16, adz - 16) < 4.6) city = 4;
-        else city = 1;
+        else { const ad = Math.hypot(dx - C_ARENA[0], dz - C_ARENA[1]); city = ad < ARENA_R + 0.5 ? 6 : ad < ARENA_OUT + 0.5 ? 7 : 1; } // 6/7: arena floor / stands
       }
     }
   }
@@ -1335,11 +1345,12 @@ export class World {
     add(cx - 21, cz - 21, cx + 21, cz + 21, y, (set, x0, z0, x1, z1) => {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) keepCol(set, x - cx, z - cz, x, z, y);
       for (let k = 0; k < deco.length; k += 4) set(deco[k], deco[k + 1], deco[k + 2], deco[k + 3]);
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) keepRoofCol(set, x - cx, z - cz, x, z, y);
     });
     // paths from doors to the streets
-    const paths = [[-10, -36, -3, -34], [-7, -51, -3, -51], [3, -49, 6, -49], [-26, -6, -26, -3], [-42, -6, -42, -3], [-56, 3, -56, 5],
+    const paths = [[-10, -36, -3, -34], [-7, -51, -3, -51], [3, -49, 6, -49], [-26, -6, -26, -3], [-45, -4, -43, -3], [-56, 3, -56, 5],
       [50, -7, 50, -3], [41, -25, 43, -3], [42, 3, 42, 12],
-      [-37, 36, -37, 39], [-36, 36, -18, 37], [-39, 3, -37, 13], [16, 39, 17, 40], [-35, -17, -34, -4], [3, -31, 8, -29]];
+      [-37, 39, -18, 39], [16, 39, 17, 40], [-35, -17, -34, -4], [3, -31, 8, -29]];
     for (const p of paths) add(cx + p[0], cz + p[1], cx + p[2], cz + p[3], y, (set, x0, z0, x1, z1) => fill(set, x0, y - 1, z0, x1, y - 1, z1, B.PATH));
     // castle square south of the keep: fountain, market stalls, waystone, bounty board, treasure chest
     const fz = cz + 37;
@@ -1374,7 +1385,6 @@ export class World {
     H(7, -52, 8, 7, { door: 'w', roof: B.HAY, wall: B.COBBLE });
     H(-15, -54, 8, 7, { door: 'e', roof: B.ROOF, chimney: [1, 1] });
     H(-30, -13, 8, 7, { door: 's', roof: B.SPRUCE });
-    H(-46, -14, 9, 8, { door: 's', roof: B.ROOF, wall: B.COBBLE, chimney: [1, 1] });
     H(-60, 6, 8, 7, { door: 'n', roof: B.ROOF });
     H(46, -14, 8, 7, { door: 's', roof: B.SPRUCE, chimney: [1, 1] });
     { // elder hall (north-west quarter)
@@ -1460,21 +1470,24 @@ export class World {
       });
       spot('trainer', 38 + 4, -9 - 20);
     }
-    // farm: fenced field, 8 soil plots, irrigation, scarecrow (south-west quarter, as before)
-    const plotX = [-44, -41, -35, -32], plotZ = [19, 29];
-    add(cx - 46, cz + 14, cx - 30, cz + 34, y, (set, x0, z0, x1, z1) => {
-      for (let x = Math.max(x0, cx - 46); x <= Math.min(x1, cx - 30); x++) for (let z = Math.max(z0, cz + 14); z <= Math.min(z1, cz + 34); z++) {
-        const i = x - cx, j = z - cz, e = i === -46 || i === -30 || j === 14 || j === 34;
-        if (e) { if (!(j === 14 && i >= -39 && i <= -37)) set(x, y, z, (i === -46 || i === -30) && (j === 14 || j === 34) ? B.LOG : B.FENCE); continue; }
-        if (j === 24) { set(x, y - 1, z, i >= -39 && i <= -37 ? B.PLANKS : B.WATER); continue; }
-        set(x, y - 1, z, i >= -39 && i <= -37 ? B.PATH : B.DIRT);
+    // farm: fenced field, 8 soil plots, irrigation, scarecrow. West quarter, between the Companion Grove and the west road;
+    // laid out in the old field coordinates (i, j) and mapped with X = i - 6, Z = 9 - j (so its gate faces the road)
+    const plotX = [-44, -41, -35, -32], plotZ = [19, 29], FX = (i) => cx + i - 6, FZ = (j) => cz + 9 - j;
+    add(FX(-46), FZ(34), FX(-30), FZ(14), y, (set0) => {
+      const set = (i, yy, j, id) => set0(FX(i), yy, FZ(j), id);
+      for (let i = -46; i <= -30; i++) for (let j = 14; j <= 34; j++) {
+        const e = i === -46 || i === -30 || j === 14 || j === 34;
+        if (e) { if (!(j === 14 && i >= -39 && i <= -37)) set(i, y, j, (i === -46 || i === -30) && (j === 14 || j === 34) ? B.LOG : B.FENCE); continue; }
+        for (let k = 0; k < 4; k++) set(i, y + k, j, B.AIR);
+        if (j === 24) { set(i, y - 1, j, i >= -39 && i <= -37 ? B.PLANKS : B.WATER); continue; }
+        set(i, y - 1, j, i >= -39 && i <= -37 ? B.PATH : B.DIRT);
       }
-      for (const i of plotX) for (const j of plotZ) set(cx + i, y - 1, cz + j, B.SOIL);
-      set(cx - 44, y, cz + 32, B.FENCE); set(cx - 44, y + 1, cz + 32, B.HAY); set(cx - 44, y + 2, cz + 32, B.MUSHROOM); set(cx - 45, y + 1, cz + 32, B.WOOL_RED); set(cx - 43, y + 1, cz + 32, B.WOOL_RED);
-      set(cx - 31, y, cz + 32, B.HAY); set(cx - 32, y, cz + 32, B.HAY); set(cx - 31, y, cz + 33, B.HAY); set(cx - 31, y + 1, cz + 32, B.HAY);
-      for (const i of [-40, -36]) column(set, cx + i, y, y + 1, cz + 14, B.LOG);
+      for (const i of plotX) for (const j of plotZ) set(i, y - 1, j, B.SOIL);
+      set(-44, y, 32, B.FENCE); set(-44, y + 1, 32, B.HAY); set(-44, y + 2, 32, B.MUSHROOM); set(-45, y + 1, 32, B.WOOL_RED); set(-43, y + 1, 32, B.WOOL_RED);
+      set(-31, y, 32, B.HAY); set(-32, y, 32, B.HAY); set(-31, y, 33, B.HAY); set(-31, y + 1, 32, B.HAY);
+      for (const i of [-40, -36]) column((x, yy, z, id) => set0(x, yy, z, id), FX(i), y, y + 1, FZ(14), B.LOG);
     });
-    for (const j of plotZ) for (const i of plotX) this.farmPlots.push({ x: cx + i + 0.5, y, z: cz + j + 0.5 });
+    for (const j of plotZ) for (const i of plotX) this.farmPlots.push({ x: FX(i) + 0.5, y, z: FZ(j) + 0.5 });
     // windmill
     add(cx - 26, cz + 27, cx - 19, cz + 39, y, (set) => {
       for (let i = -25; i <= -21; i++) for (let j = 31; j <= 35; j++) {
@@ -1498,10 +1511,11 @@ export class World {
     });
     this.buildGrove(cx, cz, y, add);
     this.buildHeroRow(cx, cz, y, add);
+    const arena = this.buildPvpArena(cx, cz, y, add);
     // street lamps and trees
     for (const [lx, lz] of [[22, -10], [10, -22], [-10, -22], [-22, -10], [-22, 10], [-10, 22], [10, 22], [22, 10],
       [3, -32], [-3, -44], [3, -58], [-3, 50], [3, 60], [32, 3], [44, -3], [56, 3], [-32, -3], [-44, 3], [-56, -3], [16, 29], [-16, 29], [16, 46], [-16, 46]]) this.lamp(add, cx + lx, cz + lz, y);
-    for (const [tx, tz, th] of [[24, -50, 5], [20, -60, 6], [56, -24, 5], [-56, 30, 5], [-58, -26, 6], [-24, -54, 5], [-44, -42, 5], [34, 46, 5], [-52, 18, 5], [-6, -60, 5]]) {
+    for (const [tx, tz, th] of [[24, -50, 5], [20, -60, 6], [56, -24, 5], [-56, 30, 5], [-58, -26, 6], [-24, -54, 5], [-44, -42, 5], [34, 46, 5], [-6, -60, 5]]) {
       add(cx + tx - 3, cz + tz - 3, cx + tx + 3, cz + tz + 3, y, (set) => blobTree(set, cx + tx, y, cz + tz, B.LOG, (tx + tz) % 3 === 0 ? B.LEAVES_GOLD : B.LEAVES, th, 2));
     }
     // townsfolk, guards and the royal household
@@ -1517,9 +1531,9 @@ export class World {
     this.city = {
       cx: cx + 0.5, cz: cz + 0.5, x0: cx - C_R + 1, z0: cz - C_R + 1, x1: cx + C_R - 1, z1: cz + C_R - 1,
       gates: C_GATES.map(([dir, gx, gz]) => ({ dir, x: cx + gx * 67 + 0.5, y, z: cz + gz * 67 + 0.5 })),
-      castle: { x: cx + 0.5, z: cz + 0.5, top: y + 36 },
+      castle: { x: cx + 0.5, z: cz + 0.5, top: y + 52 },
       rooms: { hall: at(0, 0, F[0]), kitchen: at(-8, 8, F[1]), library: at(-6, -6, F[1]), barracks: at(5, -8, F[1]), chambers: at(-8, -8, F[2]), princessRoom: at(-8, 8, F[2]), throne: at(0, -4, F[3]), roof: at(0, 12, y + 28) },
-      petRing: at(-33, -49), grove: at(-42, -36),
+      petRing: at(-33, -49), grove: at(-42, -36), arena,
     };
   }
   inCity(x, z) { return cityHas(x, z); }
@@ -1529,7 +1543,7 @@ export class World {
     add(cx - 62, cz - 60, cx - 24, cz - 18, y, (set, x0, z0, x1, z1) => {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
         const dx = x - cx, dz = z - cz;
-        if (octD(dx, dz) > 63) continue;
+        if (octD(dx, dz) > 63 || (dx >= -53 && dx <= -35 && dz >= -26)) continue;
         const r = hash2(x, z, 151);
         if (Math.abs(Math.hypot(dx + 42, dz + 36) - 9) < 0.8) set(x, y - 1, z, B.PATH);
         else if (r < 0.022) set(x, y, z, B.FLOWERS);
@@ -1545,7 +1559,7 @@ export class World {
     add(hx + 9, hz + 1, hx + 9, hz + 5, y, (set) => { for (let j = 1; j <= 5; j++) if (j !== 3) set(hx + 9, y + 3, hz + j, j % 2 ? B.WOOL_GREEN : B.WOOL_YELLOW); });
     this.npcSpots.petkeeper = [cx - 42 + 0.5, y, cz - 29 + 0.5];
     // nests in the meadow: a ring of hay around a glowing egg
-    for (const [nx, nz] of [[-38, -24], [-30, -27], [-56, -22], [-48, -40], [-36, -36]]) {
+    for (const [nx, nz] of [[-28, -21], [-30, -27], [-56, -22], [-48, -40], [-36, -36]]) {
       const X = cx + nx, Z = cz + nz;
       add(X - 1, Z - 1, X + 1, Z + 1, y, (set) => {
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) set(X + i, y, Z + j, B.HAY);
@@ -1574,6 +1588,45 @@ export class World {
       set(rx - 3, y, rz + 2, B.HAY); set(rx - 3, y, rz + 3, B.HAY); set(rx - 3, y + 1, rz + 3, B.HAY); set(rx + 3, y, rz + 3, B.HAY);
       set(rx - 4, y, rz - 2, B.FENCE); set(rx - 4, y + 1, rz - 2, B.DUMMY);
     });
+  }
+  // PvP arena: an open round sand floor (radius ARENA_R) behind a low barrier, two tiers of stands, an outer wall with
+  // banners and lanterns, and one gated entrance on the east side
+  buildPvpArena(cx, cz, y, add) {
+    const ax = cx + C_ARENA[0], az = cz + C_ARENA[1], RO = ARENA_OUT;
+    add(ax - RO - 1, az - RO - 1, ax + RO + 1, az + RO + 1, y, (set, x0, z0, x1, z1) => {
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+        const dx = x - ax, dz = z - az, d = Math.hypot(dx, dz);
+        if (d >= RO + 0.5) continue;
+        const gate = dx > 0 && Math.abs(dz) <= 1; // the entrance passage (east)
+        for (let k = 0; k <= 7; k++) set(x, y + k, z, B.AIR);
+        if (d < ARENA_R + 0.5) { // the floor: raked sand with marble rings
+          const r = Math.abs(d - 4.5) < 0.5 || d < 1 || Math.abs(d - ARENA_R) < 0.5;
+          set(x, y - 1, z, r ? B.MARBLE : hash2(x, z, 171) < 0.07 ? B.SANDSTONE : B.SAND);
+          continue;
+        }
+        set(x, y - 1, z, B.BRICK);
+        if (gate) { set(x, y - 1, z, B.PATH); if (d >= RO - 0.5) { set(x, y + 2, z, B.FENCE); for (let k = 3; k <= 5; k++) set(x, y + k, z, k === 5 ? B.MARBLE : B.BRICK); } continue; }
+        if (d < ARENA_R + 1.5) set(x, y, z, B.BRICK); // low barrier around the floor
+        else if (d < ARENA_R + 2.5) set(x, y, z, B.DARKPLANK); // first tier
+        else if (d < ARENA_R + 3.5) { set(x, y, z, B.BRICK); set(x, y + 1, z, B.DARKPLANK); } // second tier
+        else { // outer wall
+          for (let k = 0; k <= 4; k++) set(x, y + k, z, k === 4 ? B.MARBLE : B.BRICK);
+          if (((x + z) & 1) === 0) set(x, y + 5, z, B.BRICK);
+        }
+      }
+      // banners on the inner face of the outer wall, lantern posts on top, banners and lanterns at the gate
+      for (let a = 0; a < 8; a++) {
+        const an = a * Math.PI / 4 + Math.PI / 8, bx = ax + Math.round(Math.cos(an) * (RO - 0.6)), bz = az + Math.round(Math.sin(an) * (RO - 0.6));
+        for (let k = 2; k <= 4; k++) set(bx, y + k, bz, a & 1 ? B.WOOL_BLUE : B.WOOL_RED);
+        set(bx, y + 5, bz, B.WOOL_YELLOW);
+        const an2 = a * Math.PI / 4 + Math.PI / 4, lx = ax + Math.round(Math.cos(an2) * RO), lz = az + Math.round(Math.sin(an2) * RO);
+        if (a !== 7) { set(lx, y + 5, lz, B.BRICK); set(lx, y + 6, lz, B.LANTERN); }
+      }
+      for (const s of [-2, 2]) { for (let k = 0; k <= 5; k++) set(ax + RO, y + k, az + s, k >= 2 ? (k === 5 ? B.WOOL_YELLOW : B.WOOL_RED) : B.BRICK); set(ax + RO, y + 6, az + s, B.LANTERN); }
+      set(ax, y - 1, az, B.GOLD);
+    });
+    this.npcSpots.arenamaster = [ax + RO + 1.5, y, az - 3 + 0.5];
+    return { x: ax + 0.5, y, z: az + 0.5, r: ARENA_R, gate: [ax + RO + 1.5, y, az + 0.5] };
   }
   // a small cottage built in a local frame: a runs left -> right as seen from outside the door, b runs from the
   // front wall (b = 0, door at a = da) to the back wall (b = d - 1); k is the height above the floor.
@@ -3271,9 +3324,13 @@ function bakeLight(c, nbc, nbs, maxY, PS, PB) {
   }
   lightSpread(sky, nbs, true, HY);
   // ---- block light from emitters that can reach the centre chunk
-  let hasBlock = false;
+  let hasBlock = false, maxE = 0;
+  // block light never needs to climb above the neighbourhood's highest block (air there is uniform)
+  let yTop = WH - 1;
   if (nEm) {
-    BLKG.fill(0);
+    for (const info of infos) if (info) for (let k = 0; k < info.em.length; k += 2) { const ey = info.em[k] >> 8; if (ey > maxE) maxE = ey; }
+    yTop = Math.min(WH - 1, Math.max(maxY, HY, maxE) + 2);
+    BLKG.fill(0, 0, (yTop + 1) * LG2);
     for (let j = 0; j < 9; j++) {
       const info = infos[j];
       if (!info || !info.em.length) continue;
@@ -3287,10 +3344,10 @@ function bakeLight(c, nbc, nbs, maxY, PS, PB) {
         if (BLKG[g] < lv) { BLKG[g] = lv; BK[lv].push(g); hasBlock = true; }
       }
     }
-    if (hasBlock) lightSpread(BLKG, nbs, false, WH - 1);
+    if (hasBlock) lightSpread(BLKG, nbs, false, yTop);
   }
   // ---- copy out
-  const yLim = hasBlock ? WH - 1 : Math.min(WH - 1, Math.max(maxY + 1, HY + 1));
+  const yLim = hasBlock ? yTop : Math.min(WH - 1, Math.max(maxY + 1, HY + 1));
   const L = c.light || (c.light = new Uint8Array(16 * 16 * WH));
   PS.fill(0, 0, 324); PB.fill(0, 0, 324);
   for (let y = 0; y <= yLim; y++) {
@@ -3596,8 +3653,8 @@ function cityCol(set, dx, dz, X, Z, y) {
   else {
     const gt = Math.hypot(ap - 9.5, al - 67.5);
     const a = adx > adz ? adx : adz, b = adx > adz ? adz : adx, vt = Math.hypot(a - 68, b - 28.17);
-    if (gt < 4.6) towerCol(set, X, Z, gt, od, y, G + 17, 4.6, true);
-    else if (vt < 5) towerCol(set, X, Z, vt, od, y, G + 15, 5, false);
+    if (gt < 4.6) towerCol(set, X, Z, gt, od, y, G + 17, 4.6);
+    else if (vt < 5) towerCol(set, X, Z, vt, od, y, G + 15, 5);
     else if (od >= C_WALL0 && od < C_WALL1) {
       for (let yy = y; yy < WT; yy++) set(X, yy, Z, yy === y ? B.COBBLE : hash2(X * 7 + yy, Z, 61) < 0.12 ? B.MOSSY : B.BRICK);
       set(X, WT, Z, B.COBBLE);
@@ -3608,6 +3665,13 @@ function cityCol(set, dx, dz, X, Z, y) {
       const sg = (ns ? dz < 0 : dx > 0) ? 1 : -1, k = p * sg - 13; // one stair up to the wall walk per wall segment
       if (al >= 64 && al < C_WALL0 && k >= 1 && k <= 10) { for (let yy = y; yy < G + k; yy++) set(X, yy, Z, B.BRICK); set(X, G + k, Z, B.COBBLE); }
     }
+  }
+  // ---- machicolations and slate cones on the wall towers (they overhang the tower walls by a block)
+  if (od >= C_WALL0 - 8) {
+    const gt = Math.hypot(ap - 9.5, al - 67.5);
+    const a = adx > adz ? adx : adz, b = adx > adz ? adz : adx, vt = Math.hypot(a - 68, b - 28.17);
+    if (gt < 5.8) towerCap(set, X, Z, gt, G + 17, 4.6, 12);
+    else if (vt < 6.2) towerCap(set, X, Z, vt, G + 15, 5, 13);
   }
   // ---- stone bridges over the moat in front of each gate
   if (ap <= 3 && al >= C_MOAT0) {
@@ -3636,21 +3700,34 @@ function gateCol(set, X, Z, ap, al, y) {
     set(X, yy, Z, id);
   }
   if (ap <= 2) set(X, G, Z, B.COBBLE);
-  if (rim && ((X + Z) & 1) === 0) set(X, top + 1, Z, B.MARBLE);
+  // a steep hipped slate roof with a gilded finial; corbels and a marble eave under it
+  const m = Math.min(6.5 - ap, al - 61.5, C_MOAT0 - 0.5 - al), hgt = Math.floor(m * 2);
+  if (rim && ((X + Z) & 1) === 0) set(X, top - 1, Z, B.BRICK);
+  for (let yy = top + 1; yy <= top + hgt; yy++) set(X, yy, Z, B.SLATE);
+  if (m < 1) set(X, top + 1, Z, B.MARBLE);
+  if (ap === 0 && (al === 66 || al === 67)) { set(X, top + hgt + 1, Z, B.GOLD); set(X, top + hgt + 2, Z, B.GOLD); }
+}
+// a hollow conical slate roof: base y0, base radius r0, height h; d = distance from the axis; fin = finial block
+function cone(set, X, Z, d, y0, r0, h, fin) {
+  for (let k = 0; k < h; k++) { const r = r0 * (1 - k / h); if (d < r && d > r - 1.8) set(X, y0 + k, Z, B.SLATE); }
+  if (d < 0.75) { set(X, y0 + h, Z, fin || B.GOLD); set(X, y0 + h + 1, Z, B.GOLD); }
+}
+// wall tower cap: a corbelled parapet one block out from the tower wall, then a slate cone
+function towerCap(set, X, Z, d, top, R, h) {
+  if (d >= R) { if (((X + Z) & 1) === 0) set(X, top - 2, Z, B.BRICK); set(X, top - 1, Z, B.MARBLE); set(X, top, Z, B.MARBLE); }
+  cone(set, X, Z, d, top + 1, R + 1.2, h);
 }
 // round tower: solid core up to the wall walk, a hollow room above it with doors onto the walk, then a roof
-function towerCol(set, X, Z, d, od, y, top, R, cone) {
+function towerCol(set, X, Z, d, od, y, top, R) {
   const G = y - 1, WT = G + 10;
   if (d < R - 1.1) {
     for (let yy = y; yy <= WT; yy++) set(X, yy, Z, B.BRICK);
-    if (!cone) { set(X, top, Z, B.COBBLE); if (d < 0.8) set(X, top + 1, Z, B.LANTERN); }
+    set(X, top, Z, B.COBBLE); if (d < 0.8) set(X, top - 1, Z, B.LANTERN);
   } else {
     for (let yy = y; yy <= top; yy++) set(X, yy, Z, yy === WT || yy === top ? B.MARBLE : hash2(X * 5 + yy, Z, 62) < 0.1 ? B.MOSSY : B.BRICK);
     if (od >= C_WALL0 && od < C_WALL1) for (let yy = WT + 1; yy <= WT + 3; yy++) set(X, yy, Z, B.AIR);
     else if (od > C_WALL1 && ((X * 3 + Z) & 3) === 0) set(X, WT + 2, Z, B.GLASS);
-    if (!cone && ((X + Z) & 1) === 0) set(X, top + 1, Z, B.BRICK);
   }
-  if (cone) for (let k = 0; k <= 4; k++) if (d < R - 0.4 - k) set(X, top + 1 + k, Z, k === 4 ? B.GOLD : B.WOOL_BLUE);
 }
 
 // The castle keep: 33 x 33 with four round corner towers; four floors joined by one switchback stair well on the
@@ -3665,11 +3742,6 @@ function keepCol(set, i, j, X, Z, y) {
   if (!(ai <= 16 && aj <= 16) && !tIn && !tRing) return;
   const R = y + 27, TT = R + 4, F = [y, y + 7, y + 14, y + 21];
   const run = i > 0 && j >= -2 && j <= 3; // the stair runs
-  // corner tower roofs (the north-west one is the mage's tower)
-  if (tIn || tRing) {
-    for (let k = 0; k <= 4; k++) if (tr < 4.4 - k) set(X, TT + 1 + k, Z, k === 4 ? B.GOLD : i < 0 && j < 0 ? B.WOOL_PURPLE : B.WOOL_BLUE);
-    if (tRing && tr >= 4.4 && ((X + Z) & 1) === 0) set(X, TT + 1, Z, B.MARBLE);
-  }
   if (tRing && !sq) { // outer tower wall
     const win = ai === 16 || aj === 16 || ai === aj;
     for (let yy = y - 1; yy <= TT; yy++) {
@@ -3736,19 +3808,48 @@ function keepCol(set, i, j, X, Z, y) {
     if (K_LA(i)) { flight(y, y - 1 + (4 - j)); flight(F[2], F[2] - 1 + (4 - j)); }
     if (K_LB(i)) { flight(F[1], F[1] - 1 + (j + 3)); flight(F[3], F[3] - 1 + (j + 3)); }
   }
-  // the crown over the throne room: glazed walls, flat roof, merlons and a small blue spire
+  // the crown over the throne room: glazed walls and a ceiling slab (the slate spire above is keepRoofCol's)
   if (ai <= 7 && aj <= 7) {
     if (ai === 7 || aj === 7) {
       const along = ai === 7 ? j : i;
       for (let yy = R; yy <= R + 5; yy++) set(X, yy, Z, yy >= R + 2 && yy <= R + 4 && ai !== aj && (along & 1) === 0 ? B.GLASS : B.MARBLE);
-      if (((X + Z) & 1) === 0) set(X, R + 7, Z, B.MARBLE);
-    } else {
-      if (ai <= 3 && aj <= 3) set(X, R + 7, Z, B.WOOL_BLUE);
-      if (ai <= 1 && aj <= 1) set(X, R + 8, Z, B.WOOL_BLUE);
-      if (ai === 0 && aj === 0) set(X, R + 9, Z, B.GOLD);
     }
     set(X, R + 6, Z, B.BRICK);
   }
+}
+// the keep's roofs: tall slate cones on the corner towers (machicolations under them), an octagonal slate spire with
+// dormers over the throne-room crown, corbelled bartizans with little cones on the walls, and tall chimneys
+const K_TURRETS = [[-8, -16], [8, -16], [-8, 16], [8, 16], [-16, -7], [-16, 7], [16, -9], [16, 9]];
+const K_CHIMNEYS = [[-11, -13], [-10, -13], [10, -13], [11, -13], [-11, 13], [-10, 13]];
+function keepRoofCol(set, i, j, X, Z, y) {
+  const ai = i < 0 ? -i : i, aj = j < 0 ? -j : j, R = y + 27, TT = R + 4;
+  const tr = Math.hypot(ai - 16, aj - 16);
+  if (tr < 5.8) {
+    if (tr >= 4.6 && !(ai <= 15 && aj <= 15)) { if (((X + Z) & 1) === 0) set(X, TT - 2, Z, B.BRICK); set(X, TT - 1, Z, B.MARBLE); set(X, TT, Z, B.MARBLE); }
+    cone(set, X, Z, tr, TT + 1, 5.8, 17, i < 0 && j < 0 ? B.CRYS_PURPLE : B.GOLD); // the north-west one is the mage's tower
+    return;
+  }
+  const oc = Math.max(ai, aj, (ai + aj) * Math.SQRT1_2);
+  if (oc < 9.4) {
+    if (oc >= 7.5) { if (((X + Z) & 1) === 0) set(X, R + 5, Z, B.BRICK); set(X, R + 6, Z, B.MARBLE); }
+    const H = 17;
+    for (let k = 0; k < H; k++) {
+      const r = 9.4 * (1 - k / H);
+      if (oc < r && oc > r - 1.8) set(X, R + 7 + k, Z, k >= 2 && k <= 3 && (ai <= 1 || aj <= 1) && ai !== aj ? B.GLASS : B.SLATE);
+    }
+    if (ai === 0 && aj === 0) { set(X, R + 7 + H, Z, B.GOLD); set(X, R + 8 + H, Z, B.GOLD); }
+    return;
+  }
+  for (const [ti, tj] of K_TURRETS) {
+    const d = Math.hypot(i - ti, j - tj);
+    if (d >= 3) continue;
+    if (d < 2.1) for (let yy = R - 1; yy <= R + 4; yy++) set(X, yy, Z, yy === R + 4 ? B.MARBLE : (yy === R + 2 && ((X + Z) & 1) === 0) ? B.GLASS : B.MARBLE);
+    if (d < 1.5) set(X, R - 2, Z, B.BRICK);
+    if (d < 0.8) set(X, R - 3, Z, B.BRICK);
+    cone(set, X, Z, d, R + 5, 3, 8);
+    return;
+  }
+  for (const [ci, cj] of K_CHIMNEYS) if (i === ci && j === cj) { for (let yy = R + 1; yy <= R + 8; yy++) set(X, yy, Z, B.BRICK); set(X, R + 9, Z, B.COBBLE); }
 }
 // furniture and lights of the keep, as a flat [x, y, z, id, ...] list (absolute coordinates)
 function keepDecor(cx, cz, y) {
@@ -3838,6 +3939,8 @@ export function mapColor(o) {
     if (c === 2) return [92, 88, 92];
     if (c === 5) return [178, 164, 140];
     if (c === 3 && !o.lvl) return [138, 136, 132];
+    if (c === 6) return [222, 196, 138];
+    if (c === 7) return [150, 70, 60];
   }
   if (o.road === 1) return [196, 170, 120];
   if (o.road >= 2) return [150, 106, 66];

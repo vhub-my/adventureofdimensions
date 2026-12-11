@@ -15,6 +15,14 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
 - Waystones in a dimension only wake once its guardian is beaten, and the map stays dark until
   you explore it (Valley City is always shown); the map pans and pinch-zooms.
 - Guardians are built for parties: much stronger than before, and best fought together.
+- New heroes learn the basics inside the city first (a skill and practice fight with Trainer Hale,
+  spending skill points, rolling, armour, the map); the guards keep the gates shut until then.
+- The Valley Arena in the city: heroes of level 30+ on the sand can fight each other. A defeated
+  hero wakes at the gate with full health and loses nothing; wins and losses are kept.
+- The Bag shows your hero in 3D wearing their gear; tap or point at a weapon or armour to try it on
+  and compare stats.
+- Test mode (server/lib.php, AOD_TEST_MODE): a "Skip training" button and Game Master tools
+  (levels, skills, gear, elements, coins, waystones, no damage). Switch it off for real players.
 - Eight heroes (four boys, four girls), each with a weapon line, three skills and an ultimate.
   Trainer Hale teaches each hero their first skill and lets them try it on practice monsters in the training yard; the rest unlock along the story and rank up with skill points (SP).
 - Valley City: a walled, safe city (no monsters, no digging) with four gates and bridges over a
