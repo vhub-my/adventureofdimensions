@@ -2592,6 +2592,271 @@ D('rifthorror', 0x1a1030, 0x7ae0ff, 0xfff6a0, (X) => {
   } };
 }, { s: 2.0, boss: 1, fly: 'float' });
 
+// ---- potion areas: Sunken Abyss (swimmers), Sky Isles (fliers), Magma Heart ---------------
+// Swimmers face +Z with the body level and centred near y = h / 2: userData.swim, and userData.pitch when the
+// root may be tilted toward the swim direction.  Fins drawn as (back, up) profiles stand in the YZ plane via finP.
+const finP = (pts, th, c, x, y, z, em = 0) => rot(poly(pts, th, c, x, y, z, em), 0, PI / 2, 0);
+const finH = (pts, th, c, x, y, z, em = 0) => rot(poly(pts, th, c, x, y, z, em), PI / 2, 0, 0); // (side, -back) profile laid flat
+const hang = (w, h, d, c, x, y, z) => rot(rb(w, h, d, c, x, y, z, 0, 0.2, 0.3), 0, 0, PI); // downward fang / drip
+D('anglerfish', 0x2a3550, 0x9ff0ff, 0x9ff0ff, (X) => {
+  const { c, dark, darker } = X, lure = X.acc ?? 0x9ff0ff, belly = shade(c, 1.35), gum = 0x3a0c18, g = G(), b = pivot(0, 0.62, 0);
+  b.add(rr(0.94, 0.84, 0.92, c, 0, 0.02, -0.06, 0.3), rr(0.76, 0.32, 0.72, belly, 0, -0.27, 0.02, 0.13), rr(0.58, 0.2, 0.62, dark, 0, 0.38, -0.12, 0.08),
+    B(0.76, 0.18, 0.06, gum, 0, -0.1, 0.4), rb(0.84, 0.1, 0.14, darker, 0, -0.02, 0.4, 0.03),
+    finP([[0, 0], [0.12, 0.3], [0.48, 0.18], [0.52, 0]], 0.04, dark, 0, 0.38, 0.04), finP([[0, 0], [0.3, -0.2], [0.4, 0]], 0.04, dark, 0, -0.4, -0.12));
+  for (let i = 0; i < 6; i++) b.add(hang(0.07, 0.15, 0.05, BONE, -0.3 + i * 0.12, -0.12, 0.45));
+  for (const s of [-1, 1]) b.add(rr(0.1, 0.22, 0.22, 0xe8f4ff, s * 0.43, 0.18, 0.2, 0.05), E(0.04, 0.12, 0.12, X.eye, s * 0.48, 0.18, 0.22), B(0.16, 0.05, 0.18, darker, s * 0.38, 0.31, 0.2),
+    E(0.04, 0.06, 0.06, lure, s * 0.47, -0.06, -0.12), E(0.04, 0.05, 0.05, lure, s * 0.46, -0.16, -0.3), E(0.04, 0.05, 0.05, lure, s * 0.45, 0.02, -0.34));
+  const jaw = pivot(0, -0.2, 0.14, rb(0.9, 0.2, 0.5, c, 0, -0.06, 0.2, 0.05), rb(0.74, 0.05, 0.42, gum, 0, 0.05, 0.18, 0), rb(0.7, 0.08, 0.4, belly, 0, -0.16, 0.2, 0.03));
+  for (let i = 0; i < 6; i++) jaw.add(rb(0.07, 0.18, 0.05, BONE, -0.3 + i * 0.12, 0.12, 0.42, 0, 0.2, 0.3));
+  for (const s of [-1, 1]) jaw.add(rb(0.05, 0.14, 0.05, BONE, s * 0.4, 0.1, 0.26, 0, 0.2, 0.3), rb(0.05, 0.12, 0.05, BONE, s * 0.4, 0.09, 0.1, 0, 0.2, 0.3));
+  const bulb = pivot(0, 0.38, 0, E(0.16, 0.16, 0.16, lure, 0, 0, 0), E(0.08, 0.08, 0.18, 0xffffff, 0, 0, 0), glow(0.26, 0.26, 0.26, lure, 0, 0, 0, 0.3));
+  const s2 = pivot(0, 0.38, 0, rb(0.05, 0.38, 0.05, dark, 0, 0.19, 0, 0), bulb), s1 = pivot(0, 0.38, 0.14, rb(0.07, 0.4, 0.07, dark, 0, 0.2, 0, 0), s2);
+  const pec = (s) => pivot(s * 0.46, -0.12, 0.0, finH([[0, 0.08], [s * 0.32, 0.02], [s * 0.3, -0.16], [0, -0.14]], 0.03, dark, 0, 0, 0));
+  const pL = pec(-1), pR = pec(1);
+  const tail = pivot(0, 0.02, -0.5, rb(0.36, 0.42, 0.3, c, 0, 0, -0.1, 0.06, 0.6, 1), finP([[0, 0.06], [0.5, 0.44], [0.4, 0.02]], 0.05, dark, 0, 0, -0.2), finP([[0, -0.06], [0.4, -0.02], [0.5, -0.44]], 0.05, dark, 0, 0, -0.2),
+    E(0.04, 0.06, 0.06, lure, 0, 0.36, -0.62), E(0.04, 0.06, 0.06, lure, 0, -0.36, -0.62));
+  b.add(jaw, s1, pL, pR, tail); g.add(b);
+  return { g, h: 1.45, r: 0.55, swim: true, pitch: true, top: [b, 0.44, 0.5], anim(t, mv, atk) {
+    const u = wind(atk), v = hit(atk), sp = mv ? 8 : 3, w = S(t * sp);
+    b.position.y = 0.62 + S(t * 1.6) * 0.05; b.position.z = v * 0.35 - u * 0.12; b.rotation.y = -w * 0.06; b.rotation.x = S(t * 1.6 + 1) * 0.04 - u * 0.2 + v * 0.2;
+    tail.rotation.y = w * (mv ? 0.55 : 0.3); pL.rotation.z = 0.2 + S(t * 5) * 0.3; pR.rotation.z = -pL.rotation.z; pL.rotation.y = -0.3; pR.rotation.y = 0.3;
+    jaw.rotation.x = 0.14 + S(t * 1.3) * 0.05 + u * 0.75;
+    s1.rotation.x = 0.4 + S(t * 2.2) * 0.1 - u * 0.25; s2.rotation.x = 1.3 + S(t * 2.2 - 0.8) * 0.15 - u * 0.4;     bulb.scale.setScalar(1 + S(t * 4) * 0.08 + u * 0.5);
+  } };
+}, { swim: true, pitch: true });
+D('volteel', 0x2e5f7a, 0xfff26a, 0xfff26a, (X) => {
+  const { c, dark, darker } = X, zap = X.acc ?? 0xfff26a, belly = shade(c, 1.45), g = G(), N = 7, L = 0.36, segs = [], shells = [], b = pivot(0, 0.4, 0.9);
+  const jaw = pivot(0, -0.06, 0.12, rb(0.22, 0.07, 0.36, dark, 0, -0.02, 0.18, 0.02, 0.8, 1), B(0.03, 0.06, 0.03, BONE, -0.07, 0.03, 0.32), B(0.03, 0.06, 0.03, BONE, 0.07, 0.03, 0.32));
+  const spk = pivot(0, 0.06, 0.05, rot(E(0.04, 0.22, 0.04, 0xffffff, -0.24, 0.06, 0), 0, 0, 0.7), rot(E(0.04, 0.18, 0.04, zap, -0.32, 0.2, -0.06), 0, 0, -0.5), rot(E(0.04, 0.22, 0.04, zap, 0.25, 0.04, 0.08), 0, 0, -0.7),
+    rot(E(0.04, 0.16, 0.04, 0xffffff, 0.32, 0.18, 0.02), 0, 0, 0.5), rot(E(0.04, 0.2, 0.04, zap, 0.04, 0.32, -0.04), 0.6, 0, 0.3));
+  b.add(rr(0.32, 0.3, 0.42, c, 0, 0.02, 0.02, 0.1), rb(0.26, 0.16, 0.3, c, 0, 0.04, 0.3, 0.04, 0.85, 0.9), B(0.22, 0.05, 0.36, belly, 0, -0.12, 0.14), B(0.3, 0.06, 0.18, darker, 0, 0.17, 0.08),
+    E(0.04, 0.08, 0.1, X.eye, -0.16, 0.07, 0.14), E(0.04, 0.08, 0.1, X.eye, 0.16, 0.07, 0.14), E(0.07, 0.05, 0.03, X.eye, -0.1, 0.08, 0.235), E(0.07, 0.05, 0.03, X.eye, 0.1, 0.08, 0.235),
+    E(0.06, 0.04, 0.3, zap, 0, 0.205, 0.02), rot(E(0.05, 0.2, 0.05, zap, -0.08, 0.24, -0.08), -0.6, 0, 0.35), rot(E(0.05, 0.2, 0.05, zap, 0.08, 0.24, -0.08), -0.6, 0, -0.35),
+    finH([[0, 0.04], [-0.2, -0.04], [-0.16, -0.16], [0, -0.1]], 0.03, dark, -0.15, -0.04, -0.06), finH([[0, 0.04], [0.2, -0.04], [0.16, -0.16], [0, -0.1]], 0.03, dark, 0.15, -0.04, -0.06), jaw, spk);
+  let par = b;
+  for (let i = 0; i < N; i++) {
+    const w = 0.28 - i * 0.024, hh = 0.3 - i * 0.026, s = pivot(0, 0, i ? -L : -0.18, rb(w, hh, L + 0.05, i % 2 ? c : shade(c, 0.88), 0, 0, -L / 2, 0.05), B(w * 0.7, 0.05, L, belly, 0, -hh / 2, -L / 2),
+      B(0.04, 0.08, L, darker, 0, hh / 2 + 0.03, -L / 2), E(w + 0.02, hh * 0.5, 0.06, zap, 0, 0.04, -L * 0.55), E(0.03, 0.04, L * 0.3, zap, -w / 2, -0.03, -L * 0.2), E(0.03, 0.04, L * 0.3, zap, w / 2, -0.03, -L * 0.2));
+    if (i === N - 1) s.add(finP([[0, 0.16], [0.42, 0.04], [0.42, -0.04], [0, -0.16]], 0.03, dark, 0, 0, -L + 0.04), E(0.04, 0.05, 0.05, zap, 0, 0, -L - 0.3));
+    const sh = glow(w + 0.2, hh + 0.2, L + 0.12, zap, 0, 0, -L / 2, 0.3); sh.visible = false; s.add(sh); shells.push(sh);
+    segs.push(s); par.add(s); par = s;
+  }
+  g.add(b);
+  return { g, h: 0.8, r: 0.45, swim: true, pitch: true, top: [b, 0.26, 0.3], anim(t, mv, atk) {
+    const u = wind(atk), v = hit(atk), sp = mv ? 8 : 3.4, a = (mv ? 0.32 : 0.17) * (1 - u * 0.5), on = atk > 0;
+    b.position.y = 0.4 + S(t * 1.5) * 0.04; b.position.z = 0.9 + v * 0.45 - u * 0.15; b.rotation.y = S(t * sp + 0.85) * a * 0.5; b.rotation.x = -u * 0.2 + v * 0.15;
+    for (let i = 0; i < N; i++) { segs[i].rotation.y = S(t * sp - i * 0.85) * a + (on ? S(t * 40 + i * 2) * 0.04 : 0); segs[i].rotation.x = S(t * 1.5 - i * 0.5) * 0.03; const sh = shells[i]; sh.visible = on && S(t * 37 + i * 1.7) > -0.6; sh.scale.setScalar(1 + u * 0.2 + S(t * 29 + i) * 0.1); }
+    jaw.rotation.x = 0.05 + u * 0.6; spk.visible = on && S(t * 53) > -0.5; spk.rotation.z = Math.floor(t * 14) * 1.3; spk.scale.setScalar(0.8 + u * 0.6 + v * 0.4);
+  } };
+}, { swim: true, pitch: true });
+D('leviathan', 0x1d3b5c, 0x6ff7ff, 0x6ff7ff, (X) => {
+  const { c, dark, darker } = X, bio = X.acc ?? 0x6ff7ff, belly = shade(c, 1.55), plate = shade(c, 0.58), memb = shade(bio, 0.5), gum = 0x3a0c1c, g = G(), N = 7, L = 0.52, segs = [], b = pivot(0, 0.86, 0.9);
+  const jaw = pivot(0, -0.22, 0.2, rb(0.72, 0.22, 0.98, dark, 0, -0.08, 0.44, 0.05, 0.9, 1), rb(0.58, 0.05, 0.84, gum, 0, 0.04, 0.42, 0), rb(0.52, 0.08, 0.78, belly, 0, -0.2, 0.4, 0.03),
+    rot(rb(0.05, 0.36, 0.05, dark, -0.22, -0.3, 0.76, 0, 0.4, 0.4), 0.5, 0, 0.2), rot(rb(0.05, 0.36, 0.05, dark, 0.22, -0.3, 0.76, 0, 0.4, 0.4), 0.5, 0, -0.2), E(0.06, 0.06, 0.06, bio, -0.27, -0.46, 0.68), E(0.06, 0.06, 0.06, bio, 0.27, -0.46, 0.68));
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) jaw.add(rb(0.07, 0.16, 0.07, BONE, s * (0.29 - i * 0.012), 0.12, 0.86 - i * 0.15, 0, 0.2, 0.2));
+  jaw.add(rb(0.09, 0.24, 0.08, BONE, -0.13, 0.14, 0.88, 0, 0.15, 0.3), rb(0.09, 0.24, 0.08, BONE, 0.13, 0.14, 0.88, 0, 0.15, 0.3));
+  const eg = pivot(0, 0.16, 0.26, glow(0.14, 0.34, 0.36, X.eye, -0.5, 0, 0, 0.3), glow(0.14, 0.34, 0.36, X.eye, 0.5, 0, 0, 0.3));
+  const head = pivot(0, 0, 0, rr(0.98, 0.68, 0.86, c, 0, 0.08, 0.04, 0.22), rb(0.8, 0.38, 0.74, c, 0, 0.08, 0.66, 0.06, 0.9, 0.9), rb(1.06, 0.16, 0.66, plate, 0, 0.44, 0.06, 0.05, 0.8, 1), rb(0.72, 0.12, 0.6, plate, 0, 0.29, 0.66, 0.04, 0.8, 1),
+    rb(0.7, 0.1, 0.5, plate, 0, 0.1, -0.36, 0.03), B(0.72, 0.1, 0.06, gum, 0, -0.08, 1.02), jaw, eg);
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) head.add(hang(0.07, 0.16, 0.07, BONE, s * (0.32 - i * 0.012), -0.16, 0.96 - i * 0.15));
+  for (const s of [-1, 1]) head.add(E(0.05, 0.11, 0.16, X.eye, s * 0.49, 0.22, 0.3), E(0.05, 0.07, 0.09, X.eye, s * 0.49, 0.06, 0.16), E(0.12, 0.08, 0.03, X.eye, s * 0.34, 0.27, 0.47), B(0.2, 0.06, 0.24, plate, s * 0.42, 0.33, 0.3),
+    rot(rb(0.18, 0.16, 0.8, plate, s * 0.38, 0.46, -0.36, 0.04, 0.4, 1), 0.3, s * 0.25, 0), rot(rb(0.14, 0.12, 0.6, plate, s * 0.46, 0.2, -0.3, 0.03, 0.4, 1), 0.1, s * 0.4, 0),
+    rot(poly([[0, 0.06], [s * 0.52, 0.36], [s * 0.66, 0.06], [s * 0.5, -0.24]], 0.04, memb, s * 0.46, 0.02, -0.22, 0.3), 0, s * 0.8, 0), rot(E(0.5, 0.04, 0.05, bio, s * 0.68, 0.18, -0.4), 0, s * 0.8, 0.5 * s),
+    E(0.04, 0.05, 0.05, bio, s * 0.495, -0.08, 0.5), E(0.04, 0.05, 0.05, bio, s * 0.42, 0.0, 0.84));
+  for (let i = 0; i < 3; i++) head.add(finP([[0, 0], [0.06, 0.5 - i * 0.1], [0.24, 0.44 - i * 0.1], [0.4, 0]], 0.05, memb, 0, 0.5, 0.34 - i * 0.34, 0.3), rb(0.06, 0.5 - i * 0.08, 0.06, plate, 0, 0.72 - i * 0.04, 0.32 - i * 0.34, 0, 0.3, 0.3));
+  head.scale.setScalar(1.2); b.add(head);
+  const pecs = [];
+  let par = b;
+  for (let i = 0; i < N; i++) {
+    const w = 0.92 - i * 0.075, hh = w * 0.88, rad = Math.min(0.2, w * 0.3), s = pivot(0, 0, i ? -L : -0.28, rr(w, hh, L + 0.08, i % 2 ? c : shade(c, 0.9), 0, 0, -L / 2, rad), rb(w * 0.8, 0.12, L * 0.8, plate, 0, hh / 2, -L / 2, 0.04, 0.8, 1),
+      rb(w * 0.66, 0.08, L * 0.9, belly, 0, -hh / 2, -L / 2, 0.02), finP([[0, 0], [0.06, 0.4 - i * 0.03], [0.26, 0.34 - i * 0.03], [0.44, 0]], 0.04, memb, 0, hh / 2 + 0.04, -0.04, 0.3), rb(0.05, 0.42 - i * 0.03, 0.05, plate, 0, hh / 2 + 0.24 - i * 0.015, -0.06, 0, 0.3, 0.3));
+    for (const sd of [-1, 1]) s.add(E(0.04, 0.07, 0.07, bio, sd * (w / 2 + 0.005), 0.06, -L * 0.3), E(0.04, 0.05, 0.05, bio, sd * (w / 2 - 0.02), -hh * 0.3, -L * 0.7));
+    if (i === 0) for (const sd of [-1, 1]) { const p = pivot(sd * w / 2, -hh * 0.25, -0.2, finH([[0, 0.12], [sd * 0.8, -0.12], [sd * 0.66, -0.46], [0, -0.26]], 0.04, memb, 0, 0, 0, 0.3), rot(E(0.7, 0.04, 0.05, bio, sd * 0.38, 0.01, 0.0), 0, sd * 0.32, 0)); p.userData.s = sd; pecs.push(p); s.add(p); }
+    if (i === N - 1) s.add(finH([[0, 0.06], [0.62, -0.42], [0.48, -0.6], [0, -0.22]], 0.05, memb, 0, 0, -L + 0.06, 0.3), finH([[0, 0.06], [-0.62, -0.42], [-0.48, -0.6], [0, -0.22]], 0.05, memb, 0, 0, -L + 0.06, 0.3),
+      E(0.06, 0.06, 0.06, bio, 0.5, 0, -L - 0.42), E(0.06, 0.06, 0.06, bio, -0.5, 0, -L - 0.42));
+    segs.push(s); par.add(s); par = s;
+  }
+  g.add(b);
+  return { g, h: 2.0, r: 1.0, swim: true, pitch: true, top: [head, 0.58, 0.9], anim(t, mv, atk) {
+    const u = wind(atk), v = hit(atk), sp = mv ? 4.5 : 2, a = (mv ? 0.2 : 0.11) * (1 - u * 0.5);
+    b.position.y = 0.86 + S(t * 1.1) * 0.06; b.position.z = 0.9 + v * 0.55 - u * 0.25; b.rotation.y = S(t * sp + 0.75) * a * 0.5;
+    for (let i = 0; i < N; i++) { segs[i].rotation.y = S(t * sp - i * 0.75) * a; segs[i].rotation.x = S(t * sp * 0.6 - i * 0.9) * 0.09 + (i < 2 ? u * 0.18 : 0); }
+    head.rotation.x = -u * 0.5 + v * 0.4 + S(t * 1.1) * 0.03; head.rotation.y = atk > 0 ? 0 : S(t * 0.7) * 0.12; jaw.rotation.x = 0.1 + S(t * 1.3) * 0.05 + u * 0.95;
+    eg.visible = u > 0; eg.scale.set(1, 0.6 + u * 0.8, 1);
+    for (const p of pecs) p.rotation.z = p.userData.s * (S(t * (mv ? 4 : 2)) * 0.3 - 0.1);
+  } };
+}, { s: 2.6, boss: 1, swim: true, pitch: true });
+
+// Sky Isles: a shared feathered bird chassis (body at y, wings of two pivots, fan tail, tucked talons)
+function rocC(X, o) {
+  const { c, dark, darker, light } = X, k = o.k, pale = o.pale, beak = o.beak, trim = o.trim, talon = o.talon, g = G(), b = pivot(0, o.y, 0);
+  b.add(rr(0.62, 0.56, 0.94, c, 0, 0, -0.02, 0.22), rr(0.46, 0.44, 0.36, pale, 0, -0.04, 0.34, 0.15), rr(0.5, 0.16, 0.62, dark, 0, 0.25, -0.12, 0.06), rr(0.36, 0.2, 0.5, pale, 0, -0.24, 0.02, 0.08));
+  const head = pivot(0, 0.28, 0.42, rr(0.42, 0.4, 0.44, c, 0, 0.1, 0.04, 0.15), rr(0.3, 0.2, 0.1, pale, 0, 0.0, 0.24, 0.05), rot(rb(0.18, 0.3, 0.16, beak, 0, 0.06, 0.38, 0.03, 0.4, 0.6), PI / 2, 0, 0),
+    rot(rb(0.08, 0.12, 0.08, shade(beak, 0.7), 0, -0.02, 0.5, 0.01, 0.4, 0.6), PI, 0, 0), B(0.03, 0.03, 0.03, INK, -0.05, 0.1, 0.42), B(0.03, 0.03, 0.03, INK, 0.05, 0.1, 0.42),
+    rot(B(0.16, 0.05, 0.08, darker, -0.11, 0.22, 0.25), 0, 0, -0.3), rot(B(0.16, 0.05, 0.08, darker, 0.11, 0.22, 0.25), 0, 0, 0.3), E(0.09, 0.07, 0.03, X.eye, -0.11, 0.15, 0.265), E(0.09, 0.07, 0.03, X.eye, 0.11, 0.15, 0.265),
+    rot(leaf(0.3, 0.12, 0.04, dark, 0, 0.22, -0.16), -1.9, 0, 0), rot(leaf(0.24, 0.1, 0.04, c, -0.1, 0.18, -0.16), -1.9, 0, 0.3), rot(leaf(0.24, 0.1, 0.04, c, 0.1, 0.18, -0.16), -1.9, 0, -0.3));
+  const wing = (s) => {
+    const outer = pivot(s * 0.62 * k, 0, 0, B(0.56 * k, 0.07, 0.12, dark, s * 0.28 * k, 0, 0.1), rb(0.56 * k, 0.05, 0.3 * k, c, s * 0.28 * k, 0, -0.04, 0.02));
+    for (let j = 0; j < 5; j++) outer.add(rot(leaf((0.62 - j * 0.02) * k, 0.15 * k, 0.04, j % 2 ? light : c, s * (0.06 + j * 0.12) * k, -0.01, 0.0), PI / 2, 0, s * (0.08 + j * 0.16)));
+    if (trim != null) outer.add(B(0.56 * k, 0.075, 0.05, trim, s * 0.28 * k, 0.005, 0.17, o.trimE || 0), rot(leaf(0.34 * k, 0.1 * k, 0.045, trim, s * 0.58 * k, 0, -0.06, o.trimE || 0), PI / 2, 0, s * 0.9));
+    const inner = pivot(s * 0.28, 0.12, 0.06, B(0.62 * k, 0.09, 0.14, dark, s * 0.31 * k, 0, 0.1), rb(0.62 * k, 0.06, 0.36 * k, c, s * 0.31 * k, 0, -0.06, 0.02), outer);
+    for (let j = 0; j < 4; j++) inner.add(rot(leaf(0.46 * k, 0.18 * k, 0.04, j % 2 ? c : light, s * (0.08 + j * 0.16) * k, -0.015, -0.12 * k), PI / 2, 0, 0));
+    b.add(inner); return [inner, outer];
+  };
+  const [wl, wlo] = wing(-1), [wr, wro] = wing(1);
+  const tail = pivot(0, -0.02, -0.46);
+  for (let j = -2; j <= 2; j++) tail.add(rot(leaf(0.56 - Math.abs(j) * 0.06, 0.16, 0.04, j % 2 ? c : pale, j * 0.07, 0, 0), PI / 2, 0, j * 0.24));
+  const legs = pivot(0, -0.26, 0.04);
+  for (const s of [-1, 1]) legs.add(B(0.1, 0.12, 0.1, c, s * 0.12, 0.02, 0), B(0.07, 0.18, 0.07, talon, s * 0.12, -0.1, 0), B(0.14, 0.05, 0.18, talon, s * 0.12, -0.2, 0.04), B(0.03, 0.08, 0.03, INK, s * 0.17, -0.24, 0.13), B(0.03, 0.08, 0.03, INK, s * 0.07, -0.24, 0.13));
+  b.add(head, tail, legs); g.add(b);
+  return { g, b, head, wl, wlo, wr, wro, tail, legs, y: o.y };
+}
+function rocMove(P, t, mv, u, v, sp) {
+  const f = S(t * sp), f2 = S(t * sp - 1.1), sw = v;
+  P.wl.rotation.z = -f * 0.6 * (1 - sw) - 0.1 - u * 0.8; P.wr.rotation.z = -P.wl.rotation.z; P.wlo.rotation.z = -f2 * 0.5 * (1 - sw) + u * 0.5; P.wro.rotation.z = -P.wlo.rotation.z;
+  P.wl.rotation.y = -sw * 0.9 + u * 0.35; P.wr.rotation.y = -P.wl.rotation.y;
+  P.b.position.y = P.y + f * 0.07 + u * 0.14; P.b.rotation.x = (mv ? 0.3 : 0.04) - u * 0.4 + v * 0.55;
+  P.legs.rotation.x = (mv ? 0.7 : 0.2) - v * 1.5 + u * 0.4; P.tail.rotation.x = (mv ? 0.1 : -0.2) + f * 0.06 - u * 0.25; P.head.rotation.x = (mv ? -0.25 : 0) + u * 0.25 - v * 0.3;
+  P.head.rotation.y = mv || u + v > 0 ? 0 : S(t * 1.1) * 0.4;
+  return f;
+}
+D('stormroc', 0x8fa6c8, 0xffffff, 0xffe060, (X) => {
+  const P = rocC(X, { k: 1, y: 0.7, pale: X.acc ?? 0xffffff, beak: 0xe8b040, talon: 0xe8b040, trim: shade(X.c, 0.6) }), cl = 0x6a7488, zap = 0xfff6a0;
+  const tuft = pivot(0, 0.34, -0.02, rr(0.28, 0.16, 0.26, cl, 0, 0.04, 0, 0.07), rr(0.2, 0.16, 0.2, shade(cl, 1.25), -0.1, 0.12, 0.04, 0.07), rr(0.18, 0.14, 0.18, shade(cl, 0.85), 0.1, 0.1, -0.08, 0.06), rr(0.14, 0.12, 0.14, shade(cl, 1.25), 0.04, 0.2, -0.02, 0.05));
+  const bolt = pivot(0.02, 0.04, 0.04, rot(E(0.05, 0.16, 0.04, zap, 0.12, -0.04, 0.1), 0, 0, -0.5), rot(E(0.05, 0.14, 0.04, 0xffffff, 0.14, -0.16, 0.1), 0, 0, 0.5), rot(E(0.04, 0.14, 0.04, zap, -0.14, 0.0, -0.08), 0, 0, 0.6));
+  tuft.add(bolt); P.head.add(tuft);
+  return { g: P.g, h: 1.45, r: 0.6, fly: 'fly', top: [P.head, 0.56, 0.3], anim(t, mv, atk) {
+    const u = wind(atk), v = hit(atk);
+    rocMove(P, t, mv, u, v, mv ? 7 : 4.5);
+    tuft.scale.setScalar(1 + S(t * 3) * 0.05 + u * 0.25); bolt.visible = atk > 0 ? S(t * 47) > -0.5 : S(t * 23) + S(t * 31) > 1.3;
+  } };
+}, { fly: 'fly' });
+D('thunderroc', 0x4a5a8a, 0xffe066, 0xffe066, (X) => {
+  const gold = X.acc ?? 0xffe066, zap = 0xfff6c0, P = rocC(X, { k: 1.3, y: 0.85, pale: 0xe8ecf8, beak: gold, talon: gold, trim: gold, trimE: 0.25 }), b = P.b;
+  b.add(rb(0.5, 0.08, 0.3, gold, 0, 0.16, 0.36, 0.02, 1, 1, 0.2), E(0.12, 0.12, 0.05, zap, 0, 0.06, 0.53), rot(E(0.1, 0.1, 0.05, gold, 0, 0.06, 0.52), 0, 0, PI / 4));
+  const crown = pivot(0, 0.28, 0.0);
+  for (let i = 0; i < 7; i++) { const a = (i - 3) / 3 * 1.3, l = 0.42 - Math.abs(i - 3) * 0.05; crown.add(sg(S(a) * 0.17, 0, 0.02 - C(a) * 0.1, -0.35, 0, -S(a) * 0.55, rb(0.08, l, 0.05, i % 2 ? X.light : 0xe8ecf8, 0, l / 2, 0, 0, 0.35, 0.6), E(0.06, 0.12, 0.05, gold, 0, l + 0.02, 0))); }
+  const crackle = pivot(0, 0, 0, rot(E(0.04, 0.16, 0.04, 0xffffff, -0.2, 0.46, -0.08), 0, 0, 0.6), rot(E(0.04, 0.16, 0.04, zap, 0.22, 0.5, -0.1), 0, 0, -0.6), rot(E(0.04, 0.14, 0.04, zap, 0.02, 0.6, -0.2), 0.5, 0, 0.4), glow(0.46, 0.4, 0.3, gold, 0, 0.36, -0.08, 0.2));
+  crown.add(crackle); P.head.add(crown);
+  const sparks = [];
+  for (const o of [P.wlo, P.wro]) { const s = o === P.wlo ? -1 : 1, sk = pivot(s * 0.6, 0, -0.1, glow(0.34, 0.3, 0.34, gold, s * 0.36, -0.16, 0.06, 0.3), rot(E(0.05, 0.3, 0.05, zap, s * 0.3, -0.1, 0.1), 0, 0, 0.8), rot(E(0.05, 0.26, 0.05, 0xffffff, s * 0.42, -0.24, 0.0), 0, 0, -0.6)); sk.visible = false; o.add(sk); sparks.push(sk); }
+  const bolt = pivot(0, -0.5, 0.2, rot(E(0.08, 0.34, 0.07, zap, 0.04, -0.12, 0), 0, 0, -0.4), rot(E(0.08, 0.3, 0.07, gold, 0.02, -0.38, 0), 0, 0, 0.5), rot(E(0.07, 0.3, 0.06, 0xffffff, 0.04, -0.62, 0), 0, 0, -0.4), glow(0.36, 0.9, 0.3, gold, 0, -0.36, 0, 0.25));
+  b.add(bolt);
+  return { g: P.g, h: 2.0, r: 0.8, fly: 'fly', top: [P.head, 0.8, 0.3], anim(t, mv, atk, st) {
+    const u = wind(atk), v = hit(atk), on = atk > 0 || st.cast > 0;
+    rocMove(P, t, mv, u, v, mv ? 5.5 : 3.6);
+    crown.scale.setScalar(1 + u * 0.2); crackle.visible = on || S(t * 13) + S(t * 29) > 1.2; crackle.rotation.y = Math.floor(t * 9) * 0.7;
+    for (const sk of sparks) { sk.visible = on && S(t * 41) > -0.6; sk.scale.setScalar(0.7 + u * 0.6 + v * 0.3); }
+    bolt.visible = v > 0 || (u > 0.5 && S(t * 60) > 0); bolt.scale.setScalar(0.8 + v * 1.2); bolt.rotation.y = Math.floor(t * 10) * 1.9;
+  } };
+}, { s: 2.5, boss: 1, fly: 'fly' });
+D('puffsprite', 0xeef4ff, 0xffe066, 0x2a2a40, (X) => {
+  const { c } = X, zap = X.acc ?? 0xffe066, sh = shade(c, 0.84), g = G(), b = pivot(0, 1.1, 0);
+  const cloud = pivot(0, 0, 0, rr(0.66, 0.46, 0.52, c, 0, 0, 0, 0.2), rr(0.36, 0.34, 0.38, c, -0.32, 0.06, -0.02, 0.15), rr(0.38, 0.36, 0.38, c, 0.3, 0.09, -0.02, 0.15), rr(0.42, 0.32, 0.38, c, -0.06, 0.26, -0.04, 0.14),
+    rr(0.26, 0.24, 0.26, c, 0.16, 0.34, -0.08, 0.1), rr(0.58, 0.18, 0.44, sh, 0, -0.2, -0.02, 0.08), rr(0.32, 0.28, 0.3, sh, 0, 0.06, -0.26, 0.11),
+    B(0.1, 0.14, 0.03, INK, -0.13, 0.03, 0.265), B(0.1, 0.14, 0.03, INK, 0.13, 0.03, 0.265), B(0.04, 0.05, 0.02, 0xffffff, -0.15, 0.07, 0.285), B(0.04, 0.05, 0.02, 0xffffff, 0.11, 0.07, 0.285),
+    B(0.1, 0.05, 0.02, 0xffb0c8, -0.23, -0.06, 0.262), B(0.1, 0.05, 0.02, 0xffb0c8, 0.23, -0.06, 0.262), B(0.08, 0.03, 0.02, INK, 0, -0.08, 0.265), B(0.03, 0.03, 0.02, INK, -0.05, -0.06, 0.265), B(0.03, 0.03, 0.02, INK, 0.05, -0.06, 0.265));
+  const tuft = pivot(0, 0.42, -0.04, rot(E(0.08, 0.18, 0.06, zap, 0.02, 0.08, 0), 0, 0, -0.5), rot(E(0.08, 0.18, 0.06, zap, 0.0, 0.22, 0), 0, 0, 0.6), rot(E(0.07, 0.16, 0.05, 0xffffff, 0.03, 0.36, 0), 0, 0, -0.5));
+  const arm = (s) => pivot(s * 0.46, -0.06, 0.06, rr(0.18, 0.15, 0.17, c, s * 0.06, 0, 0, 0.07));
+  const aL = arm(-1), aR = arm(1), wisp = pivot(0, -0.3, -0.04, rr(0.22, 0.14, 0.2, sh, 0, 0, 0, 0.06), rr(0.13, 0.1, 0.12, sh, 0.05, -0.13, -0.02, 0.04));
+  const spk = pivot(0, 0, 0, rot(E(0.04, 0.16, 0.04, zap, -0.5, 0.26, 0.1), 0, 0, 0.6), rot(E(0.04, 0.16, 0.04, zap, 0.52, 0.3, 0.06), 0, 0, -0.6), rot(E(0.04, 0.14, 0.04, 0xffffff, 0.3, -0.34, 0.16), 0, 0, 0.5), rot(E(0.04, 0.14, 0.04, zap, -0.34, -0.3, 0.12), 0, 0, -0.5));
+  b.add(cloud, tuft, aL, aR, wisp, spk); g.add(b);
+  return { g, h: 1.9, r: 0.42, fly: 'float', top: [b, 0.42, 0.3], anim(t, mv, atk) {
+    const u = wind(atk), v = hit(atk), k = 1 + S(t * 2.6) * 0.04 + u * 0.18 - v * 0.1;
+    b.position.y = 1.1 + S(t * 2.2) * 0.1 + u * 0.06; b.rotation.x = mv ? 0.2 : 0; b.rotation.z = S(t * 1.4) * 0.06;
+    cloud.scale.set(k, 1 + S(t * 2.6 + 1) * 0.05 + u * 0.12 - v * 0.2, k);
+    tuft.rotation.z = S(t * 5) * 0.15; tuft.scale.setScalar(1 + u * 0.6 + v * 0.3);
+    aL.rotation.z = -0.3 - S(t * 4) * 0.3 - u * 0.8; aR.rotation.z = 0.3 + S(t * 4 + 1) * 0.3 + u * 0.8; aL.position.x = -0.46 * k; aR.position.x = 0.46 * k;
+    wisp.rotation.z = S(t * 3) * 0.3; wisp.position.x = S(t * 2) * 0.03;
+    spk.visible = atk > 0 && S(t * 45) > -0.4; spk.rotation.z = Math.floor(t * 8) * 0.9;
+  } };
+}, { fly: 'float' });
+
+// Magma Heart
+D('cinderslug', 0x5a2a1a, 0xff7a1a, 0xfff4e0, (X) => {
+  const { c, dark, darker, light } = X, lava = X.acc ?? 0xff7a1a, rock = 0x3c3634, rockD = 0x2a2524, g = G(), segs = [];
+  for (let i = 0; i < 4; i++) { const w = 0.62 - Math.abs(i - 1.2) * 0.07, s = pivot(0, 0, 0.36 - i * 0.28, rr(w, 0.24, 0.34, i % 2 ? c : shade(c, 0.9), 0, 0.12, 0, 0.08), B(w + 0.04, 0.05, 0.3, darker, 0, 0.025, 0)); s.userData.z = s.position.z; segs.push(s); g.add(s); }
+  segs[3].add(rb(0.3, 0.14, 0.34, c, 0, 0.07, -0.26, 0.04, 0.6, 1), E(0.06, 0.04, 0.2, lava, 0, 0.145, -0.26));
+  const shell = pivot(0, 0.2, -0.12, rr(0.7, 0.38, 0.86, rock, 0, 0.16, 0, 0.12), rb(0.52, 0.22, 0.62, rockD, 0, 0.4, -0.04, 0.06, 0.8, 0.8), E(0.72, 0.04, 0.88, lava, 0, -0.01, 0),
+    rb(0.16, 0.22, 0.16, rockD, -0.16, 0.56, 0.08, 0.02, 0.3, 0.3), rb(0.16, 0.26, 0.16, rockD, 0.14, 0.58, -0.14, 0.02, 0.3, 0.3), rb(0.12, 0.18, 0.12, rock, 0.02, 0.56, 0.18, 0.02, 0.3, 0.3), rb(0.12, 0.18, 0.12, rock, -0.06, 0.54, -0.32, 0.02, 0.3, 0.3));
+  const hotC = pivot(0, 0, 0), crack = (col, k, o) => {
+    for (const [x, z, ry, l] of [[-0.08, 0.2, 0.6, 0.24], [0.06, 0.04, -0.5, 0.26], [-0.04, -0.16, 0.5, 0.22], [0.08, -0.3, -0.6, 0.2]]) o.add(rot(E(0.035 * k, 0.03 * k, l, col, x, 0.515, z), 0, ry, 0));
+    for (const s of [-1, 1]) for (const [z, y, rz] of [[0.24, 0.14, 0.4], [-0.02, 0.2, -0.3], [-0.28, 0.12, 0.5]]) o.add(rot(E(0.03 * k, 0.18, 0.04 * k, col, s * 0.355, y, z), 0, 0, s * rz), rot(E(0.03 * k, 0.03 * k, 0.14, col, s * 0.3, 0.33, z + 0.04), 0, s * 0.4, 0));
+  };
+  crack(lava, 1, shell); crack(0xffe8a0, 1.6, hotC); hotC.visible = false; shell.add(hotC);
+  const stalk = (s) => pivot(s * 0.11, 0.3, 0.12, rb(0.06, 0.32, 0.06, c, 0, 0.16, 0, 0, 0.8, 0.8), rr(0.15, 0.15, 0.15, 0xfff4e0, 0, 0.36, 0, 0.06), B(0.07, 0.09, 0.03, INK, 0, 0.36, 0.07), B(0.03, 0.03, 0.02, 0xffffff, -0.015, 0.39, 0.085));
+  const stL = stalk(-1), stR = stalk(1), mouth = pivot(0, 0.06, 0.26, E(0.14, 0.06, 0.03, 0xffe8a0, 0, 0, 0.005), E(0.2, 0.1, 0.02, lava, 0, 0, 0)); mouth.visible = false;
+  const head = pivot(0, 0.1, 0.52, rr(0.44, 0.34, 0.36, c, 0, 0.16, 0.06, 0.12), rr(0.34, 0.12, 0.08, light, 0, 0.06, 0.22, 0.04), B(0.12, 0.03, 0.02, INK, 0, 0.08, 0.265), B(0.03, 0.03, 0.02, INK, -0.07, 0.1, 0.265), B(0.03, 0.03, 0.02, INK, 0.07, 0.1, 0.265),
+    E(0.06, 0.04, 0.02, lava, -0.15, 0.13, 0.245), E(0.06, 0.04, 0.02, lava, 0.15, 0.13, 0.245), rot(rb(0.05, 0.14, 0.05, c, -0.16, 0.04, 0.24, 0, 0.6, 0.6), 0.9, 0, 0.3), rot(rb(0.05, 0.14, 0.05, c, 0.16, 0.04, 0.24, 0, 0.6, 0.6), 0.9, 0, -0.3), stL, stR, mouth);
+  const emb = pivot(0, 0.7, -0.12, E(0.05, 0.05, 0.05, lava, -0.12, 0, 0.1), E(0.04, 0.04, 0.04, 0xffd070, 0.1, 0.12, -0.14), E(0.05, 0.05, 0.05, lava, 0.02, 0.26, -0.02));
+  g.add(shell, head, emb);
+  return { g, h: 0.95, r: 0.45, mound: rock, top: [shell, 0.6, 0.4], anim(t, mv, atk, st) {
+    const u = wind(atk), v = hit(atk), sp = mv ? 3.4 : 1.2, amp = mv ? 1 : 0.35;
+    for (let i = 0; i < 4; i++) { const q = S(t * sp - i * 1.1), s = segs[i]; s.position.y = Math.max(0, q) * 0.05 * amp; s.scale.y = 1 + q * 0.08 * amp; s.position.z = s.userData.z + C(t * sp - i * 1.1) * 0.03 * amp; }
+    shell.position.y = 0.2 + S(t * sp - 1.6) * 0.02 * amp + u * 0.04; shell.rotation.x = -u * 0.06;
+    head.position.y = 0.1 + u * 0.14 - v * 0.06; head.position.z = 0.52 + S(t * sp) * 0.03 * amp + v * 0.1; head.rotation.x = -u * 0.45 + v * 0.5;
+    stL.rotation.z = 0.25 + S(t * 1.7) * 0.15 + u * 0.2; stR.rotation.z = -0.25 - S(t * 1.7 + 1.3) * 0.15 - u * 0.2; stL.rotation.x = stR.rotation.x = -0.1 + S(t * 1.3) * 0.1 + u * 0.3;
+    hotC.visible = (atk > 0 || st.cast > 0) && S(t * 18) > -0.7; mouth.visible = atk > 0; mouth.scale.setScalar(0.8 + u * 0.7 + v * 0.5);
+    const k = (t * 0.5) % 1; emb.position.y = 0.66 + k * 0.5; emb.scale.setScalar(1.1 - k * 0.8); emb.rotation.y = t;
+  } };
+});
+D('emberdrake', 0xc0401a, 0xffc040, 0xffe060, (X) => {
+  const { c, dark, darker } = X, fl = X.acc ?? 0xffc040, belly = 0xf2c46a, g = G(), b = pivot(0, 0.62, 0);
+  b.add(rr(0.42, 0.4, 0.56, c, 0, 0, 0, 0.15), rr(0.3, 0.28, 0.42, belly, 0, -0.08, 0.08, 0.1));
+  for (let j = 0; j < 3; j++) b.add(rb(0.06, 0.12, 0.08, fl, 0, 0.24, 0.14 - j * 0.16, 0, 0.3, 0.6));
+  for (const s of [-1, 1]) b.add(B(0.1, 0.14, 0.12, c, s * 0.15, -0.2, 0.12), B(0.1, 0.12, 0.12, c, s * 0.15, -0.2, -0.14), B(0.1, 0.03, 0.04, BONE, s * 0.15, -0.28, 0.18), B(0.1, 0.03, 0.04, BONE, s * 0.15, -0.27, -0.08));
+  const mg = pivot(0, 0.02, 0.36, E(0.12, 0.06, 0.1, 0xffe080, 0, 0, 0), glow(0.26, 0.2, 0.24, fl, 0, 0, 0.02, 0.35)); mg.visible = false;
+  const jaw = pivot(0, 0.0, 0.2, rb(0.22, 0.07, 0.22, dark, 0, -0.03, 0.12, 0.02), rb(0.16, 0.03, 0.16, 0x5a1410, 0, 0.01, 0.12, 0), B(0.03, 0.04, 0.03, BONE, -0.07, 0.03, 0.2), B(0.03, 0.04, 0.03, BONE, 0.07, 0.03, 0.2));
+  const head = pivot(0, 0.2, 0.24, rr(0.44, 0.38, 0.4, c, 0, 0.16, 0.06, 0.14), rr(0.28, 0.16, 0.24, c, 0, 0.08, 0.32, 0.06), B(0.04, 0.03, 0.02, INK, -0.06, 0.13, 0.44), B(0.04, 0.03, 0.02, INK, 0.06, 0.13, 0.44),
+    B(0.12, 0.14, 0.03, 0xffffff, -0.11, 0.23, 0.265), B(0.12, 0.14, 0.03, 0xffffff, 0.11, 0.23, 0.265), B(0.07, 0.1, 0.03, INK, -0.1, 0.22, 0.272), B(0.07, 0.1, 0.03, INK, 0.1, 0.22, 0.272),
+    B(0.03, 0.03, 0.02, 0xffffff, -0.12, 0.25, 0.285), B(0.03, 0.03, 0.02, 0xffffff, 0.08, 0.25, 0.285),
+    rot(rb(0.07, 0.24, 0.07, BONE, -0.13, 0.38, -0.02, 0, 0.3, 0.3), -0.8, 0, 0.25), rot(rb(0.07, 0.24, 0.07, BONE, 0.13, 0.38, -0.02, 0, 0.3, 0.3), -0.8, 0, -0.25),
+    rot(leaf(0.14, 0.12, 0.03, fl, -0.22, 0.2, -0.04), 0, 0, -1.2), rot(leaf(0.14, 0.12, 0.03, fl, 0.22, 0.2, -0.04), 0, 0, 1.2), jaw, mg);
+  const memb = shade(fl, 0.85), [wl, wlo] = mkWing(-1, -0.16, 0.14, -0.02, 0.4, 0.42, dark, memb, fl), [wr, wro] = mkWing(1, 0.16, 0.14, -0.02, 0.4, 0.42, dark, memb, fl);
+  const flame = pivot(0, 0, -0.26, E(0.14, 0.14, 0.16, fl, 0, 0, -0.06), rot(E(0.1, 0.2, 0.1, 0xffe080, 0, 0.1, -0.08), -0.4, 0, 0), rot(E(0.08, 0.16, 0.08, 0xff6020, 0.04, 0.12, -0.14), -0.6, 0, 0.3), glow(0.24, 0.28, 0.26, fl, 0, 0.06, -0.08, 0.3));
+  const t2 = pivot(0, 0, -0.26, rb(0.13, 0.12, 0.28, c, 0, 0, -0.13, 0.03, 0.7, 0.7), rb(0.05, 0.07, 0.08, fl, 0, 0.08, -0.1, 0, 0.3, 0.6), flame);
+  const t1 = pivot(0, -0.02, -0.26, rb(0.2, 0.18, 0.3, c, 0, 0, -0.14, 0.04, 0.8, 0.8), t2);
+  b.add(head, wl, wr, t1); g.add(b);
+  return { g, h: 1.3, r: 0.4, fly: 'fly', top: [head, 0.34, 0.3], anim(t, mv, atk) {
+    const u = wind(atk), v = hit(atk), f = S(t * (mv ? 12 : 9)), f2 = S(t * (mv ? 12 : 9) - 1);
+    wl.rotation.z = -f * 0.7 - 0.1 + u * 0.5; wr.rotation.z = -wl.rotation.z; wlo.rotation.z = -f2 * 0.5 + 0.1; wro.rotation.z = -wlo.rotation.z;
+    b.position.y = 0.62 + f * 0.05; b.rotation.x = (mv ? 0.25 : 0) - u * 0.3 + v * 0.45; b.position.z = v * 0.2;
+    head.rotation.x = (mv ? -0.2 : 0) - u * 0.35 + v * 0.35; head.rotation.y = mv || atk > 0 ? 0 : S(t * 1.3) * 0.35; jaw.rotation.x = 0.05 + u * 0.55;
+    mg.visible = atk > 0; mg.scale.setScalar(0.6 + u * 0.8 + S(t * 31) * 0.1);
+    t1.rotation.x = 0.25 + S(t * 3) * 0.08; t1.rotation.y = S(t * 4) * 0.3; t2.rotation.y = S(t * 4 - 0.8) * 0.45; t2.rotation.x = -0.4;
+    flame.scale.setScalar(1 + S(t * 23) * 0.12 + S(t * 37) * 0.08 + u * 0.3); flame.rotation.x = 0.3;
+  } };
+}, { fly: 'fly' });
+D('moltencolossus', 0x3a2a28, 0xff6a10, 0xffb040, (X) => {
+  const { c, dark, darker } = X, mag = X.acc ?? 0xff6a10, hot = 0xffd070, rock = shade(c, 1.12), g = G();
+  const leg = (s) => pivot(s * 0.4, 0.66, 0, rb(0.44, 0.42, 0.46, dark, 0, -0.16, 0, 0.05), E(0.46, 0.04, 0.48, mag, 0, -0.38, 0), rb(0.56, 0.34, 0.6, c, 0, -0.5, 0.02, 0.06), rb(0.62, 0.1, 0.68, darker, 0, -0.62, 0.05, 0.03),
+    B(0.16, 0.1, 0.12, darker, -0.16, -0.62, 0.38), B(0.16, 0.1, 0.12, darker, 0.16, -0.62, 0.38), rot(E(0.03, 0.2, 0.03, mag, s * 0.1, -0.5, 0.315), 0, 0, 0.4));
+  const legL = leg(-1), legR = leg(1);
+  const arm = (s) => pivot(s * 1.0, 1.42, 0, rb(0.42, 0.52, 0.46, dark, 0, -0.18, 0, 0.06), E(0.44, 0.04, 0.48, mag, 0, -0.46, 0), rb(0.5, 0.52, 0.54, c, s * 0.02, -0.74, 0.02, 0.07), rb(0.56, 0.12, 0.6, darker, s * 0.02, -0.98, 0.02, 0.04),
+    rot(E(0.03, 0.3, 0.03, mag, s * 0.06, -0.74, 0.295), 0, 0, 0.4), E(0.62, 0.52, 0.62, mag, s * 0.02, -1.3, 0.04), B(0.64, 0.12, 0.32, darker, s * 0.02, -1.1, -0.14), B(0.2, 0.3, 0.3, darker, s * 0.33, -1.28, -0.1),
+    E(0.5, 0.1, 0.1, hot, s * 0.02, -1.2, 0.36), E(0.5, 0.1, 0.1, hot, s * 0.02, -1.4, 0.36), glow(0.9, 0.8, 0.9, mag, s * 0.02, -1.3, 0.04, 0.22));
+  const armL = arm(-1), armR = arm(1);
+  const head = pivot(0, 1.44, 0.18, rb(0.44, 0.36, 0.4, c, 0, 0.14, 0, 0.05), rb(0.52, 0.1, 0.36, darker, 0, 0.3, -0.02, 0.03), E(0.32, 0.06, 0.03, X.eye, 0, 0.18, 0.205), E(0.2, 0.05, 0.03, mag, 0, 0.05, 0.205),
+    B(0.08, 0.04, 0.03, darker, 0, 0.18, 0.21), rot(rb(0.08, 0.22, 0.08, darker, -0.2, 0.38, 0.0, 0, 0.2, 0.2), 0, 0, 0.45), rot(rb(0.08, 0.22, 0.08, darker, 0.2, 0.38, 0.0, 0, 0.2, 0.2), 0, 0, -0.45));
+  const core = pivot(0, 0.98, 0.42, E(0.36, 0.36, 0.12, mag, 0, 0, 0), E(0.22, 0.22, 0.14, hot, 0, 0, 0.01), E(0.08, 0.08, 0.16, 0xffffff, 0, 0, 0.02), glow(0.62, 0.62, 0.3, mag, 0, 0, 0, 0.3));
+  const t = pivot(0, 0.66, 0, rb(0.86, 0.32, 0.54, dark, 0, 0.12, 0, 0.05), E(1.0, 0.04, 0.6, mag, 0, 0.3, 0), rb(1.2, 0.48, 0.66, c, 0, 0.52, 0, 0.07, 1.12, 1), rb(1.62, 0.62, 0.84, c, 0, 1.02, 0, 0.08), rb(0.8, 0.2, 0.88, rock, -0.46, 1.38, -0.02, 0.05), rb(0.8, 0.22, 0.84, shade(rock, 0.85), 0.46, 1.39, 0.0, 0.05), E(0.12, 0.2, 0.9, mag, 0, 1.36, -0.02),
+    B(0.6, 0.1, 0.1, darker, 0, 1.24, 0.43), B(0.6, 0.1, 0.1, darker, 0, 0.72, 0.43), B(0.1, 0.5, 0.1, darker, -0.25, 0.98, 0.43), B(0.1, 0.5, 0.1, darker, 0.25, 0.98, 0.43), armL, armR, head, core);
+  for (const s of [-1, 1]) t.add(rot(E(0.04, 0.3, 0.03, mag, s * 0.44, 1.06, 0.425), 0, 0, s * 0.6), rot(E(0.04, 0.22, 0.03, mag, s * 0.56, 0.84, 0.425), 0, 0, -s * 0.4), rot(E(0.04, 0.26, 0.03, mag, s * 0.3, 0.5, 0.335), 0, 0, s * 0.5),
+    rot(E(0.03, 0.4, 0.04, mag, s * 0.815, 1.0, 0.1), 0.3, 0, 0), E(0.06, 0.06, 0.03, hot, s * 0.62, 1.2, 0.425),
+    sg(s * 0.6, 1.46, -0.08, -0.15, 0, -s * 0.3, rb(0.32, 0.72, 0.32, darker, 0, 0.36, 0, 0.03, 0.2, 0.2), E(0.07, 0.12, 0.07, mag, 0, 0.7, 0)),
+    sg(s * 0.84, 1.42, 0.12, 0.15, 0, -s * 0.75, rb(0.24, 0.5, 0.24, dark, 0, 0.25, 0, 0.03, 0.2, 0.2)), sg(s * 0.34, 1.44, -0.32, -0.55, 0, -s * 0.2, rb(0.22, 0.52, 0.22, darker, 0, 0.26, 0, 0.03, 0.2, 0.2), E(0.06, 0.1, 0.06, mag, 0, 0.5, 0)));
+  const emb = pivot(0, 0, 0, E(0.07, 0.07, 0.07, mag, -0.6, 2.2, -0.1), E(0.05, 0.05, 0.05, hot, 0.66, 2.3, 0.0), E(0.06, 0.06, 0.06, mag, 0.3, 2.4, -0.3), E(0.05, 0.05, 0.05, hot, -0.2, 2.5, -0.2));
+  g.add(legL, legR, t, emb);
+  return { g, h: 2.95, r: 0.95, mound: 0x3a3030, top: [head, 0.36, 0.44], anim(t2, mv, atk, st) {
+    const q = S(t2 * 4), a = mv ? q * 0.4 : 0, u = wind(atk), v = hit(atk), br = S(t2 * 1.2);
+    legL.rotation.x = a; legR.rotation.x = -a; t.rotation.z = mv ? q * 0.05 : 0; t.position.y = 0.66 + (mv ? Math.abs(q) * 0.05 : br * 0.012) - v * 0.06; t.rotation.x = 0.05 - u * 0.22 + v * 0.45 + (st.charge ? 0.2 : 0);
+    const up = -2.5 * u - 0.6 * v; armL.rotation.x = -a * 0.4 + up; armR.rotation.x = a * 0.4 + up * 0.9 - (st.cast > 0 ? 0.4 : 0); armL.rotation.z = -0.12 - br * 0.02 - u * 0.25; armR.rotation.z = 0.12 + br * 0.02 + u * 0.25;
+    head.rotation.y = mv || atk > 0 ? 0 : S(t2 * 0.6) * 0.4; head.rotation.x = u * 0.2;
+    core.scale.setScalar(1 + S(t2 * 3) * 0.07 + u * 0.55 + v * 0.25);
+    const k = (t2 * 0.4) % 1; emb.position.y = k * 0.8; emb.scale.setScalar(1.2 - k); emb.rotation.y = t2 * 0.5;
+  } };
+}, { s: 2.5, boss: 1 });
+
 function addCrown(top, gem, royal) {
   const [o, y, w] = top, e = w / 2;
   o.add(B(w + 0.08, 0.1, w + 0.08, GOLD, 0, y + 0.03, 0), B(0.1, 0.12, 0.05, gem, 0, y + 0.07, e + 0.05, 1));
@@ -2705,6 +2970,7 @@ export function mobModel(def) {
   g.scale.setScalar(sc);
   g.userData.s = sc; g.userData.h = h * sc; g.userData.r = Math.min(1.4, r0 * sc);
   g.userData.fly = R.fly || (sp && sp.fly) || (def.model === 'flyer' ? 'fly' : null); g.userData.species = sp ? def.model : null; g.userData.mini = mini; g.userData.boss = X.boss;
+  g.userData.swim = !!(R.swim || (sp && sp.swim)); g.userData.pitch = !!(R.pitch || (sp && sp.pitch));
   g.userData.anim(0, false, 0);
   return bake(g);
 }
