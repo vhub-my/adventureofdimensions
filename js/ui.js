@@ -1401,7 +1401,7 @@ export function initUI(G) {
       const h = D.HEROES[k], c = el('div', 'hcard' + (k === chosen ? ' sel' : '') + (taken.includes(k) ? ' taken' : '')); c.dataset.k = k; c.dataset.elem = h.elem;
       const src = portrait(k); if (src) { const img = el('img'); img.alt = ''; img.src = src; c.append(img); }
       add(c, elemBadge(h.elem, true), el('span', null, h.name));
-      c.addEventListener('click', () => { if (taken.includes(k)) { G.sfx('error'); return; } if (chosen === k) return; cards[chosen].classList.remove('sel'); chosen = k; c.classList.add('sel'); G.sfx('ui'); drawInfo(); });
+      c.addEventListener('click', () => { if (taken.includes(k)) { G.sfx('error'); G.toast(`${h.name} is already one of your characters. Pick a new hero!`); return; } if (chosen === k) return; cards[chosen].classList.remove('sel'); chosen = k; c.classList.add('sel'); G.sfx('ui'); drawInfo(); });
       cards[k] = c; grid.append(c);
     }
     drawInfo();
@@ -1445,7 +1445,7 @@ export function initUI(G) {
     }, () => { A.state = 'form'; A.msg = NET_MSG; A.bad = true; renderAuth(); });
   }
   function renderAuth() {
-    if (!tbox) return; tbox.textContent = '';
+    if (!tbox) return; tbox.textContent = ''; if (titleEl) titleEl.classList.remove('wchars');
     if (A.state === 'wait') { tbox.append(add(el('div', 'frame auth-wait'), el('span', 'spin'), 'Checking your account…')); return; }
     if (A.state === 'none') { // main.js has no accounts yet: keep the game playable through the old Solo button
       const c = el('div', 'frame welcome'), go = btn('Play', 'gold enter', () => { const b = $('bSolo'); if (b) b.click(); });
@@ -1497,7 +1497,9 @@ export function initUI(G) {
     who.append(strip);
     if (A.msg) who.append(el('div', 'auth-msg bad', A.msg));
     const go = A.pick === 'new' ? enter({ fresh: true }, '+ New character') : enter({ hero: A.pick }, `▶ Play as ${heroName(A.pick)}`);
-    add(c, who, go);
+    const key = add(el('div', 'key'), add(el('span'), el('i', null, '📖'), 'Journal stickers'), add(el('span'), el('i', null, '💰'), 'Worth in coins')); // what the card icons mean
+    add(c, who, add(el('div', 'wfoot'), key, go));
+    if (titleEl) titleEl.classList.add('wchars'); // short screens make room: smaller logo, no crest (index.html)
     requestAnimationFrame(() => { const sel = strip.querySelector('.sel'); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
     return c;
   }

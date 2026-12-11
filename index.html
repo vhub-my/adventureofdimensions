@@ -129,7 +129,17 @@ input::placeholder { color: #7d86a8; }
 .welcome .char.sel { border-color: var(--gold); background: rgba(70,52,10,.85); box-shadow: 0 0 0 2px #3a1a08, 0 0 14px rgba(255,215,94,.55); }
 .welcome .char.new .plus { display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 900; color: var(--gold); background: rgba(255,215,94,.12); border-style: dashed; }
 .welcome.multi .enter { align-self: center; min-width: 60%; }
+/* several characters: the box grows to fit up to 8 cards (centred when there are few), the card icons get a key, roomy tap targets */
+#title.wchars #titleBox { width: auto; min-width: min(600px, 94vw); max-width: min(920px, 94vw); }
+.welcome .chars > :first-child { margin-left: auto; } .welcome .chars > :last-child { margin-right: auto; }
+.welcome .whead .out { padding: 12px 6px; margin: -10px -6px -10px 0; }
+.welcome .char.new .nm { white-space: normal; line-height: 1.1; text-align: center; }
+.welcome .wfoot { display: flex; align-items: center; gap: 12px; }
+.welcome .wfoot .enter { flex: 1; min-width: 0; max-width: 420px; margin: 0 auto; }
+.welcome .key { flex: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 700; color: var(--mute); text-shadow: 0 1px 0 #000; white-space: nowrap; } .welcome .key i { font-style: normal; margin-right: 4px; }
 @media (max-height: 400px) { #title .sub { display: none; } .welcome .char { width: 92px; padding: 4px 3px; } .welcome .char .por { width: 42px; height: 42px; } .welcome.multi { gap: 4px; } .welcome.multi .enter { min-height: 44px; } .auth input { min-height: 38px; padding: 6px 10px; } .auth-go .big { min-height: 42px; } .auth-tabs button { min-height: 34px; } .welcome { padding: 8px 12px; } .welcome .por { width: 60px; height: 60px; } .welcome .enter { min-height: 50px; } }
+@media (max-height: 500px) { #title.wchars .crest { display: none; } #title.wchars .logo .l2 { font-size: clamp(30px, 10vh, 112px); } #title.wchars .ribbon > span { font-size: clamp(10px, 2.8vh, 26px); padding-top: 1px; padding-bottom: 1px; }
+  body.xmas #title.wchars .sub { display: none !important; } body.xmas #title.wchars .xmsg { display: block; margin: 2px 0 0; font-size: 13px; } #title.wchars .xlights { height: 12px; } }
 @media (max-height: 400px) { .auth-safe { display: none; } }
 #bMusic { position: absolute; right: calc(10px + var(--sr)); top: calc(8px + var(--st)); padding: 6px 12px; font-size: 13px; min-height: 40px; }
 @keyframes logoIn { from { opacity: 0; transform: translateY(-14px) scale(.94); } to { opacity: 1; transform: none; } }
@@ -199,8 +209,9 @@ body.xmas #titleBox .frame, body.xmas #titleBox > div:first-child { border-top-c
 .hcard .eb { position: absolute; left: 3px; top: 3px; padding: 0 5px; font-size: 12px; }
 .hcard.sel { border-color: var(--gold); transform: translateY(-2px); box-shadow: inset 0 0 0 2px #fff5, 0 0 0 2px var(--gold2), 0 5px 0 rgba(0,0,0,.4); }
 .hcard.sel::before { opacity: .5; }
-.hcard.taken { opacity: .45; filter: grayscale(.6); cursor: not-allowed; }
-.hcard.taken::after { content: 'yours'; position: absolute; top: 3px; right: 3px; font-size: 11px; font-weight: 800; background: #33508f; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); }
+.hcard.taken { cursor: not-allowed; background: linear-gradient(#20253f, #12152a); } .hcard.taken::before { opacity: 0; }
+.hcard.taken img, .hcard.taken > span { opacity: .4; filter: grayscale(.7); } .hcard.taken .eb { display: none; }
+.hcard.taken::after { content: '✓ yours'; position: absolute; top: 3px; right: 3px; font-size: 12px; font-weight: 900; color: #2a1a00; background: var(--gold); padding: 0 5px; border-radius: 4px; border: 1px solid #3a1a08; text-shadow: none; }
 .sel-info { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; min-width: 0; min-height: 0; font-size: clamp(12px, 3vh, 14px); }
 .sel-info .scroll { flex: 1; display: flex; flex-direction: column; gap: 5px; padding-right: 4px; }
 .sel-info h3 { margin: 0; font-size: 1.55em; color: var(--gold); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
