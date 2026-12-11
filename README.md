@@ -142,6 +142,7 @@ state in `rooms/`.
 - `auth.php`, `server/lib.php` – accounts, saves, sessions; `server/gm.php` + `js/gm.js` – the game master's player panel
 - `js/vendor/` – three.js (MIT)
 - `js/hints.js` – quest hints, stuck hints and travel tips
+- `js/gamemenu.js` – the game menu (sections board) and the HUD quick-button icons
 - `tools/questcheck.mjs`, `tools/questplay.mjs` – story chain checks (static + headless play-test)
 - `docs/DESIGN.md` – design notes and module contracts; `docs/STORY.md` – the story chain
 - `docs/REVIEW.md` – developer review: gaps, bugs, phone UX and ranked ideas

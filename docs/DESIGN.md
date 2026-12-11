@@ -258,6 +258,15 @@ HUD / static DOM ids that `main.js` drives (all inside `#hud` unless noted):
   desktop the skill bar sits at the bottom centre next to the hotbar.
 - `bMusic` (title screen music toggle), `cutBar` (thin progress bar on the cutscene; main sets its width %),
   `tipCard` (owned by UI.tip), `panel` (root element for UI panels, direct child of body).
+- Hero frame (December 2026 redesign): `#stats` holds `#heroFrame` = `#portrait` (`data-elem`, `.pw > #portraitImg`
+  from `makePortraits`, `#lvl` = the number only, drawn as a gold shield) + `#heroMain` (`#pName`, `#pTitle`, `#hpBar` with
+  `#hpLag` behind `#hpFill`, `#xpBar`, `#shards` gems with class `on` and `--c`). `#statRow` has chips `#coins`, `#spText`,
+  `#pots` (numbers only, icons from CSS) and `#clock` (`.dial > b` sun/moon turned by `--a`, class `night`, `#clockT`).
+  `#heroFrame.hit` flashes on damage, `#stats.low` pulses below 30% HP. The quest box is a parchment scroll (same ids).
+- Quick buttons: `#bBag`, `#bSkills`, `#bPause` (`.qb` with `.qi` icon, `.ql` label, `kbd`, `.dot`). There is no Map
+  button: the minimap (`#mini`, `#miniTag`) opens the map. The game menu (`js/gamemenu.js`, `#gameMenu` inside `#menu`
+  with class `gm`) lists everything else in sections and never repeats Bag, Skills, Quests or Map. `openMenu()` lists
+  opened from it get `#menuBack`. Settings → Controls calls `openControls()` in main.js (hook for the controls chooser).
 - `#bigmap` canvas is 640x640 (the world is 1280 blocks; main draws at 2 blocks per pixel).
 
 ---

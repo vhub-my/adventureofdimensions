@@ -20,6 +20,7 @@ import { Horizon } from './horizon.js';
 import { applyHints, TravelTips, compass } from './hints.js';
 import { initGM } from './gm.js';
 import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } from './controls.js';
+import { initGameMenu } from './gamemenu.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
@@ -302,6 +303,8 @@ window.addEventListener('keydown', (e) => {
   if (modal === 'dialog') { if (['Space', 'Enter', 'KeyE'].includes(e.code)) dialogNext(); e.preventDefault(); return; }
   if (modal === 'ui') { if (e.code === 'Escape' || (e.code === 'KeyB' && UI.current === 'bag') || (e.code === 'KeyK' && UI.current === 'skills') || (e.code === 'KeyJ' && UI.current === 'quests') || (e.code === 'KeyG' && UI.current === 'guide') || (e.code === 'KeyN' && UI.current === 'book') || (e.code === 'KeyO' && UI.current === 'pet')) UI.close(); return; }
   if (modal === 'ctl') { if (e.code === 'Enter' || e.code === 'Escape') { const b = $('ctlGo'); if (b) b.click(); } return; }
+  if (modal === 'menu' && GMENU.key(e)) return; // the game menu: arrows, Enter, tile keys, B K J M
+  if (modal === 'menu' && menuBack && e.code === 'Backspace') { e.preventDefault(); showGameMenu(); return; }
   if (modal) { if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyP') closeModal(); return; }
   switch (e.code) {
     case 'Space': input.jumpEdge = true; e.preventDefault(); break;
@@ -406,7 +409,8 @@ onTap('bMap', () => openMap()); onTap('mini', () => openMap());
 onTap('bBag', () => openUI('bag')); onTap('bSkills', () => openUI('skills'));
 onTap('bPause', () => openPause());
 onTap('quest', () => openUI('quests'));
-onTap('bMapClose', () => closeModal()); onTap('menuClose', () => closeModal());
+onTap('bMapClose', () => closeModal()); onTap('menuClose', () => closeModal()); onTap('menuBack', () => showGameMenu());
+onTap('menu', (e) => { if (e.target === $('menu') || e.target === $('gameMenu')) closeModal(); }); // tap the dimmed backdrop to close
 onTap('dialog', () => dialogNext());
 
 // ------------------------------------------------------------ hotbar (weapon / dig tool / carried blocks)
@@ -2971,8 +2975,13 @@ function closeModal() {
   if (modal === 'ui') { UI.close(); return; }
   if (modal === 'dialog') { dlg = null; show('dialog', false); }
   show('menu', false); show('mapview', false); modal = null; P.safeT = Math.max(P.safeT, 0.5);
+  menuBack = false; $('menu').classList.remove('gm'); show('gameMenu', false);
 }
+// list menu (GM tools, NPC shops, approvals...). Opened from the game menu it gets a Back button.
+let menuBack = false;
 function openMenu(title, items, note = '') {
+  menuBack = modal === 'menu' && (menuBack || $('menu').classList.contains('gm'));
+  $('menu').classList.remove('gm'); show('gameMenu', false); show('menuBack', menuBack);
   modal = 'menu'; exitLock(); show('menu'); $('menuT').textContent = title; $('menuNote').textContent = note;
   const body = $('menuBody'); body.innerHTML = ''; body.scrollTop = 0;
   for (const it of items) {
@@ -2983,7 +2992,7 @@ function openMenu(title, items, note = '') {
     body.append(row);
   }
 }
-function openUI(name, opts) { if (mode !== 'play' || P.down || (modal && modal !== 'menu')) return; if (modal === 'menu') { show('menu', false); modal = null; } UI.open(name, opts); }
+function openUI(name, opts) { if (mode !== 'play' || P.down || (modal && modal !== 'menu')) return; if (modal === 'menu') closeModal(); UI.open(name, opts); }
 // announces the result of rpg.grant / claimSide / claimBounty
 function announce(g, title) {
   if (title) toast(title, '#ffd75e');
@@ -3211,7 +3220,8 @@ function checkStep() {
 function adoptStep(n) { n = Math.min(n, quest.length); if (n <= P.step) return; while (P.step < n) advance(true); toast('Your party\'s quest moved forward', '#ffd75e'); }
 function drawShards() {
   const el = $('shards'); el.innerHTML = ''; const n = shardCount();
-  for (const z of SHARD_ZONES) { const i = document.createElement('i'); if (shardWon(z)) i.style.background = ZONE_INFO[z].shardColor; i.title = ZONE_INFO[z].shard; el.append(i); } void n;
+  for (const z of SHARD_ZONES) { const i = document.createElement('i'); if (shardWon(z)) { i.className = 'on'; i.style.setProperty('--c', ZONE_INFO[z].shardColor); } i.title = ZONE_INFO[z].shard + (shardWon(z) ? '' : ' (not yet)'); el.append(i); }
+  el.title = `Guardian shards: ${n} of 8`;
 }
 
 // ------------------------------------------------------------ map
@@ -3338,31 +3348,27 @@ function mapZoomBy(f, cx, cy) {
   btn('mapZoomIn', () => mapZoomBy(1.4)); btn('mapZoomOut', () => mapZoomBy(1 / 1.4)); btn('mapCenter', () => { mapView.x = P.pos.x; mapView.z = P.pos.z; renderMap(); });
   addEventListener('resize', () => renderMap());
 })();
+// ---- the game menu (js/gamemenu.js): one board of sections; Bag, Skills, Quests and Map stay on the HUD
+const GMENU = initGameMenu({
+  P: () => P, isTouch, isGM: () => !!account.test, user: () => account.user || '?', trainingDone: () => trainingDone(),
+  portrait: () => portraits[P.hero] || '', heroLine: () => { const h = hero(); return `${h.name}, ${h.title} · level ${P.level} · ${Math.round(P.playTime / 60)} min played`; },
+  netInfo: () => (net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now'),
+  actItems: () => ACT.menuItems(),
+  openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), skipTraining: () => skipTraining(), openControls: () => openControls(),
+  musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
+  fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
+  save: () => { saveGame(); toast('Game saved'); }, quit: () => { saveGame(true); net.stop(); voice.stop(); account.flush().finally(() => location.reload()); },
+  whatsNew: { desc: () => `Version ${VERSION}: what changed in every update`, open: () => openUI('news') },
+  wardrobeDesc: () => { const w = wardrobeAway(); return w ? `Visit your home to change your style (${w.short})` : 'Skin, hair, outfit and eye colours'; },
+  controlsDesc: () => `${ctlName()} · auto-aim ${CTL.aim ? 'on' : 'off'}`,
+  close: () => closeModal(), isOpen: () => modal === 'menu' && $('menu').classList.contains('gm'), sfx: () => sfx.ui(),
+});
+function showGameMenu() {
+  modal = 'menu'; menuBack = false; exitLock(); show('menu'); $('menu').classList.add('gm'); show('gameMenu'); show('menuBack', false); GMENU.open();
+}
 function openPause() {
   if (mode !== 'play' || modal || P.down) return;
-  const h = hero();
-  openMenu('Adventure of Dimensions', [
-    { label: 'Resume', btn: 'Play', fn: closeModal },
-    { label: 'Bag and equipment', desc: 'Weapon, armour, accessory, items and mounts', btn: 'Bag', fn: () => openUI('bag') },
-    { label: 'Wardrobe', desc: (() => { const w = wardrobeAway(); return w ? `Visit your home to change your style (${w.short})` : 'Change your hero\'s skin, hair, outfit and eye colours'; })(), btn: 'Style', fn: () => openUI('style') },
-    { label: 'Skills and elements', desc: P.sp ? `You have ${P.sp} skill points to spend!` : 'Rank up skills and talents with SP', btn: 'Skills', fn: () => openUI('skills') },
-    { label: 'Quests', desc: 'Story, side quests and bounties', btn: 'Quests', fn: () => openUI('quests') },
-    { label: 'Companion', desc: P.pet ? `${P.pet.name}, level ${P.pet.lvl}` : 'Adopt one at the Companion Grove after King Gloop falls', btn: 'Open', fn: () => openUI('pet') },
-    ...ACT.menuItems(),
-    { label: 'Monster Book', desc: 'Every monster you have met: health, attacks and weaknesses', btn: 'Open', fn: () => openUI('book') },
-    { label: 'Guide', desc: 'How to play: controls, levels, elements, gear, travel', btn: 'Guide', fn: () => openUI('guide') },
-    { label: 'What\'s new', desc: `Version ${VERSION}: see what changed in every update`, btn: 'News', fn: () => openUI('news') },
-    { label: 'Save game', desc: 'Your progress also saves automatically every few seconds.', btn: 'Save', fn: () => { saveGame(); toast('Game saved'); closeModal(); } },
-    { label: 'Players and party', desc: net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} heroes online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now', btn: 'Open', fn: () => openUI('social') },
-    ...(account.test ? [{ label: 'Game master tools', desc: 'Approvals, switch hero, levels, skills, gear and shortcuts', btn: 'Open', cls: 'alt', fn: openGM }] : []),
-    ...(account.test && !trainingDone() ? [{ label: 'Skip the beginner training (game master)', btn: 'Skip', cls: 'alt', fn: skipTraining }] : []),
-    { label: 'Account', desc: `Logged in as ${account.user || '?'}. Chat settings, log out, or start over.`, btn: 'Open', fn: () => openUI('account') },
-    { label: 'Controls', desc: `${ctlName()} · auto-aim ${CTL.aim ? 'on' : 'off'}`, btn: 'Change', cls: 'alt', fn: () => openControls() },
-    { label: 'Music', desc: musicOn ? 'On' : 'Off', btn: 'Toggle', cls: 'alt', fn: () => { setMusicOn(!musicOn); openPause(); } },
-    { label: 'Graphics', desc: { auto: 'Auto — adjusts to your device', 2: 'High — sharp sunlight shadows', 1: 'Medium — soft shadows, faster', 0: 'Low — fastest, for older phones' }[G.quality()], btn: 'Change', cls: 'alt', fn: () => { const o = ['auto', 2, 1, 0], q = o[(o.indexOf(G.quality()) + 1) % 4]; G.setQuality(q); openPause(); } },
-    { label: 'Full screen', btn: 'Toggle', cls: 'alt', fn: () => { goFullscreen(true); closeModal(); } },
-    { label: 'Save and quit to title', btn: 'Quit', cls: 'warn', fn: () => { saveGame(true); net.stop(); voice.stop(); account.flush().finally(() => location.reload()); } },
-  ], `${P.name} — ${h.name}, ${h.title} · level ${P.level} · ${Math.round(P.playTime / 60)} min played`);
+  showGameMenu();
 }
 function setMusicOn(on) { musicOn = on; store.set('aod_music', on ? '1' : '0'); try { Music.setEnabled(on); } catch (e) { /* no music */ } const b = $('bMusic'); if (b) b.textContent = '♪ Music: ' + (on ? 'On' : 'Off'); }
 function goFullscreen(toggle) {
@@ -3381,14 +3387,28 @@ function setHtml(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; const e = 
 function setCls(el, c, on) { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); }
 const BUFF_NAME = { atk: 'ATK', guard: 'GUARD', speed: 'SPEED', regen: 'MEND', xp: 'XP', cdr: 'FOCUS', crit: 'CRIT', lifesteal: 'LIFE', elem: 'RUNE', coin: 'LUCK' };
 const skEls = [0, 1, 2, 3].map((i) => { const el = $('sk' + i); return el ? { el, nm: el.querySelector('.nm'), cd: el.querySelector('.cd'), key: el.querySelector('.key') } : null; });
+// HP bar: the red fill drops at once and a pale "lag" bar drains after it; the frame flashes on a hit, glows on a heal
+function hudHp() {
+  const f = clamp(P.hp / P.maxHp, 0, 1), w = (f * 100).toFixed(1), prev = hudCache.hpW; if (prev === w) return; hudCache.hpW = w;
+  const bar = $('hpBar'), fr = $('heroFrame'), drop = prev !== undefined && +w < +prev, big = prev !== undefined && +prev - +w >= 2;
+  setCls(bar, 'heal', !drop); $('hpFill').style.width = w + '%'; $('hpLag').style.width = w + '%';
+  setCls($('stats'), 'low', f > 0 && f < 0.3);
+  if (big && fr) { fr.classList.remove('hit'); void fr.offsetWidth; fr.classList.add('hit'); }
+}
 function updateHud() {
   show('bSkipTut', !!account.test && !trainingDone());
-  $('hpFill').style.width = (P.hp / P.maxHp * 100) + '%'; setText('hpText', `${Math.ceil(P.hp)} / ${P.maxHp}`);
-  $('xpFill').style.width = (P.xp / xpNeed(P.level) * 100) + '%';
-  setText('pName', `${P.name} — ${hero().title}`); setText('lvl', 'Lv ' + P.level);
-  { const hr = (sunAngle(dayPhase()) / (Math.PI * 2) * 24 + 6) % 24; setText('clock', (nightF > 0.6 ? '☾ ' : '☀ ') + String(hr | 0).padStart(2, '0') + ':' + String((hr % 1) * 60 | 0).padStart(2, '0')); }
-  setText('coins', '● ' + P.coins); const pc = R.potionCount(P); setText('pots', '✚ ' + pc);
-  setText('spText', 'SP ' + P.sp); { const e = $('spText'); if (e) setCls(e, 'has', P.sp > 0); }
+  hudHp(); setText('hpText', `${Math.ceil(P.hp)} / ${P.maxHp}`);
+  { const w = clamp(P.xp / xpNeed(P.level) * 100, 0, 100).toFixed(1) + '%'; if (hudCache.xpW !== w) { hudCache.xpW = w; $('xpFill').style.width = w; $('xpBar').title = `XP ${P.xp | 0} / ${xpNeed(P.level)}`; } }
+  setText('pName', P.name); setText('pTitle', hero().title); setText('lvl', String(P.level));
+  if (hudCache.por !== P.hero) { hudCache.por = P.hero; const im = $('portraitImg'); if (im) im.src = portraits[P.hero] || ''; $('portrait').title = `${hero().name}, ${hero().title}`; }
+  if (hudCache.pel !== P.elem) { hudCache.pel = P.elem; $('portrait').dataset.elem = P.elem || 'none'; }
+  { // sun and moon dial: the sun climbs from the left horizon to the right by day, the moon by night
+    const a = sunAngle(dayPhase()), hr = (a / (Math.PI * 2) * 24 + 6) % 24, night = a > Math.PI, deg = Math.round((night ? a - Math.PI : a) * 180 / Math.PI - 90);
+    const t = String(hr | 0).padStart(2, '0') + ':' + String((hr % 1) * 60 | 0).padStart(2, '0'); setText('clockT', t);
+    const k = deg + (night ? 'n' : 'd'); if (hudCache.dial !== k) { hudCache.dial = k; const c = $('clock'); c.style.setProperty('--a', deg + 'deg'); setCls(c, 'night', night); c.title = (night ? 'Night' : 'Day') + ' · ' + t; }
+  }
+  setText('coins', String(P.coins)); const pc = R.potionCount(P); setText('pots', String(pc));
+  setText('spText', String(P.sp)); { const e = $('spText'); if (e) setCls(e, 'has', P.sp > 0); }
   { const b = P.deb, l = []; if (b.slow > 0) l.push(['slow', 'SLOWED', b.slow]); if (b.root > 0) l.push(['root', 'ROOTED', b.root]); if (b.burn > 0) l.push(['burn', 'BURN', b.burn]); if (b.poison > 0) l.push(['poison', 'POISON', b.poison]);
     setHtml('debuffs', l.map(([k, n, t]) => `<i class="buff d-${k}">${n} ${Math.ceil(t)}s</i>`).join('')); }
   setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
