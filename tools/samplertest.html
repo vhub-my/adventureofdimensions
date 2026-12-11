@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Music sampler test</title>
+<!-- Test bench for the recorded-instrument layer of js/music.js (driven by tools/samplecheck.mjs, or by hand from the console):
+     load the banks, calibrate each voice against its synth, render tracks offline with and without samples. -->
+<body style="font: 14px sans-serif">
+<p>Sampler test bench. Console: <code>await SAMP.load()</code>, <code>await SAMP.calib()</code>, <code>await SAMP.track('town', 10, true)</code>,
+  <button id="play">play town live</button> <button id="stop">stop</button></p>
+<pre id="log"></pre>
+<script type="module">
+import { Music } from '../js/music.js';
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; };
+const SR = 44100;
+
+// K-weighting (BS.1770 pre-filter, close enough): what the ear hears as loudness, not just RMS
+function kw(c, inp) { const hs = c.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 1681; hs.gain.value = 4; const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38; hp.Q.value = 0.5; inp.connect(hs); hs.connect(hp); return hp; }
+function stats(buf) {
+  let e = 0, pk = 0, nan = 0, n = 0;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) { const x = buf.getChannelData(ch); for (let i = 0; i < x.length; i++) { const v = x[i]; if (v !== v) { nan++; continue; } e += v * v; const a = Math.abs(v); if (a > pk) pk = a; n++; } }
+  const rms = Math.sqrt(e / Math.max(1, n));
+  return { rms, db: 20 * Math.log10(rms + 1e-12), peak: pk, peakDb: 20 * Math.log10(pk + 1e-12), nan };
+}
+function wav(buf) {
+  const ch = buf.numberOfChannels, len = buf.length, out = new DataView(new ArrayBuffer(44 + len * ch * 2));
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); out.setUint32(4, 36 + len * ch * 2, true); w(8, 'WAVEfmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
+  out.setUint32(24, buf.sampleRate, true); out.setUint32(28, buf.sampleRate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, len * ch * 2, true);
+  const d = []; for (let c = 0; c < ch; c++) d.push(buf.getChannelData(c));
+  let o = 44; for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, d[c][i] || 0)); out.setInt16(o, v < 0 ? v * 32768 : v * 32767, true); o += 2; }
+  const u8 = new Uint8Array(out.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fresh(c) { try { Music.stop(0.02); } catch (e) { /* */ } Music._manual = true; Music.init(c); }
+
+const SAMP = window.SAMP = {
+  Music,
+  async load(base) {
+    const t0 = performance.now(), steps = [];
+    const r = await Music.loadSamples(base || '../assets/music/', (s) => steps.push([Math.round(performance.now() - t0), s.loaded, s.failed, s.bytes]));
+    return { ms: Math.round(performance.now() - t0), samples: JSON.parse(JSON.stringify(r)), steps };
+  },
+  // per voice: K-weighted energy of the same notes played by the synth and by the sampler -> suggested level factor
+  async voice(i, notes, dur, sampled) {
+    const gap = 3, c = new OfflineAudioContext(1, Math.ceil(SR * (notes.length * gap + 1)), SR); fresh(c); Music.setSampled(sampled);
+    const g = c.createGain(); kw(c, g).connect(c.destination);
+    notes.forEach((n, k) => Music._data.note(i, 0.05 + k * gap, n, dur, 1, g));
+    const b = await c.startRendering(); Music.setSampled(true); return stats(b);
+  },
+  async drum(sampled) {
+    const c = new OfflineAudioContext(1, SR * 13, SR); fresh(c); Music.setSampled(sampled);
+    const g = c.createGain(); kw(c, g).connect(c.destination);
+    [41, 44, 47, 50].forEach((n, k) => Music._data.DR.ti(0.05 + k * 3, 1, g, 440 * Math.pow(2, (n - 69) / 12)));
+    const b = await c.startRendering(); Music.setSampled(true); return stats(b);
+  },
+  async chord(kind, root, dur, sampled) {
+    const c = new OfflineAudioContext(1, Math.ceil(SR * (dur + 2)), SR); fresh(c); Music.setSampled(sampled);
+    const g = c.createGain(); kw(c, g).connect(c.destination);
+    Music._data.pad(kind, 0.05, [root, root + 4, root + 7].map((n) => 440 * Math.pow(2, (n - 69) / 12)), dur, 1, g);
+    const b = await c.startRendering(); Music.setSampled(true); return stats(b);
+  },
+  // render `secs` of a track through the whole chain (buses, reverb, night, compressor, clipper, volume 0.5 default)
+  async track(id, secs, sampled, opts) {
+    opts = opts || {};
+    const c = new OfflineAudioContext(2, Math.ceil(SR * secs), SR); fresh(c); Music.setSampled(sampled); Music.setNight(!!opts.night);
+    let maxLive = 0, errs = 0;
+    for (let t = 0.1; t < secs - 0.05; t += 0.1) c.suspend(+t.toFixed(3)).then(() => { try { Music._tick(); const s = Music._stats(); if (s.live > maxLive) maxLive = s.live; } catch (e) { errs++; } c.resume(); });
+    Music.play(id, { fade: 0.02, restart: true, intensity: opts.intensity });
+    const b = await c.startRendering(); const st = stats(b); Music.stop(0.02); Music.setSampled(true); Music.setNight(false);
+    Object.assign(st, { maxLive, errs, made: Music._stats().made });
+    if (opts.wav) st.wav = wav(b);
+    return st;
+  },
+};
+let live = null;
+document.getElementById('play').onclick = async () => { if (!live) { live = new AudioContext(); Music._manual = false; Music.init(live); } await live.resume(); log(JSON.stringify((await SAMP.load()).samples)); Music.play('town'); };
+document.getElementById('stop').onclick = () => Music.stop(1);
+window.SAMP_READY = true;
+</script>
+</body>
