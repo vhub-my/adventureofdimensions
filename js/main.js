@@ -2432,5 +2432,5 @@ function frame(now) {
 setInterval(() => { if (mode === 'play') net.tick(1, netState, onNetEvents); }, 200);
 buildNpcs();
 requestAnimationFrame(frame);
-window.AOD = { setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
+window.AOD = { setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, get mode() { return mode; }, get modal() { return modal; } };
