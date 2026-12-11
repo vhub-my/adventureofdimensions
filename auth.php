@@ -154,6 +154,21 @@ try {
             $q->execute([strtolower($u)]);
             aod_out(['ok' => 1, 'n' => $q->rowCount()]);
         }
+        case 'purge': { // TEMPORARY: one-off wipe of every account but the game master's, and all saves
+            $s = aod_session($in['token'] ?? null);
+            if (!$s) aod_out(['err' => 'expired']);
+            if (!aod_is_admin($s['lname'])) aod_out(['err' => 'denied']);
+            if (($in['confirm'] ?? '') !== 'WIPE-ALL-2026-12') aod_out(['err' => 'bad']);
+            $keep = array_map('strtolower', AOD_ADMINS);
+            $ph = implode(',', array_fill(0, count($keep), '?'));
+            $db->beginTransaction();
+            $q = $db->prepare("DELETE FROM sessions WHERE uid IN (SELECT id FROM users WHERE lname NOT IN ($ph))"); $q->execute($keep);
+            $q = $db->prepare("DELETE FROM users WHERE lname NOT IN ($ph)"); $q->execute($keep); $n = $q->rowCount();
+            $q = $db->prepare("UPDATE users SET save = NULL, save_t = NULL, save_prev = NULL, save_prev_t = NULL, conn = NULL, realm = NULL, realm_t = NULL WHERE lname IN ($ph)"); $q->execute($keep);
+            $db->exec('DELETE FROM hits');
+            $db->commit();
+            aod_out(['ok' => 1, 'removed' => $n]);
+        }
         default:
             aod_out(['err' => 'bad']);
     }

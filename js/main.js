@@ -40,6 +40,12 @@ const store = {
   del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
 };
 const SAVE_KEY = 'aod_save_v2';
+// a fresh start for everyone (the game master wiped all accounts and saves): adventures cached on this device go too
+const SAVE_EPOCH = '2026-12-reset';
+if (store.get('aod_epoch') !== SAVE_EPOCH) {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('aod_save')) localStorage.removeItem(k); } catch (e) { /* storage unavailable */ }
+  store.set('aod_epoch', SAVE_EPOCH);
+}
 let skyFx = null; // sunlight, shadows and sky (js/sky.js)
 
 // ------------------------------------------------------------ renderer
@@ -54,6 +60,13 @@ const portraits = makePortraits(renderer, HERO_ORDER);
 const world = new World(scene);
 // Christmas: the city is decorated through December (and carols play there), ?xmas=1 previews it
 const XMAS = isHolidaySeason();
+const titleTune = () => (XMAS && Music.has && Music.has('xmas') ? 'xmas' : 'title');
+if (XMAS) {
+  document.body.classList.add('xmas');
+  const t = document.getElementById('title'), sn = t && t.querySelector('.xsnow'), li = t && t.querySelector('.xlights');
+  if (sn) for (let i = 0; i < 46; i++) { const f = document.createElement('i'); f.style.cssText = `left:${(Math.random() * 100).toFixed(1)}%;--d:${(6 + Math.random() * 8).toFixed(1)}s;--w:${(-Math.random() * 14).toFixed(1)}s;--s:${(3 + Math.random() * 6).toFixed(0)}px;--x:${(Math.random() * 60 - 30).toFixed(0)}px`; sn.append(f); }
+  if (li) for (let i = 0; i < 22; i++) { const b = document.createElement('i'); b.style.cssText = `--c:${['#ff4b4b', '#ffd75e', '#4cff7a', '#4cc0ff', '#ff7ae0'][i % 5]};--w:${(i % 3) * 0.5}s`; li.append(b); }
+}
 let holiday = null; try { if (XMAS) { holiday = new Holiday(scene, world); holiday.build(); } } catch (e) { console.warn('holiday decor', e); holiday = null; }
 world.viewDist = isTouch ? 4 : 6;
 scene.fog.far = world.viewDist * 16 - 6; scene.fog.near = scene.fog.far * 0.55;
@@ -287,6 +300,17 @@ window.addEventListener('mousemove', (e) => {
   if (locked || mouseDown) { P.yaw -= e.movementX * 0.0026; P.pitch = clamp(P.pitch - e.movementY * 0.0026, -1.45, 1.45); }
 });
 window.addEventListener('wheel', (e) => { if (mode !== 'play' || modal) return; cycleSlot(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+// no page zoom during play: block pinch (iOS ignores user-scalable=no), double-tap and ctrl+wheel zoom.
+// The world map keeps its own pinch zoom: it zooms its canvas, never the page.
+{
+  const onMap = (t) => !!(t && t.closest && t.closest('#bigmap'));
+  const stop = (e) => { if (!onMap(e.target)) e.preventDefault(); };
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale !== undefined && e.scale !== 1)) stop(e); }, { passive: false });
+  document.addEventListener('dblclick', (e) => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }, { passive: false });
+  window.addEventListener('wheel', (e) => { if (e.ctrlKey && !onMap(e.target)) e.preventDefault(); }, { passive: false });
+  window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && /^(Equal|Minus|NumpadAdd|NumpadSubtract|Digit0)$/.test(e.code)) e.preventDefault(); });
+}
 function cycleSlot(d) { const n = slots().length; P.slot = (P.slot + d + n) % n; drawHotbar(); }
 
 // touch: joystick, look-drag, buttons
@@ -2702,18 +2726,18 @@ function updateMusic(dt) {
 // The title screen holds the login card (ui.js draws it and calls G.auth). Everyone plays in a shared realm.
 function showTitle() {
   mode = 'title'; show('title'); show('loading', false);
-  setMusicOn(musicOn); if (AC) setMusic('title');
+  setMusicOn(musicOn); if (AC) setMusic(titleTune());
   // browsers only allow sound after a touch or click: until then a "Tap to begin" button stands in for the menu
   $('title').classList.toggle('locked', !AC || AC.state !== 'running');
 }
 function titleSound() {
   audioInit(); setTimeout(() => $('title').classList.remove('locked'), 220); // after the tap ends, so it can't press a menu button
-  if (mode === 'title') setMusic('title');
+  if (mode === 'title') setMusic(titleTune());
 }
 $('title').addEventListener('pointerdown', titleSound);
 onTap('tapStart', titleSound);
 addEventListener('keydown', () => { if (mode === 'title' && $('title').classList.contains('locked')) titleSound(); });
-onTap('bMusic', () => { setMusicOn(!musicOn); if (musicOn && mode === 'title') { musicWant = ''; setMusic('title'); } });
+onTap('bMusic', () => { setMusicOn(!musicOn); if (musicOn && mode === 'title') { musicWant = ''; setMusic(titleTune()); } });
 // after logging in: join a realm, then load the hero or begin the story
 let entering = false;
 async function enterWorld() {
@@ -2750,7 +2774,7 @@ const AUTH = {
 };
 
 function showSelect() {
-  mode = 'select'; show('select'); musicWant = ''; setMusic('title');
+  mode = 'select'; show('select'); musicWant = ''; setMusic(titleTune());
   UI.showSelect((k) => { show('select', false); newGame(k); });
 }
 function newGame(k) {
