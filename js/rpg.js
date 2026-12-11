@@ -558,13 +558,16 @@ export const activeSides = (P) => SIDE.filter((q) => { const s = sideState(P, q)
 
 // ------------------------------------------------------------------ bounties (repeatable hunts from the boards)
 const seeded = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-// three offers per zone, new ones every real day (dayKey = calendar day number)
-export function bounties(zone, dayKey) {
+// three offers per zone, new ones every real day (dayKey = calendar day number). heroLevel (optional): a hero more than
+// BOUNTY_SP_GAP levels above the dimension still gets the coins and XP but no SP, so the easy Valley hunts are not a
+// daily skill-point farm for a strong hero.
+export const BOUNTY_SP_GAP = 15;
+export function bounties(zone, dayKey, heroLevel = 0) {
   const r = seeded(zone * 7919 + dayKey * 104729 + 17), zi = ZONE_INFO[zone], L = zoneLevel(zone), out = [];
   for (let i = 0; i < 3; i++) {
     const mob = Math.floor(r() * zi.mobs.length), need = [6, 8, 10][i] + Math.floor(r() * 3), m = zi.mobs[mob];
     out.push({ id: `b${zone}_${dayKey}_${i}`, zone, mob, need, name: `Hunt ${need} ${m.name}${m.name.endsWith('s') ? '' : 's'}${m.night ? ' (they come out at night)' : ''}`,
-      coins: Math.round((18 + 9 * L) * need / 6), xp: Math.round(xpNeed(L) * 0.35 * need / 8), sp: i === 2 ? 2 : 1 });
+      coins: Math.round((18 + 9 * L) * need / 6), xp: Math.round(xpNeed(L) * 0.35 * need / 8), sp: heroLevel > L + BOUNTY_SP_GAP ? 0 : i === 2 ? 2 : 1 });
   }
   return out;
 }

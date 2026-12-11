@@ -817,7 +817,7 @@ export function initUI(G) {
     if (st.claim) { const card = el('div', 'card gold'); add(card, el('div', 'nm', 'Bounty complete!'), ...st.claim.map((t) => el('div', 'stl up', t))); sc1.append(card); }
     add(c1, el('div', 'col-h', 'Your bounty'), sc1);
     const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'offers';
-    for (const b of rpg.bounties(zone, day)) {
+    for (const b of rpg.bounties(zone, day, P.level)) {
       const card = el('div', 'card'), mine = P.bounty && P.bounty.id === b.id, doneToday = !!P.bountyDone[b.id];
       add(card, el('div', 'nm', b.name), rewardChips(b));
       if (doneToday) card.append(el('div', 'note good', '✓ Done today. New hunts are posted every morning.'));
