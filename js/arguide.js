@@ -30,7 +30,8 @@ export class ArGuide {
     this.arrow = new THREE.Group();
     const core = new THREE.Mesh(ag, topMat(GOLD, 0.97)); core.renderOrder = 7;
     const edge = new THREE.Mesh(ag, topMat(0x7a4a00, 0.85)); edge.scale.set(1.18, 0.6, 1.18); edge.position.y = -0.03; edge.renderOrder = 6;
-    const glow = new THREE.Mesh(ag, addMat(0xffb43a, 0.4)); glow.scale.setScalar(1.5);
+    const glow = new THREE.Mesh(ag, addMat(0xffb43a, 0.3)); glow.scale.setScalar(1.3);
+    this.arrowParts = [[core, 0.97], [edge, 0.85], [glow, 0.3]]; this.arrowA = 1;
     this.arrow.add(glow, edge, core); this.root.add(this.arrow);
     // ground trail: chevrons
     const cg = new THREE.ShapeGeometry(chevronShape(1.1, 0.85, 0.32)); cg.rotateX(-Math.PI / 2); cg.rotateY(Math.PI);
@@ -63,7 +64,7 @@ export class ArGuide {
     if (this.style === 'off') this.beacon.visible = false;
   }
   // hero: {x,y,z}; goal: {x,y,z,label} or null; ground(x,y,z) -> floor height
-  update(dt, hero, goal, ground) {
+  update(dt, hero, goal, ground, vel) {
     this.t += dt;
     const on = this.style !== 'off' && goal;
     const dx = on ? goal.x - hero.x : 0, dz = on ? goal.z - hero.z : 0, d = Math.hypot(dx, dz) || 1, yaw = Math.atan2(dx, dz);
@@ -77,10 +78,14 @@ export class ArGuide {
     if (this.style === 'arrow') {
       this.arrow.visible = !!show;
       if (show) { // 2.2 m ahead of the hero towards the goal, at chest height, bobbing, tilted a little up so it reads from behind
-        // floats over the hero's head, a little ahead, tipped up toward the camera so its face (not its edge) shows
-        const a = this.arrow; a.position.set(hero.x + dx / d * 1.4, hero.y + 3.0 + Math.sin(this.t * 3) * 0.1, hero.z + dz / d * 1.4);
+        // a small arrow just over the hero's head, tipped up toward the camera so its face (not its edge) shows.
+        // While you already head the right way it fades to a faint hint; it comes back when you stop or turn away.
+        const a = this.arrow; a.position.set(hero.x + dx / d * 0.5, hero.y + 2.75 + Math.sin(this.t * 3) * 0.06, hero.z + dz / d * 0.5);
         a.rotation.set(0, yaw + Math.PI, 0); a.rotateX(0.85);
-        const s = 1.15 + Math.sin(this.t * 3) * 0.05; a.scale.setScalar(s);
+        const s = 0.62 + Math.sin(this.t * 3) * 0.03; a.scale.setScalar(s);
+        const sp = vel ? Math.hypot(vel.x, vel.z) : 0, onWay = sp > 1.5 && (vel.x * dx + vel.z * dz) / (sp * d) > 0.8;
+        const want = onWay ? 0.25 : 0.9; this.arrowA += (want - this.arrowA) * Math.min(1, dt * (onWay ? 1.5 : 5));
+        for (const [m, o] of this.arrowParts) m.material.opacity = o * this.arrowA;
       }
     } else if (this.style === 'trail') {
       this.chev.forEach((c, i) => {

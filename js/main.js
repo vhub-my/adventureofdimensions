@@ -239,7 +239,7 @@ function updateArGuide(dt) {
   if (mobs.some((m) => !m.dead && m.hp > 0 && ((m.aggro && m.pos.distanceTo(P.pos) < 16) || (time - (m.hitT || -99) < 4 && m.pos.distanceTo(P.pos) < 22))) || document.body.classList.contains('boss-on')) arFightT = time;
   const fighting = time - arFightT < 2.5;
   const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down ? questWay(h ? h.q : P.step) : null;
-  arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z));
+  arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z), P.vel);
   const list = [];
   if (store.get('aod_armates') !== '0') for (const o of others.values()) if (isMate(o) && o.pos) list.push({ id: o.pid, name: o.name, pos: o.pos, img: portraits[o.hero] || '', down: o.down });
   arGuide.updateMates(list, P.pos, innerWidth, innerHeight);
