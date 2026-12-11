@@ -10,6 +10,8 @@ export const CHANGELOG = [
       'Boss fights: the boss bar now says which element works best, and your element button flashes "Use …!" until you switch.',
       'Inside the castle, a "Leave castle" button takes you straight out of the great door.',
       'Beat a dimension\'s guardian and the next dimension\'s waystone wakes at once: travel straight there from any waystone.',
+      'Fall in battle out in a dimension and you now wake at that dimension\'s camp inn, not all the way back in Valley City. Every dimension has a camp with an inn, a merchant and a waystone.',
+      'A coach card under your quest shows you, once each, every way to grow stronger: new gear, skills and talents, charms, the smith, your Companion, switching element, riding, your wings (double jump, glide, fly) and waystone travel. Tap "Show me" and it opens the page or points the arrow to the right place.',
     ],
   },
   {

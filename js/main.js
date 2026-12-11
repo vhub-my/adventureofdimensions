@@ -24,6 +24,7 @@ import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } fr
 import { initGameMenu } from './gamemenu.js';
 import { LevelAura } from './levelaura.js';
 import { ArGuide } from './arguide.js';
+import { Coach } from './coach.js';
 import { createCityMap } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 
@@ -239,7 +240,7 @@ function updateArGuide(dt) {
   // the guide steps aside while you fight (a monster hunting you or one you hit lately) and comes back 2.5 s after
   if (mobs.some((m) => !m.dead && m.hp > 0 && ((m.aggro && m.pos.distanceTo(P.pos) < 16) || (time - (m.hitT || -99) < 4 && m.pos.distanceTo(P.pos) < 22))) || document.body.classList.contains('boss-on')) arFightT = time;
   const fighting = time - arFightT < 2.5;
-  const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down ? questWay(h ? h.q : P.step) : null;
+  const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down ? (coachGoal() || questWay(h ? h.q : P.step)) : null;
   arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z), P.vel);
   const list = [];
   if (store.get('aod_armates') !== '0') for (const o of others.values()) if (isMate(o) && o.pos) list.push({ id: o.pid, name: o.name, pos: o.pos, img: portraits[o.hero] || '', down: o.down });
@@ -893,7 +894,7 @@ function wingTakeOff() {
   if (WING.fly || wingMax() < 0 || P.riding || P.inFluid || P.down) return false;
   if (arenaFight()) { sayOnce('arenafly', 'No flying in an arena fight!', '#ffd75e', 6); return false; }
   if (wingMax() > 0 && WING.left < 1) { sayOnce('wingtired', 'Your wings are tired: land to let them rest.', '#cfe8ff', 4); return false; }
-  WING.fly = true; WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.flap(); sfx.djump();
+  WING.fly = true; did('fly'); WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.flap(); sfx.djump();
   fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xe8f6ff, 12, 3); UI.tip('wingfly');
   return true;
 }
@@ -1045,13 +1046,22 @@ function downPlayer() {
   P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
   const friends = [...others.values()].some((o) => !o.down && isMate(o));
   P.downT = friends ? 30 : 0;
-  $('downText').textContent = friends ? 'You are down! A teammate can revive you by standing next to you.' : `You were defeated! You will wake at ${homeSpot().name}${R.deathCost(P) ? ` and lose ${R.deathCost(P)} coins` : ''}.`;
+  $('downText').textContent = friends ? 'You are down! A teammate can revive you by standing next to you.' : `You were defeated! You will wake at ${respawnSpot().name}${R.deathCost(P) ? ` and lose ${R.deathCost(P)} coins` : ''}.`;
   show('downed');
+}
+// where a fallen hero wakes: out in a dimension, at that dimension's camp inn (no long walk back from the city);
+// in the Valley, at home or the inn you last paid for
+function respawnSpot() {
+  const z = curZone, t = z > 0 && world.towns && world.towns[z];
+  if (t && t.bed) return { x: t.bed[0], y: t.bed[1], z: t.bed[2], name: `${t.innName || 'the inn'} at ${t.name}` };
+  const w = z > 0 && world.waystones.find((q) => q.id === 'camp' + z);
+  if (w) return { x: w.x + 1.5, y: w.y, z: w.z + 0.5, name: ZONE_INFO[z].name };
+  return homeSpot();
 }
 function respawn() {
   P.down = false; show('downed', false);
   P.coins -= R.deathCost(P); recalc(); P.hp = P.maxHp; resetSurvival();
-  const w = homeSpot();
+  const w = respawnSpot();
   teleport(w.x, w.y, w.z);
   P.safeT = 3; toast(`You wake up in ${w.name}`);
 }
@@ -1123,7 +1133,7 @@ onTap('bUnstuck', goHomeUnstuck);
 function switchElem() {
   if (mode !== 'play' || modal || P.down) return;
   if (P.elems.length < 2) { toast('You know only one element. Pass a temple trial to learn another.'); return; }
-  const e = R.nextElem(P); recalc(); sfx.elem(e);
+  const e = R.nextElem(P); recalc(); sfx.elem(e); did('elem');
   floatText(_a.set(P.pos.x, P.pos.y + 2.3, P.pos.z), ELEMENTS[e].icon + ' ' + ELEMENTS[e].name, elemCss(e), true);
   fx.ring(P.pos.x, P.pos.y, P.pos.z, 2.2, elemColor(e));
 }
@@ -1146,7 +1156,7 @@ function toggleMount() {
   if (P.riding) { dismount(); return; }
   if (!P.mount) { toast('You have no mount yet. Earn one in the Dimension of Sand, or ask Stablemaster Jory.'); return; }
   if (P.inFluid) { toast('You cannot ride here.'); return; }
-  P.riding = true; buildMount(); sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 0.5, P.pos.z), 0xffffff, 10, 3); UI.tip('mount');
+  P.riding = true; did('ride'); buildMount(); sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 0.5, P.pos.z), 0xffffff, 10, 3); UI.tip('mount');
 }
 const mountSpeed = () => { const it = ITEMS['mount_' + P.mount]; return it ? it.mspeed : 1.6; };
 
@@ -1218,10 +1228,10 @@ function updatePlayer(dt) {
     P.vel.y = Math.max(-30, P.vel.y - gravity() * dt);
     const jv = (curZone === 8 ? 10.6 : 8.8) * T.jump * (gear('jump') ? 1.18 : 1);
     if (jumpEdge && P.onGround && !rooted) { P.vel.y = jv; sfx.jump(); }
-    else if (jumpEdge && gear('djump') && P.jumps < 1 && !P.riding && !rooted) { P.vel.y = 8.6; P.jumps++; WING.beat = 1; if (ST.wing && ST.wing.t > 0) sfx.flap(); sfx.djump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xe8f6ff, 6, 2); }
+    else if (jumpEdge && gear('djump') && P.jumps < 1 && !P.riding && !rooted) { P.vel.y = 8.6; P.jumps++; did('djump'); WING.beat = 1; if (ST.wing && ST.wing.t > 0) sfx.flap(); sfx.djump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xe8f6ff, 6, 2); }
     else if (jumpEdge && P.jumps >= 1 && wingMax() >= 0 && !P.riding && !rooted) wingTakeOff();
     WING.glide = false;
-    if (gear('glide') && jumpHeld && P.vel.y < -1.3 && !P.riding) { P.vel.y = -1.3; WING.glide = true; } // spread wings: a long, fast glide
+    if (gear('glide') && jumpHeld && P.vel.y < -1.3 && !P.riding) { P.vel.y = -1.3; WING.glide = true; did('glide'); } // spread wings: a long, fast glide
     else if (gear('slowfall') && jumpHeld && P.vel.y < -2.4 && !P.riding) P.vel.y = -2.4;
     if (SURV.feather > 0 && P.vel.y < -2.6) P.vel.y = -2.6; // the draught wears off gently
   }
@@ -3802,7 +3812,7 @@ function useWaystone(w) {
   const known = world.waystones.filter((x) => P.ways.includes(x.id) && wayOpen(x)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
   openMenu('Waystone — ' + w.name, known.map((t) => ({
     label: t.name, desc: ZONE_INFO[t.zone].name, btn: t.id === w.id ? 'Here' : 'Travel', enabled: t.id !== w.id,
-    fn: () => { closeModal(); flash(); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
+    fn: () => { closeModal(); flash(); did('travel'); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
   })), 'Waystones wake when a dimension\'s guardian falls, and the next dimension\'s waystone wakes with it. Awake waystones you have touched are linked.');
 }
 function openChest(c) {
@@ -4239,7 +4249,7 @@ function updateHud() {
   let boss = null, bd = 60; for (const m of mobs) if (m.big) { const d = m.pos.distanceTo(P.pos); if (d < bd) { bd = d; boss = m; } }
   show('bossbar', !!boss); if (hudCache.bossOn !== !!boss) { hudCache.bossOn = !!boss; document.body.classList.toggle('boss-on', !!boss); }
   if (boss) { setText('bossName', `${boss.name} · Lv ${boss.lvl}`); $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; const be = $('bossElem'); if (be && hudCache.be !== boss.elem) { hudCache.be = boss.elem; be.dataset.elem = boss.elem; be.textContent = D.elemInfo(boss.elem).icon + ' ' + D.elemInfo(boss.elem).name; } }
-  elemHint(boss); { const nw = performance.now(); if (nw - hudSlowT >= 1000) { hudSlowT = nw; gearHint(); castleExitCheck(); } }
+  elemHint(boss); { const nw = performance.now(); if (nw - hudSlowT >= 1000) { hudSlowT = nw; gearHint(); castleExitCheck(); coachTick(); } }
   let ph = '';
   for (const o of others.values()) if (isMate(o)) ph += `<div class="pm${o.down ? ' down' : ''}">${o.down ? '✖ ' : ''}${escapeHtml(o.name || '')} · Lv ${o.lv || 1}${o.el ? ` <b style="color:${elemCss(o.el)}">${ELEMENTS[o.el].icon}</b>` : ''}<div class="bar"><i style="width:${clamp((o.hp || 0) / (o.mh || 1) * 100, 0, 100)}%"></i></div></div>`;
   setHtml('party', ph);
@@ -4288,6 +4298,65 @@ function leaveCastle() {
   flash(); teleport(c.x, c.y + 1, c.z + 21); P.yaw = Math.PI; inCastle = false; show('bLeaveCastle', false); sfx.ui && sfx.ui();
 }
 onTap('bLeaveCastle', leaveCastle);
+// ---- the coach (js/coach.js): one lesson at a time under the quest box, the first time each way of growing
+// stronger becomes possible; "Show me" opens the page or points the quest arrow at the place to go
+const coach = new Coach();
+const did = (k) => { const t = P.tips || (P.tips = {}); if (!t['d_' + k]) t['d_' + k] = 1; };
+function coachCtx() {
+  const canEnh = ['weapon', 'armor'].some((sl) => { const e = P.equip[sl], c = e && R.enhCost(e); return !!c && P.coins >= c.coins && R.countItem(P, c.ore) >= c.n; });
+  return {
+    P, ST, better: R.betterGear(P), did: (k) => !!(P.tips && P.tips['d_' + k]), canEnhance: canEnh,
+    skillUp: P.skills.some((r) => r > 0 && r < D.MAX_RANK && P.level >= D.rankLevel(r) && P.sp >= D.rankCost(r)),
+    petTrainable: !!P.pet && Date.now() >= (P.pet.trainAt || 0) + D.PET_TRAIN_CD * 1000,
+    wingTier: ST.wing ? ST.wing.t || 0 : 0,
+    linkedWays: world.waystones.filter((w) => P.ways.includes(w.id) && wayOpen(w)).length,
+    fighting: time - arFightT < 2.5, training: !trainingDone() || !!training,
+  };
+}
+function coachPlace(k) { // [x, y, z, name] of the place a lesson sends you to
+  const sp = world.npcSpots || {};
+  if (k === 'merchant') { const m = (curZone > 0 && sp['merchant' + curZone]) || sp.merchant0; return m && [...m, 'the merchant']; }
+  if (k === 'petRing') { const r = world.city && world.city.petRing; return r && [r[0], r[1], r[2], 'the training ring']; }
+  if (k === 'waystone') {
+    const w = world.waystones.filter((q) => wayOpen(q) && P.ways.includes(q.id)).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
+    return w && [w.x + 0.5, w.y, w.z + 0.5, w.name + ' waystone'];
+  }
+  const names = { smith: 'Brenna the Smith', petkeeper: 'the Companion Grove', wingwright: 'Aeris the Wingwright' };
+  return sp[k] && names[k] ? [...sp[k], names[k]] : null;
+}
+function coachGoal() {
+  const g = coach.goal; if (!g) return null;
+  if (Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < 5) { coach.goal = null; return null; }
+  return g;
+}
+function coachShow() {
+  const L = coach.cur; if (!L || mode !== 'play') return;
+  sfx.ui();
+  if (L.show === 'bag' || L.show === 'skills') { openUI(L.show); return; }
+  const pulse = { elemBtn: 'elemBtn', tMount: isTouch ? 'tMount' : null, jump: isTouch ? 'tJump' : null }[L.show];
+  if (L.show in { elemBtn: 1, tMount: 1, jump: 1 }) {
+    const el = pulse && $(pulse); if (el) { el.classList.add('coach-pulse'); setTimeout(() => el.classList.remove('coach-pulse'), 8000); }
+    toast(L.text, '#ffd75e'); return;
+  }
+  const p = coachPlace(L.show); if (!p) { toast(L.text, '#ffd75e'); return; }
+  coach.goal = { x: p[0], y: p[1], z: p[2], label: p[3] };
+  if (arGuide.style === 'off') toast(`${p[3]} is ${Math.round(Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z))} m away. Turn on Menu > Settings > Quest guide to see the arrow.`, '#ffd75e');
+  else toast(`Follow the gold arrow to ${p[3]}.`, '#ffd75e');
+}
+function coachTick() {
+  if (mode !== 'play') { show('coach', false); return; }
+  const r = coach.check(coachCtx(), Date.now());
+  for (const L of r.fresh) { toast(`✔ Well done! ${L.title}: learned.`, '#7dff8a'); sfx.coin(); }
+  const L = r.lesson, el = $('coach'); if (!el) return;
+  show('coach', !!L);
+  if (L && el.dataset.id !== L.id) {
+    el.dataset.id = L.id;
+    el.querySelector('.ci').textContent = L.icon; el.querySelector('b').textContent = L.title; el.querySelector('small').textContent = L.text;
+  }
+  if (!L) el.dataset.id = '';
+}
+onTap('coachGo', (e) => { e.stopPropagation(); coachShow(); });
+onTap('coachX', (e) => { e.stopPropagation(); coach.snooze(Date.now()); show('coach', false); $('coach').dataset.id = ''; });
 // ---- quest guide: arrow and distance in the quest box, the step's hint, "stuck?" hints, travel tips
 const travelTips = new TravelTips(world, (m, c) => toast(m, c)), _gv = new V3();
 let guideT = 0, stuckToastT = 0, guideKey = '';
@@ -5494,7 +5563,7 @@ window.AOD = { questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, rende
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { arGuide, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { arGuide, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
