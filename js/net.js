@@ -33,12 +33,17 @@ export class Net {
   get room() { return this.realm ? 'Realm ' + this.realm : ''; }
 
   async call(body, keepalive = false) {
-    const r = await fetch('api.php', {
-      method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', keepalive,
-      body: JSON.stringify({ token: this.token, pid: this.id, c: this.c, realm: this.realm, ...body }),
-    });
-    if (!r.ok) throw new Error('http ' + r.status);
-    return r.json();
+    // a poll that hangs (flaky phone network) would keep `busy` set and stall the realm for minutes: time it out
+    const ctl = !keepalive && typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), 10000) : 0;
+    try {
+      const r = await fetch('api.php', {
+        method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', keepalive, signal: ctl ? ctl.signal : undefined,
+        body: JSON.stringify({ token: this.token, pid: this.id, c: this.c, realm: this.realm, ...body }),
+      });
+      if (!r.ok) throw new Error('http ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(tm); }
   }
 
   // Joins the shared world. Returns null on success or 'offline' | 'auth' | 'full'.
@@ -87,7 +92,8 @@ export class Net {
     if (!this.on || this.err) return;
     this.timer -= dt;
     if (this.timer > 0 || this.busy) return;
-    this.timer = this.interval;
+    // nobody near and no party: poll once a second instead of five times (shared hosting counts every PHP request)
+    this.timer = this.party || this.out.length || this.ops.length || Object.keys(this.peers).length ? this.interval : 1.0;
     this.busy = true;
     const ev = this.out; this.out = [];
     const op = this.ops.shift();

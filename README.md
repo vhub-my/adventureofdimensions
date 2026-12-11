@@ -46,7 +46,10 @@ and take the Jewel of Dimension from Malgrath, the Void King. Heroes grow to lev
     the game saves, the realm re-checks the session, or the player logs in. A session ends after 5
     minutes without activity. `users.summ` keeps a small summary of each save for the list.
   - The database upgrades itself on first use (`PRAGMA user_version` 1 adds `users.seen`,
-    `users.summ`, `activity` and `gm_log`).
+    `users.summ`, `activity` and `gm_log`; 2 adds `users.save_rev` / `users.save_own`, so only the newest game
+    window can write a hero, and `save_bak`, the daily hero backups the game master can restore).
+  - Backups: a copy of every hero per day (14 days), before "Start over" and before a restore; and a daily copy of
+    the whole database in `data/backups/` (7 kept). See `docs/LAUNCH_CHECKLIST.md`.
 - Survival potions open three places you cannot otherwise reach: Bubble Brew (breathe underwater,
   2 minutes) for the Sunken Abyss deep under the Water dimension, Cloudwalk Draught (fly, 1 minute:
   jump to rise, Shift / DOWN to sink, a gentle float down when it ends) for the Sky Isles above

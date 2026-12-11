@@ -24,6 +24,8 @@ const MSG = {
   admin: 'Game master accounts cannot be changed here.',
   confirm: 'Type the account name exactly to confirm.',
   state: 'That account has changed. Refresh the list.',
+  stale: 'Your hero was opened on another device, so this one stopped saving.',
+  nobak: 'That backup is gone. Refresh the player.',
 };
 const msg = (e) => MSG[e] || MSG.server;
 
@@ -42,20 +44,32 @@ export class Account {
     this._timer = 0;
     this._chain = Promise.resolve();
     this._waiters = [];
+    // The server lets only the newest game window write the save (auth.php 'own'). rev counts the server's writes;
+    // main.js keeps it with the local copy so an old copy on this device never beats newer progress from elsewhere.
+    this.own = '';
+    this.rev = null;
+    this.stale = false;         // true once the server said another window owns the save: saving stops
+    this.onStale = null;        // main.js: tell the player and reload
   }
   get signedIn() { return !!this.token; }
 
   async _post(body, keepalive = false) {
+    // a request that hangs on a flaky phone connection would hold up every later save (they go one at a time):
+    // give up after a while and let the retry send it again
+    const ctl = !keepalive && typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), body.a === 'save' ? 45000 : 20000) : 0;
     try {
-      const r = await fetch(this.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', keepalive, body: JSON.stringify(body) });
+      const r = await fetch(this.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', keepalive, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
       if (!r.ok) return { err: 'server' };
       return await r.json();
-    } catch (e) { return { err: 'offline' }; }
+    } catch (e) { return { err: 'offline' }; } finally { clearTimeout(tm); }
   }
   _signedIn(j) {
     this.token = j.token || this.token; this.user = j.user || this.user; this.pid = j.pid || this.pid; this.test = !!j.test;
+    this._owner(j);
     store(KEY, this.token);
   }
+  _owner(j) { this.own = typeof j.own === 'string' ? j.own : ''; this.rev = Number.isFinite(j.rev) ? j.rev : null; this.stale = false; }
   _signedOut() {
     this.token = ''; this.user = ''; this.pid = ''; this._pending = null; this._lastSent = null;
     clearTimeout(this._timer); this._timer = 0;
@@ -111,6 +125,7 @@ export class Account {
       return { ok: false, err: j.err, msg: msg(j.err) };
     }
     this.token = t; this.user = j.user; this.pid = j.pid; this.test = !!j.test;
+    this._owner(j);
     this._lastSent = j.save || null;
     return { ok: true, msg: `Welcome back, ${j.user}!`, user: j.user, token: t, pid: j.pid, save: j.save || null };
   }
@@ -120,6 +135,7 @@ export class Account {
   // opts.now: send immediately (e.g. on quit). opts.unload: page is closing (uses keepalive).
   save(saveString, opts = {}) {
     if (!this.token) return Promise.resolve({ ok: false, err: 'noacct', msg: MSG.noacct });
+    if (this.stale) return Promise.resolve({ ok: false, err: 'stale', msg: MSG.stale });
     if (typeof saveString !== 'string') return Promise.resolve({ ok: false, err: 'badsave', msg: MSG.badsave });
     if (saveString === this._lastSent && this._pending === null) return Promise.resolve({ ok: true, msg: 'Saved' });
     this._pending = saveString;
@@ -137,12 +153,18 @@ export class Account {
       if (this._pending === null) return;
       const s = this._pending, waiters = this._waiters, token = this.token;
       this._pending = null; this._waiters = [];
-      if (!token) { for (const w of waiters) w({ ok: false, err: 'noacct', msg: MSG.noacct }); return; }
+      if (!token || this.stale) { for (const w of waiters) w(this.stale ? { ok: false, err: 'stale', msg: MSG.stale } : { ok: false, err: 'noacct', msg: MSG.noacct }); return; }
       // browsers cap keepalive bodies at 64 KB
-      const j = await this._post({ a: 'save', token, save: s }, unload && s.length < 60000);
+      const body = { a: 'save', token, save: s };
+      if (this.own) body.own = this.own;
+      const j = await this._post(body, unload && s.length < 60000);
       let res;
-      if (j.ok) { this._lastSent = s; res = { ok: true, msg: 'Saved' }; }
-      else {
+      if (j.ok) { this._lastSent = s; if (Number.isFinite(j.rev)) this.rev = j.rev; res = { ok: true, msg: 'Saved' }; }
+      else if (j.err === 'stale') {
+        this.stale = true; this._pending = null; clearTimeout(this._timer); this._timer = 0;
+        res = { ok: false, err: 'stale', msg: MSG.stale };
+        if (this.onStale) { try { this.onStale(); } catch (e) { console.error(e); } }
+      } else {
         if (j.err === 'offline' || j.err === 'server') { if (this._pending === null) { this._pending = s; this._timer = setTimeout(() => this._flush(false), 10000); } }
         res = { ok: false, err: j.err, msg: msg(j.err) };
         if (j.err === 'expired') this._signedOut();
@@ -159,7 +181,7 @@ export class Account {
     await this._chain; // let a save in flight finish first, so it cannot land after the reset
     const j = await this._post({ a: 'reset', token: this.token, pass });
     if (!j.ok) return { ok: false, err: j.err, msg: j.err === 'wrong' ? MSG.wrongpass : msg(j.err) };
-    this._lastSent = null;
+    this._lastSent = null; if (Number.isFinite(j.rev)) this.rev = j.rev;
     return { ok: true, msg: 'Your adventure has been reset. A fresh start!' };
   }
 
