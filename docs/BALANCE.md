@@ -241,8 +241,8 @@ time spread closed a little); everything else stays inside the targets.
   potions on some guardians, even with catch-up XP. Skipping only side quests is fine.
 - Coins are still plentiful later (about 50k left at the end); prices for late shop items could rise if gold
   should matter more. Every crop now sells for a little more than its seed (wheat about 770 coins an hour with all
-  8 plots tended non-stop, the others about 400); see `node tools/balance.mjs exploit`. Harvest XP and the SP every
-  8th harvest are the bigger draw (see docs/LAUNCH_BALANCE.md).
+  8 plots tended non-stop, the others about 400); see `node tools/balance.mjs exploit`. The SP every 8th harvest
+  (24 SP an hour when tended non-stop) is the bigger draw; see docs/LAUNCH_BALANCE.md.
 - Guardians are tuned for solo play; parties rely on the existing HP scaling in `main.js`.
 
 ## Launch review (December 2026)
@@ -256,6 +256,7 @@ still ends with 7 flags (the same ones as before).
 | bounty SP | 1 / 1 / 2 SP for every hunt, any hero level | no SP when the hero is more than 15 levels above the dimension (`rpg.BOUNTY_SP_GAP`); coins and XP unchanged | `rpg.bounties(zone, day, heroLevel)`, bounty board |
 | guardian rematch | could be called again at once | rests 150 s after a defeat (`BOSS_REMATCH_CD`); the first fight is never blocked | `main.js` `ritualBlock`, `creditKill` |
 | titan quest offered at | Abyss 30, Sky Isles 40, Magma Heart 75 (titans 42 / 52 / 92) | 36 / 46 / 84 | `SIDE` `abyss1`, `sky1`, `magma1` |
+| harvest XP | `6 + grow/12 + 2·level` for every crop: wheat tended non-stop gave 7,500 XP/h at level 10, 23,000 at 50 (more than hunting) | `6 + grow/12 + 2·level·min(1, grow/600)`: about 4,000-4,600 XP/h at level 10 and 7,500-8,500 at 50 for every crop; starfruit unchanged | `rpg.harvest` |
 | Old Diggory hunt reward | Miner's Lantern (also Ossie's quest reward) | Vampire Tooth | `MINI_ACC[9]` |
 
 Why the rematch rest: a guardian gives 15 monsters' XP and 35 monsters' coins, plus ore, potions, brews, a 25%
