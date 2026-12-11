@@ -7,6 +7,7 @@
 //   prog    level / gear / coins of a typical player, chapter by chapter
 //   combat  time-to-kill and time-to-die for every hero vs each dimension's monsters, mini bosses, guardian
 //   titans  the potion-area titans (solo with potions, and a party of three)
+//   arena   Battle Arena stages (js/arena.js): boss health, time to beat solo / party of 3 / party of 5, time to fall
 //   economy coin income vs shop prices: potions, brews, armour, accessories, mounts, inns
 //   potions potion potency per grade and level
 //   exploit buy/sell loops, enhancement flips, farming
@@ -17,6 +18,7 @@
 // are the constants below; the game numbers all come from data.js / rpg.js, so rerun after any tuning.
 import * as D from '../js/data.js';
 import * as R from '../js/rpg.js';
+import * as AR from '../js/arena.js';
 
 const { HEROES, HERO_ORDER, ITEMS, ZONE_INFO, STORY, CHAPTER, SPECIAL, AVATARS, zoneLevel, xpNeed } = D;
 
@@ -501,6 +503,33 @@ function secTitans(all) {
   say(table(['titan', 'when', 'hero lvl', 'titan L', 'area mob hits', 'area mob D', 'solo K', 'solo D', 'pots avg', 'pots max', '3p K', '3p pots each'], rows));
 }
 
+// Battle Arena: a hero at the stage's recommended level (the end-of-chapter snapshot closest to it, levelled to it)
+function secArena(all) {
+  H('Battle Arena — boss health and time to beat at the recommended level, with the Fervor a run from the last checkpoint has built (solo, party of 3, party of 5)');
+  const rows = [], snapAt = (hero, lv) => {
+    const L = all[hero]; let r = L[0]; for (const x of L) if (Math.abs(x.lvlOut - lv) <= Math.abs(r.lvlOut - lv)) r = x;
+    const P = JSON.parse(JSON.stringify(r.snapshot)); P.level = Math.max(P.level, lv); return P;
+  };
+  for (const s of [1, 5, 10, 20, 25, 30, 40, 50, 60, 75, 90, 100, 110, 125, 140, 150]) {
+    const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+    const st = AR.stage(s), def = AR.arenaDef(st.code), ks = [], k3 = [], k5 = [], ds = [], hp = [];
+    for (const hero of HERO_ORDER) {
+      const P = snapAt(hero, st.rec), stt = R.calcStats(P), ms = R.mobStats(st.lvl, def, 'boss');
+      const mob = { ...def, elem: def.cycle ? 'none' : def.elem, dmg: Math.min(ms.dmg * st.M, stt.maxHp * AR.HIT_CAP), r: 2.2 };
+      P.elem = HEROES[hero].elem;
+      const fv = 1 + AR.fervor((s - 1) % 10), off = playerOffense(P, stt, mob, true), H1 = ms.hp * st.hpMul; // a run starts at a checkpoint (1, 11, 21 ...), so Fervor has built up by the stage's place after it
+      off.dps *= fv;
+      ks.push(H1 / off.dps); k3.push(H1 * AR.partyHp(3) / (3 * off.dps)); k5.push(H1 * AR.partyHp(5) / (5 * off.dps)); hp.push(H1);
+      const inc = mobOffense(P, stt, mob, 'boss', off.guard) - off.healPs * stt.maxHp; ds.push(inc > 0 ? stt.maxHp / inc : Infinity);
+    }
+    // median across heroes: a hero whose element the boss is immune to swaps weapons rather than fighting on at zero
+    rows.push([s, st.kind, st.name.split(',')[0], AR.powerTxt(s), st.lvl, st.rec, Math.round(hp[0] / 1000) + 'k', r0(med(ks)), r0(med(k3)), r0(med(k5)), rt(med(ds))]);
+    const target = s <= 30 ? 150 : s <= 100 ? 240 : 420;
+    if (med(k3) > target * 1.5) flag('arena', `stage ${s}: a party of 3 needs ${r0(med(k3))} s (target about ${target} s)`);
+  }
+  say(table(['stage', 'kind', 'boss', 'power', 'boss L', 'rec lvl', 'HP solo', 'solo s', '3p s', '5p s', 'solo falls in s'], rows));
+}
+
 function secEconomy(all) {
   H('Economy: income per chapter vs what the right gear and potions cost (hero: leo; coins)');
   const rows = [];
@@ -648,6 +677,7 @@ if (on('combat')) secCombat(all);
 if (on('heroes')) secHeroes(all);
 if (on('perks')) secPerks(all);
 if (on('titans')) secTitans(all);
+if (on('arena')) secArena(all);
 if (on('players')) secSensitivity();
 if (on('economy')) secEconomy(all);
 if (on('potions')) secPotions();
