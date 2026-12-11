@@ -495,6 +495,12 @@ export class Fx {
     for (let i = this._n(12); i-- > 0;) { const p = this._p(x, y + 1, z, rs(3.5), rnd(3, 7), rs(3.5), rnd(0.6, 1), rnd(0.1, 0.18), i & 1 ? 0xffffff : GOLD, GOLD, false); p.g = 11; p.vrot = rs(9); }
     this.flash(GOLD, 0.12, 0.4);
   }
+  safeSpot(x, y, z, r, dur) { // a green pillar of light over a safe circle (the arena's safe-zone attacks), for dur seconds
+    this.pri = true; // part of a danger telegraph: never dropped for budget
+    const c = 0x7dff8a, s = this._sh('cyl', true, c, x, y, z, dur); s.a0 = s.a1 = r * 0.92; s.b0 = s.b1 = 7; s.o = 0.4; s.hold = 0.9; s.pulse = 0.2;
+    const k = this._sh('cyl', true, 0xffffff, x, y, z, dur); k.a0 = k.a1 = 0.5; k.b0 = 3; k.b1 = 10; k.o = 0.9; k.hold = 0.9;
+    this._ring(x, y + 0.2, z, r, c, Math.min(dur, 1.2)); this._glow(x, y + 0.5, z, r * 1.4, c, dur); this.pri = false;
+  }
   loot(pos, rarity = 0) { // rarity 0..4: grey, green, blue, purple, gold beam
     const { x, y, z } = this._v(pos, _a), q = clamp(rarity | 0, 0, 4), c = RARITY[q], hi = tint(c, 0.5), h = 3 + q * 2.2;
     const s = this._sh('cyl', false, c, x, y, z, 1.1 + q * 0.25); s.a0 = 0.16 + q * 0.04; s.a1 = s.a0 * 0.4; s.b0 = h * 0.3; s.b1 = h; s.o = 0.85; s.hold = 0.5;

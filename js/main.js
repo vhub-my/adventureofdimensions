@@ -1739,7 +1739,7 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + (m.big ? m.h * 0.72 : m.h + 0.4), m.pos.z);
   if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.block(); UI.tip('immune'); } return; }
   const crit = Math.random() * 100 < ST.crit;
-  let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1) * (m.zone === AR.ARENA_Z && arena.run ? 1 + AR.fervor(arena.run.cleared) : 1))), brk = 0;
+  let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1) * (dizzyOf(m) ? 1.5 : 1) * (m.zone === AR.ARENA_Z && arena.run ? 1 + AR.fervor(arena.run.cleared) : 1))), brk = 0;
   if (m.shieldT > 0 || (m.anim & 128)) {
     if (em.tag === 'weak') { brk = 1; floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), 'Shield broken!', '#ffd75e', true); }
     else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.block(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; hitFeel(m, o, false, 'shield', kx, kz); send(); return; }
@@ -1894,7 +1894,7 @@ function mobDef(zone, code) {
   }
   defCache.set(key, d); return d;
 }
-const kindOf = (code) => (code >= AR.BOSS_CODE ? 'arena' : code === TITAN ? 'titan' : code === BOSS ? 'boss' : miniIdx(code) >= 0 ? 'mini' : code === TOTEM ? 'totem' : code === HORROR ? 'rift' : code >= AVATAR && code < AVATAR + 4 ? 'avatar' : 'mob');
+const kindOf = (code) => (code >= AR.DECOY_CODE ? 'mob' : code >= AR.BOSS_CODE ? 'arena' : code === TITAN ? 'titan' : code === BOSS ? 'boss' : miniIdx(code) >= 0 ? 'mini' : code === TOTEM ? 'totem' : code === HORROR ? 'rift' : code >= AVATAR && code < AVATAR + 4 ? 'avatar' : 'mob');
 const lairList = (z) => { const l = world.lairs && world.lairs[z]; return !l ? [] : Array.isArray(l) ? l.filter(Boolean) : [l]; };
 // boss arena for a zone: the v3 world's arena, or the old altar as a plain "touch" arena
 function arenaOf(z) {
@@ -2169,14 +2169,15 @@ const hazards = [];
 const POOL_ST = { gel: 'web', poison: 'poison', spore: 'poison', burn: 'burn', lava: 'burn' };
 const POOL_COL = { gel: 0x7fe08a, poison: 0x9be04a, spore: 0xb8a0ff, burn: 0xff7a2c, lava: 0xff5a1c };
 function hazard(h, send = true) {
-  h.w = clamp(num(h.w, 0.8), 0, 4); h.r = clamp(num(h.r, 2), 0.3, 30); h.d = clamp(num(h.d), 0, 1e5); if (typeof h.e === 'string') h.e = ELEM_ORDER.indexOf(h.e);
+  h.w = clamp(num(h.w, 0.8), 0, 4); h.r = clamp(num(h.r, 2), 0.3, h.s === 'z' ? 40 : 30); h.d = clamp(num(h.d), 0, 1e5); if (typeof h.e === 'string') h.e = ELEM_ORDER.indexOf(h.e);
   hazardFx(h, true); hazards.push(h);
-  if (send) net.send({ t: 'hz', h: { sp: h.sp !== undefined ? r2(h.sp) : undefined, lf: h.lf !== undefined ? r2(h.lf) : undefined, s: h.s, x: r2(h.x), y: r2(h.y), z: r2(h.z), r: r2(h.r), bx: h.bx !== undefined ? r2(h.bx) : undefined, bz: h.bz !== undefined ? r2(h.bz) : undefined, dx: h.dx !== undefined ? r2(h.dx) : undefined, dz: h.dz !== undefined ? r2(h.dz) : undefined, a: h.a, lw: h.lw, w: r2(h.w), d: Math.round(h.d), e: h.e, st: h.st, pl: h.pl, pk: h.pk, c: h.c, fs: h.fs, ff: h.ff, q: h.q, ox: h.ox !== undefined ? r2(h.ox) : undefined, oy: h.oy !== undefined ? r2(h.oy) : undefined, oz: h.oz !== undefined ? r2(h.oz) : undefined } });
+  if (send) net.send({ t: 'hz', h: { sp: h.sp !== undefined ? r2(h.sp) : undefined, lf: h.lf !== undefined ? r2(h.lf) : undefined, s: h.s, x: r2(h.x), y: r2(h.y), z: r2(h.z), r: r2(h.r), bx: h.bx !== undefined ? r2(h.bx) : undefined, bz: h.bz !== undefined ? r2(h.bz) : undefined, dx: h.dx !== undefined ? r2(h.dx) : undefined, dz: h.dz !== undefined ? r2(h.dz) : undefined, a: h.a, lw: h.lw, w: r2(h.w), d: Math.round(h.d), e: h.e, st: h.st, pl: h.pl, pk: h.pk, c: h.c, fs: h.fs, ff: h.ff, q: h.q, sv: h.sv ? h.sv.map((v) => [r2(v[0]), r2(v[1]), r2(v[2])]) : undefined, ox: h.ox !== undefined ? r2(h.ox) : undefined, oy: h.oy !== undefined ? r2(h.oy) : undefined, oz: h.oz !== undefined ? r2(h.oz) : undefined } });
 }
 const HZ_FX = new Set(['slam', 'explode', 'fuse', 'lob', 'beam', 'breath', 'leap', 'pull', 'burrowOut', 'meteor', 'charge', 'swoop', 'wave', 'whirl', 'spikes', 'strike', 'meteorHit', 'nova']);
 function hazardFromNet(o) {
-  if (!o || typeof o !== 'object' || !['c', 'l', 'k', 'r', 'w'].includes(o.s)) return;
+  if (!o || typeof o !== 'object' || !['c', 'l', 'k', 'r', 'w', 'z'].includes(o.s)) return;
   const h = { s: o.s, x: num(o.x), y: num(o.y), z: num(o.z), r: num(o.r, 2), bx: num(o.bx, o.x), bz: num(o.bz, o.z), dx: num(o.dx), dz: num(o.dz, 1), a: clamp(num(o.a, 0.5), 0.1, 1.6), lw: clamp(num(o.lw, 1.5), 0.3, 6), w: num(o.w, 0.8), d: num(o.d), e: num(o.e, -1), st: typeof o.st === 'string' ? o.st : '', pl: clamp(num(o.pl), 0, 12), pk: typeof o.pk === 'string' ? o.pk : '', c: o.c === undefined ? undefined : num(o.c), fs: HZ_FX.has(o.fs) ? o.fs : '', ff: HZ_FX.has(o.ff) ? o.ff : '', q: !!o.q, ox: o.ox === undefined ? undefined : num(o.ox), oy: o.oy === undefined ? undefined : num(o.oy), oz: o.oz === undefined ? undefined : num(o.oz), sp: clamp(num(o.sp, 8), 0.5, 30), lf: clamp(num(o.lf, 3), 0.2, 10) };
+  if (h.s === 'z') h.sv = Array.isArray(o.sv) ? o.sv.slice(0, 6).map((v) => [num(v && v[0]), num(v && v[1]), clamp(num(v && v[2], 3), 1, 6)]) : [];
   if (h.s === 'w') { const l = Math.hypot(h.dx, h.dz) || 1; h.dx /= l; h.dz /= l; }
   if (Math.hypot(h.x - P.pos.x, h.z - P.pos.z) > 90) return;
   hazard(h, false);
@@ -2188,6 +2189,7 @@ function hazardFx(h, start) {
       if (h.s === 'l') fx.telegraph('line', { a: pos, b: [h.bx, h.y, h.bz], w: h.lw || 1.5, dur: h.w, color: c });
       else if (h.s === 'k') fx.telegraph('cone', { pos, dir: [h.dx, 0, h.dz], len: h.r, angle: h.a * 2, dur: h.w, color: c });
       else if (h.s === 'r') fx.mobFx('ringWarn', { pos, r: h.r, dur: h.w, color: c });
+      else if (h.s === 'z') { fx.telegraph('circle', { x: h.x, y: h.y, z: h.z, r: h.r, dur: h.w, color: c }); for (const v of h.sv || []) { fx.telegraph('circle', { x: v[0], y: h.y + 0.25, z: v[1], r: v[2], dur: h.w, color: 0x7dff8a }); fx.safeSpot(v[0], h.y, v[1], v[2], h.w); } }
       else if (h.s === 'w') fx.telegraph('line', { a: pos, b: [h.x + h.dx * h.sp * h.lf, h.y, h.z + h.dz * h.sp * h.lf], w: h.r * 2, dur: h.w, color: c });
       else if (h.w > 0.05) fx.telegraph('circle', { x: h.x, y: h.y, z: h.z, r: h.r, dur: h.w, color: c });
     }
@@ -2233,6 +2235,7 @@ function inHazard(h, p) {
   if (Math.abs(p.y - h.y) > (h.s === 'l' ? 3 : 2.6)) return false;
   const dx = p.x - h.x, dz = p.z - h.z;
   if (h.s === 'c') return dx * dx + dz * dz < h.r * h.r;
+  if (h.s === 'z') { if (dx * dx + dz * dz > h.r * h.r) return false; for (const v of h.sv || []) if (Math.hypot(p.x - v[0], p.z - v[1]) < v[2]) return false; return true; } // everywhere but the safe circles
   if (h.s === 'l') {
     const lx = h.bx - h.x, lz = h.bz - h.z, L2 = lx * lx + lz * lz || 1, u = clamp((dx * lx + dz * lz) / L2, 0, 1);
     return Math.hypot(dx - lx * u, dz - lz * u) < (h.lw || 1.5) / 2 + 0.35;
@@ -2298,6 +2301,10 @@ function moveRange(k, m) {
     case 'breath': return [0, 4 + 4 * m.sc];
     case 'pull': return [4, 15];
     case 'blink': return [5, 26];
+    case 'tailwhip': return [0, m.r + 5 * Math.min(m.sc, 1.8)];
+    case 'dive': return [3, 22];
+    case 'decoy': return [0, 20];
+    case 'grid': case 'safezone': return [0, 24];
     default: return [0, 26];
   }
 }
@@ -2334,7 +2341,7 @@ function startAct(m, k, t) {
   const c = m.def.accent, sc = m.sc, e = m.elem, dmg = m.dmg * (m.buffT > 0 ? 1.3 : 1);
   let dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z; const dist = Math.hypot(dx, dz) || 1; dx /= dist; dz /= dist;
   const gy = groundAt(m.pos.x, m.pos.y, m.pos.z);
-  m.tyaw = Math.atan2(dx, dz); m.lastMove = k;
+  if (k !== 'tailwhip') m.tyaw = Math.atan2(dx, dz); m.lastMove = k;
   const A = m.act = { k, t: 0, dur: 0.5, tg: t, dx, dz, hit: false };
   switch (k) {
     case 'bite': A.dur = 0.42; m.wind = 0.42; break;
@@ -2415,6 +2422,18 @@ function startAct(m, k, t) {
       break;
     }
     case 'shield': A.dur = 0.6; m.shieldT = 7; m.state.cast = 1; UI.tip('shield'); break;
+    case 'tailwhip': { // a cone behind it: no hiding at its back
+      const by = -Math.sin(m.yaw), bz = -Math.cos(m.yaw); A.dur = 0.9; m.wind = 0.7;
+      hazard({ s: 'k', x: m.pos.x, y: gy, z: m.pos.z, r: m.r + 5 * Math.min(sc, 1.8), dx: by, dz: bz, a: 1.22, w: 0.7, d: dmg * 1.2, e, ff: 'slam', c });
+      break;
+    }
+    case 'dive': { // climbs out of reach, then crashes down on the spot it marked
+      A.wu = 1.6; A.lock = 0.9; A.dur = A.wu + A.lock + 0.5; A.sx = m.pos.x; A.sy = m.pos.y; A.sz = m.pos.z; A.top = Math.max(m.pos.y, gy) + 12;
+      bossCall(m, 'Sky Dive!', c || 0xffe066); m.state.charge = true; break;
+    }
+    case 'decoy': A.dur = 0.5; spawnDecoys(m, t); break;
+    case 'grid': A.dur = 1.6; m.state.cast = 1; bossCall(m, 'Laser Grid', c || 0xff5a5a); gridHz(m, t, (o) => hazard({ e: ELEM_ORDER.indexOf(e), c, ...o }), 1.2, dmg); break;
+    case 'safezone': A.dur = 2.4; m.state.cast = 1; bossCall(m, 'Find a safe spot!', c || 0x7dff8a, true); safeHz(m, t, (o) => hazard({ e: ELEM_ORDER.indexOf(e), c, ...o }), 2.5, dmg, 0); break;
     case 'summon': A.dur = 0.9; m.state.cast = 1; if (!summonMinions(m, m.kind === 'boss' || m.kind === 'titan' ? 3 : 2)) { m.act = null; startAct(m, m.atk, t); return; } break;
     default: A.dur = 0.3;
   }
@@ -2472,9 +2491,27 @@ function updateAct(m, dt) {
       if (A.t >= A.dur - 0.05) m.burrow = 0;
       break;
     case 'sig': moving = updateSig(m, A, dt); break;
+    case 'dive': {
+      m.vel.set(0, 0, 0); m.air = true;
+      if (A.t < A.wu) { // up and over the hero
+        const f = A.t / A.wu, tx = alive ? t.pos.x : m.pos.x, tz = alive ? t.pos.z : m.pos.z;
+        m.pos.y = A.sy + (A.top - A.sy) * Math.min(1, f * 1.6); m.pos.x += (tx - m.pos.x) * Math.min(1, dt * 2.2); m.pos.z += (tz - m.pos.z) * Math.min(1, dt * 2.2);
+      } else if (!A.hit) { // mark the spot
+        A.hit = true; const gx = alive ? t.pos.x : m.pos.x, gz = alive ? t.pos.z : m.pos.z, gy2 = groundAt(gx, (alive ? t.pos.y : m.pos.y) + 1, gz);
+        A.tx = gx; A.tz = gz; A.ty = gy2 + (m.flyer ? 0.5 : 0); A.hx = m.pos.x; A.hz = m.pos.z; A.hy = m.pos.y;
+        const r = 3.5 * Math.sqrt(m.sc), e = ELEM_ORDER.indexOf(m.elem), c = m.def.accent;
+        hazard({ s: 'c', x: gx, y: gy2, z: gz, r, w: A.lock, d: m.dmg * 1.6, e, ff: 'slam', c });
+        hazard({ s: 'r', x: gx, y: gy2, z: gz, r: 11 + m.sc, sp: 9, lw: 1.3, w: A.lock + 0.1, d: m.dmg * 0.6, e, ff: 'wave', q: true, c });
+      } else { // the crash
+        const f = clamp((A.t - A.wu) / A.lock, 0, 1), k = f * f;
+        m.pos.set(A.hx + (A.tx - A.hx) * f, A.hy + (A.ty - A.hy) * k, A.hz + (A.tz - A.hz) * f);
+        if (f >= 1 && m.air) { m.air = false; m.state.charge = false; bossShake(0.7, m.pos.x, m.pos.z); }
+      }
+      break;
+    }
     default: m.vel.x *= 0.8; m.vel.z *= 0.8;
   }
-  if (A.t >= A.dur) { m.act = null; m.state.charge = false; m.state.cast = 0; m.burrow = 0; m.wind = 0; m.atkCd = Math.max(m.atkCd, m.big ? 0.8 : 0.6); }
+  if (A.t >= A.dur) { if (A.k === 'dive') m.air = false; afterMove(m, A); m.act = null; m.state.charge = false; m.state.cast = 0; m.burrow = 0; m.wind = 0; m.atkCd = Math.max(m.atkCd, m.big ? 0.8 : 0.6); }
   return moving;
 }
 function pickMove(m, td) {
@@ -2484,6 +2521,9 @@ function pickMove(m, td) {
     if (k === m.lastMove && mv.length > 2 && m.kind === 'boss') continue;
     if ((k === 'slam' || k === 'leap' || k === 'burrow') && (m.flyer || m.swim)) continue;
     if (k === 'shield' && m.shieldT > 0) continue;
+    if (k === 'tailwhip' && !behind(m)) continue;
+    if (k === 'decoy' && mobs.some((o) => o.def.decoy && o.mine)) continue;
+    if (k === 'dive' && m.swim) continue;
     const [a, b] = moveRange(k, m); if (td >= a && td <= b + (m.big ? 4 : 0)) return k;
   }
   return null;
@@ -2731,7 +2771,65 @@ function startSig(m, ab, t) {
     }
     case 'summon': A.dur = wu + 0.4; break;
     case 'rush': A.dur = wu; break;
+    case 'grid': A.dur = wu + gridHz(m, t, H, wu, dmg, ab.st, ab.col); break;
+    case 'safezone': A.dur = wu + 1.4 + 0.4; safeHz(m, t, H, wu + 1.4, dmg, ab.per ? 1 : 0); break;
+    case 'tailwhip': { const by = -Math.sin(m.yaw), bz = -Math.cos(m.yaw); H({ s: 'k', x: m.pos.x, y: gy, z: m.pos.z, r: m.r + 5 * Math.min(sc, 1.8), dx: by, dz: bz, a: 1.4, w: wu, d: dmg * 1.3, ff: 'slam' }); A.dur = wu + 0.4; break; }
   }
+}
+// ---- arena moves (docs/ARENA_BESTIARY.md 1.5): grid, safe zones, decoys, and the dizzy window after a big move
+// is a hero behind the monster's back (for the tail whip)?
+function behind(m) { for (const p of players()) { const dx = p.pos.x - m.pos.x, dz = p.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1; if (d < m.r + 5 * Math.min(m.sc, 1.8) && (dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw)) / d < -0.2) return true; } return false; }
+// where a field-wide pattern is centred: the arena stage when fighting there, else the hero
+function fieldCentre(m, t) { const a = m.zone === AR.ARENA_Z ? world.special && world.special.arena : null; return a ? [a.x, a.z, a.r - 2] : [t.pos.x, t.pos.z, 16]; }
+// two crossing sets of five lines, the hero standing on the middle one; the gaps between the lines are safe
+function gridHz(m, t, H, w0, dmg, st = '', col = 0xff3a3a) { // red unless the ability names a colour: the stage floor is pale
+  const sp = 5.2, half = 13, a = rand(Math.PI), ux = Math.sin(a), uz = Math.cos(a), cx = t.pos.x, cz = t.pos.z, y = groundAt(cx, t.pos.y + 1, cz);
+  for (let set = 0; set < 2; set++) {
+    const lx = set ? -uz : ux, lz = set ? ux : uz, px = -lz, pz = lx; // line direction and the step between lines
+    for (let i = -2; i <= 2; i++) { const ox = cx + px * i * sp, oz = cz + pz * i * sp; H({ s: 'l', x: ox - lx * half, y, z: oz - lz * half, bx: ox + lx * half, bz: oz + lz * half, lw: 2.0, w: w0 + set * 0.8, d: dmg * 1.1, st, ff: 'beam', c: col }); }
+  }
+  return 0.8 + 0.5;
+}
+// the whole field lights up except a few green circles; per: one circle for each hero (Kaleidrax's last stand)
+function safeHz(m, t, H, w, dmg, per) {
+  const [cx, cz, R] = fieldCentre(m, t), y = groundAt(cx, t.pos.y + 1, cz), ps = players().filter((p) => Math.hypot(p.pos.x - cx, p.pos.z - cz) < R + 4);
+  const n = per ? Math.max(1, ps.length) : clamp(ps.length + 1, 2, 3), sv = [];
+  for (let i = 0; i < n * 8 && sv.length < n; i++) { // spread out, a few steps from every hero so everyone has to move
+    const an = rand(Math.PI * 2), d = rand(R * 0.25, R * 0.7), x = cx + Math.sin(an) * d, z = cz + Math.cos(an) * d;
+    if (sv.some((v) => Math.hypot(v[0] - x, v[1] - z) < 8)) continue;
+    if (i < n * 6 && ps.some((p) => Math.hypot(p.pos.x - x, p.pos.z - z) < 4)) continue;
+    if (Math.hypot(m.pos.x - x, m.pos.z - z) < m.r + 3) continue;
+    sv.push([x, z, 3.2]);
+  }
+  H({ s: 'z', x: cx, y, z: cz, r: R + 2, sv, w, d: dmg * 1.2, ff: 'nova', c: 0xff3a3a });
+}
+// up to three look-alikes appear around the hero and the boss blinks among them; they pop in a few hits and fade after 12 s
+function spawnDecoys(m, t) {
+  const idx = m.code % 100, n = 2 + (m.phase >= 1 ? 1 : 0), c = m.def.accent;
+  fx.mobFx('summon', { pos: m.pos, color: c });
+  const spots = [];
+  for (let i = 0; i <= n; i++) { const a = i / (n + 1) * Math.PI * 2 + rand(0.5), d = rand(4, 6); spots.push([t.pos.x + Math.sin(a) * d, t.pos.z + Math.cos(a) * d]); }
+  const me = spots.splice(Math.random() * spots.length | 0, 1)[0], y0 = groundAt(me[0], t.pos.y + 2, me[1]);
+  fx.mobFx('blink', { a: [m.pos.x, m.pos.y + 1, m.pos.z], b: [me[0], y0 + 1, me[1]], color: c }); net.send({ t: 'mfx', k: 'blink', a: arr3(m.pos), b: [r2(me[0]), r2(y0 + 1), r2(me[1])], c });
+  m.pos.set(me[0], y0 + (m.flyer ? 2 : 0), me[1]); m.vel.set(0, 0, 0);
+  for (const [x, z] of spots) {
+    const y = groundAt(x, t.pos.y + 2, z) + (m.flyer ? 2 : 0), d = makeMob(m.zone, AR.DECOY_CODE + idx, x, y, z, true, net.id + ':' + (++mobSeq), null, { bound: true, lvl: m.lvl, elem: m.elem });
+    d.dmg *= Math.max(1, (m.pw || 2) * 0.3); d.aggro = true; d.lifeT = 12; d.yaw = m.yaw; fx.mobFx('summon', { pos: d.pos, color: c });
+  }
+  bossCall(m, 'Which one is real?', c || 0xffe066);
+}
+const dizzyOf = (m) => (m.mine ? m.dizzyT > 0 : !!(m.anim & 1024));
+function startDizzy(m, sec) {
+  m.dizzyT = sec; m.stunT = Math.max(m.stunT, sec); m.act = null; m.state.charge = false; m.state.cast = 0;
+  fx.aura(m.model, 'buff', 0xffe066, sec); bossCall(m, 'Dizzy! Hit it now!', 0xffe066, true); sfx.ui && sfx.ui();
+}
+// after a move ends: some arena bosses tire after a big one (def.dizzy)
+function afterMove(m, A) {
+  if (!m.mine || A.dizzyDone) return;
+  if (A.k === 'sig' && A.ab.dizzy) { A.dizzyDone = true; startDizzy(m, A.ab.dizzy); return; }
+  const dz = m.def.dizzy, k = A.k === 'sig' ? A.ab.k : A.k; if (!dz || !dz.after.includes(k)) return;
+  m.dizzyN = (m.dizzyN || 0) + 1; if (m.dizzyN % (dz.every || 1)) return;
+  A.dizzyDone = true; later(0.05, () => { if (mobById.has(m.id) && m.hp > 0) startDizzy(m, dz.t || 3); });
 }
 function updateSig(m, A, dt) {
   const ab = A.ab, t = A.tg, alive = t && (t.me ? !P.down : others.has(t.id) && !others.get(t.id).down);
@@ -2767,7 +2865,7 @@ function phaseShift(m, ph) {
   if (ph === 2 && !m.auraS) m.auraS = fx.aura(m.model, 'enrage', c, 600);
   m.sigCd = Math.min(m.sigCd ?? 3, 2.2); m.moveCd = Math.max(m.moveCd, 1.2);
 }
-window.AODB = { kitOf, startSig, phaseShift, KITS, MINI_KITS, AVATAR_KITS, removeMob: (m) => removeMob(m) };
+window.AODB = { kitOf, startSig, startAct, startDizzy, phaseShift, KITS, MINI_KITS, AVATAR_KITS, removeMob: (m) => removeMob(m) };
 function updateMob(m, dt) {
   const frozen = m.stopT > 0; if (frozen) m.stopT -= dt; // hit-stop: the pose holds for a few frames
   m.t += frozen ? 0 : dt; m.flash = Math.max(0, m.flash - dt); m.atkCd -= dt;
@@ -2779,6 +2877,8 @@ function updateMob(m, dt) {
     // status effects
     if (m.burnT > 0) { m.burnT -= dt; m.burnAcc += dt; if (m.burnAcc >= 0.5) { m.burnAcc = 0; const d = Math.max(1, Math.round(m.burnD * 5)); m.hp -= d; floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.2, m.pos.z), d, '#ff9a4c'); if (m.hp <= 0) { killMob(m); return; } } if (m.burnT <= 0) m.burnD = 0; }
     if (m.chillT > 0) m.chillT -= dt; if (m.exposeT > 0) m.exposeT -= dt; if (m.buffT > 0) m.buffT -= dt; if (m.shieldT > 0) m.shieldT -= dt;
+    if (m.def.decoy && (m.lifeT -= dt) <= 0) { fx.burst(m.pos, m.def.color, 8, 3); removeMob(m); return; }
+    if (m.def.finale && !m.finaleDone && m.hp < m.maxHp * 0.1 && !m.act && m.stunT <= 0) { const tt = players().sort((a, b) => a.pos.distanceTo(m.pos) - b.pos.distanceTo(m.pos))[0]; if (tt) { m.finaleDone = true; startSig(m, { n: m.def.finale.n, k: 'safezone', per: true, dizzy: m.def.finale.t || 6 }, tt); bossCall(m, m.def.finale.n, 0xffffff, true); } }
     if (m.def.cycle) { m.cycleT -= dt; if (m.cycleT <= 0) { m.cycleT = 10; m.elem = ELEM_ORDER[(ELEM_ORDER.indexOf(m.elem) + 1) % 4]; fx.ring(m.pos.x, m.pos.y, m.pos.z, 5, elemColor(m.elem)); fx.aura(m.model, 'buff', elemColor(m.elem), 2); bannerAll(m.name.split(',')[0] + ' turns to ' + ELEMENTS[m.elem].name + '!', 'Strike with ' + ELEMENTS[ELEM_ORDER.find((x) => ELEMENTS[x].beats === m.elem)].name); } }
     const pl = players(); let t = null, td = 1e9, near = 1e9;
     for (const p of pl) { const d = p.pos.distanceTo(m.pos); if (d < near) near = d; if (!p.hide && d < td) { td = d; t = p; } }
@@ -2811,14 +2911,15 @@ function updateMob(m, dt) {
     const spd = m.spd * (m.chillT > 0 ? 0.6 : 1) * (m.buffT > 0 ? 1.25 : 1) * (m.phase === 2 ? 1.2 : 1);
     let sx = 0, sz = 0, moving = false;
     m.tgtY = t && m.aggro ? t.pos.y : null;
-    if (m.stunT > 0) { m.stunT -= dt; m.vel.x *= 0.8; m.vel.z *= 0.8; if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z); else if (!m.flyer) groundMove(m, dt, false); }
+    if (m.dizzyT > 0) m.dizzyT -= dt;
+    if (m.stunT > 0) { m.stunT -= dt; m.vel.x *= 0.8; m.vel.z *= 0.8; if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z); else if (!m.flyer) groundMove(m, dt, false); else if (m.dizzyT > 0) { const gy = groundAt(m.pos.x, m.pos.y, m.pos.z) + 0.4; m.pos.y += (gy - m.pos.y) * Math.min(1, dt * 4); } } // a dizzy flyer drops to the ground
     else if (m.stagT > 0) { // staggered by a melee blow: no thinking for a moment (an attack being wound up waits); the knockback plays after the hit-stop
       m.stagT -= dt;
       if (!frozen) { const f = Math.max(0, 1 - dt * 9); m.vel.x *= f; m.vel.z *= f; if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z); else if (m.flyer) hover(m, dt, m.vel.x, m.vel.z); else groundMove(m, dt, false); if (!mobById.has(m.id)) return; }
     }
     else if (m.act) {
       moving = updateAct(m, dt);
-      if (m.act && (m.act.k === 'leap' || (m.act.k === 'sig' && m.act.air && m.act.t >= m.act.wu))) { /* leap moves the body itself */ }
+      if (m.act && (m.act.k === 'leap' || m.act.k === 'dive' || (m.act.k === 'sig' && m.act.air && m.act.t >= m.act.wu))) { /* leap moves the body itself */ }
       else if (m.swim) swimMove(m, dt, m.vel.x, m.vel.z);
       else if (m.flyer) { if (!m.act || m.act.k !== 'swoop') hover(m, dt, m.vel.x, m.vel.z); else { m.pos.addScaledVector(m.vel, dt); if (fluidAt(m.pos.x, m.pos.y - 0.2, m.pos.z)) { m.pos.y = fluidTop(m.pos.x, m.pos.y - 0.2, m.pos.z) + 0.2; m.vel.y = Math.max(0, m.vel.y); } } }
       else if (!m.still) { groundMove(m, dt, moving); if (!mobById.has(m.id)) return; }
@@ -2843,7 +2944,7 @@ function updateMob(m, dt) {
           if (m.sigQ && m.sigQ.length) { k = m.sigQ.shift(); if ((k === 'burrow' && (m.flyer || m.swim)) || (k === 'charge' && td > 18)) k = null; else m.moveCd = Math.max(m.moveCd, 1); }
           else if (t) {
             m.sigCd = (m.sigCd ?? rand(3, 4.5)) - dt;
-            if (m.sigCd <= 0 && !(m.nav && m.nav.wet)) { const ab = pickSig(m, td); m.sigCd = ab ? (bossy(m) ? [8.5, 7, 5.6] : [10, 8.5, 7])[m.phase || 0] + rand(1.5) : 1; if (ab) { startSig(m, ab, t); m.moveCd = Math.max(m.moveCd, 1.6); m.atkCd = Math.max(m.atkCd, 1); } }
+            if (m.sigCd <= 0 && !(m.nav && m.nav.wet)) { const ab = pickSig(m, td); m.sigCd = ab ? ((bossy(m) ? [8.5, 7, 5.6] : [10, 8.5, 7])[m.phase || 0] + rand(1.5)) * (m.pw ? clamp(1.1 - m.pw / 40, 0.65, 1) : 1) : 1; if (ab) { startSig(m, ab, t); m.moveCd = Math.max(m.moveCd, 1.6); m.atkCd = Math.max(m.atkCd, 1); } }
           }
         }
         if (m.act) { /* a signature ability just started */ }
@@ -2886,7 +2987,7 @@ function updateMob(m, dt) {
     }
     m.yaw += Math.atan2(Math.sin(m.tyaw - m.yaw), Math.cos(m.tyaw - m.yaw)) * Math.min(1, dt * 10);
     m.anim = (moving ? 1 : 0) + (m.wind > 0 || (m.act && m.act.t < (m.act.wu || m.act.dur)) ? 2 : 0) + (m.burnT > 0 ? 4 : 0) + (m.chillT > 0 ? 8 : 0) + (m.stunT > 0 ? 16 : 0)
-      + (m.burrow ? 32 : 0) + (m.stealth ? 64 : 0) + (m.shieldT > 0 ? 128 : 0) + (m.state.charge ? 256 : 0) + (m.state.cast ? 512 : 0);
+      + (m.burrow ? 32 : 0) + (m.stealth ? 64 : 0) + (m.shieldT > 0 ? 128 : 0) + (m.state.charge ? 256 : 0) + (m.state.cast ? 512 : 0) + (m.dizzyT > 0 ? 1024 : 0);
     if (m.wind > 0) m.wind -= dt;
   }
   // looks
@@ -4895,6 +4996,7 @@ function arenaSpawn() {
 // a kill in the arena (from any client): helper monsters give a little, a boss clears the stage
 function arenaCredit(ev) {
   const r = arena.run; if (!r || !inArenaVol()) return;
+  if ((+ev.k || 0) >= AR.DECOY_CODE) return; // a decoy popped
   if ((+ev.k || 0) < AR.BOSS_CODE) {
     const lv = AR.bossLevel(r.s), st = R.mobStats(lv, {}, 'mob');
     spillCoins(new V3(+ev.x || P.pos.x, (+ev.y || P.pos.y) + 1, +ev.zz || P.pos.z), Math.round(st.coins * 1.5)); gainXp(st.xp * 0.5);
