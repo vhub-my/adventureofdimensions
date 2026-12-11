@@ -92,7 +92,8 @@ export class Net {
     if (!this.on || this.err) return;
     this.timer -= dt;
     if (this.timer > 0 || this.busy) return;
-    this.timer = this.interval;
+    // nobody near and no party: poll once a second instead of five times (shared hosting counts every PHP request)
+    this.timer = this.party || this.out.length || this.ops.length || Object.keys(this.peers).length ? this.interval : 1.0;
     this.busy = true;
     const ev = this.out; this.out = [];
     const op = this.ops.shift();
