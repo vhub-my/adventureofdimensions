@@ -415,7 +415,8 @@ button.armed { animation: armed .5s ease-in-out infinite; } @keyframes armed { 5
 @media (max-width: 700px) { .pn-tab { padding: 0 9px; font-size: 13px; } .res { padding: 2px 7px; font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; } }
 </style>
-<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js" } }</script>
+<!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
+<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -525,6 +526,6 @@ button.armed { animation: armed .5s ease-in-out infinite; } @keyframes armed { 5
 <div id="flash"></div>
 <div id="loading">Building the world…</div>
 <div id="rotate"><i></i>Please rotate your phone to landscape</div>
-<script type="module" src="js/main.js"></script>
+<script type="module">import './js/main.js';</script>
 </body>
 </html>
