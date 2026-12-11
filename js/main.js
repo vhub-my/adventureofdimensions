@@ -2259,9 +2259,16 @@ function showTitle() {
     info.append(a);
   } else info.textContent = 'A new adventure begins with the story of Leo and Luna.';
   setMusicOn(musicOn); if (AC) setMusic('title');
+  // browsers only allow sound after a touch or click: until then a "Tap to begin" button stands in for the menu
+  $('title').classList.toggle('locked', !AC || AC.state !== 'running');
 }
-// browsers only allow sound after a touch or click: the title theme starts on the first one
-$('title').addEventListener('pointerdown', () => { audioInit(); if (mode === 'title') setMusic('title'); });
+function titleSound() {
+  audioInit(); setTimeout(() => $('title').classList.remove('locked'), 220); // after the tap ends, so it can't press a menu button
+  if (mode === 'title') setMusic('title');
+}
+$('title').addEventListener('pointerdown', titleSound);
+onTap('tapStart', titleSound);
+addEventListener('keydown', () => { if (mode === 'title' && $('title').classList.contains('locked')) titleSound(); });
 onTap('bMusic', () => { setMusicOn(!musicOn); if (musicOn && mode === 'title') { musicWant = ''; setMusic('title'); } });
 async function startFromTitle(kind) {
   audioInit(); if (isTouch) goFullscreen(false);
