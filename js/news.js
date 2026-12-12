@@ -246,3 +246,5 @@ export function maybeShowNews(fresh) {
   return true;
 }
 export const newsOpen = () => !!document.getElementById('newsPop');
+// a hero still learning with Quill skips this version's popup (main.js newsCheck)
+export const markNewsSeen = () => set(VERSION);

@@ -15,7 +15,7 @@ import { Sky } from './sky.js';
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities, STICKERS } from './activities.js';
-import { VERSION, renderNews, maybeShowNews, newsOpen } from './news.js';
+import { VERSION, renderNews, maybeShowNews, newsOpen, markNewsSeen } from './news.js';
 import { Horizon } from './horizon.js';
 import { applyHints, TravelTips, compass } from './hints.js';
 import { initGM } from './gm.js';
@@ -336,7 +336,42 @@ function toast(msg, color) {
   box.appendChild(d); d._t = setTimeout(() => d.remove(), 3100);
   while (box.children.length > (isTouch ? 3 : 4)) box.firstChild.remove();
 }
-let bannerT = 0;
+// With a page, the Menu board or the map open, notes must never sit on its tabs, buttons or text (the Buy / Sell tabs,
+// Coach notes, the Menu tiles...): keep the spot that covers the least (buttons, cells and the coach's bubble count most).
+let toastPlaceQ = 0;
+const openSheet = () => {
+  const vis = (id) => { const e = $(id); return !!e && !e.classList.contains('hidden') && e.getClientRects().length > 0; };
+  if (document.body.classList.contains('ui-open')) { const b = document.querySelector('#panel .pn-body'); if (b) return [b, '#panel .pn-win *']; }
+  if (vis('menu') && vis('gameMenu')) return [$('gameMenu'), '#gameMenu *'];
+  if (vis('mapview')) return [$('mapview'), '#mapview *'];
+  return null;
+};
+function placeToasts() {
+  toastPlaceQ = 0;
+  const box = $('toasts'), sh = box.children.length ? openSheet() : null;
+  box.classList.toggle('inpage', !!sh); if (!sh) return;
+  const [body, sel] = sh, bw = box.offsetWidth, bh = box.offsetHeight; if (!bw || !bh) return;
+  const busy = [], scr = new Map(), vr = (r) => r.width > 0 && r.height > 0;
+  for (const e of document.querySelectorAll(sel + ', #coachLayer .c-bub')) {
+    const hot = e.matches('button, input, select, textarea, .cell, .seg, .gslot, #coachLayer .c-bub'), w = e.matches('#coachLayer .c-bub') ? 20 : hot ? 4 : 1;
+    if (!hot && ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    let r = e.getBoundingClientRect(); const sc = e.closest('.scroll'); // a list shows only part of itself
+    if (sc) { const v = scr.get(sc) || scr.set(sc, sc.getBoundingClientRect()).get(sc); r = { left: Math.max(r.left, v.left), right: Math.min(r.right, v.right), top: Math.max(r.top, v.top), bottom: Math.min(r.bottom, v.bottom) }; r.width = r.right - r.left; r.height = r.bottom - r.top; }
+    if (vr(r)) busy.push([r, w]);
+  }
+  const cost = (x, y) => { let s = 0; for (const [r, w] of busy) s += Math.max(0, Math.min(x + bw, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(y + bh, r.bottom) - Math.max(y, r.top)) * w; return s; };
+  // every spot on a 16 px grid over the page (a few hundred, only when a note comes or the page changes)
+  const B = body.getBoundingClientRect(), x0 = Math.max(4, B.left + 4), y0 = Math.max(4, B.top + 4), x1 = Math.min(innerWidth, B.right) - bw - 4, y1 = Math.min(innerHeight, B.bottom) - bh - 4;
+  let best = null;
+  for (let y = y0; y <= Math.max(y0, y1); y += 16) for (let x = x0; x <= Math.max(x0, x1); x += 16) { const k = cost(x, y); if (!best || k < best[2]) best = [Math.round(x), Math.round(y), k]; }
+  const ox = parseFloat(box.style.getPropertyValue('--tx')), oy = parseFloat(box.style.getPropertyValue('--ty'));
+  if (best && !(Number.isFinite(ox) && cost(ox, oy) <= best[2] + 1)) { box.style.setProperty('--tx', best[0] + 'px'); box.style.setProperty('--ty', best[1] + 'px'); }
+}
+const queueToastPlace = () => { if (!toastPlaceQ) toastPlaceQ = requestAnimationFrame(placeToasts); };
+new MutationObserver(queueToastPlace).observe($('toasts'), { childList: true });
+new MutationObserver(queueToastPlace).observe($('panel'), { childList: true });
+for (const id of ['menu', 'mapview']) if ($(id)) new MutationObserver(queueToastPlace).observe($(id), { attributes: true, attributeFilter: ['class'] });
+let bannerT = 0, bannerLast = 0;
 function banner(big, small) { $('banner').innerHTML = ''; $('banner').append(big); if (small) { const s = document.createElement('small'); s.textContent = small; $('banner').append(s); } $('banner').style.opacity = 1; bannerT = 2.6; }
 const floats = [];
 function floatText(pos, text, color = '#fff', big = false, cls = '') {
@@ -4555,7 +4590,8 @@ function updateHud() {
   curInteract = modal || P.down ? null : interactables();
   show('prompt', !!curInteract && !isTouch); show('tUse', !!curInteract && isTouch && !syn.on);
   if (curInteract) { setText('prompt', (isTouch ? '' : '[E] ') + curInteract.label); setText('tUse', curInteract.short); }
-  if (bannerT > 0) { bannerT -= 0.016; if (bannerT <= 0) $('banner').style.opacity = 0; }
+  // real seconds, not frames: a slow phone (or a 20 fps frame rate) kept the banner, and the coach waiting on it, up to 8 s
+  { const nw = performance.now(); if (bannerT > 0) { bannerT -= Math.min(0.1, Math.max(0, nw - (bannerLast || nw)) / 1000); if (bannerT <= 0) $('banner').style.opacity = 0; } bannerLast = nw; }
 }
 // ---- boss fights: which element to use. The boss bar says it in words and the element button pulses with
 // "Use X!" under it while you hold an element the boss shrugs off and know a better one.
@@ -4796,7 +4832,10 @@ function gmSkipBeginner(kind) {
   const g = [P.level > lv ? `Level ${lv} → ${P.level}` : '', P.sp > sp ? `+${P.sp - sp} skill points` : '', P.coins > co ? `+${P.coins - co} coins` : '', P.pet && kind === 'map1' ? `Companion: ${P.pet.name}` : ''].filter(Boolean);
   const d = document.createElement('div'); d.id = 'catchPop';
   d.innerHTML = `<div class="news-card"><h2>${kind === 'map1' ? 'Skipped to chapter 2' : 'Beginner coaching skipped'}</h2><p>${kind === 'map1' ? `You skipped ${P.step - from} quests of the Valley story.` : 'Quill stays quiet on this hero. The story is unchanged: errands at Tilly and Brenna finish by themselves.'}</p>${g.length ? `<ul>${g.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}<p>Now on: ${quest[P.step] ? escapeHtml(quest[P.step].text) : 'the end of the story'}</p><div class="row"><button class="gold">OK</button></div></div>`;
-  d.addEventListener('click', (e) => { if (e.target.closest('button')) { sfx.ui(); d.remove(); } });
+  // the skip's own level-up / quest / Companion notes are all in the card: none are left behind on the screen
+  const clearNotes = () => { $('toasts').textContent = ''; bannerT = 0; $('banner').style.opacity = 0; };
+  clearNotes();
+  d.addEventListener('click', (e) => { if (e.target.closest('button')) { sfx.ui(); d.remove(); clearNotes(); } });
   if (!$('catchPop')) { exitLock(); document.body.append(d); }
 }
 // ---- quest guide: arrow and distance in the quest box, the step's hint, "stuck?" hints, travel tips
@@ -5445,7 +5484,10 @@ function newsCheck() {
   if (newsDone || mode !== 'play' || modal || P.down) { newsT = 0; return; }
   if ((newsT += 1 / 60) < 1.5) return; // let the world settle first
   newsDone = true;
-  if (!P.coach || !(P.coach.grad || P.coach.legacy)) return; // a hero on the Beginner's Road: the news waits until Quill's lessons are done
+  // a hero on the Beginner's Road (graduation lesson H2 included) gets no What's new at all: it is all new to them, and the
+  // popup would hold up Quill's next line. This version counts as seen; later versions pop up as usual.
+  const C = P.coach, learning = !C || !(C.grad || C.legacy) || (C.grad && !C.legacy && !C.gm && C.on !== 'off' && !C.done.H2 && !C.skip.H2);
+  if (learning) { try { markNewsSeen(); } catch (e) { /* storage blocked */ } return; }
   try { maybeShowNews(P.step === 0 && (P.playTime || 0) < 120); } catch (e) { /* no news */ }
 }
 async function gmPendingCheck() {

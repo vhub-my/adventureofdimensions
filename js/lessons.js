@@ -198,7 +198,7 @@ export const LESSONS = [
       tap('#mapTabCity', T('City = this city.', 'City = this city. Click it!')),
       tap('#mapCenter', T('Me = find yourself.', 'Me = find yourself. Click it!')),
     ] },
-  { id: 'D2', ch: 'b', group: 'quest', topic: 'mapMarks', speaker: 'quill', step: 'map', from: 'map', to: 'ready', after: ['D1'], mode: 'spot', prio: 3,
+  { id: 'D2', ch: 'b', group: 'quest', topic: 'mapMarks', speaker: 'quill', step: 'map', from: 'map', to: 'ready', after: ['D1'], mode: 'spot', prio: 3, chain: true,
     when: (c) => c.map, note: 'On the map: a gold ! is someone to talk to, a red ✖ is a big monster.',
     beats: [look('#bigmap', T('Gold ! = people to talk to. Red ✖ = big monsters.'), 5),
       { target: '#bMapClose', hand: 'tap', key: 'Esc', done: (c) => !c.map, keep: true, line: T('Tap to close.', 'Press [Esc] to close.') }] },
@@ -649,7 +649,8 @@ export class CoachEngine {
     const quiet = c.busy || (c.sinceScene < CALM_AFTER / 1000) || (c.down && !L.down) || (c.banner && !L.combat)
       || (busyFight && !L.combat && !L.boss) || (c.menu && !this.menuBeat(b)) || (L.ch === 'later' && !c.safe && L.mode !== 'nudge');
     // breathing room: after 3 spotlights in a row, 20 s of free play before the next optional one
-    const breathe = mode === 'spot' && !L.required && this.spotRun >= 3 && this.freeT < BREATHE && !this.shownT;
+    // (not for a chain lesson: it goes on from the one just finished, in the same place, like D2 inside the map after D1)
+    const breathe = mode === 'spot' && !L.required && !L.chain && this.spotRun >= 3 && this.freeT < BREATHE && !this.shownT;
     if (quiet || breathe) { this.freeT += quiet ? 0 : dt; this.view = null; return { view: null, fresh, dot: !!S.dot }; }
     this.freeT = 0;
     // later lessons: once per visit to a safe place, retired after 5 showings (2 for experienced heroes)

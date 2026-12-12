@@ -7,7 +7,9 @@
 const CSS = `
 #coachLayer { position: fixed; inset: 0; pointer-events: none; z-index: 50; --gold: #ffd75e; --cream: #fff6dc; --ink: #1d1a2e; }
 #coachLayer.off { display: none; }
-#coachLayer .c-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(8,10,24,.45); transition: left .25s, top .25s, width .25s, height .25s; display: none; }
+#coachLayer .c-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(8,10,24,.5); transition: left .25s, top .25s, width .25s, height .25s; display: none; }
+/* a page is already dark: dim it harder so the one bright thing still stands out */
+body.ui-open #coachLayer .c-hole, body:has(#mapview:not(.hidden)) #coachLayer .c-hole { box-shadow: 0 0 0 200vmax rgba(2,3,10,.66); }
 #coachLayer .c-ring { position: absolute; border: 3px solid var(--gold); border-radius: 12px; box-shadow: 0 0 12px rgba(255,215,94,.8); display: none; animation: cqPulse 1.2s ease-in-out infinite; }
 #coachLayer .c-ring.two { animation: none; border-style: dashed; }
 #coachLayer .round { border-radius: 50%; }
@@ -17,9 +19,10 @@ const CSS = `
 #coachLayer .c-bub { position: absolute; display: none; left: 0; top: 0; max-width: 270px; min-height: 48px; padding: 7px 26px 7px 48px; background: var(--cream); color: var(--ink); border: 3px solid var(--gold); border-radius: 14px;
   box-shadow: 0 4px 14px rgba(0,0,0,.45); font: 800 15px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; pointer-events: auto; text-align: left; }
 #coachLayer .c-bub .face { position: absolute; left: 6px; top: 50%; width: 36px; height: 36px; margin-top: -18px; }
-#coachLayer .c-bub .x { position: absolute; right: 0; top: 0; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: #8a7a5a; font: 900 14px/26px system-ui, sans-serif; cursor: pointer; }
+#coachLayer .c-bub .x { position: absolute; right: 0; top: 0; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; text-shadow: none; color: #8a7a5a; font: 900 14px/26px system-ui, sans-serif; cursor: pointer; }
 #coachLayer .c-bub .x::before { content: ''; position: absolute; inset: -9px; }
-#coachLayer .c-bub .ok { display: inline-block; margin-top: 5px; padding: 4px 16px; min-height: 32px; min-width: 44px; border-radius: 8px; border: 2px solid #b0801a; background: linear-gradient(#ffe08a, #e0a830); font: 900 13px/1 system-ui, sans-serif; color: #2a1a00; cursor: pointer; }
+#coachLayer .c-bub .ok::after { content: ''; position: absolute; inset: -6px -8px; } /* a 44 px tap area round the smaller button */
+#coachLayer .c-bub .ok { position: relative; display: inline-block; margin-top: 5px; padding: 4px 16px; min-height: 34px; min-width: 56px; border-radius: 8px; border: 2px solid #b0801a; background: linear-gradient(#ffe08a, #e0a830); font: 900 13px/1 system-ui, sans-serif; color: #2a1a00; cursor: pointer; }
 #coachLayer .c-bub .dots { display: block; font-size: 8px; letter-spacing: 3px; color: #b0a070; margin-top: 2px; }
 #coachLayer .c-bub .dots:empty { display: none; }
 #coachLayer .kc { display: inline-block; padding: 0 5px; margin: 0 1px; border-radius: 4px; border: 1px solid #8a7430; border-bottom-width: 3px; background: #fff; font-size: 12px; }
@@ -45,7 +48,7 @@ const CSS = `
 @media (min-width: 1000px) and (pointer: fine) { #coachLayer .c-bub { font-size: 16px; } #coachLayer .c-bub .face { width: 40px; height: 40px; margin-top: -20px; } }
 body.coach-spot .qb .dot, body.coach-spot #quest.ready::after { visibility: hidden; }
 /* Quill's home: a small face at the top-right corner of the quest box */
-#quest .q-quill { position: absolute; right: -8px; top: -10px; width: 28px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 2; pointer-events: auto; }
+#quest .q-quill { position: absolute; right: -8px; top: -10px; width: 28px; height: 28px; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; z-index: 2; pointer-events: auto; }
 #quest .q-quill::before { content: ''; position: absolute; inset: -8px; }
 #quest .q-quill svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 1px #0008); }
 #quest .q-quill .dot { position: absolute; right: -1px; top: -1px; width: 10px; height: 10px; border-radius: 50%; background: #e2504a; border: 2px solid #fff; display: none; }
@@ -54,25 +57,27 @@ body.coach-spot .qb .dot, body.coach-spot #quest.ready::after { visibility: hidd
 body.calm-fx #quest .q-quill.hop svg { animation: none; }
 /* Coach notes (inside the Guide) */
 #panel .gsw { display: flex; gap: 6px; margin-bottom: 6px; flex: none; }
+#panel .pn-guide > .notescol { grid-column: 1 / -1; } /* the notes use the whole page, not the Guide's narrow list column */
 #panel .notescol { flex: 1 1 auto; min-width: 0; }
-#panel .cnotes h4 { margin: 10px 0 4px; font-size: 11px; letter-spacing: .08em; color: #a8b0d8; text-transform: uppercase; }
-#panel .cnotes .cn { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; background: rgba(40,48,100,.55); margin-bottom: 4px; }
+#panel .cnotes h4 { margin: 8px 0 0; font-size: 11px; letter-spacing: .08em; color: #a8b0d8; text-transform: uppercase; }
+#panel .cnotes .grp { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 4px 8px; }
+#panel .cnotes .cn { display: flex; gap: 8px; align-items: center; padding: 5px 6px 5px 8px; border-radius: 8px; background: rgba(40,48,100,.55); min-height: 46px; }
 #panel .cnotes .cn .face { width: 26px; height: 26px; flex: none; }
-#panel .cnotes .cn .t { flex: 1; min-width: 0; font-weight: 800; } #panel .cnotes .cn small { display: block; font-weight: 500; color: #c8d0f0; }
-#panel .cnotes .cn.todo .t, #panel .cnotes .cn.skip .t { opacity: .7; }
-#panel .cnotes .cn .st { font-size: 11px; color: #8ef08e; white-space: nowrap; } #panel .cnotes .cn.todo .st, #panel .cnotes .cn.skip .st { color: #c8b080; }
-#panel .cnotes .cn button { flex: none; }
+#panel .cnotes .cn .t { flex: 1 1 auto; min-width: 0; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
+#panel .cnotes .cn .st { display: block; margin-top: 1px; font-size: 11px; font-weight: 800; color: #8ef08e; }
+#panel .cnotes .cn.todo .st, #panel .cnotes .cn.skip .st { color: #c8b080; } #panel .cnotes .cn.todo .t > span, #panel .cnotes .cn.skip .t > span { opacity: .8; }
+#panel .cnotes .cn button { flex: none; min-height: 36px; white-space: nowrap; }
 #panel .cnotes .intro { display: flex; gap: 10px; align-items: center; background: #fff6dc; color: #1d1a2e; border: 2px solid #ffd75e; border-radius: 12px; padding: 6px 10px; font-weight: 800; }
 #panel .cnotes .intro .face { width: 40px; height: 40px; flex: none; }
-#panel .cnotes .setrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
-#panel .cnotes .setrow b { margin-right: 4px; }
+#panel .cnotes .setrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+#panel .cnotes .setrow b { margin-right: 4px; } #panel .cnotes .setrow button { min-height: 36px; }
 #panel .cnotes .setrow button.on { background: #c8a040; color: #2a1a00; border-color: #ffd75e; }
 /* the game master's start card */
 #gmCoach { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(6,8,18,.6); z-index: 61; padding: 10px; }
 #gmCoach .box { width: min(470px, 96vw); background: #fff6dc; color: #1d1a2e; border: 3px solid #ffd75e; border-radius: 16px; padding: 12px 16px 14px 78px; position: relative; font: 600 14px/1.35 system-ui, sans-serif; }
 #gmCoach .box .face { position: absolute; left: 12px; top: 14px; width: 54px; height: 54px; }
 #gmCoach .box b { font-size: 16px; } #gmCoach .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-#gmCoach button { font: 800 14px/1.2 system-ui, sans-serif; padding: 9px 12px; min-height: 40px; border-radius: 9px; border: 2px solid #b0801a; background: #fff; color: #2a1a00; cursor: pointer; }
+#gmCoach button { font: 800 14px/1.2 system-ui, sans-serif; padding: 9px 14px; min-height: 44px; border-radius: 9px; border: 2px solid #b0801a; background: #fff; color: #2a1a00; cursor: pointer; }
 #gmCoach button.gold { background: linear-gradient(#ffe08a, #e0a830); }
 `;
 
@@ -324,13 +329,13 @@ export class CoachUI {
     const intro = el('div', 'intro'); const fc = el('span', 'face'); fc.innerHTML = QUILL; intro.append(fc, el('span', null, S.grad ? 'Everything I taught you is kept here. Tap Show me to see it again!' : 'Hi! I\'m Quill. Everything I teach you is kept here.'));
     wrap.append(intro);
     for (const g of groups) {
-      wrap.append(el('h4', null, g.title));
+      const grp = el('div', 'grp');
+      wrap.append(el('h4', null, g.title), grp);
       for (const r of g.rows) {
         const row = el('div', 'cn ' + r.status), f = el('span', 'face'); f.innerHTML = FACES[r.speaker] || QUILL;
-        const t = el('div', 't', r.note || r.line);
-        row.append(f, t, el('span', 'st', r.status === 'done' ? '✓ learned' : r.status === 'skip' ? 'skipped' : 'not tried yet'));
-        row.append(btn('Show me', 'alt mini-btn', () => h.showMe(r.id)));
-        wrap.append(row);
+        const t = el('div', 't'); t.append(el('span', null, r.note || r.line), el('span', 'st', r.status === 'done' ? '✓ learned' : r.status === 'skip' ? 'skipped' : 'not tried yet'));
+        row.append(f, t, btn('Show me', 'alt mini-btn', () => h.showMe(r.id)));
+        grp.append(row);
       }
     }
     wrap.append(el('h4', null, 'Coach Quill'));

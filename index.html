@@ -364,9 +364,9 @@ body.boss-on #toasts { top: calc(50px + var(--st)); } body.boss-on #banner { top
 .toast { background: rgba(8,10,22,.86); border: 2px solid rgba(255,255,255,.14); padding: 3px 12px; border-radius: 14px; font-size: 13px; animation: tin 3s forwards; max-width: 100%; text-align: center; text-shadow: 0 1px 0 #000; }
 .toast canvas { width: 18px; height: 18px; vertical-align: -4px; margin-right: 5px; image-rendering: pixelated; }
 @keyframes tin { 0% { opacity: 0; transform: translateY(8px) scale(.9); } 7%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-/* with a page open, notes go over the top of its left column (the hero / Companion picture), not over its tabs and header */
-body.ui-open #toasts, body.touch.ui-open #toasts { left: calc(max(6px + var(--sl), (100vw - 1060px) / 2) + 14px) !important; right: auto !important; top: calc(max(4px + var(--st), (100vh - 680px) / 2) + 62px) !important; transform: none; align-items: flex-start; max-width: min(330px, 34vw); }
-body.ui-open .toast, body.touch.ui-open .toast { text-align: left; } body.ui-open #toasts .toast:nth-last-child(n+3) { display: none; }
+/* with a page, the Menu board or the map open, notes go to the emptiest spot on it (placeToasts in main.js), never over its tabs and buttons */
+#toasts.inpage, body.touch #toasts.inpage { left: var(--tx, 50%) !important; right: auto !important; top: var(--ty, 6px) !important; transform: none; align-items: flex-start; width: max-content; max-width: min(330px, 42vw); }
+#toasts.inpage .toast, body.touch #toasts.inpage .toast { text-align: left; } #toasts.inpage .toast:nth-last-child(n+3) { display: none; }
 #prompt { left: 50%; bottom: calc(118px + var(--sb)); transform: translateX(-50%); background: rgba(10,13,28,.86); padding: 6px 16px; border-radius: 16px; font-size: 14px; border: 2px solid var(--gold); pointer-events: auto; white-space: nowrap; cursor: pointer; box-shadow: 0 0 12px rgba(255,215,94,.35); }
 #cross { left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; }
 #cross::before, #cross::after { content: ''; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
