@@ -1,0 +1,702 @@
+# World v6: a 1600 x 1600 continent, unique towns, a 4x Valley City and a castle fun fair
+
+Status: **plan, nothing built in the game yet.** Preview: `tools/mockups/world-v6.html` (open it in a browser; no
+server needed). The preview is drawn by `buildLayoutV6()`, a working prototype of the new layout pass (zones,
+heights, rivers, fluids, A* roads, sites, bubble trails, eruption field). Every number in this plan marked
+*(preview)* is computed by that function, so the plan is the layout, not a sketch. The prototype is written so a
+work package can lift it into `js/world/layout.js` almost line for line (same `hash2` / `vnoise` / `sn` / `sn2`
+noise as `js/world.js`).
+
+Screenshots of today's world for comparison, and of the preview, are in
+`/tmp/claude-0/s/843726532231/scratchpad/worldv6/` (`now_*.png` = the live game today, `v6_*.png` = the preview).
+
+---
+
+## 0. What the owner asked, and where each answer is
+
+| Request | Section |
+|---|---|
+| Continent less square, 1600 x 1600, redesigned map | 1 |
+| Forest hard to navigate (low trees block the view, too dense, no sense of direction) | 2.1 |
+| Caves too narrow in places | 2.2 |
+| Mobs keep chasing after you run far away | 9 |
+| Towns all look the same; each town its own music, different from outside | 5 |
+| Water dimension fully under deep water except the town; Bubble Brew needed | 3 |
+| Lava dimension 95% lava; eruption debris with ground marks | 4 |
+| Teleport scroll goes anywhere like a waystone, unlocking with the story | 8 |
+| Valley City at least 4x larger, castle keep the same size | 6 |
+| No player homes, everyone spawns near the fountain | 6.3 |
+| More walking NPCs, dogs, cats, chickens in the city | 6.4, 6.5 |
+| More things to do in the castle: mini games, party interactions, fun fair with a Ferris wheel | 7 |
+
+---
+
+## 1. The new continent
+
+### 1.1 Why today's map looks square
+
+`js/world.js` today: `WORLD = 1280`, one Voronoi seed per zone (`ZONES[i].c`, `natural()` at ~line 677) with one
+gentle warp (38 blocks at scale 170). The land runs to within 40 blocks of every edge (`e < 40` ramp), so the coast
+is the map's own square border, and each zone is one big convex cell. Water covers 60% of the Water zone and lava 25%
+of the Lava zone today (measured with `calcColumn` over the whole map).
+
+### 1.2 The new shape (preview: `LAND`, `BAYS`, `ISLES`, `landField()`)
+
+- **World 1600 x 1600** (`WORLD = 1600`, 100 x 100 chunks). Same `WH = 80`, `SEA = 20`, `LAVA_LVL = 23`.
+- **Coastline** = smooth union of 11 land ellipses, minus 11 bays, plus 6 islands, warped by 60 blocks at scale
+  240 and roughened by two noise octaves (0.16 at scale 110, 0.045 at scale 36). Ocean is forced within 70 blocks of
+  the map edge, so the square border never shows. Result: a ragged coast with Gull Bay and a fjord in the north-west,
+  two fjords in the north, a cove in the east, the Sunken Sea opening south, and islands (the Shadow isle, two Pearl
+  islets, a north skerry).
+- **Size** *(preview)*: 1.45 km² of dry land plus the 0.33 km² Sunken Sea = 1.78 km² playable, against 1.64 km²
+  today (1.32 dry + 0.32 wet). The extra map area goes to ocean margin, a bigger city and wider spacing. This is the
+  first owner decision (section 12): the plan grows **playable** area only ~9%, on purpose (walking times on phones,
+  section 1.5); scaling `LAND` radii by 1.1 gives about +25% if the owner wants more.
+
+### 1.3 Zone placement and natural borders (preview: `SEEDS`, `RIVERS`, `RIDGES`, `zoneAt()`)
+
+- Each zone has **2 to 5 weighted seeds** (a power diagram: distance minus weight), so zones are long, bent,
+  non-convex shapes, not one cell each.
+- **Two-scale domain warp** (95 blocks at scale 300, 26 at scale 75) makes every border wavy.
+- **Rivers and ridges are borders**: a seed on the far side of the Fernbrook, the Frostmelt or a mountain spine gets
+  +110 distance, so the zone edge snaps to the river or ridge. In the preview the Valley/Woods border *is* the
+  Fernbrook and the Mountains/Frost border *is* the Frostmelt.
+- **The caves massif** is an ellipse (`CAVE`, 150 x 105 at x 470, z 420), always land, zone 9 on top, caverns below.
+- Engine port: `zoneAt()` is too slow to run per column (38 seeds x border tests). Bake it at world start into a
+  `Uint8Array(400 * 400)` zone grid (4-block cells, ~0.5 s on desktop, budget 1.5 s on an iPhone, or ship it baked,
+  see WP-A2), plus per-cell top-3 blend weights from a 24-block box filter of the one-hot zone masks. `calcColumn`
+  then does a bilinear lookup and blends `zoneH()` with those weights, as `natural()` does today with `BW = 64`.
+
+### 1.4 Layout: story order flows outward from the city
+
+| # | Zone (id) | Lv | Where | Town | Walk from the Fountain *(preview)* |
+|---|---|---|---|---|---|
+| 1 | Valley (0) | 1 | centre | Valley City (800, 760) | - |
+| 2 | Woods (1) | 8 | east, across the Fernbrook | Fernhollow (1150, 760) | 412 m, 66 s on foot |
+| 3 | Sand (2) | 18 | west, Dry Wash canyon | Dune Rest (450, 805) | 358 m, 58 s |
+| 4 | Water (3) | 28 | south, the Sunken Sea | Port Coral (805, 1100), on the causeway | 302 m, 49 s |
+| 5 | Mountains (4) | 38 | north, two spines | Highpass Lodge (790, 475) | 305 m, 49 s |
+| 6 | Caves (9) | 48 | under the north-west massif | Lantern Rest (470, 420) underground | via the north mouth |
+| 7 | Frost (5) | 58 | far north | Snowdrift Haven (760, 215) | 579 m, 93 s |
+| 8 | Crystal (6) | 68 | north-east | Prism Hollow (1215, 450) | 739 m, 119 s |
+| 9 | Lava (7) | 78 | south-west peninsula | Cinder Outpost (455, 1165) | 765 m, 123 s |
+| 10 | Shadow (8) | 90 | south-east island | Rift Landing (1300, 1280) | Rift Gate only |
+
+The first four towns are each about one minute's walk from the Fountain in the four compass directions (kids learn
+"Woods = east gate"); later zones are reached through earlier towns. All altars, outposts, temples, dens and the two
+cave mouths are listed in `SITES` in the preview with coordinates.
+
+### 1.5 Roads (preview: `EDGES`, `astar()`)
+
+- 42 roads, **8.9 km** *(preview)*, found by **A\*** over the 4-block grid: cost = distance x (1 + 0.9 x slope, +6
+  above a 3-block step, +7 to bridge water, +0.8 to causeway lava, + height above 48); the city interior, the Sunken
+  Sea and the massif are no-go. Then Douglas-Peucker (3 blocks) and Chaikin smoothing. Roads follow valleys and
+  cross rivers where they are narrow, instead of today's hand-placed axis exits.
+- **Run it offline, not on the phone**: `tools/worldbake.mjs` (new) runs the A\*, keeps the simplified control points
+  (`r.ctrl`), and writes them to `js/world/roads.js`. At runtime the existing `polyPath()` + profiling code in
+  `initLayout()` builds the samples exactly as today. Load time does not change.
+- Fixed pieces: the **causeway** from the south gate to Port Coral (stone bridge + pier, 150 m) and the four city
+  gates.
+
+### 1.6 Landmarks, sight lines, signposts
+
+Kids get lost when everything looks alike and nothing is visible far away. Each zone gets a tall landmark
+(`LANDMARKS`), visible from anywhere in its zone and from the neighbours:
+
+| Zone | Landmark | Top y |
+|---|---|---|
+| Valley | Castle Keep (unchanged, already the tallest thing) | 78 |
+| Woods | The Elder Tree, a giant tree with a gold canopy at Fernhollow | 66 |
+| Sand | Sun Pyramid (exists) and the Sandglass Needle by the Colosseum | 46 / 52 |
+| Water | Coral Lighthouse on Port Coral's atoll, a turning beam at night | 58 |
+| Mountains | Summit Crown (exists) | 66 |
+| Caves | Lantern Spire, a lit chimney rising out of the massif over Lantern Rest | 62 |
+| Frost | Frostfang Spire, an ice needle at the Frozen Lake | 70 |
+| Crystal | The Prism, a giant glowing crystal at Prism Spire | 74 |
+| Lava | Mount Cinder, the volcano, with a smoke column | 76 |
+| Shadow | Void Throne tower | 64 |
+
+- **Phones only load 4 chunks around the hero** (`world.viewDist = isTouch ? 4 : 6`, 64 blocks), so voxels alone are
+  never "visible from afar". New `js/landmarks.js`: one low-poly impostor per landmark (under 300 triangles each, one
+  merged geometry, vertex colours, fog factor 0.25 so it shows through the distance fog), hidden when its chunks are
+  meshed. Cost: 1 draw call. `js/horizon.js` keeps the far terrain (its step stays 8 on phones: 201 x 201 vertices).
+- **Signposts** at every road junction (voxel post + a text sprite "Port Coral 320 m", drawn within 24 blocks), and
+  **wayposts** every 64 blocks along roads: a post topped with a lantern in the colour of the zone the road leads to.
+- The minimap and world map draw the landmark icons, so "walk towards the big crystal" matches what the map shows.
+
+---
+
+## 2. Navigation fixes per dimension
+
+### 2.1 Forest (Woods)
+
+Measured today (`feature()`, zone 1): a tree on 2.2% of columns (one every ~45 m², ~7 blocks apart), canopies
+starting 3 to 5 blocks up (`blobTree` leaves from `th - 2`), single leaf blocks and webs on the ground, plus
+`giant` / `shroom` mega features. The third-person camera sits 1.75 up and 4.6 behind and pulls in on any solid
+block (`updateCamera()`, main.js ~line 761), so under a canopy it snaps into the hero's back (see
+`now_forest2.png`).
+
+Changes (`js/world/flora.js`, new, called from `feature()`):
+1. **Tall trees with high canopies**: Woods trees get a bare trunk of at least 7 blocks before the first leaves
+   (`tallOak` trunk 8 to 11, canopy radius 3 to 4, two layers; `redwood` 2 x 2 trunk 16 to 24, canopy from 12 up).
+   Camera height is at most ~4.5 above the feet at normal pitch, so it stays under the leaves.
+2. **Wider spacing**: replace the per-column random test with a jittered 9 x 9 grid (one candidate per cell, 55%
+   kept): average spacing ~11 blocks, never closer than 5. Tree count falls by about 60%.
+3. **Clearings**: noise clearings (radius 14 to 24) every ~120 blocks, each with a stump circle, flowers and often a
+   shrine or chest. No trunks within 3 blocks of any road or trail.
+4. **Trails**: 2-block dirt trails (not roads, no headroom rule) link clearings to the nearest road, drawn from the
+   same baked network (WP-A2).
+5. **Undergrowth that does not block**: drop the single solid leaf blocks; use ferns / flowers (non-solid).
+   Webs only inside the Heart Grove ring.
+6. **Landmark**: the Elder Tree at Fernhollow (impostor, 1.6).
+7. **Camera**: in `updateCamera()` the pull-in ray ignores `LEAFY` blocks (export it from world.js) above the
+   hero's head height. Leaves never yank the camera in again.
+
+Test: a node script `tools/navcheck.mjs` (new) samples 2,000 random Woods columns and asserts: no leaf block
+between y + 1 and y + 6 above the ground, at most one trunk per 9 x 9 cell, every clearing reachable from a road. A
+playwright shot at the same spots as `now_forest1.png` / `now_forest2.png` for the owner.
+
+### 2.2 Caves
+
+Measured today (`buildCaveGrid()`): along the lit path (`CK_PATH`) the open width is 7 to 9 blocks for most cells
+but **only 1 to 5 blocks for 72 path cells** (mouths and bends), and the ceiling is only **5 to 8 blocks over 743
+of 1,850 path cells**. Pillars, stalagmites and crystal clusters (the decor branch in `genChunk`) narrow it further.
+
+Changes:
+- **Minimum bore**: tunnel radius from `4.7 + 0.4 wob` to **5.5 + 0.4 wob** (width 11 or more); the preview's
+  `CTUN` gives each tunnel a width (9 to 13). Rooms 20 to 30% bigger (`CROOM` in the preview).
+- **Minimum headroom**: ceiling at least floor + 7 on `CK_PATH | CK_SIDE` cells (today's `Math.max(3, ...)` becomes
+  `max(7, ...)` there); the camera needs ~5.
+- **Clear path**: no decor on path cells or within 3 blocks of them (only the lantern posts already on `CK_SIDE`).
+- **Lit path**: lantern posts every 10 blocks along the path (today 4% chance per side cell) and a line of glow moss
+  in the floor ("follow the blue moss to Lantern Rest"); a coloured lantern marks each fork (gold = camp, red = lair).
+- **Mouths**: the mouth trench at least 9 wide with steps; a signpost at each mouth.
+- The princess's cell crack stays deliberately narrow (it is a secret).
+
+Test: extend `tools/questcheck.mjs` walk test with the width / headroom histogram above (it already loads the real
+world): fail if any `CK_PATH` cell has open width < 9 or headroom < 7.
+
+### 2.3 The other dimensions
+
+- **Sand**: quicksand never within 6 blocks of a road; the Dry Wash canyon gets ramps every 120 blocks.
+- **Mountains**: road slopes stay at `ROAD_SLOPE = 0.25`; railings on every cliff-edge road (the `RAIL` blocks
+  exist); wind vents marked with flags.
+- **Frost**: ice only off-road; a snow-lantern waypost every 48 blocks because snow blindness makes the land look
+  the same.
+- **Crystal**: the chasm (Glimmer) has bridges every 150 blocks; warp prisms show where they lead.
+- **Shadow**: low gravity stays; paths lit with purple crystals.
+- **Everywhere**: the minimap arrow, signposts and the quest arrow (exists) point the same way.
+
+---
+
+## 3. The Water dimension, fully submerged
+
+### 3.1 How it works today (main.js)
+
+- Air: `AIR_MAX = 15` s (30 with the Pearl accessory); drains while the head is in water (`updateSurvival()`), refills
+  at 6/s at the surface, 8/s in a bubble vent (`world.inVent`). At 0 air: 12% max HP per second.
+- Bubble Brew = `potion_breath` (data.js: 45 coins, 120 s, sold at Port Coral, given x3 by the Abyss quest). Diving
+  Goggles (`gear('breath')`) breathe forever. While breathing, swimming is 1.45x faster.
+- Swimming speed: 0.62x walk (6.2 b/s), so one breath carries a hero **~57 blocks**.
+- Monsters: `m.swim` (Abyss mobs) use `swimMove`; the Water zone's normal mobs (Reef Crab, Stinger Jelly, Drowned
+  Sailor, Tide Serpent) are land / float mobs.
+- The Sunken Abyss (`SP_AB`, world.js ~line 1216) is a sealed underwater hall: the model for the whole new zone.
+
+### 3.2 The Sunken Sea (preview: zone 3, `zoneTerrain` case 3, `AIR`, `TRAILS`)
+
+- The whole zone is sea floor at y 4 to 15 under water to y 20: **100% of the zone outside Port Coral and the
+  causeway is 4+ blocks deep** *(preview)*. Reefs, kelp forests, wrecks, ruins and a trench (the Abyss entrance)
+  make the floor worth exploring.
+- **Port Coral** is the only dry place: an atoll town (radius 36) at the end of the causeway, with the lighthouse.
+- **Air domes and bells**: glass domes with air inside (static voxels: water does not flow, so a dome of `GLASS`
+  with an `AIR` inside simply works). Big domes (radius 22) hold the guardian arena (Shipwreck Cove), the outpost
+  (Driftwood Bell) and the temple; small bells (radius 7) stand along **bubble trails** (glowing buoy chains on the
+  surface and blue lantern posts on the floor) from Port Coral to every site. Spacing is **at most 110 m**
+  *(preview, `airGapMax`)*: about two breaths, so a Bubble Brew is needed, but a hero who runs out is never far from
+  air.
+- **Every waystone in the zone stands inside a dome**, so travel never drops you into water without air.
+- **Bubble vents** (exist) every ~40 m along trails as a top-up, never a full replacement for the brew.
+
+### 3.3 Brew and safety rules (main.js `updateSurvival`, data.js items)
+
+- Captain Marlo gives **3 free Bubble Brews** on arrival (story step), and the Port Coral fountain "Bubble Tap" gives
+  **1 free brew per real day**.
+- Price drops from 45 to **30**; the shop in Port Coral and the dome kiosks (Driftwood Bell) sell it.
+- Brew time stays 120 s (stacks to 240 s). The HUD air meter (exists, `#airMeter`) gains a brew timer ring and a
+  **"nearest air" arrow** when air or brew time is below 40%.
+- Warnings at 50% and 25% (exist for air, add for brew time: "Brew ends in 20 s: the bell to the east is 40 m").
+- **Bubble rescue (no death spiral)**: when HP falls under 30% from drowning, a rescue bubble carries the hero to the
+  nearest dome or bell (flash, 3 s of `safeT`). It costs no coins and happens at most once a minute; after that the
+  normal 12%/s rule applies. Kids learn the rule without losing progress.
+- Movement: with breathing active the hero may **walk on the sea floor** (gravity 0.6x, jump 1.5x) and JUMP / DOWN
+  swim up and down; without it, today's swim.
+- Monsters: the four Water mobs get underwater variants (`swim: true` for Tide Serpent and Stinger Jelly; Reef Crab
+  and Drowned Sailor walk the floor with `floorWalk: true`, a small change to `groundMove`). Captain Brine fights in
+  his dome (in air). Mobs never enter domes (domes count as safe places: `inSafe`).
+- Quests and hints: `js/hints.js` builds text from real positions, so "south-east of Port Coral" stays right; add the
+  word "underwater" and "follow the bubble trail" to hints for zone 3 sites. `tools/questcheck.mjs` walk test treats
+  water as walkable when the hero has breath (it already floods through water up to depth rules; add a breath budget
+  check: every zone 3 target must be reachable with gaps between air <= 130 m).
+
+### 3.4 Performance of big water volumes
+
+- Meshing: water draws only its top surface and faces against air (`MB_WATER`), so a deep sea costs no more than a
+  shallow one. The sea floor is ordinary solid mesh.
+- Underwater the view is fogged (`underView()`); drop the chunk radius to 3 on phones while the head is under water
+  (fewer chunks queued, faster turning), back to 4 on surfacing.
+- Cap swimmers near the hero at 6 (today 8 / 12 for land mobs).
+- Light: water lets sky light through at a cost per block (`LCOST`); check the floor at y 4 is not pitch black. If
+  it is, add a "deep glow" ambient term for zone 3 (one uniform in `makeWorldMaterials`).
+
+---
+
+## 4. The Lava dimension, 95% lava
+
+### 4.1 Shape (preview: `zoneTerrain` case 7, `VOLCANO`, causeways in the road pass)
+
+- The zone floor sits at y 17 to 21 under a lava level of 23. Walkable ground is: basalt **causeways** (the roads,
+  3 to 5 blocks wide at y 25 with an obsidian kerb), **islands** for every site (town, outpost, altar, dens, shrines),
+  rare natural basalt islets (noise > 0.9), the rim where the lava meets the ocean (obsidian cliffs, 1 to 2 blocks),
+  and Mount Cinder with **lava streams down its flanks** and a crater lake.
+- Coverage *(preview, 4-block grid)*: **93.5% lava in the open field** (outside towns, site pads and causeways),
+  **87% over all of the zone's land**. The remaining knobs to reach 95% overall: causeways 3 wide instead of the
+  grid's 4, the rim 1 block, more flank streams. Owner decision: count towns and causeways as "the 5%" (recommended).
+- Lava rules (main.js ~line 1361 today: 6 + 6% max HP every 0.5 s, ~12% per second): add **lava bounce**: stepping
+  into lava without heat protection throws the hero back to the last safe standing spot after 0.6 s with one hit of
+  15% max HP and a burn tick. Ember Ward Tonic (`potion_heat`) / Magmaward Helm: wade freely at 1.3x (as today).
+  Monsters already avoid lava (`lavaOk`).
+
+### 4.2 Eruption debris (new, `js/hazards/eruption.js`)
+
+Modelled on the lava geysers (main.js ~line 3660), which already use the **wall clock** so every player sees the same
+rhythm without network traffic.
+
+- The zone is split into 24 x 24 cells. Every 4 s (`tick = floor(Date.now() / 4000)`), each cell within 40 blocks
+  of the hero rolls `hash2(cellX, cellZ, tick) < 0.06`. A hit picks a spot in the cell from the same hash.
+- **Warning**: a red ring on the ground that fills over **2.5 s**, a rising whistle, a shadow that grows; then the
+  rock lands: radius 2.5, damage **8% max HP** + a 2 s burn, knock-back 6, a cooling magma decal for 6 s (an effect,
+  not a world edit).
+- **Surges**: every 180 s the volcano rumbles (camera shake 0.2, sky tint, toast "Mount Cinder is waking!") 5 s
+  before a 20 s surge with chance 0.18 per cell.
+- **Never unfair**: no strikes inside towns + 12 blocks, outposts, domes, waystone pads, boss arenas during a ritual
+  or fight, or within 3 blocks of a downed hero; never two strikes within 4 blocks in the same tick; the first visit
+  has a 2-minute grace at half the rate with a coach tip. Rough rate *(preview cells)*: about one strike within 20
+  blocks every 10 to 12 s, every 4 s during a surge.
+- **Heat ward**: Ember Ward / Magmaward halve debris damage and cancel the burn.
+- Network: nothing to send (wall-clock + hash). Each client applies damage only to its own hero.
+
+Test: `tools/eruptcheck.mjs` (node): replays 1 hour of ticks and asserts no strike centre within any safe radius,
+the per-tick spacing rule, and the average rate band.
+
+---
+
+## 5. Ten different towns, each with its own music
+
+### 5.1 Today
+
+`buildCamp()` (world.js ~line 2028) builds every town from one template: a round palisade at `TOWN_R = 27`, a
+campfire plaza, six houses at fixed offsets, an inn in the north-west, a stall, waystone, chest and board; only the
+palette changes (`PAL`, `WALL`, `floors`). Music: one shared `town` track (`updateMusic`, main.js ~line 4878).
+
+### 5.2 One builder per town (`js/world/towns/*.js`, one file per town, so agents never edit the same file)
+
+Every town keeps the **contract** other code relies on: `world.towns[z] = { x, z, y, r, name, innName, inn, bed, door }`,
+npc spots `keeperZ`, `merchantZ`, `innZ`, a waystone id `campZ`, a chest, a stash and a board. Only the shape and
+the look change.
+
+| Town | Theme and layout | Palette | Signature |
+|---|---|---|---|
+| Valley City | Walled city, districts (section 6) | brick, marble, cobble | Castle keep, Fountain Plaza |
+| Fernhollow (Woods) | Treehouses on 4 giant trunks joined by rope bridges, ground floor = market ring in a clearing, no palisade (a ring of hedges) | log, planks, leaves, moss | The Elder Tree |
+| Dune Rest (Sand) | Oasis bazaar: flat-roofed houses around a palm pool, covered market street with cloth awnings, wind tower | sandstone, clay, wool awnings | Palm pool + wind tower |
+| Port Coral (Water) | Stilt houses on the atoll and piers, a harbour with moored boats, coral gardens, the only dry land in the zone | white log, blue wool, coral | Coral Lighthouse, Bubble Tap fountain |
+| Highpass Lodge (Mountains) | Three stone terraces up a pass, switchback stairs, a big timber lodge on top | cobble, spruce, dark plank | Eagle statue on the top terrace |
+| Lantern Rest (Caves) | Mining town in a cavern: houses on mushroom stalks, mine-cart rails, hanging lanterns | cobble, glowshroom, rails | Lantern Spire chimney |
+| Snowdrift Haven (Frost) | Igloos and longhouses in a ring around steaming hot springs | snow, packed ice, dark plank | Hot spring pools |
+| Prism Hollow (Crystal) | Amphitheatre town: houses on stepped crystal terraces facing a singing stage | marble, crystal | The singing stage |
+| Cinder Outpost (Lava) | Forge fortress on a basalt mesa, walls with lava moats, smithies everywhere | basalt, brick, magma | Great forge chimney |
+| Rift Landing (Shadow) | Floating ruin platforms tied with chains, low gravity jumps between them | void, obsidian, crystal | Chained floating plaza |
+
+Rules for all towns: radius 30 to 36, flat walkable core, a road entry, monster-free (`inSafe`), lamps at night, no
+eruptions / drowning inside.
+
+### 5.3 Town music (`js/music.js`, main.js `updateMusic`)
+
+- New tracks **`town1` .. `town9`** in the existing pattern-data format (`T.townN = { key, sc, bpm, s: [...] }`).
+  Each is calmer and warmer than the zone track and uses different lead voices, so entering a town is audible:
+
+| Town | Feel | Lead instruments (existing `INS` / sampler voices) |
+|---|---|---|
+| Fernhollow | 6/8 folk jig | flute, pizz, harp |
+| Dune Rest | slow bazaar groove | oud, reed, light tabla-like perc |
+| Port Coral | island lilt | marimba, glock, bass |
+| Highpass Lodge | hearth song | horn, accordion, cello |
+| Lantern Rest | music box lullaby | mbox, pizz, warm pad |
+| Snowdrift Haven | cosy winter waltz | celesta, bell, strings |
+| Prism Hollow | shimmering arps | glass, harp, choir |
+| Cinder Outpost | anvil work song | brass, tuba, anvil-like perc |
+| Rift Landing | hopeful hymn | choir, harp, piano |
+
+- Valley City keeps `city` / `citynight`, plus new `fair` (a calliope-style waltz for the fairground) and `hall`
+  (Heroes' Hall). `castle` stays inside the keep.
+- `updateMusic()`: `want = Music.has('town' + z) ? 'town' + z : 'town'`. Hysteresis so the edge does not flap:
+  enter at `r + 2`, leave at `r + 8`. **Crossfade**: `setMusic(id, { fade: 2.5 })` (`Music.play(id, { fade })`
+  already crossfades two decks, `begin()` / `fadeBus()`).
+- Test: extend `tools/samplecheck.mjs` / a playwright page to `Music.has()` every new id, render 8 s of each
+  offline and check RMS level against the documented bands (-21 dBFS zone, -23 calm).
+
+---
+
+## 6. Valley City, four times larger
+
+### 6.1 Size
+
+Today: curtain wall at octagon distance 66 to 70, moat 72 to 83, edge 85 (`C_WALL0`, `C_MOAT0`, `C_R`), the keep
+33 x 33 in the middle (`keepCol`, `K_TURRETS`). New: **wall 132 to 137, moat 140 to 156, edge 160**. Inside the wall
+57,738 m² = **4.00x** today's 14,435 m² *(preview)*. **The keep code (`keepCol`, `keepRoofCol`, `keepDecor`) is not
+touched**; it is stamped at the same offsets from the new centre.
+
+### 6.2 Districts (see the preview zoomed on the city)
+
+- **Castle Ward** (octagon distance <= 58, inner curtain wall): the keep, the **Fairground** north of it, the Royal
+  Hedge Maze east, the Tourney Yard west (section 7).
+- **Fountain Plaza** (centre 82 south of the keep, radius 24): grand three-tier fountain, the city waystone, notice
+  board, Quill the coach, **the spawn point**. Avenue to the castle gate.
+- **Heroes' Hall** (east side of the plaza): replaces Heroes' Row (6.3).
+- **Market Row** (south avenue to the south gate): Tilly, bakery, stalls, Angler Gilly at the south bridge.
+- **Crafts Quarter** (east): smithy, Aeris the Wingwright, stable and paddock.
+- **Rift Court** (north-east): the Rift Gate (`PORTAL_POS` becomes centre-relative).
+- **Lantern Lanes** (north): homes for townsfolk, Quill's school.
+- **Old Town** (north-west): Elder Hall, library.
+- **Riverside** (west): the Silverrun flows through the city with two water gates, three bridges, a water wheel and
+  fishing docks.
+- **Grove & Farms** (west): Companion Grove, the farm (keep the 8 plots and their order; room for 8 more later),
+  windmill.
+- **Arena Quarter** (south-west): Battle Arena and PvP arena.
+- Streets: four avenues gate to ward, a ring road at octagon distance 100, diagonals. A **city carriage** (bench at
+  each gate and the plaza, 3 s ride, free) because walking gate to plaza is ~130 blocks (21 s).
+- Building: a lot placer (`js/world/city/lots.js`) fills street frontage with 60 to 80 small houses from 6 house
+  types x district palettes, so the city is big without hand-placing every house.
+
+### 6.3 Removing player homes (Heroes' Row)
+
+Today `buildHeroRow()` builds 8 cottages; `world.homes[hero]` gives bed (free rest + respawn `homeSpot()`), mirror
+(Wardrobe `openUI('style')`, `wardrobeAway()`), and a cooking pot (`activities.homePot()`). Where it goes:
+
+| Home feature | New place |
+|---|---|
+| Spawn / respawn in the Valley | Fountain Plaza (`homeSpot()` returns the plaza spawn) |
+| Free bed, full heal | Heroes' Hall bunk room (free) and the plaza fountain ("splash: full heal", free, 30 s cooldown) |
+| Wardrobe mirror | Heroes' Hall mirror wall (one big mirror for all heroes); also a mirror in the castle dressing room |
+| Cooking pot | Heroes' Hall kitchen (and Baker Suli's, exists) |
+| Storage | the stash chest in Heroes' Hall (same shared storage as camp stashes) |
+| Hero flavour (Leo's ores, Zia's books...) | trophy alcoves in Heroes' Hall, one per hero kind |
+| "Go home" unstuck button | goes to the plaza |
+
+Code: `homeSpot()`, `restHome()`, `wardrobeAway()`, interactables (main.js ~line 3918), `activities.homePot()`,
+`lessons.js` line 252 text ("you wake up at home"), the `data.js` guide page "Rest and healing", `NPC`
+champion lines. `P.home === 'home'` becomes `'village'`; `'innN'` stays.
+
+### 6.4 Townsfolk (new `js/townsfolk.js`)
+
+- **Budget**: 40 walkers in the city; at most **24 drawn on desktop, 12 on phones**, only within 60 blocks; animation
+  only within 30 blocks.
+- **Cheap, shared AI**: at city build time, bake a street graph (nodes at junctions and doors, edges along streets).
+  Each walker owns a **looping route** through the graph with pauses at stalls, benches and the fountain. Its
+  position is a pure function of `Date.now()` and its seed, so **every player sees the same townsfolk with zero
+  network traffic** and zero pathfinding.
+- Schedules: day (all 40, market busy), evening (lamplighter walks the lanes, fewer walkers), night (8 walkers:
+  guards, lamplighter, a baker).
+- Models: `npcModel` style villagers with 4 body x 6 palette x 5 hat variants; one `InstancedMesh` per body part
+  type, so 24 walkers cost about 6 draw calls.
+- Talking: tap a walker for a one-line greeting (`VILLAGERS` lines exist); they stop for 3 s and face you.
+
+### 6.5 Animals
+
+- **Dogs (8), cats (10), chickens (14)** in the city, plus a few in towns that fit (chickens in Fernhollow, cats in
+  Dune Rest, a sled dog in Snowdrift Haven). Draw cap 10 near the hero on phones.
+- New models in `js/models.js` in the current box style: `dogModel` (~12 boxes, 3 coat colours), `catModel` (~11
+  boxes, 4 coats), `chickenModel` (~8 boxes). Leg / tail / head bob animation like `petModel`.
+- Behaviour (local, per client; seeds shared so they start in the same places):
+  - Chickens wander a yard, flee (run 4 blocks away, flap) if a hero runs within 3 blocks.
+  - Cats sit on walls, sunny steps and the fountain rim; walk away slowly; sometimes follow for 5 s.
+  - Dogs trot the streets; after a pet they **follow** the hero for 20 s inside the city, then go home.
+- **Petting**: interact button "PET" within 2 blocks: hearts, a happy sound, the animal's reaction; a journal sticker
+  "Best Buddy" (pet 10 different animals). Never inside combat.
+
+### 6.6 Save migration for the city and homes: see section 10.
+
+---
+
+## 7. Castle activities (keep size unchanged)
+
+Everything goes in the **Castle Ward** around the keep (new space, because the city is 4x) and in existing keep
+rooms (`world.city.rooms`: hall, kitchen, library, barracks, chambers, princessRoom, throne, roof).
+
+### 7.1 Fairground (north of the keep, inside the ward)
+
+- **Ferris wheel** ("the Starwheel"): a three.js model, not voxels (diameter 24 blocks, 10 gondolas x 4 seats,
+  under 2,000 triangles, one material). It turns on the **wall clock** (one turn = 90 s), so every client agrees on
+  where each gondola is. Board at the bottom platform: the hero is seated (`P.ride = { wheel, car, seat }`, like a
+  mount: no combat, camera orbits); **party members can board the same gondola**; step off at the bottom. Network:
+  send `ride` in the state so others see you seated. At the top: a view over the whole city (great for the 4x city).
+- **Carousel** with animal seats (dogs, slimes, drakes from the mob set): free ride, music box tune.
+- **Game booths** (5), each a small timed game, **tickets by score tier** (never random):
+  1. **Hoop Toss**: tap when the spinning hat lines up (timing ring, 5 throws).
+  2. **Star Gallery**: pop balloon targets with your element bolts (uses the existing aim), 45 s.
+  3. **Fair Fishing Pond**: hook toy ducks with the existing reel game (`activities.js` fishing UI), 60 s.
+  4. **Slime Derby**: cheer your slime on by tapping in rhythm; every slime reaches the end, faster cheering =
+     higher place. No bets.
+  5. **Bell Striker**: hold-and-release power meter.
+
+### 7.2 Around the ward and in the keep
+
+- **Royal Hedge Maze** (east): find 3 royal ducks; time trial; party can play together.
+- **Tourney Yard** (west): **Ward Race**, a mounted race with checkpoints around the ward (party race; ghost of your
+  best time); **Tug of Ropes**, team game for 2 to 8 heroes (tap rhythm).
+- **Great Hall** (keep, ground floor): **Bard's Beat**, a rhythm game driven by `js/music.js` (notes on the beat of
+  a city tune, the scheduler already gives exact beat times); the party dances together (emote sync).
+- **Library**: picture riddles about the world (answers are places on the map).
+- **Kitchen**: Cook-off with Bertram (uses recipes in `activities.js`).
+- **Roof**: telescope: spot the ten landmarks (teaches orientation; sticker for all ten).
+- **Throne room**: a **photo spot** (frame overlay + party poses, saves an image to the device only).
+
+### 7.3 Party interactions
+
+- **Emote wheel** (wave, cheer, dance, sit, high five, bow): sent as `em` in the realm state; high five needs two
+  heroes facing each other within 2 blocks.
+- **Seats**: benches, fountain rim, gondolas, carousel; `sit` emote snaps to the nearest seat.
+- Shared rides (Ferris wheel, carousel), team games (Tug of Ropes, Ward Race, maze), photo spot.
+
+### 7.4 Rewards: kid-friendly, no gambling
+
+- New currency **Fair Tickets** (`P.tickets`, in `R.PERSIST`). Earned only by playing: score tiers in each game
+  (e.g. 1 / 2 / 3 tickets), first game of the day +2, party bonus +1 when 2 or more play together.
+- **Prize Booth**: fixed prices, everything visible, no random rewards, no coin-for-ticket exchange: hats, balloons
+  (held item that floats), plushies (decor), emotes, photo frames, pet treats, fireworks.
+- Daily cap of 30 tickets from games so it never replaces adventuring.
+
+---
+
+## 8. The teleport scroll
+
+Today: `scroll_home` ("Waystone Scroll", data.js line 379, 40 coins, sold in every town, a quest reward) uses
+`use: { home: true }`, which teleports to `homeSpot()` (useItem, main.js ~line 906). Waystone travel is
+`useWaystone()` (~line 4085): it lists waystones that are touched (`P.ways`) and awake (`wayOpen()`: the city, or the
+zone's guardian beaten, or woken early by the camp keeper).
+
+New behaviour:
+- Using a Waystone Scroll opens the **world map in pick mode** (`openMap({ text, fn })`, exactly how
+  `gmMapTeleport()` works) showing every destination as a glowing waystone icon; tap one, confirm, teleport
+  (`teleport(t.x + 1.5, t.y, t.z + 0.5)` as `useWaystone` does). Cancel = scroll not used.
+- **Destinations** = every waystone with `wayOpen(w)` **whether or not it was touched**, plus the Fountain Plaza,
+  plus the inn you last rented. So the scroll "unlocks with the storyline": beating a guardian opens that zone's
+  camp + outpost; talking to the next keeper opens the next camp early (the existing `wayEarly`).
+- Story unlock table (from `STORY = [0,1,2,3,4,9,5,6,7,8]` and `wayOpen`): start = city; after Slime King = Woods
+  camp; after each guardian = that zone's camp and outpost + the next zone's camp when its keeper is met; Shadow =
+  Rift Landing after the portal step.
+- Underwater destinations land inside their dome (3.2). Lava destinations land on the pad (no debris, 4.2).
+- Cost: consumed on use, price stays 40, the story gift (`guardians` step) stays. Not usable in boss fights,
+  arena, special areas, or while downed (same blocks as today). Desc text: "Opens your map: tap any awakened waystone
+  to travel there."
+
+Test: playwright: give scrolls, set `P.bosses`, open the picker, assert the list equals `world.waystones.filter(wayOpen)`
+plus plaza; teleport lands on a standable block.
+
+---
+
+## 9. Monsters stop chasing (the leash)
+
+### 9.1 Why they keep chasing today (main.js `updateMob`, ~line 3014)
+
+- Small monsters lose interest only when the hero is more than **30 blocks** away (`m.aggro && td > 30`). They run
+  at 3.2 to 4.2 b/s (+0.6 for wolves and boars, plus leaps); the hero runs 6.2 b/s, so it takes ~10 s of straight
+  running to get 30 blocks clear, longer on slopes and in forests.
+- Worse: while you run, **new monsters spawn around you every ~1 s** 20 to 36 blocks away (`spawnMobs`, cap 8 by day /
+  12 at night within 48), and any within 14 blocks aggro. Running away keeps feeding new chasers. That is what
+  kids feel as "they keep chasing".
+- Small monsters have a `home` (spawn point) but no leash to it; big ones have an area leash.
+
+### 9.2 New rules (one table `LEASH` in a new `js/mobai.js`, used by `updateMob`)
+
+| Rule | Small mobs | Mini bosses | Guardians | Rift / titans |
+|---|---|---|---|---|
+| Leash radius from home | **32** (night 40) | 18 + 7 (as today) | arena radius + 7 (today) | arena (today) |
+| Give up when the hero is farther than | **20** | 30 | stays in arena | stays |
+| Give up after chasing without a hit | **8 s** (hero not hit, mob not hit) | 15 s | - | - |
+| Then | walk home at 1.2x, **heal 20% max HP per second**, ignore heroes for 6 s (re-aggro only if hit) | walk home, full heal after 8 s with nobody within 30 | ritual resets when all heroes leave 60 (today) | today |
+| Fail-safe | homing > 10 s: fade out and despawn | blink home (today) | blink home (today) | today |
+
+- **Spawn grace**: after a monster gives up, no new spawn within 40 blocks for 8 s; never spawn ahead of a hero
+  moving faster than 5 b/s (a 90 degree cone along the velocity); a mounted hero is not aggroed by spawns farther
+  than 6 blocks.
+- Flyers use the same table, flying home.
+- Multiplayer: the owner client (`m.mine`) runs the leash; healing shows as green numbers on all clients through the
+  existing hp sync.
+- Test: `tools/leashcheck.cjs` (playwright, like the scratch `leash.cjs` pattern): spawn a Woods wolf next to the
+  hero, script the hero running away at 6.2 b/s; assert `m.aggro === false` within 9 s, the wolf's distance to home
+  falls, its hp rises; repeat at night and mounted; assert no new aggro within 8 s.
+
+---
+
+## 10. Migration and compatibility
+
+### 10.1 Saves (main.js `saveGame`, `applySave`, `migrateSave`)
+
+- Add `wv: 6` (world version) to the save. On load with `wv !== 6`:
+  - **Position**: if the old zone is unlocked, put the hero at that zone's new town waystone; otherwise the Fountain
+    Plaza. (Old x / z mean nothing on the new map.)
+  - **Edits** (`s.edits`): dropped (the land heals daily anyway); a toast: "The world has grown! Your hero wakes at
+    ...".
+  - **Fog of war** (`fogString`, `FOGN = WORLD / 16`): the grid grows from 80 to 100 cells: drop it, then reveal the
+    city and the towns of every zone whose guardian is beaten.
+  - `P.home === 'home'` becomes `'village'`; `'innN'` unchanged.
+  - `P.ways`: **keep waystone ids stable** (`village`, `campZ`, `postZ`), so nothing changes. New dome waystones get
+    new ids.
+  - `P.farm`: keep `world.farmPlots` count and order (8 plots, same index).
+  - `P.chests`: chest ids are generated per site; keep id rules stable or remap by `(zone, kind, index)`.
+  - Quest step, `P.bosses`, `P.side`, shards: untouched (positional quest targets are recomputed by `hints.js`).
+  - Effects (`fx`): kept.
+- `qv` stays the quest-layout version; `wv` is separate.
+
+### 10.2 Multiplayer and server
+
+- Clients with different `wv` must not share a realm (positions would not match): add `wv` to the join message and
+  have the server put realms per version, or have the client ignore peers with another `wv` and show "Please reload
+  for the new world". The `?v=dev` import map in `index.html` gets a new version so phones fetch the new files.
+- `server/gm.php` line 293 clamps teleports to 1..1279: make it 1..1599 (`WORLD - 1`).
+- Rooms / realm files store state blobs only (no world data): no change.
+
+### 10.3 Tools
+
+- `tools/questcheck.mjs`: works on any world (it loads `js/world.js`); add: the cave width / headroom check (2.2),
+  the breath-gap check for zone 3 (3.3), every town contract field present, every site on standable ground, lava
+  causeways connect every lava site.
+- `tools/questplay.mjs`: update starting position (Fountain) and any scripted coordinates.
+- `js/citymap.js` (city map) and `js/horizon.js`: use `WORLD`; check the city map zoom for the bigger city.
+- Hard-coded world numbers outside world.js are few (`VILLAGE` 10x and `WORLD` 28x in main.js, `SP_AR` in arena.js,
+  `VILLAGE` in activities.js): grep `VILLAGE|WORLD|PORTAL_POS|SP_AR|1279|1280` in a WP.
+
+### 10.4 Performance budget (iPhone)
+
+Measured today (node, `tools`-style loader, scratch `perf0.mjs`): world module init ~40 ms, chunk generation 0.6 to
+1.3 ms per chunk, `calcColumn` 1.3 µs per column, 18 MB heap after 486 chunks.
+
+| Item | Today | v6 budget |
+|---|---|---|
+| Chunk radius (phone / desktop) | 4 / 6 | 4 / 6 (3 underwater on phone) |
+| Chunks meshed on phone | ~57 | ~57 (unchanged: per-frame cost does not grow with the map) |
+| World init (layout, roads, caves) | ~40 ms | <= 250 ms on phone (zone grid baked offline if over) |
+| Horizon mesh (phone step 8) | 161² verts | 201² verts |
+| Landmark impostors | 0 | 1 draw call, < 3,500 triangles total |
+| City at the Fountain: chunks with structures | ~45 | ~45 within the radius (the bigger city does not load at once) |
+| Townsfolk / animals drawn on phone | 5 static NPCs | 12 walkers + 10 animals, ~10 draw calls (instanced) |
+| Ferris wheel + carousel | - | 2 draw calls, < 4,000 triangles |
+| Mobs near hero | 8 / 12 night | same; swimmers 6 |
+
+How to measure: (1) node: `perf0.mjs`-style script (scratch) for init and chunk times, run before and after each
+phase; (2) playwright on the dev server at 844 x 390 with `isMobile`, sample `renderer.info.render.calls`,
+`renderer.info.render.triangles`, `performance.memory` and frame time while walking scripted routes (Fountain to
+each gate, through the Woods, the Sunken Sea); (3) a real iPhone check by the owner at each phase end: the FPS meter
+(add `?fps=1`).
+
+---
+
+## 11. Phased build plan (work packages)
+
+Rule: **one owner per file per phase**. `js/world.js` is split first so later packages work in parallel. Every phase
+ends shippable (old saves migrate, questcheck passes, phone perf checked).
+
+### Phase 0: preparation (1 agent, after the tutorial rebuild lands)
+
+- **WP-0 Split world.js** into modules with no behaviour change: `js/world/noise.js`, `layout.js` (zones, shapes,
+  CP, sites, roads, `calcColumn`), `caves.js`, `city.js` (cityCol, keep*, buildCity, grove, hero row), `towns.js`
+  (buildCamp, outposts), `special.js` (abyss / sky / magma / arena geometry), `flora.js` (trees, `feature`,
+  megas), `mesher.js` (buildMesh, light), and `js/world.js` re-exporting the same API.
+  Acceptance: `node tools/questcheck.mjs` identical output; a hash of 200 generated chunks equals before; playwright
+  smoke (enter game, walk, open map) clean.
+
+### Phase 1: the new continent (parallel after WP-A1)
+
+- **WP-A1 Layout** (`js/world/layout.js`): port `buildLayoutV6()` (zone grid, `landField`, `zoneH` blend, rivers,
+  ridges, sites, `WORLD = 1600`). Acceptance: zone at every site matches; coverage numbers within 1% of the preview;
+  questcheck passes the walk test.
+- **WP-A2 Bake tool** (`tools/worldbake.mjs`, `js/world/roads.js`): A* roads, trails, signpost spots, written as data.
+  Acceptance: every edge found; max slope 0.25; no road in no-go areas; bake is deterministic.
+- **WP-A3 Landmarks & signposts** (`js/landmarks.js`, `js/world/flora.js` signposts): impostors + signposts.
+  Acceptance: each landmark visible from its town at viewDist 4 (screenshot), 1 draw call.
+- **WP-A4 Migration** (`js/main.js` save code only; coordinate with the tutorial owner): `wv`, positions, fog, homes,
+  `server/gm.php` clamp, realm version. Acceptance: three old saves (start, mid, end game) load at the right town.
+- **WP-A5 Tools**: questcheck / questplay updates. Acceptance: both pass.
+Ship: new map with today's towns (template) and today's city scaled into the centre.
+
+### Phase 2: navigation and the leash (parallel)
+
+- **WP-B1 Forest** (`js/world/flora.js`, `updateCamera` 3-line change in main.js): 2.1. Acceptance: `navcheck.mjs`;
+  side-by-side screenshots.
+- **WP-B2 Caves** (`js/world/caves.js`): 2.2. Acceptance: width >= 9, headroom >= 7 on every path cell.
+- **WP-B3 Leash** (`js/mobai.js` + the call sites in `updateMob` / `spawnMobs`): section 9. Acceptance:
+  `leashcheck.cjs`.
+- **WP-B4 Other dimensions** (2.3, in `layout.js` / `flora.js` after B1).
+
+### Phase 3: Water and Lava (parallel)
+
+- **WP-C1 Sunken Sea geometry** (`layout.js` zone 3 terrain, domes in `js/world/special.js`).
+- **WP-C2 Underwater play** (`js/survival.js` split out of main.js `updateSurvival`: brew rules, rescue bubble,
+  floor walking, HUD arrow in `js/ui.js`). Acceptance: playwright dive from Port Coral to Shipwreck Cove with one
+  brew; rescue triggers under 30%.
+- **WP-C3 Underwater mobs** (`js/data.js` zone 3 mob flags, `groundMove` floor walk). 
+- **WP-C4 Lava field + eruptions** (`layout.js` zone 7, `js/hazards/eruption.js`, lava bounce in survival.js).
+  Acceptance: `eruptcheck.mjs`; coverage >= 95% open field.
+
+### Phase 4: Valley City and towns (parallel by file)
+
+- **WP-D1 City shell** (`js/world/city.js`): walls, moat, districts, streets, plaza spawn, Heroes' Hall, carriage,
+  keep stamped unchanged. Acceptance: keep chunk hash equals before (relative to centre); spawn at the plaza; area 4x.
+- **WP-D2 Lots** (`js/world/city/lots.js`): houses on frontage.
+- **WP-D3 Townsfolk** (`js/townsfolk.js`, villager models in `js/models.js` section of its own).
+- **WP-D4 Animals** (`js/animals.js`, dog/cat/chicken models, petting, sticker in `activities.js`).
+- **WP-D5..D13 One town each** (`js/world/towns/<name>.js`), one agent per town or two towns per agent.
+  Acceptance per town: contract fields present, questcheck, a screenshot from the road and the plaza.
+- **WP-D14 Town music** (`js/music.js` tracks + `updateMusic` hysteresis). Acceptance: 2.5 s crossfade on the town
+  edge, no flapping when standing on it.
+
+### Phase 5: the castle and the scroll (parallel)
+
+- **WP-E1 Fairground rides** (`js/fair.js`: Ferris wheel, carousel models, ride state, net `ride`).
+- **WP-E2 Booth games** (`js/minigames/*.js`, one file per game, UI in `js/ui.js` only through a small host API).
+- **WP-E3 Maze, races, rhythm, photo, emotes** (`js/minigames`, net `em`).
+- **WP-E4 Tickets and Prize Booth** (`js/rpg.js` PERSIST, `js/data.js` prize table).
+- **WP-E5 Teleport scroll** (main.js `useItem` + `openMap` pick mode). Acceptance: section 8 test.
+
+Order: 0 -> 1 -> (2, 3, 4, 5 in parallel; 4 needs 1; 3 needs 1; 5 needs D1 for the ward). The tutorial (Quill)
+lessons that mention home, the city layout or positions are updated by the tutorial owner in phase 4.
+
+---
+
+## 12. Decisions for the owner
+
+1. **How much bigger should the land be?** The plan keeps playable area ~9% above today (1.78 vs 1.64 km²) and puts
+   the extra map into ocean, coast and the city, to keep walking times phone-friendly. +25% is one number.
+2. **Lava 95%**: count towns, site islands and the basalt causeways as the 5% (recommended), or shrink them.
+3. **Bubble rescue**: OK to carry a drowning hero to the nearest air once a minute (recommended for kids)?
+4. **Teleport scroll**: may it go to awakened waystones **never touched** (this plan), or only touched ones?
+5. **Fair Tickets**: separate currency (this plan) or plain coins? Daily cap 30?
+6. **City carriage**: OK to add a free in-city fast ride, since the city is 4x bigger?
+7. **Homes**: Heroes' Hall keeps a trophy alcove per hero kind; is that enough of "my place"?
+8. **Old saves**: wake at the town of the zone they were in (this plan) or always at the Fountain?
+
+## 13. Risks
+
+- **Conflicts with the tutorial rebuild**: lessons and coach targets reference the city (Hale's yard, the plaza, the
+  waystone, "home"). Phase 0 must wait for that work to land, and the coach owner updates lessons in phase 4.
+- **Scope**: nine bespoke towns + a 4x city + a fair is the largest part. Ship towns one by one behind the template
+  (the old `buildCamp` stays as the fallback).
+- **Phone load time**: the zone grid and roads must be baked offline if init passes 250 ms.
+- **Multiplayer during rollout**: mixed versions in one realm would show players in wrong places: the `wv` gate is
+  required before the first deploy.
+- **Underwater difficulty**: kids may still find the sea stressful; the rescue bubble and trails are the safety net,
+  watch the first play-tests.
+- **Eruption fairness on slow phones**: strikes are wall-clock based; a frame stall could hide a warning. Damage only
+  applies if the warning ring was on screen at least 1.5 s on this client.
+- **Save edits lost** once (the land heals daily anyway; tell players in the news).
