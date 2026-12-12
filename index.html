@@ -1036,7 +1036,32 @@ body.touch .inv { width: 214px; padding: 4px 7px 6px; } body.touch .inv .bt { ma
 .fx b { position: absolute; right: -5px; bottom: -4px; font-size: 9px; line-height: 11px; padding: 0 3px; border-radius: 5px; background: rgba(8,10,20,.9); color: #fff; font-weight: 900; }
 .fx.low { animation: blink .5s steps(2, start) infinite; --fc: #ff9080; }
 @keyframes blink { 50% { opacity: .35; } }
-#airMeter { display: flex; gap: 2px; align-items: center; }
+#airMeter { display: none !important; } /* replaced by #airBar (below the hero panel, where nothing covers it) */
+/* the air bar (js/ui.js survivalTick, js/survival.js meters): a line of air, a thin Bubble Brew line with its timer, and
+   an arrow to the nearest air pocket when air or brew runs low. In the left column under the hero panel, in the flow,
+   so the quest box moves down instead of covering it; nothing else sits there on phones or desktop. */
+#airBar { pointer-events: none; display: flex; flex-direction: column; gap: 2px; padding: 3px 7px 4px 5px; border-radius: 8px; background: rgba(6,22,44,.78); border: 2px solid #0a2a4a; box-shadow: 0 2px 0 rgba(0,0,0,.3); color: #dff4ff; font-size: 11px; font-weight: 800; line-height: 13px; text-shadow: 0 1px 0 #000; }
+#airBar .ab-row { display: flex; align-items: center; gap: 5px; }
+#airBar .ab-ic { flex: none; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 18%, #9fe0ff 22%, #3c9ad8 75%); border: 1px solid #0a2a4a; }
+#airBar .ab-track { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 60px; }
+#airBar .ab-air { display: block; height: 8px; border-radius: 4px; background: rgba(0,0,0,.55); overflow: hidden; border: 1px solid #3c6a90; }
+#airBar .ab-air i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #3c9ad8, #9fe0ff); transition: width .12s linear; }
+#airBar .ab-brew { display: block; height: 3px; border-radius: 2px; background: rgba(0,0,0,.45); overflow: hidden; }
+#airBar .ab-brew i { display: block; height: 100%; width: 0; background: #4cff9a; }
+#airBar:not(.brew) .ab-brew { visibility: hidden; }
+#airBar .ab-t { flex: none; min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+#airBar.low .ab-air i { background: linear-gradient(90deg, #e2504a, #ffb0a0); animation: blink .45s steps(2, start) infinite; }
+#airBar.brewlow .ab-brew i { background: #ffd75e; }
+#airBar.free .ab-air i { background: linear-gradient(90deg, #3cd8a8, #bfffe8); }
+#airBar .ab-near { display: flex; align-items: center; gap: 4px; color: #ffe9a0; white-space: nowrap; overflow: hidden; }
+#airBar .ab-near.hidden { display: none; }
+#airBar .ab-near .ab-arr { flex: none; display: inline-block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 10px solid #ffd75e; transition: transform .2s; }
+#airBar .ab-nt { overflow: hidden; text-overflow: ellipsis; }
+body.ui-open #airBar { visibility: hidden; }
+body.touch #airBar { padding: 2px 6px 3px 4px; }
+body.touch #leftCol:has(#airBar:not(.hidden)) #questText { -webkit-line-clamp: 1; }
+body.touch #leftCol:has(#airBar:not(.hidden)) #questHint { display: none; }
+body.touch:has(#airBar:not(.hidden)) #banner { max-width: calc(100vw - 2 * (var(--lw) + 24px)); white-space: normal; } /* the zone banner stays clear of the air bar */
 #airMeter i { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 18%, #9fe0ff 22%, #3c9ad8 75%); border: 1px solid #0a2a4a; transition: transform .2s, opacity .2s; }
 #airMeter i.gone { transform: scale(.4); opacity: .22; background: #9fe0ff; }
 #airMeter.low i:not(.gone) { background: radial-gradient(circle at 35% 30%, #fff 0 18%, #ffb0a0 22%, #e2504a 75%); animation: blink .45s steps(2, start) infinite; }
@@ -1067,7 +1092,8 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev",
       "./js/world/blocks.js": "./js/world/blocks.js?v=dev", "./js/world/layout.js": "./js/world/layout.js?v=dev", "./js/world/util.js": "./js/world/util.js?v=dev", "./js/world/caves.js": "./js/world/caves.js?v=dev", "./js/world/terrain.js": "./js/world/terrain.js?v=dev", "./js/world/baked.js": "./js/world/baked.js?v=dev", "./js/landmarks.js": "./js/landmarks.js?v=dev", "./js/world/special.js": "./js/world/special.js?v=dev",
-      "./js/world/flora.js": "./js/world/flora.js?v=dev", "./js/world/towns.js": "./js/world/towns.js?v=dev", "./js/world/city.js": "./js/world/city.js?v=dev", "./js/world/sites.js": "./js/world/sites.js?v=dev", "./js/world/mesher.js": "./js/world/mesher.js?v=dev",
+      "./js/world/flora.js": "./js/world/flora.js?v=dev", "./js/world/towns.js": "./js/world/towns.js?v=dev", "./js/world/city.js": "./js/world/city.js?v=dev", "./js/world/sites.js": "./js/world/sites.js?v=dev", "./js/world/mesher.js": "./js/world/mesher.js?v=dev", "./js/world/sea.js": "./js/world/sea.js?v=dev",
+      "./js/survival.js": "./js/survival.js?v=dev",
       "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/activities.js": "./js/activities.js?v=dev", "./js/news.js": "./js/news.js?v=dev", "./js/horizon.js": "./js/horizon.js?v=dev", "./js/gm.js": "./js/gm.js?v=dev", "./js/gmtools.js": "./js/gmtools.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev", "./js/gamemenu.js": "./js/gamemenu.js?v=dev",
       "./js/levelaura.js": "./js/levelaura.js?v=dev", "./js/arguide.js": "./js/arguide.js?v=dev",
       "./js/lessons.js": "./js/lessons.js?v=dev", "./js/coachui.js": "./js/coachui.js?v=dev", "./js/arena.js": "./js/arena.js?v=dev", "./js/mobai.js": "./js/mobai.js?v=dev", "./js/arenabeasts.js": "./js/arenabeasts.js?v=dev", "./js/arenatech.js": "./js/arenatech.js?v=dev", "./js/arenamyth.js": "./js/arenamyth.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
@@ -1096,6 +1122,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
       <div id="survival" class="hidden"><div id="effects"></div><div id="airMeter" class="hidden" role="img"></div><div id="heatMeter" class="hidden" role="img"><span class="ti"></span><span class="tb2"><i></i></span></div></div>
       <div id="petChip" class="hidden" role="button" aria-label="Companion"></div>
     </div>
+    <div id="airBar" class="hidden" role="img" aria-label="Air"><div class="ab-row"><span class="ab-ic"></span><span class="ab-track"><span class="ab-air"><i></i></span><span class="ab-brew"><i></i></span></span><span class="ab-t"></span></div><div class="ab-near hidden"><b class="ab-arr"></b><span class="ab-nt"></span></div></div>
     <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bHelp" class="hidden"></button></div>
     <button id="bUnstuck" class="hidden">⤴ Go home</button>
     <button id="bLeaveCastle" class="hidden">🚪 Leave castle</button>

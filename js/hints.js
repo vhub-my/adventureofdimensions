@@ -40,6 +40,10 @@ export function applyHints(quest, world) {
   const immuneTip = (z) => { const im = ZONE_INFO[z].boss.immune; return im ? ` It cannot be hurt by ${im.map((e) => e[0].toUpperCase() + e.slice(1)).join(' or ')}: switch your element first (Tab, or the round element button).` : ''; };
   const elemTip = (z) => { const e = ZONE_INFO[z].boss.elem; if (e === 'random' || ZONE_INFO[z].boss.cycle) return ' It keeps changing its element: look at the element shown beside its name and switch to the one that beats it.'; const beat = { fire: 'Water', water: 'Earth', earth: 'Wind', wind: 'Fire' }[e]; return beat ? ` ${short(ZONE_INFO[z].boss.name)} is ${e[0].toUpperCase() + e.slice(1)}: ${beat} hits it hardest.` : ''; };
   const levelTip = (L) => `If it is too hard, fight monsters to reach about level ${L}, buy better gear, or bring a friend.`;
+  // the Sunken Sea (zone 3): everything but Port Coral is underwater (js/world/sea.js, js/survival.js)
+  const SEA_TIP = ' It is underwater: drink a Bubble Brew in Port Coral, then dive and follow the bubble trail (red buoys on the surface, blue lanterns on the sea floor) from air bell to air bell.';
+  const seaTip = (z) => (z === 3 && world.sea ? SEA_TIP : '');
+  const SEA_STUCK = 'Out of air? Each Bubble Brew lasts 2 minutes. The air bells and glass domes along the bubble trail let you breathe; the Bubble Tap on Port Coral\'s dock gives one free brew a day.';
 
   quest.forEach((s) => {
     let hint = '', where = '', stuck = [];
@@ -71,29 +75,30 @@ export function applyHints(quest, world) {
         if (!z) { where = `Meadows outside ${CITY_NAME}`; hint = 'Walk out of any city gate into the green meadows. Monsters appear around you out there: defeat 4 of them. No monsters come inside the city walls.'; stuck = ['Monsters only appear outside the walls. Go through a gate and walk a little further away.', 'Still none? Wait for night (more monsters come out) or walk along the road towards the woods.']; }
         else {
           where = `Around ${ZONE_INFO[z].place}, ${ZONE_INFO[z].name}`;
-          hint = `Monsters of the ${ZONE_INFO[z].name} roam all around ${ZONE_INFO[z].place}. Walk out of the town and defeat ${s.n} of them.${z === 9 ? ' They hide in the dark tunnels.' : ''}`;
+          hint = `Monsters of the ${ZONE_INFO[z].name} roam all around ${ZONE_INFO[z].place}. Walk out of the town and defeat ${s.n} of them.${z === 9 ? ' They hide in the dark tunnels.' : ''}${z === 3 && world.sea ? ' They swim in the lagoon underwater around the town and walk the sea floor: drink a Bubble Brew first, and follow the bubble trail back to air.' : ''}`;
           stuck = [`Only monsters of the ${ZONE_INFO[z].name} count, and no monsters come inside a town. Walk away from the town walls.`, `${levelTip(zoneLevel(z) + 2)} Night brings more monsters.`];
         }
         break;
       case 'trial': {
         const t = world.temples[s.elem], p = t ? pt(t) : city, tn = TEMPLE_NAME[s.elem];
         where = `${tn}, ${near(p, t ? t.zone : 1)}`;
-        hint = `The ${tn} is ${near(p, t ? t.zone : 1)} (a diamond on your map). Touch its altar, then beat the ${AVATARS[s.elem].name} to learn a new element.`;
+        hint = `The ${tn} is ${near(p, t ? t.zone : 1)} (a diamond on your map). Touch its altar, then beat the ${AVATARS[s.elem].name} to learn a new element.${seaTip(t ? t.zone : 1)}`;
         stuck = ['Follow the arrow in the quest box. Stand next to the stone altar and press E (or tap TRIAL).', levelTip(AVATARS[s.elem].lvl)];
+        if (seaTip(t ? t.zone : 1)) stuck[0] += ' ' + SEA_STUCK;
         break;
       }
       case 'mini': {
         const l = world.lairs[z] && world.lairs[z][s.i || 0], p = l ? pt(l) : city, m = ZONE_INFO[z].minis[s.i || 0];
         where = z === 0 ? `${m.lair}, ${compass(p[0] - city[0], p[1] - city[1])} of ${CITY_NAME}` : `${m.lair}, ${near(p, z)}`;
-        hint = `${short(m.name)} lives in ${m.lair}, ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of the city' : near(p, z)}. It is the red ✖ on your map.${z === 9 ? ' Follow the tunnels from Lantern Rest.' : ''} Drink a potion (Q) when you are hurt and roll away from red marks.`;
-        stuck = [`Mini bosses wait at their den and only come out when you get close. Follow the arrow to the red ✖.`, levelTip(zoneLevel(z) + 3)];
+        hint = `${short(m.name)} lives in ${m.lair}, ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of the city' : near(p, z)}. It is the red ✖ on your map.${z === 9 ? ' Follow the tunnels from Lantern Rest.' : ''}${seaTip(z)} Drink a potion (Q) when you are hurt and roll away from red marks.`;
+        stuck = [`Mini bosses wait at their den and only come out when you get close. Follow the arrow to the red ✖.${seaTip(z) ? ' ' + SEA_STUCK : ''}`, levelTip(zoneLevel(z) + 3)];
         break;
       }
       case 'boss': {
         const a = world.arenas[z], p = a ? pt(a) : city, ar = ZONE_INFO[z].boss.arena || {};
         where = `${ar.name || 'the arena'}, ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of ' + CITY_NAME : near(p, z)}`;
-        hint = `${ar.name || 'The arena'} is ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of the city' : near(p, z)} (the purple ▲ on your map). ${ritualHow(z)} Then defeat ${short(ZONE_INFO[z].boss.name)}.${immuneTip(z)}${elemTip(z)}`;
-        stuck = [`Guardians are very strong. Rest at an inn first, carry potions, and roll away from the red marks.${immuneTip(z)}`, `${levelTip(zoneLevel(z) + 5)} If you lose, the guardian goes back to sleep: just call it again.`];
+        hint = `${ar.name || 'The arena'} is ${z === 0 ? compass(p[0] - city[0], p[1] - city[1]) + ' of the city' : near(p, z)} (the purple ▲ on your map).${z === 3 && world.sea ? ' It stands under a great glass air dome on the sea floor: drink a Bubble Brew and follow the bubble trail there. Inside the dome you can breathe.' : ''} ${ritualHow(z)} Then defeat ${short(ZONE_INFO[z].boss.name)}.${immuneTip(z)}${elemTip(z)}`;
+        stuck = [`Guardians are very strong. Rest at an inn first, carry potions, and roll away from the red marks.${immuneTip(z)}${z === 3 && world.sea ? ' ' + SEA_STUCK : ''}`, `${levelTip(zoneLevel(z) + 5)} If you lose, the guardian goes back to sleep: just call it again.`];
         break;
       }
       case 'portal': {

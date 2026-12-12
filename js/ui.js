@@ -1831,6 +1831,8 @@ export function initUI(G) {
   }
 
   // ---------------------------------------------------------------- survival HUD: potion timers, air, heat, quick potions, touch Down button
+  const AB = $('airBar'), ABq = (q) => (AB ? AB.querySelector(q) : null);
+  const ABe = { air: ABq('.ab-air i'), brew: ABq('.ab-brew i'), t: ABq('.ab-t'), near: ABq('.ab-near'), arr: ABq('.ab-arr'), nt: ABq('.ab-nt'), key: '' };
   const SV = { box: $('survival'), fx: $('effects'), air: $('airMeter'), heat: $('heatMeter'), belt: $('potBelt'), down: $('tDown'), fxKey: '', beltKey: '', airN: -1, downOn: false, t: 0 };
   const AIR_N = 10, FX_COL = { potion_breath: '#4cc0ff', potion_fly: '#cfe8ff', potion_heat: '#ff7a3c' };
   if (SV.heat) { const ti = SV.heat.querySelector('.ti'); if (ti) ti.innerHTML = UIC.thermo; }
@@ -1843,6 +1845,26 @@ export function initUI(G) {
     SV.downSet = set;
   }
   function setIcDown(e) { e.classList.add('ico'); e.style.setProperty('--ic', IC.iconUrl(IC.CONTROL_ICONS.down)); }
+  function airBar(m, air) {
+    if (!AB) return;
+    const sea = m && m.sea, brew = sea && sea.brew, show = air != null || !!(sea && sea.on);
+    AB.classList.toggle('hidden', !show); if (!show) return;
+    const a = air != null ? air : 1, free = !!(m.gear && m.gear.breath) || !!brew;
+    ABe.air.style.width = (a * 100).toFixed(1) + '%';
+    AB.classList.toggle('low', a < 0.25 && !free); AB.classList.toggle('free', free && a >= 0.25);
+    AB.classList.toggle('brew', !!brew); AB.classList.toggle('brewlow', !!brew && brew.left <= 20);
+    if (brew) ABe.brew.style.width = (Math.max(0, Math.min(1, brew.frac)) * 100).toFixed(1) + '%';
+    const tt = brew ? (brew.left >= 60 ? Math.floor(brew.left / 60) + ':' + String(Math.floor(brew.left % 60)).padStart(2, '0') : Math.ceil(brew.left) + 's') : Math.round(a * 100) + '%';
+    if (ABe.t.textContent !== tt) ABe.t.textContent = tt;
+    const n = sea && sea.near;
+    ABe.near.classList.toggle('hidden', !n);
+    if (n) {
+      ABe.arr.style.transform = `rotate(${n.ang.toFixed(2)}rad)`;
+      const t = `${n.name} ${n.d} m`; if (ABe.nt.textContent !== t) ABe.nt.textContent = t;
+    }
+    const lab = `Air ${Math.round(a * 100)}%${brew ? `, Bubble Brew ${Math.ceil(brew.left)} s` : ''}${n ? `, nearest air: ${n.name} ${n.d} m` : ''}`;
+    if (lab !== ABe.key) { ABe.key = lab; AB.title = lab; AB.setAttribute('aria-label', lab); }
+  }
   const fmtLeft = (s) => (s >= 60 ? Math.ceil(s / 60) + 'm' : Math.max(0, Math.ceil(s)) + '');
   function survivalTick() {
     if (!SV.box) return;
@@ -1863,14 +1885,10 @@ export function initUI(G) {
       const t = fmtLeft(f.left); if (d.lastChild.textContent !== t) d.lastChild.textContent = t;
       d.title = `${f.name || (it && it.name) || 'Potion'}: ${Math.ceil(f.left)} s left`;
     });
-    // air: a row of bubbles that pop as it runs out
+    // air: a line under the hero panel (#airBar), with the Bubble Brew's line and timer and an arrow to the nearest air
     const air = m && m.air != null ? Math.max(0, Math.min(1, +m.air)) : null;
-    SV.air.classList.toggle('hidden', air == null);
-    if (air != null) {
-      const n = Math.ceil(air * AIR_N - 0.001);
-      if (n !== SV.airN) { SV.airN = n; [...SV.air.children].forEach((b, i) => b.classList.toggle('gone', i >= n)); }
-      SV.air.classList.toggle('low', air < 0.25); SV.air.title = `Air ${Math.round(air * 100)}%`; SV.air.setAttribute('aria-label', SV.air.title);
-    } else SV.airN = -1;
+    SV.air.classList.add('hidden');
+    airBar(m, air);
     // heat: a thermometer bar, orange then red, blinking when nearly too hot
     const heat = m && m.heat != null ? Math.max(0, Math.min(1, +m.heat)) : null;
     SV.heat.classList.toggle('hidden', heat == null);
@@ -1879,7 +1897,7 @@ export function initUI(G) {
       SV.heat.classList.toggle('warm', heat >= 0.45 && heat < 0.75); SV.heat.classList.toggle('hot', heat >= 0.75);
       SV.heat.title = `Heat ${Math.round(heat * 100)}%`; SV.heat.setAttribute('aria-label', SV.heat.title);
     }
-    SV.box.classList.toggle('hidden', !effs.length && air == null && heat == null);
+    SV.box.classList.toggle('hidden', !effs.length && heat == null);
     // touch Down button: only while flying or swimming
     if (SV.down) { const show = !!(m && (m.flying || m.swimming)) && G.isTouch; SV.down.classList.toggle('hidden', !show); if (!show && SV.downOn) SV.downSet(false); }
     // quick potion belt (refreshed a few times a second)

@@ -80,6 +80,8 @@ export const RUNTIME = {
   shopFen: { file: 'js/main.js', text: "openUI('shop', { zone: 10, npc: n.name })" },
   wingwright: { file: 'js/main.js', text: "openUI('wings', { npc: n.name })" },
   cookPots: { file: 'js/activities.js', text: 'Cook at the big pot in Baker Suli' },
+  bubbleTap: { file: 'js/survival.js', text: "'Bubble Tap: a free Bubble Brew today'" },
+  bubbleKiosk: { file: 'js/survival.js', text: 'for (const k of S.kiosks || []) add(k.x, k.y, k.z, 2.6, `Buy a Bubble Brew (${SW_RULES.brewPrice} coins)`' },
 };
 // items that exist in ITEMS but can no longer be had (kept so old saves load)
 export const RETIRED = ['wings_luna'];
@@ -193,6 +195,10 @@ export function buildCatalog() {
     for (const id of rare) add(id, { kind: 'petdrop', group: 'boss', zone: null, npc: null, chance: 'rarely', rule: 'petGear', text: 'Guardians and mini bosses, when your Companion is with you', map: null });
     for (const id of epic) add(id, { kind: 'petdrop', group: 'boss', zone: null, npc: null, chance: 'rarely', rule: 'petGear', text: `Titans, and guardians and mini bosses from the ${zoneName(5)} onwards, when your Companion is with you`, map: null });
     add('pet_treat', { kind: 'zonemob', group: 'drop', zone: null, npc: null, chance: 'rarely', rule: 'treat', text: 'Any monster, while your Companion is out', map: null }); }
+
+  // the Sunken Sea (js/survival.js): the Bubble Tap in Port Coral and the brew kiosk in Driftwood Bell
+  add('potion_breath', { kind: 'shop', group: 'shop', zone: 3, npc: null, chance: null, rule: 'bubbleKiosk', price: ITEMS.potion_breath.price, text: `Buy at the brew kiosk in Driftwood Bell, the air dome out in the Sunken Sea, for ${ITEMS.potion_breath.price} coins`, map: { zone: 3, place: 'Driftwood Bell' } });
+  add('potion_breath', { kind: 'free', group: 'shop', zone: 3, npc: null, chance: null, rule: 'bubbleTap', text: 'One free each day from the Bubble Tap on the dock of Port Coral', map: { zone: 3, place: 'Port Coral' } });
 
   // ---- treasure: chests, Storm Rifts, Twin Seal vaults
   for (let z = 0; z < ZONE_INFO.length; z++) {

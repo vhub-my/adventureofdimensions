@@ -174,7 +174,7 @@ if (!args.has('--fast')) {
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   while (qh < qt) {
     const k = Q[qh++ & ((1 << 25) - 1)], x = k % N, z = Math.floor(k / N) % N, y = Math.floor(k / (N * N));
-    const up = world.zoneAt(x, z) === 8 ? 2 : 1, swim = wet(x, y, z) || wet(x, y + 1, z);
+    const up = world.zoneAt(x, z) === 8 ? 2 : 1, swim = wet(x, y, z) || wet(x, y + 1, z) || wet(x, y - 1, z); // (at the surface a hero can dive)
     if (swim && free(x, y + 1, z)) push(x, y + 1, z);
     if (swim && free(x, y - 1, z)) push(x, y - 1, z);
     for (const [dx, dz] of DIRS) {
@@ -328,7 +328,7 @@ const LZ = await import(pathToFileURL(root + '/js/lessons.js').href);
     if (st.kind === 'village') continue;
     W.calcColumn(Math.round(st.x), Math.round(st.z), o);
     if (st.zone !== undefined && st.natZone !== undefined && st.natZone !== st.zone && st.kind !== 'mouth') fail('-', `${sid(st)} (${st.kind}) at ${Math.round(st.x)},${Math.round(st.z)} lies in dimension ${st.natZone}, not ${st.zone}`);
-    if (!st.noflat && st.h < 22) fail('-', `${sid(st)} at ${Math.round(st.x)},${Math.round(st.z)} is under water (pad height ${st.h})`);
+    if (!st.noflat && !st.sea && st.h < 22) fail('-', `${sid(st)} at ${Math.round(st.x)},${Math.round(st.z)} is under water (pad height ${st.h})`);
     if (Math.hypot(st.x - L.VILLAGE[0], st.z - L.VILLAGE[1]) < L.CITY_RESERVE) fail('-', `${sid(st)} is inside the city's growth ring (${L.CITY_RESERVE} blocks)`);
   }
   // road graph: shortest road distance from the fountain to every town (control points only: the real road winds a little more)
@@ -369,6 +369,38 @@ const LZ = await import(pathToFileURL(root + '/js/lessons.js').href);
   }
   if (bad.length) fail('-', `${bad.length} cave tunnel path cells narrower than 9 or lower than 7: ${bad.slice(0, 8).join('; ')}`);
   console.log(`cave tunnels: ${n} path cells, narrowest ${wMin.toFixed(1)}, lowest headroom ${hMin}`);
+}
+
+// ---- 9. breath budget (docs/WORLD_V6.md 3 and 19): the Sunken Sea is deep water except Port Coral. Every air pocket
+// (Port Coral, the domes, the bells) is linked to Port Coral by swims of at most SEA_RULES.airGapMax blocks between
+// airs, and every zone 3 target lies within half of that from the nearest air (there and back on one stretch).
+{
+  const SEA = await import(pathToFileURL(root + '/js/world/sea.js').href), R = SEA.SEA_RULES, S = world.sea;
+  if (!S) fail('-', 'world.sea (the Sunken Sea plan) is missing');
+  else {
+    const A = S.airs, gap = (a, b) => Math.max(0, Math.hypot(a.x - b.x, a.z - b.z) - a.R - b.R);
+    // widest single swim on the best way from Port Coral to each air (a minimax path)
+    const worst = A.map(() => Infinity); worst[0] = 0; const done = new Set();
+    while (done.size < A.length) {
+      let u = -1; for (let i = 0; i < A.length; i++) if (!done.has(i) && (u < 0 || worst[i] < worst[u])) u = i;
+      if (worst[u] === Infinity) break; done.add(u);
+      for (let v = 0; v < A.length; v++) if (!done.has(v)) worst[v] = Math.min(worst[v], Math.max(worst[u], gap(A[u], A[v])));
+    }
+    A.forEach((a, i) => { if (!(worst[i] <= R.airGapMax)) fail('-', `${a.name} at ${Math.round(a.x)},${Math.round(a.z)}: the longest swim on the way from Port Coral is ${Math.round(worst[i])} blocks (max ${R.airGapMax})`); });
+    const toAir = (x, z) => Math.min(...A.map((a) => Math.max(0, Math.hypot(x - a.x, z - a.z) - a.R)));
+    const T = [];
+    const k = world.npcSpots.keeper3; if (k) T.push(['Captain Marlo', k[0], k[2]]);
+    if (world.temples.water) T.push(['the Temple of Water altar', world.temples.water.x, world.temples.water.z]);
+    for (const [i, l] of (world.lairs[3] || []).entries()) T.push([`lair 3-${i}`, l.x, l.z]);
+    const ar = world.arenas[3]; if (ar) { T.push(['the guardian spawn', (ar.spawn || [ar.x])[0], (ar.spawn || [0, 0, ar.z])[2]]); ar.nodes.forEach((n, i) => T.push([`ship's bell ${i + 1}`, n.x, n.z])); }
+    if (world.rifts && world.rifts[3]) T.push(['the Storm Rift', world.rifts[3].x, world.rifts[3].z]);
+    if (world.vaults && world.vaults[3] && world.vaults[3].chest) T.push(['the Twin Seal vault', world.vaults[3].chest.x, world.vaults[3].chest.z]);
+    for (const w of world.waystones) if (world.zoneAt(w.x, w.z) === 3) T.push([`waystone ${w.id}`, w.x, w.z]);
+    for (const c of world.chests || []) if (world.zoneAt(c.x, c.z) === 3) T.push([`chest ${c.id}`, c.x, c.z]);
+    let far = 0, fn = '';
+    for (const [n, x, z] of T) { const d = toAir(x, z); if (d > far) { far = d; fn = n; } if (d > R.airGapMax / 2) fail('-', `${n} at ${Math.round(x)},${Math.round(z)} is ${Math.round(d)} blocks from the nearest air (max ${R.airGapMax / 2})`); }
+    console.log(`breath budget: ${A.length} airs, longest swim between airs on the way ${Math.round(Math.max(...worst))} (max ${R.airGapMax}); ${T.length} zone 3 targets, furthest from air ${Math.round(far)} (${fn})`);
+  }
 }
 
 // ---- 5. the chain as a table

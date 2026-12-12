@@ -892,3 +892,81 @@ Performance, 844 x 390 phone emulation (swiftshader, playwright, two runs each, 
 - Signpost text is a sprite; a few signs on steep exits may stand on a slope.
 - Waystone positions changed, so heroes who remembered a v5 spot will find it moved; the map shows the landmarks to
   help.
+
+---
+
+## 19. Sunken Sea built (phase 3: WP-C1, C2, C3)
+
+The Water dimension (zone 3) is now deep sea everywhere except Port Coral. What section 3 planned, as built:
+
+### 19.1 Terrain and air (js/world/terrain.js case 3, js/world/layout.js, js/world/sea.js)
+
+- **Floor**: y 4.4 to 14.6 (base about 8.6, reef ridges up to 14.6, deep hollows down to 4.4), water to y 20 (`SEA`).
+  Zone 3 sites (except Port Coral and the lighthouse islet) carry `s.sea`; the guardian altar, the outpost and the
+  temple carry `s.dome = 22` and sit on a pad at y 3, the others on the sea floor (y 5 to 12). The questcheck rule
+  "no site under water" skips `s.sea` sites. Sea stacks (flora) are gone from zone 3.
+- **Roads**: every road edge touching a sea site moved from `EDGES` to `SEA_TRAILS` (13 trails), so the road A* no
+  longer paves the sea; Port Coral keeps its causeway road. `node tools/worldbake.mjs` re-run (65 roads).
+- **Air pockets** (`world.sea = makePlan()`, pure: the same on every client and in the tools):
+  - Port Coral (radius 40, the dry island), 3 big **domes** (radius 22, 15 high, glass with sea-glass ribs, 4 doors
+    3x3 at floor level): **Shipwreck Cove** (guardian arena), **Driftwood Bell** (the outpost, was "Driftwood Isle";
+    waystone post3 inside), **Temple of Water**. The floor inside a dome is dug down to the dome's level and a ramp
+    of water leads down through the higher sea floor to every door.
+  - 9 **air bells** (radius 7, 6 high, a lantern inside) along the trails: a new bell wherever the trail is 80 blocks
+    (`bellGap`) from the nearest air's edge, bells within 32 blocks are merged, and any sea site further than 30 from
+    air gets one beside it. **Longest swim between two airs on the way to anything: 103 blocks** (max allowed
+    `airGapMax` 130); furthest zone 3 target from air: 39 blocks (the Kraken's tide pool).
+  - **Bubble trails**: a red buoy with a sea-glass light on the surface every 16 blocks and blue sea-glass lantern
+    posts on the floor every 8 (alternating sides), from 4 **docks** (palisade gap + plank pier) out of Port Coral.
+  - 17 **bubble vents** on the floor beside the trails, 45 apart: they top air up to **half** only (never a full breath).
+  - Floor decor per chunk (`seaDecor`): kelp forests, coral, glow moss, sea glass; ~17 **wrecks and ruins** (one try
+    per 96-block cell, never on a trail, site or special area).
+  - **Bubble Tap** on Port Coral's first dock (one free Bubble Brew per real day) and a **brew kiosk** in Driftwood
+    Bell (30 coins).
+- World queries: `seaAirAt`, `seaSafe` (domes and bells are safe places: no spawns, monsters fade inside),
+  `nearestAir`, `seaSpot`, `seaVentAt`, `seaOpen`, `seaWake`.
+
+### 19.2 Survival (js/survival.js, split from main.js `updateSurvival`)
+
+- main.js keeps potion timers, wings and heat (the lava work hooks in beside the heat code, marked with a comment);
+  `SW.water(dt)` owns air. Air 15 s (30 with the Pearl), refill 6/s at the surface, 8/s in Abyss vents.
+- **The swell**: in the open sea (zone 3, 4+ deep, off the road, outside Port Coral's 60-block lagoon) a hero who
+  cannot breathe underwater is pulled down (feet kept below y 19.1, head under). One breath carries ~57 blocks and
+  the gaps are 53 to 103, so the sea needs a **Bubble Brew** (or Diving Goggles).
+- **Bubble Brew**: 30 coins (was 45), 120 s; Captain Marlo gives 3 on the chapter's first talk step; Port Coral shop,
+  the Driftwood Bell kiosk, the Bubble Tap (1 per day). Swimming with breath is 1.45x faster: one brew covers about
+  660 blocks. Warnings at half and 20 s left name the nearest air and its direction.
+- **Rescue bubble**: when drowning takes health below 30%, the hero is carried to the nearest air (3 s safe), at most
+  **once every 3 minutes** (owner decision). The time is saved (`s.sw.b`, wall clock), so a reload does not reset it.
+  After that the normal 12%/s drowning applies.
+- **Monsters**: Stinger Jelly and Tide Serpent swim (jelly basic attack is now a sting: a slam cannot hit a swimmer);
+  Reef Crab, Drowned Sailor and every other zone 3 walker (`floorWalk`) sink and walk the sea floor. Swimmers near
+  the hero are capped at 6. Swimmers spawn between the floor and 2 below the surface.
+- **Phones**: chunk radius 3 while deep under the open sea (4 otherwise); chunks past it are hidden.
+  Measured on phone emulation (844x390, software GL, so only the ratios matter), before -> after: open sea
+  16.3 -> 19.3 fps, 567 -> 530 draw calls, 266 k -> 207 k triangles; sea floor 15.3 -> 19.2 fps, 582 -> 560 calls,
+  260 k -> 208 k triangles; Port Coral 17.8 -> 17.0 fps (same view distance, a few more blocks).
+- Not done from the plan: floor walking with special gravity while breathing (a hero with a brew simply swims and
+  can stand on the floor); a "deep glow" light term was not needed (the floor at y 4 is sky lit through the water).
+
+### 19.3 HUD
+
+- The air dots are replaced by `#airBar`: a horizontal air line, a thin green Bubble Brew line with its timer (m:ss),
+  and an arrow + name + distance to the nearest air when air (under water) or brew time is below 40%. It sits in the
+  left column right under the hero panel, in the normal flow: the quest box moves down (its text clamps to one line
+  on phones), so no other element covers it. On phones the zone banner is kept narrower while the bar shows.
+  Checked at 844x390, 667x375 and 1280x720 (tools/divecheck.mjs).
+
+### 19.4 Saves and compatibility
+
+- No `WORLD_VERSION` change (positions and ids are the same; only zone 3 terrain changed). Saves carry `sw`
+  ({ b: last rescue time, t: Bubble Tap day }). A save without `sw` (from before the Sunken Sea) standing in what is
+  now deep water outside any air wakes at Port Coral with a toast.
+
+### 19.5 Tools
+
+- `tools/questcheck.mjs`: section 9 breath budget (every air linked to Port Coral with swims of at most 130 between
+  airs, every zone 3 target within 65 of air); the walk test can now dive from the surface.
+- `tools/divecheck.mjs` (new, playwright): the Port Coral to Shipwreck Cove dive on one brew with the real controls,
+  the swell and the calm lagoon, the rescue bubble and its 3-minute rule, the air bar at three sizes, an old save in
+  deep water.

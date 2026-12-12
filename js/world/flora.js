@@ -302,7 +302,7 @@ export class FloraFeatures {
       }
       if (ok) {
         let type = null;
-        if (wet) { if (zone === 3 && r < 0.4 && h < SEA - 3) type = 'stack'; }
+        if (wet) { if (zone === 3 && r < 0.4 && h < SEA - 3) type = null; } // no sea stacks: nothing breaks the Sunken Sea's surface (js/world/sea.js)
         else switch (zone) {
           case 0: type = r < 0.22 ? 'stones' : r < 0.5 ? 'bigoak' : null; break;
           case 1: type = r < 0.5 ? 'giant' : r < 0.8 ? 'shroom' : null; break;

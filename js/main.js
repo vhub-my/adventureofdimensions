@@ -38,6 +38,7 @@ import { wingFade } from './wings.js';
 import { formModel, FORM_INFO } from './petforms.js';
 import { renderCatalog } from './catalogui.js';
 import * as IC from './icons.js';
+import { createSurvival } from './survival.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2], WORLD_VERSION = WM.WORLD_VERSION || 5;
@@ -270,7 +271,7 @@ setInterval(() => { if (mode === 'play') healLandIfNewDay(); }, 60000);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting || account.stale) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 7, fx: { ...effects }, wv: WORLD_VERSION, wp: WORLD_PATCH, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
+    qv: 7, fx: { ...effects }, wv: WORLD_VERSION, wp: WORLD_PATCH, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), sw: SW.save(), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -341,6 +342,8 @@ function applySave(s) {
   for (const k in effects) delete effects[k];
   if (s.fx && typeof s.fx === 'object') for (const k in EFFECT_NAME) { const v = +s.fx[k]; if (v > 0 && v < 3600) { effects[k] = v; effTotal[k] = v; } }
   migrateSave(s); const woke = migrateWorld(s); fogReset(s.fog);
+  SW.load(s.sw); // (a save from before the Sunken Sea has no s.sw: if it stands in what is now deep water, it wakes in Port Coral)
+  if (!woke && !s.sw && SW.wake()) later(2.5, () => toast('The Water dimension now lies under the Sunken Sea! You woke safe in Port Coral. Drink a Bubble Brew before you dive.', '#9fe0ff'));
   if (woke) { // reveal the towns of every dimension whose guardian is beaten; tell the player once
     for (const w of world.waystones) if (w.id.startsWith('camp') && bossBeaten(+w.id.slice(4))) fogRevealAt(w.x, w.z, 4);
     later(2.5, () => toast('The world has grown! Your hero wakes at ' + woke + '.', '#ffd75e'));
@@ -1180,18 +1183,9 @@ function updateSurvival(dt) {
     if (effects[k] <= 0) { delete effects[k]; effectEnded(k); }
   }
   if (SURV.feather > 0) SURV.feather -= dt;
-  // air: drains while your head is under water
-  const under = fluidAt(P.pos.x, P.pos.y + 1.55, P.pos.z) === B.WATER;
-  const vent = under && !!(world.inVent && world.inVent(P.pos.x, P.pos.y + 1, P.pos.z));
-  SURV.under = under;
-  if (vent && !SURV.vent) { toast('Bubble vent: you breathe the bubbles!', '#9fe0ff'); sfx.coin(); }
-  SURV.vent = vent;
-  if (!under || vent) { SURV.air = Math.min(airMax(), SURV.air + dt * (vent ? 8 : 6)); SURV.hurtT = 0; }
-  else if (!canBreathe() && !P.down) {
-    const was = SURV.air; SURV.air = Math.max(0, SURV.air - dt);
-    if (was > airMax() * 0.34 && SURV.air <= airMax() * 0.34) sayOnce('air', 'Running out of air: swim up!', '#ff9080', 8);
-    if (SURV.air <= 0) { SURV.hurtT -= dt; if (SURV.hurtT <= 0) { SURV.hurtT = 1; envHurt(P.maxHp * 0.12, 'air'); sayOnce('drown', 'No air left! Swim up, drink a Bubble Brew or wear Diving Goggles!', '#ff9080', 4); } }
-  }
+  // air and the Sunken Sea: js/survival.js (drain, vents, the swell, the rescue bubble, Bubble Brew warnings)
+  SW.water(dt);
+  // (the lava work's bounce check goes here, beside the heat below; the heat part is unchanged)
   // heat: builds up inside the Magma Heart unless you drank an Ember Ward Tonic
   const hot = !!(world.isHot && world.isHot(P.pos.x, P.pos.y + 1, P.pos.z));
   if (hot && !SURV.hot && !heatProof()) sayOnce('hot', 'It is scorching in here! Drink an Ember Ward Tonic, wear a Magmaward Helm, or get out.', '#ff9a4c', 15);
@@ -1203,16 +1197,21 @@ function updateSurvival(dt) {
   treasureSense(dt);
 }
 function resetSurvival() { SURV.air = airMax(); SURV.heat = 0; SURV.hurtT = 0; SURV.feather = 0; }
+const SW = createSurvival({
+  P, world, SURV, airMax, canBreathe, effects, effTotal, toast, sayOnce, sfx, fluidAt, envHurt, teleport, isTouch, dayKey, viewYaw,
+  burst: (x, y, z, col, n, sp) => fx.burst(_a.set(x, y, z), col, n, sp), zone: () => curZone, alive: () => !P.down,
+  addItem: (id, n) => { const full = R.addItem(P, id, n); if (!full) UI.badges(); return full; }, cev: (k) => cev(k),
+});
 function survivalMeters() {
   const am = airMax();
-  return {
+  return SW.meters({
     air: SURV.under || SURV.air < am - 0.05 ? SURV.air / am : null,
     heat: SURV.hot || SURV.heat > 0.01 ? SURV.heat : null,
     flying: flyingNow(), swimming: !!P.inFluid,
     effects: Object.keys(effects).filter((k) => effects[k] > 0).map((k) => ({ id: EFFECT_ITEM[k], name: EFFECT_NAME[k], left: effects[k], total: effTotal[k] || effects[k] })),
     wing: wingMax() > 0 && (WING.fly || WING.left < wingMax() - 0.05) ? { left: WING.left, total: wingMax(), fly: WING.fly, id: P.equip.wings ? P.equip.wings.id : '' } : null,
     gear: { breath: gear('breath'), heat: gear('heat'), fly: wingMax() >= 0 }, // the survival panel stops asking for potions the gear replaces
-  };
+  });
 }
 function quickItems() { const n = {}; for (const e of P.bag) if (e && QUICK_ITEMS.includes(e.id)) n[e.id] = (n[e.id] || 0) + e.n; return QUICK_ITEMS.filter((id) => n[id] && !gearCovers(id)).map((id) => ({ id, n: n[id] })); }
 // no potion buttons for what your gear already does (goggles: breathing, Magmaward: heat, flying wings: flight)
@@ -1453,6 +1452,7 @@ function updatePlayer(dt) {
     P.vel.y = Math.max(-3, P.vel.y - 8 * dt);
     if (jumpHeld) P.vel.y = 4.4;
     else if (downHeld()) P.vel.y = -4.2;
+    SW.swim(fl); // the open Sunken Sea's swell keeps a hero without breath under the surface
     P.jumps = 0;
   } else {
     P.vel.y = Math.max(-30, P.vel.y - gravity() * dt);
@@ -2144,6 +2144,7 @@ let safeList = null;
 function inSafe(x, z, pad = 0) {
   if (inCity(x, z) || inCity(x - pad, z) || inCity(x + pad, z) || inCity(x, z - pad) || inCity(x, z + pad)) return true;
   if (townAt(x, z, pad) >= 0) return true;
+  if (world.seaSafe && world.seaSafe(x, z, pad)) return true; // the Sunken Sea's air domes and bells
   if (!safeList) {
     safeList = [[VILLAGE[0], VILLAGE[1], world.villageR || 58]];
     for (const w of world.waystones) if (w.id !== 'village') safeList.push([w.x, w.z, String(w.id || '').startsWith('post') ? 13 : 17]);
@@ -2167,10 +2168,11 @@ function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
   const fly = swim ? '' : model.userData.fly || def.fly || (def.model === 'flyer' || def.model === 'wisp' ? 'fly' : '');
   if (swim) model.rotation.order = 'YXZ';
   const big = kind !== 'mob';
+  const floorWalk = !swim && !fly && (!!def.floorWalk || zone === 3); // the Sunken Sea's walkers stroll its floor
   const m = {
     id, mine, owner, zone, code, kind, def, boss: kind === 'boss', big, name: def.name, lvl, elem, immune: def.immune || null, model,
     pos: new V3(x, y, z), vel: new V3(), tgt: new V3(x, y, z), home: new V3(x, y, z), yaw: rand(-3, 3), tyaw: 0,
-    r: model.userData.r, h: model.userData.h, hw: Math.min(0.6, model.userData.r), fly, flyer: !!fly, swim, tgtY: null, blob: !!def.hop, still: !!def.still || kind === 'totem',
+    r: model.userData.r, h: model.userData.h, hw: Math.min(0.6, model.userData.r), fly, flyer: !!fly, swim, floorWalk, tgtY: null, blob: !!def.hop, still: !!def.still || kind === 'totem',
     atk: def.atk || (kind === 'totem' ? 'slam' : big ? (fly || RANGED.has(def.moves && def.moves[0]) ? 'shot' : 'bite') : 'bite'),
     sc: kind === 'boss' || kind === 'rift' || kind === 'titan' || kind === 'arena' ? 1.8 : kind === 'mini' || kind === 'avatar' ? 1.4 : kind === 'totem' ? 1.2 : 1,
     maxHp: Math.round(st.hp * (o.hpMul || 1)), dmg: st.dmg, xp: st.xp, coins: st.coins, spd: st.spd,
@@ -3292,12 +3294,13 @@ function colInfo(x, z, fy) {
 function colBad(m, C, fy, drop) {
   if (C.wall || C.y < fy - drop) return true;
   if (C.fl === B.LAVA) return !lavaOk(m);
-  return C.fl === B.WATER && C.dep >= 2;
+  return C.fl === B.WATER && C.dep >= 2 && !m.floorWalk;
 }
 // feet in water deeper than a block, or in lava it cannot stand
 function inBadFluid(m) {
   const f = fluidAt(m.pos.x, m.pos.y - 0.3, m.pos.z) || fluidAt(m.pos.x, m.pos.y + 0.3, m.pos.z); if (!f) return false; // (bobbing at the surface counts)
   if (f === B.LAVA) return !lavaOk(m);
+  if (m.floorWalk) return false; // sea-floor walkers are at home under water
   return !!(fluidAt(m.pos.x, m.pos.y - 1.3, m.pos.z) || fluidAt(m.pos.x, m.pos.y + 1.2, m.pos.z));
 }
 function stepOk(m, a, drop) {
@@ -3377,7 +3380,7 @@ function landNav(m, dt, sx, sz, spd) {
 function edgeGuard(m) {
   const v = Math.hypot(m.vel.x, m.vel.z); if (v < 0.5) return;
   const d = m.hw + 0.45 + v * 0.05, x = m.pos.x + m.vel.x / v * d, z = m.pos.z + m.vel.z / v * d, k = Math.floor(x) * 4096 + Math.floor(z) + Math.floor(m.pos.y) * 1e8;
-  if (k !== m.gk) { m.gk = k; const C = colInfo(x, z, m.pos.y); m.gbad = !C.wall && ((C.fl === B.WATER && C.dep >= 2) || (C.fl === B.LAVA && !lavaOk(m))); }
+  if (k !== m.gk) { m.gk = k; const C = colInfo(x, z, m.pos.y); m.gbad = !C.wall && ((C.fl === B.WATER && C.dep >= 2 && !m.floorWalk) || (C.fl === B.LAVA && !lavaOk(m))); }
   if (m.gbad && !inBadFluid(m)) { m.vel.x = 0; m.vel.z = 0; if (m.act && m.act.k === 'charge' && m.act.t > (m.act.wu || 0)) m.act.t = Math.max(m.act.t, m.act.dur - 0.05); }
 }
 function hover(m, dt, sx, sz) {
@@ -3401,12 +3404,13 @@ function swimMove(m, dt, sx, sz) {
   if (m.pos.y < -5) { m.pos.copy(m.home); m.vel.set(0, 0, 0); }
 }
 function groundMove(m, dt, moving) {
-  const wet = fluidAt(m.pos.x, m.pos.y + 0.4, m.pos.z);
-  if (wet) m.vel.y = 2.6; else m.vel.y = Math.max(-30, m.vel.y - gravity() * dt);
+  const wet = fluidAt(m.pos.x, m.pos.y + 0.4, m.pos.z), sink = wet === B.WATER && m.floorWalk; // floor walkers sink and walk the sea floor
+  if (sink) m.vel.y = Math.max(-5, m.vel.y - 12 * dt);
+  else if (wet) m.vel.y = 2.6; else m.vel.y = Math.max(-30, m.vel.y - gravity() * dt);
   edgeGuard(m);
   const hit = moveBody(m, dt);
-  if (hit && m.onGround && moving && !m.burrow) m.vel.y = 8.6;
-  else if (hit && wet && !m.burrow) m.vel.y = 7.5; // scramble up the bank
+  if (hit && m.onGround && moving && !m.burrow) m.vel.y = sink ? 6 : 8.6;
+  else if (hit && wet && !sink && !m.burrow) m.vel.y = 7.5; // scramble up the bank
   if (moving && !m.burrow) unstickCheck(m, dt); else if (m.stk) m.stk.n = 0;
   if (m.pos.y < -5) { if (m.big) { m.pos.copy(m.home); m.pos.y += 2; m.vel.set(0, 0, 0); } else { m.hp = 0; removeMob(m); } }
 }
@@ -3471,7 +3475,10 @@ function spawnMobs(dt) {
   const under = zi.underground || underground();
   let ti = (night || under) && zi.mobs[3] && r < 0.3 ? 3 : r < 0.4 ? 0 : r < 0.72 ? 1 : 2;
   if (!zi.mobs[ti] || (zi.mobs[ti].night && !night && !under)) ti = 0;
-  const def = zi.mobs[ti], fly = !!def.fly;
+  let def = zi.mobs[ti];
+  const sea = zone === 3 && world.sea; // the Sunken Sea: swimmers in the water, walkers on the floor
+  if (sea && def.swim) { let n = 0; for (const m of mobs) if (m.swim && !m.big && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 48) n++; if (n >= 6) { ti = 0; def = zi.mobs[0]; } }
+  const fly = !!def.fly;
   let y;
   const cf = world.caveFloor && underground() ? world.caveFloor(x, z) : -1;
   if (cf > 0) { y = cf + 1; if (world.get(Math.floor(x), y, Math.floor(z)) !== B.AIR || world.get(Math.floor(x), y + 1, Math.floor(z)) !== B.AIR) return; if (Math.abs(y - P.pos.y) > 10) return; if (fly) y += 2; }
@@ -3479,8 +3486,9 @@ function spawnMobs(dt) {
     const sy = world.surfaceY(x, z); if (sy < 1) return;
     const above = world.get(Math.floor(x), sy + 1, Math.floor(z));
     y = sy + 1;
-    if (fly) y = Math.max(sy, above === B.WATER || above === B.LAVA ? SEA + 2 : sy) + 2.5;
-    else if (above !== B.AIR) return;
+    if (sea && above === B.WATER && def.swim) y = Math.min(SEA - 2, sy + 1.5 + Math.random() * Math.max(0, SEA - 3.5 - sy));
+    else if (fly) y = Math.max(sy, above === B.WATER || above === B.LAVA ? SEA + 2 : sy) + 2.5;
+    else if (above !== B.AIR && !(sea && above === B.WATER)) return;
   }
   // level flow: the wilds get a little tougher (up to +2) the further they lie from the dimension's town
   const tw = zone > 0 && world.towns && world.towns[zone], kd = kindOf(ti);
@@ -4047,6 +4055,7 @@ function interactables() {
   for (const e in world.temples || {}) { const t = world.temples[e]; add(t.x, t.y, t.z, 4, 'Touch the altar of the ' + TEMPLE_NAME[e], 'TRIAL', () => touchTemple(t, e)); }
   royalInteract(add);
   ACT.interact(add);
+  SW.interact(add); // the Bubble Tap and brew kiosks of the Sunken Sea
   const hm = world.homes && world.homes[P.hero]; if (hm && hm.bed) add(hm.bed[0], hm.bed[1], hm.bed[2], 2.6, 'Sleep in your own bed (free)', 'SLEEP', restHome);
   if (hm && hm.mirror) add(hm.mirror[0], hm.mirror[1], hm.mirror[2], 1.9, 'Wardrobe mirror: change your style', 'STYLE', () => openUI('style'));
   for (const s of world.restSpots || []) {
@@ -4511,6 +4520,7 @@ function catalogSpot(t) {
   if (t.place) {
     if (zi.boss && zi.boss.arena && zi.boss.arena.name === t.place) { const a = arenaOf(t.zone); if (a) return { x: a.x, z: a.z, label: t.place }; }
     for (const e in world.temples || {}) if (TEMPLE_NAME[e] === t.place) { const m = world.temples[e]; return { x: m.x, z: m.z, label: t.place }; }
+    for (const A of (world.sea && world.sea.airs) || []) if (A.name === t.place) return { x: A.x, z: A.z, label: t.place }; // Sunken Sea domes and Port Coral
     for (const k in world.special || {}) { const a = world.special[k]; if (!a || a.name !== t.place) continue; const e = k === 'sky' ? a.launch : a.entrance; return e ? { x: e[0], z: e[2], label: t.place } : { x: a.x, z: a.z, label: t.place }; }
   }
   const zn = ZONES[t.zone]; if (!zn || !zn.c) return null;
@@ -6744,6 +6754,7 @@ window.AOD = { arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeMo
 G.openControls = openControls;
 Object.assign(window.AOD, { MA, gameTime: () => time }); // the leash test (tools/leashcheck.mjs)
 Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { SW, input, keys, interactables: () => interactables(), effects }); // test hooks: the Sunken Sea (tools/divecheck.mjs)
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.defineProperty(window.AOD, 'cam', { get: () => ({ set: camSet, d: cam.d, want: CAM_DISTS[camSet], wingFly: WING.fly }) }); AOD.setCamDist = setCamDist; AOD.wingTakeOff = () => wingTakeOff(); // test hooks: camera distance, wing flight
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
