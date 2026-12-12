@@ -66,7 +66,7 @@ export function leashTick(m, L, td, night, now, dt) {
   if (!L) return null;
   const homeD = Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z);
   if (m.aggro) {
-    if (m.ret) { m.ret = 0; m.engT = now; } // hit while walking home: it fights back
+    if (m.ret || m.mend) { m.ret = 0; m.mend = 0; m.engT = now; } // hit while walking home: it fights back
     if (m.chaseT0 == null) { m.chaseT0 = now; if (m.engT == null || m.engT < now - 1) m.engT = now; }
     const R = night && L.rNight ? L.rNight : L.r;
     const tired = now - Math.max(m.engT ?? now, m.chaseT0) > L.chase;
@@ -76,14 +76,13 @@ export function leashTick(m, L, td, night, now, dt) {
     return null;
   }
   m.chaseT0 = null;
+  if (m.mend) { // healing after a give-up, on the way home and at home, until full or hit again
+    if (m.hp < m.maxHp) { const h = m.maxHp * L.heal * dt; m.hp = Math.min(m.maxHp, m.hp + h); m.healAcc = (m.healAcc || 0) + h; } else m.mend = 0;
+  }
   if (m.ret) {
     m.retT = (m.retT || 0) + dt;
-    if (L.heal && m.hp < m.maxHp) {
-      const h = m.maxHp * L.heal * dt; m.hp = Math.min(m.maxHp, m.hp + h);
-      m.healAcc = (m.healAcc || 0) + h;
-    }
     if (homeD < (L.homeR || 3)) { m.ret = 0; m.retT = 0; }
-    else if (L.homeMax && m.retT > L.homeMax && L === LEASH.mob) return 'fade';
+    else if (L.homeMax && m.retT > L.homeMax) return 'fade';
   }
   return null;
 }
@@ -91,7 +90,7 @@ function giveUp(m, L, now) {
   m.aggro = false; m.retT = 0; m.chaseT0 = null; m.tgtY = null;
   m.calmUntil = now + L.calm; m.gaveUp = (m.gaveUp || 0) + 1;
   if (L === LEASH.mini) m.homing = 1e-3; // main.js walks big monsters home (and blinks them if the way is blocked)
-  else m.ret = 1;
+  else { m.ret = 1; m.mend = L.heal ? 1 : 0; }
   noteGiveUp(m.pos.x, m.pos.z, now);
 }
 // may this monster start a chase on its own (it always fights back when hit)?

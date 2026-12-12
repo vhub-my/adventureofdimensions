@@ -43,7 +43,9 @@ async function run(o) {
     MA.resetSpawnGrace();
     const gy = (x, z) => W.groundBelow(x, P.pos.y + 4, z);
     P.pos.set(o.x, gy(o.x, o.z) + 0.05, o.z);
-    const wx = o.x + o.gap, wz = o.z, m = AOD.makeMob(1, 0, wx, gy(wx, wz) + 0.05, wz, true, 'leash' + Math.random(), null);
+    // the wolf's home (where it appeared) lies 12 blocks behind it, so walking home is easy to see
+    const hx = o.x + o.gap + 12, wx = o.x + o.gap, wz = o.z, m = AOD.makeMob(1, 0, hx, gy(hx, wz) + 0.05, wz, true, 'leash' + Math.random(), null);
+    m.pos.set(wx, gy(wx, wz) + 0.05, wz);
     m.hp = Math.round(m.maxHp * 0.5); if (o.aggro) m.aggro = true;
     const T0 = now(), out = { night: o.night, mounted: !!o.mounted, gaveUpAt: null, maxHomeD: 0, samples: [], newAggro: [], fade: false };
     if (o.watchS) { // the hero stands still: is it noticed?
