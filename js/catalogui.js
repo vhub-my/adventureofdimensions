@@ -18,7 +18,7 @@ const btn = (text, cls, fn) => { const b = el('button', cls, text); b.type = 'bu
 const PAGE = 48; // tiles drawn at a time; more are added as the list scrolls (phones stay quick)
 const GROUP_ICON = { shop: '🛒', drop: '⚔️', boss: '👑', make: '🔨', treasure: '🎁', quest: '📜', arena: '🏟️' };
 const CHANCE = { always: 'always', often: 'often', sometimes: 'sometimes', rarely: 'rare' };
-const SORTS = [['lvl', 'Level ↑'], ['lvlD', 'Level ↓'], ['name', 'A to Z']];
+const SORTS = [['lvl', 'Level ↑', 'Lv ↑', 'Lowest level first'], ['lvlD', 'Level ↓', 'Lv ↓', 'Highest level first'], ['name', 'A to Z', 'A–Z', 'By name, A to Z']]; // [key, label, short label (phones), what it does]
 const TAB_TIP = {
   all: 'Every item in the game. Tap one to see where to find it.',
   weapon: 'Weapons for your hero. Shops sell one new tier in every dimension; guardians drop the best ones.',
@@ -43,7 +43,11 @@ const CSS = `
 .ctl-tabs button.on, .ctl-bar button.on { background: linear-gradient(#ffe07a, #dc9c22); color: #2a1a00; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
 .ctl-tabs .n { font-size: 10.5px; font-weight: 800; opacity: .75; margin-left: 4px; }
 .ctl-bar { flex: none; display: flex; gap: 5px; align-items: center; min-width: 0; }
-.ctl-bar input { flex: 1 1 110px; min-width: 80px; min-height: 44px; padding: 4px 10px; text-align: left; }
+.ctl-bar input { flex: 1 1 110px; min-width: 96px; min-height: 44px; padding: 4px 10px; text-align: left; font-size: 16px; }
+.ctl-bar input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.ctl-clr { position: relative; flex: 1 1 110px; min-width: 96px; display: flex; } .ctl-clr input { flex: 1; min-width: 0; }
+.ctl-clr .x { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 40px; min-height: 0 !important; padding: 0 !important; border: 0; box-shadow: none; background: none; color: var(--mute); font-size: 16px; }
+.ctl-clr.has input { padding-right: 40px; } .ctl-clr:not(.has) .x { display: none; }
 .ctl-bar select { flex: 0 1 auto; min-width: 0; max-width: 150px; min-height: 44px; font: inherit; font-weight: 800; font-size: 13px; color: #fff; background: linear-gradient(#2e3763, #1d2444); border: 3px solid var(--line); border-radius: 6px; padding: 0 6px; }
 .ctl-bar select.on { box-shadow: 0 0 0 2px var(--gold); }
 .ctl-bar button { flex: none; min-height: 44px; padding: 0 10px; font-size: 12.5px; white-space: nowrap; }
@@ -59,7 +63,7 @@ const CSS = `
 .ctl-it .lv { font-size: 10.5px; color: var(--mute); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctl-it .own { position: absolute; right: -4px; top: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: linear-gradient(#9af58a, #3fae3c); color: #0c2a0c; border: 2px solid var(--line); font-size: 11px; font-weight: 900; line-height: 16px; text-align: center; }
 .ctl-it .own.had { background: linear-gradient(#9fd8ff, #3c7ad8); color: #08183a; }
-.ctl-empty { grid-column: 1 / -1; padding: 16px 8px; text-align: center; color: var(--mute); font-weight: 700; }
+.ctl-empty { grid-column: 1 / -1; padding: 16px 8px; text-align: center; color: var(--mute); font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 10px; } .ctl-empty button { min-height: 44px; padding: 0 16px; font-size: 13px; }
 .ctl-more { grid-column: 1 / -1; min-height: 44px; }
 .ctl-r { min-width: 0; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border: 2px solid var(--line); border-radius: 8px; padding: 8px; background: rgba(8,10,22,.45); display: flex; flex-direction: column; gap: 7px; scrollbar-width: thin; scrollbar-color: #4a5488 transparent; }
 .ctl-hd { display: flex; gap: 10px; align-items: center; }
@@ -88,7 +92,8 @@ const CSS = `
 .ctl-intro { font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--ink); } .ctl-intro b { color: var(--gold); }
 .ctl-back { display: none; }
 .fb { display: grid; place-items: center; border-radius: 50%; background: var(--rc, #5a6490); color: #10131f; font-weight: 900; font-size: 15px; }
-@media (max-width: 760px) { .pn-catalog { grid-template-columns: minmax(0, 1fr) minmax(220px, .95fr); } .ctl-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); } .ctl-bar select { max-width: 112px; } .ctl-bar .srt { padding: 0 7px; } }
+@media (max-width: 760px) { .pn-catalog { grid-template-columns: minmax(0, 1.4fr) minmax(220px, 1fr); } .ctl-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); } .ctl-bar select { max-width: 104px; } .ctl-bar .srt { padding: 0 8px; } .ctl-bar .srt .l { display: none; } }
+.ctl-bar .srt .s { display: none; } @media (max-width: 760px) { .ctl-bar .srt .s { display: inline; } }
 @media (max-height: 460px) {
   .pn-catalog { gap: 6px; } .ctl-l { gap: 4px; } .ctl-tabs { padding-bottom: 2px; } .ctl-tabs button { font-size: 12px; padding: 0 10px; }
   .ctl-it { min-height: 46px; } .ctl-it .ic { width: 34px; height: 34px; } .ctl-it .ic canvas, .ctl-it .ic .fb { width: 28px; height: 28px; }
@@ -133,7 +138,7 @@ export function renderCatalog(body, o = {}) {
   if (!P || !P.hero) S.mine = false;
   body.classList.add('pn-catalog');
   body.textContent = '';
-  const left = el('div', 'ctl-l'), right = el('div', 'ctl-r');
+  const left = el('div', 'ctl-l'), right = el('div', 'ctl-r scroll'); // .scroll: main.js placeToasts() and Quill count only the part shown
   right.dataset.sc = 'ctl-r';
 
   // tabs
@@ -146,21 +151,25 @@ export function renderCatalog(body, o = {}) {
   // search, map filter, sort, whose weapons
   const bar = el('div', 'ctl-bar'), inp = el('input');
   inp.type = 'search'; inp.placeholder = 'Search: name, place, monster…'; inp.value = S.q; inp.maxLength = 40; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Search items');
+  inp.setAttribute('enterkeyhint', 'search'); inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('autocorrect', 'off'); inp.spellcheck = false;
+  const clr = el('div', 'ctl-clr' + (S.q ? ' has' : '')), xq = btn('✕', 'plain x', () => { tap(); inp.value = ''; S.q = ''; clr.classList.remove('has'); fill(); updTabs(); });
+  xq.setAttribute('aria-label', 'Clear the search'); add(clr, inp, xq);
   const sel = el('select' + ''); sel.setAttribute('aria-label', 'Show items from one map'); if (S.zone !== 'any') sel.classList.add('on');
   sel.append(new Option('All maps', 'any'));
   for (const z of cat.zones) sel.append(new Option(z.name, String(z.z)));
   sel.value = S.zone;
   sel.addEventListener('change', () => { tap(); S.zone = sel.value; redraw(); });
-  const sortB = btn(SORTS.find((s) => s[0] === S.sort)[1], 'plain srt', () => { tap(); const i = SORTS.findIndex((s) => s[0] === S.sort); S.sort = SORTS[(i + 1) % SORTS.length][0]; redraw(); });
-  sortB.title = 'Change the order';
-  add(bar, inp, sel, sortB);
+  const so = SORTS.find((s) => s[0] === S.sort);
+  const sortB = btn('', 'plain srt', () => { tap(); const i = SORTS.findIndex((s) => s[0] === S.sort); S.sort = SORTS[(i + 1) % SORTS.length][0]; redraw(); });
+  add(sortB, el('span', 'l', so[1]), el('span', 's', so[2])); sortB.title = so[3] + ' (tap to change the order)'; sortB.setAttribute('aria-label', 'Order: ' + so[3]);
+  add(bar, clr, sel, sortB);
   if (P && P.hero && ['all', 'weapon', 'special'].includes(S.cat)) {
     const hb = btn(S.mine ? 'My hero' : 'All heroes', 'plain' + (S.mine ? ' on' : ''), () => { tap(); S.mine = !S.mine; redraw(); });
     hb.title = 'Weapons: only your hero\'s, or every hero\'s'; bar.append(hb);
   }
   const info = el('div', 'ctl-info'), cnt = el('b'), tip = el('span', 'tip', TAB_TIP[S.cat] || '');
   add(info, cnt, tip);
-  const grid = el('div', 'ctl-grid'); grid.dataset.sc = 'ctl-grid-' + S.cat;
+  const grid = el('div', 'ctl-grid scroll'); grid.dataset.sc = 'ctl-grid-' + S.cat;
 
   let list = [], drawn = 0, io = null;
   function tile(e) {
@@ -185,14 +194,19 @@ export function renderCatalog(body, o = {}) {
   function fill() {
     grid.textContent = ''; list = shown(cat, P); drawn = 0;
     cnt.textContent = `${list.length} item${list.length === 1 ? '' : 's'}`;
-    if (!list.length) { grid.append(el('div', 'ctl-empty', S.q ? `Nothing called "${S.q}" here. Try another word, map or tab.` : 'Nothing here on this map. Try "All maps".')); return; }
+    if (!list.length) { // say why, and offer one tap that shows everything again (search, map and tab)
+      const why = [S.q.trim() ? `called "${S.q.trim()}"` : '', S.zone !== 'any' ? 'on this map' : '', S.cat !== 'all' ? 'in this tab' : ''].filter(Boolean).join(', ');
+      const box = el('div', 'ctl-empty', `Nothing ${why || 'here'}.`);
+      box.append(btn('Show every item', 'gold', () => { tap(); inp.value = ''; S.q = ''; S.zone = 'any'; S.cat = 'all'; S.sel = null; redraw(); }));
+      grid.append(box); return;
+    }
     // make sure the picked item is drawn even when it is far down the list
     const at = S.sel ? list.findIndex((e) => e.id === S.sel) : -1;
     more(); while (at >= drawn && drawn < list.length) more();
   }
   if (typeof IntersectionObserver === 'function') io = new IntersectionObserver((ents) => { for (const en of ents) if (en.isIntersecting && en.target.isConnected) { io.unobserve(en.target); more(); } }, { root: grid, rootMargin: '200px' });
   let qT = 0;
-  inp.addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => { S.q = inp.value; fill(); updTabs(); }, 120); });
+  inp.addEventListener('input', () => { clr.classList.toggle('has', !!inp.value); clearTimeout(qT); qT = setTimeout(() => { S.q = inp.value; fill(); updTabs(); }, 120); });
   inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') inp.blur(); });
   function updTabs() { tabs.querySelectorAll('button').forEach((b, i) => { const n = b.querySelector('.n'); if (n) n.textContent = String(countFor(cat, cat.cats[i].k, P)); }); }
 

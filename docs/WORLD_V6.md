@@ -1,6 +1,7 @@
 # World v6: a 1600 x 1600 continent, unique towns, a 4x Valley City and a castle fun fair
 
-Status: **plan, nothing built in the game yet.** Preview: `tools/mockups/world-v6.html` (open it in a browser; no
+Status: **plan; phase 0 (the `js/world.js` split) is done, see section 14 for the module map. Nothing else is built
+in the game yet.** Preview: `tools/mockups/world-v6.html` (open it in a browser; no
 server needed). The preview is drawn by `buildLayoutV6()`, a working prototype of the new layout pass (zones,
 heights, rivers, fluids, A* roads, sites, bubble trails, eruption field). Every number in this plan marked
 *(preview)* is computed by that function, so the plan is the layout, not a sketch. The prototype is written so a
@@ -615,6 +616,9 @@ ends shippable (old saves migrate, questcheck passes, phone perf checked).
   megas), `mesher.js` (buildMesh, light), and `js/world.js` re-exporting the same API.
   Acceptance: `node tools/questcheck.mjs` identical output; a hash of 200 generated chunks equals before; playwright
   smoke (enter game, walk, open map) clean.
+  **Done (2026-12-12)**: 11 modules under `js/world/` (`noise.js` became `util.js`, which also holds the shared
+  stamping helpers; `layout.js` is data only and the height field / roads / `calcColumn` went to `terrain.js`).
+  Every chunk of the map hashes identical (`tools/worldhash.mjs`). Module map, rules and phase-1 notes: section 14.
 
 ### Phase 1: the new continent (parallel after WP-A1)
 
@@ -700,6 +704,66 @@ lessons that mention home, the city layout or positions are updated by the tutor
 - **Eruption fairness on slow phones**: strikes are wall-clock based; a frame stall could hide a warning. Damage only
   applies if the warning ring was on screen at least 1.5 s on this client.
 - **Save edits lost** once (the land heals daily anyway; tell players in the news).
+
+## 14. Module map (phase 0 result)
+
+`js/world.js` was split with no behaviour change. It is still the only file other code imports (`main.js`,
+`catalog.js`, `activities.js`, `tools/*.mjs` ...), with exactly the same exports. The rest lives in `js/world/`.
+The builder modules hold their `World` methods in a plain class (`CityBuilders`, `TownBuilders` ...) that
+`js/world.js` copies onto `World.prototype` at load, so inside them `this` is the World as before
+(`this.npcSpots`, `this.colCache()`, `this.house()` ...). Line counts are at the split.
+
+| File | Lines | Owns | Phase owner |
+|---|---|---|---|
+| `js/world.js` | 437 | Public entry: re-exports the API. `World` core: constructor (all world tables: `npcSpots`, `waystones`, `chests`, `stashes`, ...), column cache (`colCache`, `colH`, `caveFloor`, `zoneAt`), `buildStructures` (the site kind -> builder switch), `genChunk` (per-zone surface / sub-surface blocks, fluids, glacier / strata / chasm / volcano tags, cave hollowing and cave decor, bridges, the feature and mega scan, road headroom, structure stamping, player edits), chunk store (`chunk`, `get`, `solid`, `set`, `surfaceY`, `groundBelow`), edits (`exportEdits`, `importEdits`), streaming (`update`, `reset`, `dispose`, `remeshNow`), `raycast`; installs the builder classes; `mapColor` | shared: change only with the phase lead's OK (C1/C4 may need the per-zone surface switch in `genChunk`: move it out to `terrain.js` first if two packages need it) |
+| `js/world/blocks.js` | 412 | Block ids `B`, tile ids, block definitions `BLOCKS` (`DEF`), glow values, `GATHER`, `N_BLOCKS`, `SOLID` / `OPAQUE`, the procedural texture atlas (`makeAtlas`, `tileCanvas`, `blockIconUV`, `ATLAS_N`) | any package adding blocks (append ids only; the catalogue reads `BLOCKS` / `GATHER`) |
+| `js/world/util.js` | 59 | Noise `hash2`, `vnoise`, `sn`, `sn2`; `smooth`, `lerp`; chunk `key`; `DIRS`; stamping helpers `fill`, `column`, `blobTree`, `palmTree` | frozen (the noise must stay bit-identical; the layout preview uses the same functions) |
+| `js/world/layout.js` | 165 | Map layout as data: `CH`, `WH`, `SEA`, `WORLD`, `LAVA_LVL`, `NCH`; `VILLAGE`, `ZONES`, camp / inn / outpost names, `TOWN_R`, `TOWN_SITE`, `ARENAS`, `SUMMIT`, `CALDERA`, `VOLCANO`, `SHADOW_A/B`, `PORTAL_POS`; `SITES` / `SITE_BY` / `site()` with every site list (lairs, `V3_SITES`, temples, nodes, pyramid, lighthouse, wreck, ruins, `SHRINES`); the walled city's geometry (`CITY_X/Z`, `C_WALL0..C_R`, moat profile, gates, `C_ARENA`, `octD`, `cityHas`); road graph `EDGES`; `SHAPES`; `TAG_*`; carved paths `CP` | WP-A1 |
+| `js/world/terrain.js` | 475 | Height field: `zoneH` (one case per zone), `natural` (zone blend), `ground0` (shapes, cave massif, canyon uplift), `carve` (rivers, canyon, chasm, basins), `sitePads`; spatial grids (`SHG`, `STG`, `gidx`); `polyPath`; `initLayout` (runs at import: shapes, carve samples, site heights + islands, cave grid, road baking into `ROADS` / `roadSamples()`); `calcColumn`; per-zone road / bridge / pillar materials, `STRATA`, `CAVE_ORE` | WP-A1 (roads: WP-A2 should move road baking into `js/world/roads.js` as the plan says, in agreement with A1) |
+| `js/world/caves.js` | 148 | Cave massif outline (`CAVE`, `caveE`), the cavern grid (`CF` floor, `CC` ceiling, `CWL` water, `CK` flags `CK_*`), rooms `CROOM`, tunnels `CTUN`, lake `CLAKE`, the three cave hub sites on `ZONES[9]`, `buildCaveGrid`; `CaveBuilders`: `buildCaves`, `buildCell` | WP-B2 |
+| `js/world/special.js` | 422 | Potion-only areas as pure geometry functions: Sunken Abyss (`SP_AB`, `abyssGeo`), Sky Isles (`SP_SKY`, `skyGeo`), Battle Arena island (`SP_AR`, `arenaGeo`), Magma Heart (`SP_MG`, `magmaGeo`), tunnel helpers `mkPath` / `pathD2` / `pathNear`, `specialNear`; `SpecialAreas`: `buildSpecial`, `specialAt`, `isHot`, `inVent` | WP-C1 (domes), WP-C4 |
+| `js/world/flora.js` | 328 | Trees, rocks and landmark features: `pineTree`, `tallPine`, `spire`, `outcrop`, `blob`, `bounceShroom`, `MEGA`, `stampMega`; `FloraFeatures`: `feature` (per-zone scatter), `megaAt`, `bounceFeature` | WP-B1, WP-A3 (signposts), WP-B4 |
+| `js/world/city.js` | 697 | The walled city: `cityCol` (wall / moat / gate columns), `gateCol`, towers, the keep (`keepCol`, `keepRoofCol`, `keepDecor`); `CityBuilders`: `buildCity`, `inCity`, `buildGrove`, `buildPvpArena`, `cottage`, `buildHeroRow` | WP-D1 (lots: new `js/world/city/lots.js`) |
+| `js/world/towns.js` | 269 | `TownBuilders`: the building kit (`house`, `lamp`, `waystone`, `chest`, `stall`, `tent`, `board`, `stashAt`), `buildCamp` (the shared town template), `buildOutpost` | WP-D5..D13 add `js/world/towns/<name>.js` next to it; keep the kit stable |
+| `js/world/sites.js` | 737 | `SiteBuilders`: boss arenas (`buildArena`), `buildLair`, `buildRift`, `buildVault`, `buildMouth`, `buildSpire`, `buildBounce`, `warpPad`, `buildMechanics` (warp prisms, geysers, wind vents), `buildShrine`, `buildRuin`, `buildNode`, `buildPyramid`, `buildLighthouse`, `buildWreck`, `buildTemple`; helpers `ringPts`, `backSide`, `approach` | WP-A1 for placement fixes, otherwise per feature |
+| `js/world/mesher.js` | 407 | Meshing and light: `FACES`, block light tables, `initLight`, `chunkLightInfo`, `lightSpread`, `bakeLight`, `MeshBuf`, the lit materials (`makeWorldMaterials`, shader patches); `ChunkMesher`: `buildMesh`, `lightAt` | perf work only |
+
+Import order (each file imports only from files above it; nothing in `js/world/` imports `../world.js`):
+`blocks`, `layout` -> `util` -> `mesher`, `caves` -> `terrain` -> `special` -> `flora` -> `towns`, `city`, `sites` ->
+`js/world.js`.
+
+Rules for the next phases:
+
+- **No import cycles.** A file in `js/world/` never imports `../world.js` or a file below it in the order above. If
+  two modules need the same thing, move it down (usually into `layout.js` or `util.js`).
+- **Mutable state stays with its writer.** ES module imports are read-only: a `let` (for example `RX` / `RZ` / `RP`,
+  the `_zone` / `_tag` scratch of the height field, `_sk` / `_ss` of the special areas) can only be assigned in the file
+  that declares it. Other files may read it (live binding) or call a function of that file.
+- **New `World` methods** go into your module's builder class. `js/world.js` throws at load if two classes define the
+  same method name, so parallel packages notice clashes at once.
+- **A new module** needs an `index.html` import-map entry (`"./js/world/x.js": "./js/world/x.js?v=dev"`) and a line in
+  the deploy file list. Keep the count low (phones fetch each file; 11 + `world.js` today).
+- **Proof tool**: `node tools/worldhash.mjs` hashes every chunk of the map (blocks), the exported tables, the world's
+  tables after `buildStructures` (NPC spots, waystones, chests, homes, stashes, rest spots ...), `calcColumn` +
+  `mapColor` on a grid, and the meshes / baked light of eight chunks (~4 s; `--fast` ~2 s; `--verbose` lists one hash
+  per part so a change can be traced). A refactor must keep the hash; a feature changes it on purpose (say so in the
+  commit). Baseline at the split (before = after): full `fa45db03c553bed9dcdce43ef8aff0511212dff59c8f001cd0a1a2261e1781d2`,
+  `--fast` `73b1b0cdcbb1fb2705854726bf831b5b01414f5f72eb19524e63b5fa9a62fa01`.
+
+Notes for phase 1 (found while splitting):
+
+- `terrain.js`: `SGN = WORLD >> 5` (shape / site grid) truncates. With `WORLD = 2000` it is 62 cells (1984 blocks), so
+  `gidx()` and `calcColumn` index past the grid for x or z >= 1984. Use `Math.ceil(WORLD / 32)` (and check every
+  `>> 4` / `>> 5` grid: `RGN = WORLD >> 4` is fine for 2000, `NCH = WORLD / 16` = 125 is fine).
+- Hard-coded coordinates outside `layout.js`: the special areas (`SP_AB`, `SP_SKY`, `SP_AR`, `SP_MG` and their tunnel
+  points in `special.js`), the cave grid box (`CGX`, `CGZ`, `CGW`, `CGD` and `CROOM` in `caves.js`), the river / lava /
+  canyon / chasm points (`CP`) and `SHAPES` in `layout.js`, the Summit vents in `sites.js` (via `SUMMIT`), and the
+  numbers listed in 10.3 (main.js, arena.js, activities.js).
+- `terrain.js` runs `initLayout()` when it is imported (most of the ~40 ms world module init measured in 10.4). Keep the 250 ms budget in mind; bake to
+  data if the v6 layout makes it slower.
+- `flora.js` `megaAt` keys its cache with `(mx + 64) * 4096 + mz + 64`, and `util.js` `key()` uses `cx * 4096 + cz`:
+  both fine for a 2000 map (125 chunks), keep them if the map grows further.
+- The line numbers quoted in sections 1 to 10 refer to the old single `js/world.js`; search by name instead.
 
 ## Owner decisions (2026-12-12)
 

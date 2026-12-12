@@ -971,6 +971,7 @@ const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
 let gmWays = false, gmGod = false, gmHide = false, gmFly = false; // game master switches (test mode, this session only)
 // game master: tap a spot on the world map to do something there (teleport me or a player): { text, fn(x, z) }
 let mapPick = null;
+let mapMark = null; // { x, z, label, big } while the map shows a spot picked in the Item Catalogue (openMapAt)
 // the main waystone of the next dimension of the story also wakes when the one before it is won, so a hero can travel
 // straight on to the next chapter instead of walking there
 const prevStoryZone = (z) => { const k = D.STORY.indexOf(z); return k > 0 ? D.STORY[k - 1] : -1; };
@@ -3984,7 +3985,7 @@ function closeModal() {
   if (modal === 'ui') { UI.close(); return; }
   if (modal === 'map' && mapStepPend) { const s = mapStepPend; mapStepPend = null; later(0.3, () => { if (quest[P.step] === s) advance(); }); }
   if (modal === 'dialog') { dlg = null; show('dialog', false); }
-  show('menu', false); show('mapview', false); modal = null; P.safeT = Math.max(P.safeT, 0.5); mapPick = null;
+  show('menu', false); show('mapview', false); modal = null; P.safeT = Math.max(P.safeT, 0.5); mapPick = null; mapMark = null;
   menuBack = false; $('menu').classList.remove('gm'); show('gameMenu', false);
 }
 // list menu (GM tools, NPC shops, approvals...). Opened from the game menu it gets a Back button.
@@ -4387,6 +4388,46 @@ function openMap(pick) {
     if (P.coach && P.coach.on !== 'off' && !P.coach.grad) mapStepPend = s; else later(0.3, () => { if (quest[P.step] === s) advance(); }); } }
   CITYMAP.refresh(); mapShowCity(!pick && world.inCity(P.pos.x, P.pos.z));
 }
+// ---- the Item Catalogue's Map buttons (js/catalogui.js): open the map centred on the place, with a gold ring on it.
+// t = { zone, npc?, place? } (catalog.js src.map): an NPC, a named place (guardian arena, temple, potion place) or a whole dimension.
+function catalogSpot(t) {
+  if (!t) return null;
+  const zi = ZONE_INFO[t.zone] || {}, nm = (s) => String(s || '').replace('Dimension of ', '');
+  if (t.npc) {
+    const n = npcs.find((q) => q.key === t.npc); if (n) return { x: n.pos.x, z: n.pos.z, label: n.name };
+    const s = world.npcSpots && world.npcSpots[t.npc]; if (s) return { x: s[0], z: s[2], label: NPC_NAMES[t.npc] || '' };
+  }
+  if (t.place) {
+    if (zi.boss && zi.boss.arena && zi.boss.arena.name === t.place) { const a = arenaOf(t.zone); if (a) return { x: a.x, z: a.z, label: t.place }; }
+    for (const e in world.temples || {}) if (TEMPLE_NAME[e] === t.place) { const m = world.temples[e]; return { x: m.x, z: m.z, label: t.place }; }
+    for (const k in world.special || {}) { const a = world.special[k]; if (!a || a.name !== t.place) continue; const e = k === 'sky' ? a.launch : a.entrance; return e ? { x: e[0], z: e[2], label: t.place } : { x: a.x, z: a.z, label: t.place }; }
+  }
+  const zn = ZONES[t.zone]; if (!zn || !zn.c) return null;
+  return { x: zn.c[0], z: zn.c[1], label: nm(zi.name) || 'here', big: true };
+}
+function openMapAt(t) {
+  openMap(); if (modal !== 'map') return;
+  const m = catalogSpot(t); if (!m) return;
+  mapMark = m;
+  const city = !m.big && !!world.city && world.inCity(m.x, m.z);
+  mapShowCity(city); // sets the zoom for that tab, then centre on the spot
+  if (!city) mapView.zoom = m.big ? 1.6 : 3;
+  mapView.x = m.x; mapView.z = m.z; renderMap();
+}
+function drawMapMark(g, X, Z, dpr) {
+  const m = mapMark; if (!m) return;
+  const x = X(m.x), y = Z(m.z), r = (m.big ? 34 : 17) * dpr;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.lineJoin = 'round';
+  g.lineWidth = 7 * dpr; g.strokeStyle = 'rgba(0,0,0,.65)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+  g.lineWidth = 4 * dpr; g.strokeStyle = '#ffd75e'; g.setLineDash(m.big ? [10 * dpr, 7 * dpr] : []); g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.setLineDash([]);
+  if (m.label) {
+    g.font = `900 ${Math.round(13 * dpr)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = g.measureText(m.label).width + 16 * dpr, th = 22 * dpr, ly = m.big ? y + r + th / 2 + 4 * dpr : Math.max(th / 2 + 4 * dpr, y - r - th / 2 - 4 * dpr); // a dimension: below (its name is drawn above)
+    g.fillStyle = '#ffd75e'; g.strokeStyle = '#10131f'; g.lineWidth = 2 * dpr; g.beginPath(); g.roundRect ? g.roundRect(x - tw / 2, ly - th / 2, tw, th, 8 * dpr) : g.rect(x - tw / 2, ly - th / 2, tw, th); g.fill(); g.stroke();
+    g.fillStyle = '#2a1a00'; g.fillText(m.label, x, ly + dpr * 0.5);
+  }
+  g.restore();
+}
 // ---- the detailed city map (js/citymap.js): a City / World tab pair; City is the default while you are inside the walls
 const CITYMAP = createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names: NPC_NAMES });
 let mapCity = false;
@@ -4407,7 +4448,8 @@ function renderMap() {
   const ox = w / 2 - mapView.x * k, oz = h / 2 - mapView.z * k, X = (x) => ox + x * k, Z = (z) => oz + z * k;
   if (mapCity) {
     const home = world.homes && world.homes[P.hero], others2 = [...others.values()].filter((o) => o.pos).map((o) => ({ x: o.pos.x, z: o.pos.z, mate: isMate(o), name: o.name }));
-    return CITYMAP.draw({ g, w, h, dpr, k, X, Z, me: { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, home, others: others2, quest: questTarget(), worldImg: mapImg });
+    const r = CITYMAP.draw({ g, w, h, dpr, k, X, Z, me: { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, home, others: others2, quest: questTarget(), worldImg: mapImg });
+    drawMapMark(g, X, Z, dpr); return r;
   }
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060810'; g.fillRect(0, 0, w, h);
   g.imageSmoothingEnabled = false; g.drawImage(mapImg, X(0), Z(0), WORLD * k, WORLD * k);
@@ -4439,6 +4481,7 @@ function renderMap() {
   }
   const t = questTarget(); if (t) { g.fillStyle = '#ffd75e'; g.strokeStyle = '#000'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X(t[0]), Z(t[1]), 8 * dpr, 0, 7); g.fill(); g.stroke(); label(t[0], t[1] + 4.5 * dpr / k, '!', '#000', fs(13)); }
   for (const o of others.values()) { g.fillStyle = isMate(o) ? '#40ff90' : '#40c8ff'; g.strokeStyle = '#000'; g.beginPath(); g.arc(X(o.pos.x), Z(o.pos.z), 5 * dpr, 0, 7); g.fill(); g.stroke(); }
+  drawMapMark(g, X, Z, dpr);
   g.save(); g.translate(X(P.pos.x), Z(P.pos.z)); g.rotate(-P.yaw); g.scale(dpr, dpr); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.textAlign = 'left'; g.font = fs(11); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - 20 * dpr, w, 20 * dpr); g.fillStyle = '#fff';
   g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  🫧☁🔥 potion places  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
@@ -5159,7 +5202,7 @@ const GMT = initGMTools({ UI, D, rpg: R, P: () => P, blocks: GM_BLOCKS, openUI, 
 // fishing, cooking, the Journal and the Star Hunt (js/activities.js)
 UI.addPanel('news', (body) => renderNews(body), () => ['What\'s new', `Version ${VERSION}`]);
 UI.addPanel('catalog', (body) => renderCatalog(body, { P, icon: (id) => UI.icon(id), sfx: (n) => (sfx[n] ? sfx[n]() : sfx.ui && sfx.ui()),
-  onShowMap: () => { UI.close(); later(0.05, () => openMap()); } }), () => ['Item Catalogue', 'where to find everything']);
+  onShowMap: (t) => { UI.close(); later(0.05, () => openMapAt(t)); } }), () => ['Item Catalogue', 'where to find everything']);
 { const vt = document.getElementById('verTag'); if (vt) vt.textContent = `Version ${VERSION}`; }
 const ACT = new Activities({
   P, world, scene, fx, UI, isTouch, toast, say, openMenu, closeModal, openUI, nameSprite, addNpc, npcs, floatText, gainXp, dismount,

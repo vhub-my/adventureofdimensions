@@ -1,7 +1,7 @@
 // Adventure of Dimensions — the game menu (Menu button / Esc / P) and the icons of the HUD quick buttons.
 //
 // The menu is one board of sections, so every choice is one tap away and nothing hides behind tabs:
-//   Hero (Wardrobe, Companion) · Adventure (Journal and other activities, Monster Book, Guide) ·
+//   Hero (Wardrobe, Companion) · Adventure (Journal and other activities, Item Catalogue, Monster Book, Guide) ·
 //   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Music, Sound effects, Quest guide, Friend markers, Coach Quill, Full screen) ·
 //   Game master (GM only: tools, skip training).
 // It never repeats the always-visible quick buttons: Bag and Skills are the top-right buttons, Quests is the quest
@@ -28,6 +28,7 @@ export const MENU_ICONS = {
   companion: svg('<ellipse cx="24" cy="32" rx="10" ry="8" fill="#ff9a6a"/><circle cx="11" cy="21" r="4.5" fill="#ff9a6a"/><circle cx="18" cy="12" r="4.5" fill="#ff9a6a"/><circle cx="30" cy="12" r="4.5" fill="#ff9a6a"/><circle cx="37" cy="21" r="4.5" fill="#ff9a6a"/>' + hl('M18 28q4-4 9-2l-1 3q-4-1-6 1z')),
   journal: svg(`<path d="M9 8h26a4 4 0 0 1 4 4v28H13a4 4 0 0 1-4-4z" fill="#3fae6c"/><path d="M9 36a4 4 0 0 1 4-4h26" fill="none"/><path d="M13 36h26v4" fill="#f3e2b3"/><path d="${starD(25, 20, 8, 3.6)}" fill="#ffd75e"/>`),
   book: svg('<path d="M9 8h26a4 4 0 0 1 4 4v28H13a4 4 0 0 1-4-4z" fill="#8a5cd0"/><path d="M13 36h26v4" fill="#f3e2b3"/><path d="M9 36a4 4 0 0 1 4-4h26" fill="none"/><path d="M16 26q8-14 16 0z" fill="#ff7a5a"/><circle cx="21" cy="22" r="1.6" fill="#fff" stroke="none"/><circle cx="27" cy="22" r="1.6" fill="#fff" stroke="none"/><path d="M19 26l2 3 2-3M25 26l2 3 2-3" fill="#fff" stroke-width="1.4"/>'),
+  catalog: svg('<path d="M14 9h12v4l-2 2v4l7 8a6 6 0 0 1-5 10H12a6 6 0 0 1-5-10l7-8v-4l-2-2z" fill="#4cc0ff"/><path d="M8.5 30h23" stroke="none"/><path d="M9 31l5-6h12l5 6a5 5 0 0 1-4 5H13a5 5 0 0 1-4-5z" fill="#ff8ab8" stroke="none"/><circle cx="33" cy="19" r="8.5" fill="#dff4ff"/><path d="M39 25l5 5" stroke-width="5"/>' + hl('M29 15a5 5 0 0 1 5-2l-1 2a3 3 0 0 0-3 1z')),
   guide: svg('<circle cx="24" cy="24" r="17" fill="#4cc0ff"/><path d="M18 19a6 6 0 1 1 9 5c-2 1-3 2-3 5" fill="none" stroke="#fff" stroke-width="4.4"/><circle cx="24" cy="35" r="2.6" fill="#fff"/>'),
   party: svg('<circle cx="17" cy="16" r="6" fill="#ffd0a0"/><path d="M6 38c0-8 5-13 11-13s11 5 11 13z" fill="#4cc0ff"/><circle cx="32" cy="17" r="6" fill="#ffd0a0"/><path d="M22 39c0-8 4-12 10-12s10 4 10 12z" fill="#8fd14f"/>'),
   account: svg('<path d="M24 5l16 6v11c0 10-7 18-16 21C15 40 8 32 8 22V11z" fill="#5a7ac8"/><circle cx="24" cy="19" r="5" fill="#ffd0a0"/><path d="M15 33c1-5 5-8 9-8s8 3 9 8" fill="#ffd75e"/>'),
@@ -72,7 +73,7 @@ export function initGameMenu(H) {
       ] },
       { id: 'adv', title: 'Adventure', items: [
         ...act,
-        { id: 'catalog', icon: 'book', label: 'Item Catalogue', desc: 'Every item, and where to find it: shops, monsters, maps', key: 'I', fn: () => H.openUI('catalog') },
+        { id: 'catalog', icon: 'catalog', label: 'Item Catalogue', desc: 'Every item, and where to find it: shops, monsters, maps', key: 'I', fn: () => H.openUI('catalog') },
         { id: 'book', icon: 'book', label: 'Monster Book', desc: 'Monsters you have met and their weak spots', key: 'N', fn: () => H.openUI('book') },
         { id: 'guide', icon: 'guide', label: 'Guide', desc: 'How to play: levels, elements, gear, travel', key: 'G', fn: () => H.openUI('guide') },
       ] },
