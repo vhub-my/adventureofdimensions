@@ -116,7 +116,7 @@ function horizonView(dt) {
   if ((horizonT -= dt) <= 0) { horizonT = 0.3; for (const k in _hz) delete _hz[k]; calcColumn(Math.floor(camera.position.x), Math.floor(camera.position.z), _hz); camBelow = camera.position.y < (_hz.h || 0) - 2; }
   const lc = world.lastC, vd = world.viewDist;
   horizon.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, !camBelow);
-  landmarks.mesh.visible = !camBelow; landmarks.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, dt);
+  landmarks.mesh.visible = !camBelow; landmarks.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, dt, camera, innerHeight);
   if (fogBase) return; // underwater / in lava: underView owns the fog
   const want = camBelow ? FOG_CAVE : FOG_OPEN, f = scene.fog, k = Math.min(1, dt * 3);
   f.near += (want.near - f.near) * k; f.far += (want.far - f.far) * k;
@@ -4543,7 +4543,7 @@ function renderMap() {
     const key = L.text.replace(/^[^A-Za-z]+/, '').toLowerCase(); if (used.has(key)) continue; // "⌂ Dune Rest" and the waystone "Dune Rest": once
     const ax = X(L.x), ay = Z(L.z); if (ax < 0 || ax > w || ay < top0 || ay > bot0) continue; // its place is off the view
     g.font = fs(L.n); const tw = g.measureText(L.text).width + 4 * dpr, th = L.n * dpr * 1.2, gp = L.gap * dpr;
-    const cands = L.free ? [[0, 0], [0, -th], [0, th]] : [[0, -(gp + th / 2)], [0, gp + th / 2], [gp + tw / 2, 0], [-(gp + tw / 2), 0]];
+    const cands = L.free ? [0, -1.1, 1.1, -2.2, 2.2].map((f) => [0, f * th]) : [[0, -(gp + th / 2)], [0, gp + th / 2], [gp + tw / 2, 0], [-(gp + tw / 2), 0]];
     let pick = null, first = null;
     // a free spot first; a town or a zone may then cover other markers (never a label or the hero's arrow)
     for (const strict of L.pr <= 2 ? [true, false] : [true]) {
@@ -5796,7 +5796,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.033, (now - last) / 1000); last = now; time += dt;
   if (mapRow < MAPN) { // while the map is open it gets most of the frame and redraws as the image fills in
-    const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 2.5 : 8);
+    const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 1.5 : 8);
     if (open && (mapRedrawT -= dt) <= 0) { mapRedrawT = 0.25; renderMap(); }
   }
   updateTimers(dt); if (shake > 0) shake = Math.max(0, shake - dt * 1.6);

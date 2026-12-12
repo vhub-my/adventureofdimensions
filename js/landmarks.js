@@ -20,6 +20,8 @@ const KIND = {
   throne: [['cyl', 8, 6, 0, 0.6, 0x3a2a50, 6], ['cone', 5, 0, 0.6, 1, 0xa060ff, 6]],
 };
 
+const SIGN_FONT = 32, SIGN_MIN_PX = 11; // canvas px of the sign text; its least height on screen (css px)
+
 export class Landmarks {
   constructor(scene, world) {
     this.scene = scene; this.world = world; this.list = world.landmarks || [];
@@ -65,22 +67,37 @@ export class Landmarks {
     scene.add(this.mesh);
     this.signs = []; this.signT = 0;
   }
-  // px, pz: the focus (hero); loadedR: radius of the meshed chunks in blocks
-  update(px, pz, loadedR, dt = 0.016) {
+  // px, pz: the centre of the loaded chunks; loadedR: their radius in blocks; cam: the camera, viewH: the view's
+  // height in css px (the sign text keeps a readable size on a phone however far the sign is)
+  update(px, pz, loadedR, dt = 0.016, cam = null, viewH = 390) {
     this.list.forEach((L, k) => { this.hide[k] = Math.hypot(L.x - px, L.z - pz) < loadedR - 6 ? 1 : 0; });
-    this.signT -= dt; if (this.signT > 0) return; this.signT = 0.3;
-    // road sign text: a sprite above each signpost within 24 blocks
-    for (const s of this.world.signs || []) {
-      const near = Math.hypot(s.x - px, s.z - pz) < 24;
-      if (near && !s.sprite) s.sprite = this.signSprite(s);
-      if (s.sprite) s.sprite.visible = near;
+    const cx = cam ? cam.position.x : px, cz = cam ? cam.position.z : pz;
+    if ((this.signT -= dt) <= 0) { // road sign text: a sprite above each signpost within 24 blocks of the camera
+      this.signT = 0.3; this.near = [];
+      for (const s of this.world.signs || []) {
+        const near = Math.hypot(s.x - cx, s.z - cz) < 24;
+        if (near && !s.sprite) s.sprite = this.signSprite(s);
+        if (s.sprite) s.sprite.visible = near;
+        if (near) this.near.push(s);
+      }
+    }
+    // the sign's text is at least ~11 css px tall: far away the board grows (constant size on screen), close up it is 4.6 blocks wide
+    if (cam && this.near) {
+      const k = 2 * Math.tan((cam.fov || 70) * Math.PI / 360) * SIGN_MIN_PX / Math.max(200, viewH);
+      for (const s of this.near) {
+        const sp = s.sprite, d = Math.max(1, Math.hypot(s.x - cx, (s.y + 2) - cam.position.y, s.z - cz)), u = sp.userData;
+        const w = Math.max(4.6, d * k * u.W / SIGN_FONT), hh = w * u.H / u.W;
+        sp.scale.set(w, hh, 1); sp.position.y = s.y + hh / 2 + 0.4;
+      }
     }
   }
   signSprite(s) {
-    const lines = s.lines, W = 512, LH = 44, Hh = LH * lines.length + 16, cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
-    const g = cv.getContext('2d');
+    const lines = s.lines, LH = SIGN_FONT + 14, Hh = LH * lines.length + 16, cv = document.createElement('canvas'), font = `bold ${SIGN_FONT}px system-ui, sans-serif`;
+    let g = cv.getContext('2d'); g.font = font; // as wide as the longest name plus the longest distance (no overlap)
+    const nw = Math.max(...lines.map((l) => g.measureText(l.name).width)), dw = Math.max(...lines.map((l) => g.measureText(l.m + ' m ' + l.dir).width));
+    const W = Math.ceil(Math.max(300, nw + dw + 36 + 30)); cv.width = W; cv.height = Hh; g = cv.getContext('2d');
     g.fillStyle = 'rgba(70,46,24,0.92)'; g.strokeStyle = '#2a1a0c'; g.lineWidth = 6; g.beginPath(); g.roundRect ? g.roundRect(3, 3, W - 6, Hh - 6, 14) : g.rect(3, 3, W - 6, Hh - 6); g.fill(); g.stroke();
-    g.font = 'bold 30px system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.font = font; g.textBaseline = 'middle';
     lines.forEach((l, i) => {
       const y = 8 + LH * i + LH / 2;
       g.fillStyle = '#ffe9b0'; g.textAlign = 'left'; g.fillText(l.name, 18, y);
@@ -88,7 +105,7 @@ export class Landmarks {
     });
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, fog: false }));
-    const w = 4.6; sp.scale.set(w, w * Hh / W, 1); sp.position.set(s.x, s.y + w * Hh / W / 2 + 0.4, s.z);
+    const w = 4.6; sp.scale.set(w, w * Hh / W, 1); sp.position.set(s.x, s.y + w * Hh / W / 2 + 0.4, s.z); sp.userData = { W, H: Hh };
     this.scene.add(sp); return sp;
   }
 }

@@ -817,6 +817,13 @@ These override the numbers above where they differ.
   roads, topped with the colour of the dimension.
 - **Zone level flow**: wild monsters get +1 at 140 blocks and +2 at 280 blocks from their dimension's town.
 - The zone banner / music switch only after 0.8 s in the new zone (no flicker on borders).
+- **World map** (`main.js renderMap`): markers are drawn first; text labels (Valley City, dimension names, towns,
+  landmark names past zoom 5, potion places, waystones) are then placed by priority in the first free spot around
+  their marker, kept inside the map, one per name (a town and its waystone share one label). The key (`mapKey` in
+  `js/citymap.js`, also used by the City tab) wraps to two lines on phones and the world fits above it. The map
+  image gets a rough pass first (one sample per 16 blocks) and then the full rows, on a time budget per frame
+  (1.5 ms while playing, 16 ms while the map is open, which also redraws it every 0.25 s with a "Drawing the map"
+  note). Signpost text keeps at least ~11 px on screen (the board grows with distance) and is as wide as its text.
 
 ### 15.2 Numbers
 

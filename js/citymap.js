@@ -150,6 +150,7 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     g.imageSmoothingEnabled = true; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const css = k / dpr, long = css >= 4.2, R = Math.round((css >= 5 ? 13 : 11) * dpr), used = [];
     const hit = (a) => used.some((b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]);
+    const key = mapKey(g, w, dpr, CITY_KEY, CITY_HINT), kh = key.h; used.push([0, h - kh, w, h + 99]); // names stay above the key
     const badge = (x, y, icon, ring, r = R) => {
       g.fillStyle = 'rgba(10,14,30,.82)'; g.strokeStyle = ring; g.lineWidth = 2 * dpr;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
@@ -178,7 +179,6 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
       }
     }
     // the quest goal, other players and you; a goal or a hero outside the view sits on the edge with an arrow
-    const key = mapKey(g, w, dpr, CITY_KEY, CITY_HINT), kh = key.h;
     const m = 26 * dpr, cx = w / 2, cy = (h - kh) / 2;
     const onEdge = (x, y, col) => {
       if (x >= m && y >= m && x <= w - m && y <= h - m - kh) return [x, y, false];
