@@ -139,7 +139,7 @@ export class World {
         case 1: top = wet ? (h < SEA - 4 ? B.GRAVEL : B.SAND) : beach ? B.SAND : (vnoise(wx / 9, wz / 9, 13) > 0.5 ? B.MOSSGRASS : B.GRASS); sub = beach ? B.SAND : B.DIRT; break;
         case 2:
           top = !wet && h > SEA + 2 && vnoise(wx / 11, wz / 11, 14) > 0.72 ? B.DRYGRASS : B.SAND; sub = B.SANDSTONE;
-          if (top === B.SAND && !wet && h > SEA + 2 && !road && !col.flat[ci] && col.rd[ci] > 44 && !tag && vnoise(wx / 13, wz / 13, 23) > 0.74) top = B.QUICKSAND;
+          if (top === B.SAND && !wet && h > SEA + 2 && !road && !col.flat[ci] && col.rd[ci] > 68 && !tag && vnoise(wx / 13, wz / 13, 23) > 0.74) top = B.QUICKSAND;
           break;
         case 3: top = h <= SEA + 2 ? (h < 11 ? B.GRAVEL : B.SAND) : B.GRASS; sub = h <= SEA + 2 ? B.SAND : B.DIRT; break;
         case 4: { const n = hash2(wx, wz, 7); top = h > 44 + n * 3 ? B.SNOW : h > 35 + n * 4 ? (n > 0.9 ? B.GRAVEL : B.STONE) : beach ? (wet ? B.GRAVEL : B.SAND) : B.GRASS; sub = h > 35 ? B.STONE : B.DIRT; break; }

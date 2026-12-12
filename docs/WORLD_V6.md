@@ -1,7 +1,8 @@
 # World v6: a 1600 x 1600 continent, unique towns, a 4x Valley City and a castle fun fair
 
-Status: **phase 0 (the `js/world.js` split) and phase 1 (the 2000 x 2000 continent) are built**: see section 15 for
-what phase 1 changed and its numbers, and section 14 for the module map. Phases 2 to 5 are still plan. Preview:
+Status: **phase 0 (the `js/world.js` split), phase 1 (the 2000 x 2000 continent) and phase 2 (navigation and the
+leash) are built**: see section 15 for what phase 1 changed, section 16 for phase 2, and section 14 for the module
+map. Phases 3 to 5 are still plan. Preview:
 `tools/mockups/world-v6.html` (serve the repository, e.g. `php -S`, and open it). It has two views: the plan
 prototype `buildLayoutV6()` (1600 x 1600, the numbers marked *(preview)* below), and a **"Show the BUILT continent"**
 button that imports `js/world.js` and draws the real phase 1 map (zones, roads, sites, towns, landmarks, the city's
@@ -892,3 +893,93 @@ Performance, 844 x 390 phone emulation (swiftshader, playwright, two runs each, 
 - Signpost text is a sprite; a few signs on steep exits may stand on a slope.
 - Waystone positions changed, so heroes who remembered a v5 spot will find it moved; the map shows the landmarks to
   help.
+
+---
+
+## 16. Phase 2 as built (2026-12-12)
+
+### 16.1 WP-B1 The open forest (`js/world/flora.js`, the feature scan in `js/world.js`)
+
+- **One tree per 9 x 9 cell at most** (`forestSlot`): the trunk is jittered 2..6 inside its cell, and 66% of cells
+  hold a tree, so trunks stand 4+ blocks apart and about 11 apart on average (was: any column with a 6% roll, 55%
+  of 9 x 9 cells held more than one trunk). Only the Woods (zone 1, 6+ blocks from a road) use the slots; the old
+  low Woods trees are gone, Plains copses keep 4 blocks off the Woods border.
+- **High crowns**: the lowest leaf is at least 7 blocks above the trunk's foot and 8 above the highest ground under
+  the crown (`cb = max(y + 7, hi + 9)`); no tree on a cliff edge or steep bank (crown footprint spread > 5 down or
+  4 up). Kinds: tall oak (crown 3.4 to 4.2), 2 x 2 redwood (crown starts 4 higher, top 18 to 24 over the crown
+  base), tall spruce, white birch with gold leaves. Non-tree slots: bounce shrooms, fallen logs, stumps.
+- **Clearings with trails**: one possible clearing per 120 x 120 cell (radius 14 to 24) with a mossy cairn and a
+  lantern in the middle and a flower ring; a 3-wide path (planks over streams) runs from its rim to the nearest
+  road. 17 clearings on the built map, every one with a trail (1140 trail blocks). Megas keep 9 blocks from them.
+- **Camera**: no camera change was needed, so `updateCamera` is untouched: with 8+ clear blocks under every crown a
+  camera at 7 m behind and up to 3 m over the hero stays below the leaves.
+- `navcheck.mjs --strict` passes: 0% of Woods land columns with leaves 1 to 6 blocks up (phase 1: 27%), 0 crowded
+  9 x 9 cells (phase 1: 55%), every clearing joined to a road. Also 0 / 0 on seeds 1 to 3.
+
+### 16.2 WP-B2 Wide caves (`js/world/caves.js`, the cave branch of `genChunk`)
+
+- Tunnels are carved with radius `max(5.4, 5.8 + 0.4 x wobble)` (was about 2.5 to 4); the ceiling over the path
+  and its sides is at least 8 (`HEAD_MIN`). Decor stays off the path and its sides (`SIDE_R` 5.5); no ore veins in
+  the mouth trenches.
+- Wayfinding: the path floor is cobble with a glow-moss centre line (`CK_LINE`); lanterns hang from the ceiling
+  every 10 blocks on alternating sides (`CK_LAMP`, 24 on the map); nothing is placed in the mouth trenches.
+- `questcheck.mjs` section 8 measures every tunnel path cell by walking the floor across the tunnel: **660 cells,
+  narrowest 9.0, lowest headroom 8** (widths: 9: 44, 10: 27, 11: 189, 12: 211, 13: 101, 14: 41, 15+: 47). Phase 1
+  measured the old way: 435 of 2071 path cells narrower than 9, 139 lower than 7.
+
+### 16.3 WP-B3 The leash (`js/mobai.js`, call sites in `updateMob`, `spawnMobs`, `damageMob`, projectiles)
+
+| | wild monster (`mob`) | mini boss |
+|---|---|---|
+| gives up when the hero is farther than | 20 blocks | 30 blocks |
+| or when chasing without a hit for | 8 s | 15 s |
+| or when farther from home than (and no hit for 2 s) | 32 blocks (40 at night) | its den area (homing, as before) |
+| after giving up | walks home at 1.2x, heals 20% of max HP per second until full, fades if not home in 10 s | walks home; full heal after 8 s with no hero within 26 |
+| calm (no re-aggro) | 6 s | 6 s |
+
+- A hero on a mount is noticed by wild monsters only within 6 blocks (on foot 14).
+- Spawning: no spawn within 40 blocks of a give-up for 8 s, and none in the 90-degree cone ahead of a hero moving
+  faster than 5 blocks/s.
+- Not leashed: practice and synergy dummies, bound summons, rift and arena stage monsters, decoys, anything in the
+  Arena; big bosses keep their area rule (homing + `blinkHome`).
+- Healing shows as green `+N` numbers about once a second, "Healed" for a mini boss.
+- `tools/leashcheck.mjs` (new, game-time based): day, night and mounted chases (give-up at about 4.6 s / 5.5 s /
+  2.8 s, walks home, heals to full, no re-chase, no new chase within 8 s), a mounted hero unnoticed at 10 blocks,
+  a hero on foot noticed at 10, and a mini boss that gives up and heals fully.
+
+### 16.4 WP-B4 The other dimensions (`js/world/sites.js`, `terrain.js` `carveSamples()`)
+
+- **Crossings** (`buildCrossings`, listed in `world.crossings`): marble bridges with crystal rails over the Glimmer
+  chasm (2 on the map, spans 24 and 26), sandstone stairs down into the Dry Wash canyon (2, on alternating sides).
+- **Mountains**: fence railings on road edges where the ground falls 5+ blocks within 12 (230 rail blocks); the
+  wind vents have a red flag pole beside them.
+- **Frost**: a snow-lantern waypost every 48 road blocks (173).
+- **Crystal**: each warp prism has a sign "Warp to ...". **Shadow**: obsidian posts with purple crystals every 16
+  road samples, alternating sides.
+- **Sand**: quicksand keeps 8.5 blocks from a road's centre (6 from its edge).
+- **Signposts** stand on a level 3 x 3 cobble base next to the road (no more signs on slopes).
+- Rivers: the 7 road crossings already had bridge decks from phase 1 (checked), so nothing new was needed there.
+
+### 16.5 Saves
+
+- Saves carry `wp: 2` (world patch). A phase-1 save (`wp` missing or 1) drops its dug/placed blocks once, because
+  trees, clearings and cave walls moved. `teleport()` steps aside up to 3 blocks before lifting the hero when the
+  ground spot is blocked, so an old position inside a new trunk or cave wall ends up next to it, not on top.
+
+### 16.6 Performance (perf.cjs, start in Valley City, swiftshader, 2 runs)
+
+| | before (phase 1) | after |
+|---|---|---|
+| title / play / loaded (ms) | 4882, 2994 / 1123, 878 / 1248, 983 | 3235, 3298 / 843, 946 / 967, 1067 |
+| frame median / p95 (ms) | 51.3, 47.7 / 75.9, 57.2 | 53.5, 54.4 / 62.9, 65.5 |
+| triangles / draw calls | 186.9 k / 271 | 196.5 k / 274 |
+| JS heap | 96, 93 MB | 93, 94 MB |
+| download | 4834 KB, 76 files | 4869 KB, 77 files |
+
+### 16.7 Open items
+
+- Only 2 chasm bridges and 2 canyon stairs fit the spacing and rim rules on this map; more need a looser rim rule.
+- The mounted-notice step of `leashcheck` failed once in about 8 runs on swiftshader (not reproduced since; the
+  test now prints why the wolf noticed if it happens again).
+- The forest start view in perf was not measured separately (the perf run starts in the city).
+
