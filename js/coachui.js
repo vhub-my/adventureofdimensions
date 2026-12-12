@@ -129,7 +129,7 @@ const box = (r) => ({ x: r.left, y: r.top, w: r.width, h: r.height });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const withKeys = (s) => esc(s).replace(/\[([^\]]+)\]/g, '<span class="kc">$1</span>');
 
-const HARD = ['stats'];
+const HARD = ['stats', 'hpBar']; // hpBar again: a target inside the hero frame (XP bar, level) lifts 'stats', never the HP bar
 const HARD_TOUCH = ['joy'];
 const COMBAT_BTNS = ['tAct', 'tPow', 'tDodge', 'tJump', 'tPot', 'tUse'];
 const SOFT = ['quest', 'hotbar', 'bBag', 'bSkills', 'bPause', 'mini', 'sk0', 'sk1', 'sk2', 'sk3', 'potBelt', 'commBtns', 'banner', 'petChip'];
