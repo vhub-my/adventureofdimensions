@@ -250,6 +250,7 @@ const CSS = `
 #fairGame .fg-card .tk span.gold { background: #c8922a; color: #2a1a00; } #fairGame .fg-card .note { font-size: 12px; color: var(--mute); }
 body.fairgame #touch, body.fairgame #actionBar, body.fairgame #skillbar, body.fairgame #hotbar { opacity: .15; pointer-events: none !important; }
 body.fairgame #touch * { pointer-events: none !important; }
+body.fairgame #quest { opacity: .12; } /* the quest card covered the Star Gallery's balloons on a computer */
 body.touch #fairGame { left: auto; right: calc(8px + var(--sr, 0px)); transform: none; width: min(400px, 52vw); padding: 6px 8px 8px; gap: 5px; }
 body.touch #fairGame .fg-main, body.touch #fairGame .fg-stop { min-height: 50px; }
 body.touch #fairGame.world { width: min(330px, 44vw); }
@@ -395,7 +396,7 @@ export class Fair {
   // ---------------------------------------------------------------- interactions (main's interactables)
   interact(add) {
     const F = this.F, P = this.P; if (!F || !this.near(40)) return;
-    if (this.ride) { add(P.pos.x, P.pos.y, P.pos.z, 5, this.ride.k === 'w' ? 'Step off the Starwheel' : this.ride.k === 'c' ? 'Hop off the carousel' : 'Stand up', this.ride.k === 'b' ? 'STAND' : 'HOP\nOFF', () => this.stepOff()); return; }
+    if (this.ride) { add(P.pos.x, P.pos.y, P.pos.z, 5, this.ride.k === 'w' ? 'Step off the Starwheel' : this.ride.k === 'c' ? 'Hop off the carousel' : 'Stand up', this.ride.k === 'b' ? 'STAND' : 'HOP OFF', () => this.stepOff()); return; }
     const g = F.wheel.gate; add(g.x + 0.5, F.y, g.z + 1.2, 3.2, 'Ride the Starwheel (free)', 'RIDE', () => this.board('w'));
     const C = F.carC; add(C.x, F.y, C.z, F.carousel.r + 2.2, 'Ride the carousel (free)', 'RIDE', () => this.board('c'));
     for (const id in F.booths) { if (id === 'prize') continue; const b = F.booths[id], G = FD.GAME_BY_ID[id]; if (G) add(b.x, b.y, b.z, 2.4, `Play ${G.name}`, 'PLAY', () => this.startGame(id)); }

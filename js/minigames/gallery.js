@@ -23,7 +23,7 @@ export default {
     for (let i = 0; i < N; i++) { const b = { i }; S.b.push(b); spawn(b, true); }
     // the camera looks over the hero's shoulder into the booth
     const st = h.stand, fx0 = st.face[0], fz0 = st.face[1];
-    h.view(new THREE.Vector3(st.x - fx0 * 2.2 + fz0 * 0.9, st.y + 3.1, st.z - fz0 * 2.2 - fx0 * 0.9), new THREE.Vector3(G.x, G.y + 1.1, G.z));
+    h.view(new THREE.Vector3(st.x - fx0 * 2.2 + fz0 * 0.9, st.y + 2.5, st.z - fz0 * 2.2 - fx0 * 0.9), new THREE.Vector3(G.x, G.y + 1.2, G.z)); // under the signboard's edge
     h.btn(''); h.sub(h.touch ? 'Tap the balloons to pop them!' : 'Click the balloons to pop them!');
     const hud = () => h.hud(`⏱ ${Math.ceil(S.t)}s · 🎈 ${S.score}`); hud();
     const draw = () => {
