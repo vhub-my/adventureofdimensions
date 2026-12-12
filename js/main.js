@@ -4503,7 +4503,7 @@ function renderMap() {
     const a = world.special && world.special[key]; if (!a) continue; const e = key === 'sky' ? a.launch : a.entrance; if (!e || !seen(e[0], e[2])) continue;
     label(e[0], e[2] + 2 / k, ic, col, fs(14)); if (mapView.zoom > 1.2) label(e[0], e[2] - 8 / k, a.name, col, fs(11));
   }
-  for (const l of world.landmarks || []) if (seen(l.x, l.z) && mapView.zoom > 1.2) label(l.x, l.z + 2 / k, '✦ ' + l.name, '#d8f0c0', fs(11)); // the far landmarks of world v6
+  for (const l of world.landmarks || []) if (seen(l.x, l.z) && !(world.city && Math.hypot(l.x - world.city.cx, l.z - world.city.cz) < 60)) { label(l.x, l.z + 4 / k, '✦', '#d8f0c0', fs(13)); if (mapView.zoom > 5) label(l.x, l.z + 18 * dpr / k, l.name, '#d8f0c0', fs(11)); } // the far landmarks of world v6
   for (const zz in world.towns || {}) { const t = world.towns[zz]; if (t && seen(t.x, t.z)) label(t.x, t.z - 10 / k, '⌂ ' + (t.name || 'Town'), '#ffe9a0', fs(12)); }
   for (const w of world.waystones) {
     if (!seen(w.x, w.z)) continue;
