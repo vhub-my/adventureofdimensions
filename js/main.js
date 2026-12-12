@@ -153,8 +153,8 @@ function audioInit() {
   if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
 }
 function setSfxLevel(n) { sfxLvl = clamp(n | 0, 0, 3); store.set('aod_sfx', String(sfxLvl)); Sfx.setLevel(sfxLvl); sfx.coin(); }
-// sound effects: js/sfx.js (procedural). The names stay stable for every call site; o.dist / peer make far or other
-// players' sounds quieter. Materials for hit sounds come from the monster's look.
+// sound effects: js/sfx.js (recorded cues from assets/sfx, generated sounds until they load). The names stay stable for
+// every call site; o.dist / peer make far or other players' sounds quieter. Materials for hit sounds come from the monster's look.
 const STONE_MOB = /golem|colossus|titan|shard|prism|glass|mirror|gem|icicle|totem|crystal|tortoise|crab|beetle/;
 const hitMat = (m) => (!m || !m.def ? 'flesh' : STONE_MOB.test(m.def.model || '') || m.elem === 'earth' ? 'stone' : m.def.armor ? 'armor' : 'flesh');
 const wpTier = () => (WP && WP.tier >= 7 ? 3 : WP && WP.tier >= 4 ? 2 : WP && WP.tier >= 1 ? 1 : 0);
@@ -170,7 +170,7 @@ const sfx = {
   coin: () => Sfx.play('coin'), pickup: () => Sfx.play('pickup'), level: () => Sfx.play('level'), equip: () => Sfx.play('equip'), error: () => Sfx.play('error'),
   dig: () => Sfx.play('dig'), place: () => Sfx.play('place'), ui: () => Sfx.play('ui'), boss: () => Sfx.play('boss'),
   boom: (o) => Sfx.play('boom', o || {}), slam: (x, z) => Sfx.play('slam', sfxAt(x, z)), impact: (e, x, z) => Sfx.play('impact', sfxAt(x, z, { elem: e })),
-  skill: (e, kind, dur) => Sfx.play('skill', { elem: e || P.elem, kind, dur, hero: P.hero }), ult: (e) => Sfx.play('ult', { elem: e || P.elem }),
+  skill: (e, kind, dur) => Sfx.play('skill', { elem: e || P.elem, kind, dur, hero: P.hero }), ult: (e, hero, dur) => Sfx.play('ult', { elem: e || P.elem, hero, dur }),
   elem: (e) => Sfx.play('elem', { elem: e || P.elem }), proc: (e) => Sfx.play('proc', { elem: e || P.elem }), finisher: (e) => Sfx.play('finisher', { elem: e || P.elem, tier: wpTier() }),
   power: (full) => Sfx.play('power', { hero: P.hero, elem: P.elem, full, tier: wpTier() }), chargeHalf: () => Sfx.play('chargeHalf'), chargeFull: () => Sfx.play('chargeFull'),
   warn: (dur, x, z) => Sfx.play('warn', sfxAt(x, z, { dur })), roar: (x, z) => Sfx.play('roar', sfxAt(x, z)), strike: (x, z) => Sfx.play('strike', sfxAt(x, z)),
@@ -949,34 +949,43 @@ function usePotion() {
   if (i < 0) { toast('No potions left — merchants in every camp sell them'); sfx.error(); return; }
   potCd = 0.8; useItem(i);
 }
+// the recorded cue for drinking / eating / reading an item (js/sfxcues.js "items and actions")
+function itemCue(it) {
+  const u = it.use || {};
+  if (u.home) return 'use_scroll';
+  if (u.cure) return 'use_antidote';
+  if (it.potion) return 'use_potion';
+  if (/elixir|tonic|draught/i.test(it.name)) return 'use_elixir';
+  return 'use_food';
+}
 function useItem(i) {
   const e = P.bag[i], it = e && ITEMS[e.id];
   if (!it) return { ok: false, msg: 'Nothing there.' };
   if (P.down) return { ok: false, msg: 'Not while you are down.' };
-  if (it.type === 'mount') { R.learnMount(P, it.mount); P.bag[i] = null; sfx.level(); return { ok: true, msg: `${it.name} learned! Press ${isTouch ? 'MOUNT' : 'H'} to ride.` }; }
+  if (it.type === 'mount') { R.learnMount(P, it.mount); P.bag[i] = null; Sfx.play('use_mount'); return { ok: true, msg: `${it.name} learned! Press ${isTouch ? 'MOUNT' : 'H'} to ride.` }; }
   if (it.type === 'seed') return { ok: false, msg: 'Plant seeds in a farm plot in Valley Village.' };
   if (it.type !== 'consumable') return { ok: false, msg: 'That cannot be used.' };
   if (it.lvl && P.level < it.lvl) return { ok: false, msg: `${it.name} needs level ${it.lvl}.` };
   const u = it.use, f = R.potency(P, it), weak = f < 0.98 ? ` (only ${Math.round(f * 100)}% strength at your level)` : '';
-  if (u.pet) { if (!P.pet) return { ok: false, msg: 'You have no Companion to feed yet.' }; if (P.pet.lvl >= D.PET_MAX) return { ok: false, msg: `${P.pet.name} is already at the highest level.` }; e.n--; if (e.n <= 0) P.bag[i] = null; if (pet) { pet.act = 1; fx.aura(pet.model, 'heal', 0x9fe0ff, 1); } petXp(D.petNeed(P.pet.lvl) * u.pet); pickSound('item'); return { ok: true, msg: `${P.pet.name} loved the ${it.name}!` }; }
+  if (u.pet) { if (!P.pet) return { ok: false, msg: 'You have no Companion to feed yet.' }; if (P.pet.lvl >= D.PET_MAX) return { ok: false, msg: `${P.pet.name} is already at the highest level.` }; e.n--; if (e.n <= 0) P.bag[i] = null; if (pet) { pet.act = 1; fx.aura(pet.model, 'heal', 0x9fe0ff, 1); } petXp(D.petNeed(P.pet.lvl) * u.pet); Sfx.play('use_treat', { item: e.id }); return { ok: true, msg: `${P.pet.name} loved the ${it.name}!` }; }
   if (u.heal && !u.buff && P.hp >= P.maxHp) return { ok: false, msg: 'You are already at full health.' };
   if (u.heal) cev('potionUse', { id: e.id });
   if (u.home) { const w = homeSpot(); if (UI.isOpen()) UI.close(); flash(); teleport(w.x, w.y, w.z); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); }
   if (u.cure) { if (!(P.deb.poison > 0 || P.deb.burn > 0 || P.deb.slow > 0 || P.deb.root > 0) && !u.heal) return { ok: false, msg: 'Nothing to cure.' }; P.deb.poison = P.deb.burn = P.deb.slow = P.deb.root = 0; }
   if (u.blast) { // Thunder Flask: a thunderclap around the hero
     let n = 0; for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < 7 + m.r && Math.abs(m.pos.y - P.pos.y) < 5) { hitMob(m, ST.atk * u.blast * f, dx / (d || 1) * 0.8, dz / (d || 1) * 0.8, { elem: P.elem, skill: true }); n++; } }
-    fx.ring(P.pos.x, P.pos.y, P.pos.z, 7, 0x9fe0ff); fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xffe066, 24, 6); shake = Math.max(shake, 0.4); sfx.boss();
+    fx.ring(P.pos.x, P.pos.y, P.pos.z, 7, 0x9fe0ff); fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xffe066, 24, 6); shake = Math.max(shake, 0.4); Sfx.play('use_flask');
     e.n--; if (e.n <= 0) P.bag[i] = null;
     return { ok: true, msg: n ? `Thunderclap! ${n} monster${n > 1 ? 's' : ''} hit${weak}.` : 'Thunderclap! (no monsters were close enough)' };
   }
   if (u.heal) heal(P.maxHp * u.heal * f);
   if (u.effect) {
-    addEffect(u.effect, u.dur); e.n--; if (e.n <= 0) P.bag[i] = null; sfx.level();
+    addEffect(u.effect, u.dur); e.n--; if (e.n <= 0) P.bag[i] = null; Sfx.play('use_brew', { item: u.effect });
     const how = u.effect === 'phoenix' ? 'If you are defeated, you rise again once.' : u.effect === 'fly' ? (isTouch ? 'Hold JUMP to rise, DOWN to sink.' : 'Hold SPACE to rise, SHIFT to sink.') : u.effect === 'breath' ? 'Breathe underwater: no air needed.' : 'Heat and lava cannot burn you.';
     return { ok: true, msg: `${it.name}: ${EFFECT_NAME[u.effect]} for ${Math.round(effects[u.effect])} s. ${how}` };
   }
   if (u.buff) { for (const k in u.buff) if (k !== 'dur' && u.buff[k]) R.addBuff(P, k, u.buff[k] * f, u.buff.dur); recalc(); }
-  e.n--; if (e.n <= 0) P.bag[i] = null; sfx.coin();
+  e.n--; if (e.n <= 0) P.bag[i] = null; Sfx.play(itemCue(it), { item: /stew|soup|chowder/i.test(it.name) ? 'stew' : e.id });
   return { ok: true, msg: `Used ${it.name}${weak}.` };
 }
 const wayById = (id) => world.waystones.find((w) => w.id === id) || world.waystones[0];
@@ -1015,7 +1024,7 @@ function keeperWake(key) {
   t['wk_' + z] = 1;
   if (!P.ways.includes(w.id)) P.ways.push(w.id);
   if (bossBeaten(z)) return null; // it was awake already
-  sfx.level(); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); saveGame();
+  Sfx.play('waystone_wake'); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); saveGame();
   toast(`Waystone awakened: ${w.name}. Travel here from any waystone.`, '#9fe0ff');
   return [`You beat ${ZONE_INFO[pz].boss.name.split(',')[0]}! Then you are a friend of this camp.`, `There — I have woken the ${w.name} waystone for you. From any waystone you can now travel straight here.`];
 }
@@ -1331,7 +1340,7 @@ function toggleMount() {
   if (P.riding) { dismount(); return; }
   if (!P.mount) { toast('You have no mount yet. Earn one in the Dimension of Sand, or ask Stablemaster Jory.'); return; }
   if (P.inFluid) { toast('You cannot ride here.'); return; }
-  P.riding = true; cev('ride'); buildMount(); sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 0.5, P.pos.z), 0xffffff, 10, 3); UI.tip('mount');
+  P.riding = true; cev('ride'); buildMount(); Sfx.play('mount_call'); fx.burst(_a.set(P.pos.x, P.pos.y + 0.5, P.pos.z), 0xffffff, 10, 3); UI.tip('mount');
 }
 const mountSpeed = () => { const it = ITEMS['mount_' + P.mount]; return it ? it.mspeed : 1.6; };
 
@@ -1940,6 +1949,12 @@ function castFx(kind, o, follow) {
   fx.skill(kind, follow ? { ...o, obj: P.model } : o);
   net.send({ t: 'fx', k: kind, o, f: follow ? 1 : 0 });
 }
+// how long an ultimate plays out: the last meteor strike (fx.meteorDelay ends at dur) or a blade storm's spin
+function ultDur(info) {
+  for (const ef of info.e) if (ef.kind === 'meteor') return Math.min(2.4, 0.9 + ef.n * 0.07);
+  for (const ef of info.e) if (ef.kind === 'spin' && ef.dur) return ef.dur;
+  return undefined;
+}
 function useSkill(i) {
   if (mode !== 'play' || modal || P.down) return;
   const rank = P.skills[i];
@@ -1949,7 +1964,7 @@ function useSkill(i) {
   const info = R.skillInfo(P.hero, i, rank), e = P.elem;
   P.cds[i] = R.skillCd(P, i, ST); P.atkT = 1; P.atkRate = 0; P.castT = 0.5; P.atkCount++;
   const ctx = { rank, ult: info.ult, elem: e, mul: info.ult && ST.awakened ? 1.25 : 1 };
-  if (info.ult) { sfx.ult(e); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && info.e[0].kind, info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
+  if (info.ult) { sfx.ult(e, P.hero, ultDur(info)); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && info.e[0].kind, info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
   castFx('cast', { pos: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], elem: e, rank: D.skillTier ? D.skillTier(rank) : rank, ult: info.ult });
   for (const ef of info.e) runEffect(ef, ctx);
   cev('skillUse', { i });
@@ -3691,7 +3706,7 @@ function updateVaults(dt) {
 }
 function openVaultChest(z) {
   if (P.vaults[z]) { say('Vault chest', ['Empty — you already took this vault\'s treasure.']); return; }
-  const v = world.vaults[z]; P.vaults[z] = 1; sfx.coin(); stinger('chest'); fx.loot(new V3(v.chest.x + 0.5, v.chest.y + 1, v.chest.z + 0.5), 3);
+  const v = world.vaults[z]; P.vaults[z] = 1; Sfx.play('chest_open'); stinger('chest'); fx.loot(new V3(v.chest.x + 0.5, v.chest.y + 1, v.chest.z + 0.5), 3);
   announce(R.grant(P, R.vaultLoot(P, +z), ST), 'Twin Seal treasure!'); partyTick('vaults'); saveGame();
 }
 
@@ -4032,7 +4047,7 @@ function openMenu(title, items, note = '') {
   }
   if (keep) body.scrollTop = keep;
 }
-function openUI(name, opts) { if (mode !== 'play' || P.down || (modal && modal !== 'menu')) return; if (modal === 'menu') closeModal(); UI.open(name, opts); }
+function openUI(name, opts) { if (mode !== 'play' || P.down || (modal && modal !== 'menu')) return; if (modal === 'menu') closeModal(); UI.open(name, opts); if (name === 'bag' || name === 'stash') Sfx.play(name === 'bag' ? 'bag_open' : 'stash_open'); }
 // announces the result of rpg.grant / claimSide / claimBounty
 function announce(g, title) {
   if (title) toast(title, '#ffd75e');
@@ -4046,7 +4061,7 @@ function talk(n) {
   n.model.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
   { const wl = keeperWake(n.key); if (wl) { say(n.name, wl, () => later(0.2, () => { if (!modal) talk(n); })); return; } }
   if (s && s.type === 'talk' && s.npc === n.key) { if (n.key === 'king') stinger('royal'); say(n.name, s.lines, () => advance()); return; }
-  for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 2) { say(n.name, q.done, () => { stinger('quest'); sfx.coin(); announce(R.claimSide(P, q, ST), 'Quest complete: ' + q.name); }); return; }
+  for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 2) { say(n.name, q.done, () => { stinger('quest'); Sfx.play('quest_done'); announce(R.claimSide(P, q, ST), 'Quest complete: ' + q.name); }); return; }
   for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 0 && sideAvailable(q)) { say(n.name, q.lines, () => { R.acceptSide(P, q); toast('New quest: ' + q.name, '#ffd75e'); toast(q.text); sfx.coin(); UI.badges(); saveGame(); }); return; }
   if (royalTalk(n)) return;
   if (ACT.talk(n)) return;
@@ -4147,16 +4162,16 @@ function rest() {
 }
 function useWaystone(w) {
   if (!wayOpen(w)) { say(w.name, ['The waystone is cold and silent.', wayWakeText(w), 'Until then you must travel on foot.']); sfx.error(); return; }
-  if (!P.ways.includes(w.id)) { P.ways.push(w.id); toast(`Waystone awakened: ${w.name}`, '#9fe0ff'); sfx.level(); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); }
+  if (!P.ways.includes(w.id)) { P.ways.push(w.id); toast(`Waystone awakened: ${w.name}`, '#9fe0ff'); Sfx.play('waystone_wake'); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); }
   saveGame(); cev('waystoneTouch', { id: w.id });
   const known = world.waystones.filter((x) => P.ways.includes(x.id) && wayOpen(x)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
   openMenu('Waystone — ' + w.name, known.map((t) => ({
     label: t.name, desc: ZONE_INFO[t.zone].name, btn: t.id === w.id ? 'Here' : 'Travel', enabled: t.id !== w.id,
-    fn: () => { closeModal(); flash(); cev('travel'); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
+    fn: () => { closeModal(); flash(); cev('travel'); Sfx.play('travel'); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
   })), 'Waystones wake when a dimension\'s guardian falls. Beat a guardian and the keeper of the next camp wakes that camp\'s waystone for you. Awake waystones you have touched are linked.');
 }
 function openChest(c) {
-  P.chests[c.id] = 1; P.counts.chests++; sfx.coin(); stinger('chest');
+  P.chests[c.id] = 1; P.counts.chests++; Sfx.play('chest_open'); stinger('chest');
   fx.loot(new V3(c.x + 0.5, c.y + 1, c.z + 0.5), 2);
   announce(R.grant(P, R.chestLoot(P, c.zone), ST), 'Treasure!');
 }
@@ -4183,7 +4198,7 @@ function usePlot(i) {
   if (!pl) { if (!R.seedsInBag(P).length) say('Farm plot', ['Empty soil, ready for seeds.', 'Tilly the Trader in the village sells seeds.']); else openUI('farm', { plot: i }); return; }
   const r = R.harvest(P, i);
   if (!r.ok) { toast(r.msg); return; }
-  const p = world.farmPlots[i]; toast(r.msg, '#7dff8a'); sfx.coin(); fx.burst(_a.set(p.x + 0.5, p.y + 1.3, p.z + 0.5), 0x9fdc5a, 12, 3);
+  const p = world.farmPlots[i]; toast(r.msg, '#7dff8a'); Sfx.play('harvest'); fx.burst(_a.set(p.x + 0.5, p.y + 1.3, p.z + 0.5), 0x9fdc5a, 12, 3);
   if (r.sp) toast('+1 SP for steady farming!', '#ffd75e');
   gainXp(r.xp); refreshCrops(); UI.badges(); saveGame();
 }
@@ -4303,7 +4318,7 @@ function advance(silent) {
   if (s.pet && !P.pet) later(silent ? 0.1 : 0.6, adoptPet);
   const g = R.grant(P, s.lv ? { ...s, xp: R.storyXp(P, s) } : s, ST); // behind the chapter's pace: story catch-up XP
   if (!silent) {
-    sfx.coin(); stinger(s.type === 'boss' ? 'shard' : 'quest'); toast('Quest complete!', '#ffd75e');
+    Sfx.play('quest_done'); stinger(s.type === 'boss' ? 'shard' : 'quest'); toast('Quest complete!', '#ffd75e');
     if (g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0');
     if (s.type === 'boss' && ZONE_INFO[s.zone].shard) toast(`${ZONE_INFO[s.zone].shard} obtained (${shardCount()}/8)`, ZONE_INFO[s.zone].shardColor);
   }
@@ -5238,8 +5253,8 @@ const G = {
   useItem(i) { const r = useItem(i); recalc(); UI.badges(); return r; },
   meters: survivalMeters, quickItems, useItemId, quickSlots, pinQuick, useQuick,
   input(k, v) { if (k === 'down') SURV.down = !!v; },
-  claimBounty() { const g = R.claimBounty(P, ST); if (g.ok) { stinger('quest'); sfx.coin(); announce(g, 'Bounty complete!'); } return g; },
-  sfx(n) { (sfx[n] || sfx.ui)(); },
+  claimBounty() { const g = R.claimBounty(P, ST); if (g.ok) { stinger('quest'); Sfx.play('quest_done'); announce(g, 'Bounty complete!'); } return g; },
+  sfx(n, o) { if (sfx[n]) sfx[n](); else if (Sfx.names().includes(n)) Sfx.play(n, o || {}); else sfx.ui(); }, // a short name, or a cue with options
   portrait: (k) => portraits[k],
   quest: () => ({ steps: quest, step: P.step, kc: P.kc, shards: shardCount(), chapters, stuck: stuckLvl }),
   auth: AUTH,
@@ -5255,7 +5270,7 @@ const G = {
   helpMate: () => toggleHelp(),
   partyFocus: (pid) => setPartyFocus(pid),
   party: () => ({ ...partyPublic(), on: !!(net.party && net.party.members && net.party.members.length > 1), size: net.party && net.party.members ? net.party.members.length : 1, quests: (D.PARTY_QUESTS || []).map((q) => { const [have, need] = R.partyProgress(P, q); return { id: q.id, name: q.name, text: q.text, have, need, state: R.partyState(P, q), reward: R.partyReward(P, q) }; }) }),
-  claimParty(id) { const r = R.claimParty(P, id, ST); if (r.ok) { stinger('quest'); sfx.coin(); announce(r, 'Party quest complete!'); recalc(); saveGame(); } return r; },
+  claimParty(id) { const r = R.claimParty(P, id, ST); if (r.ok) { stinger('quest'); Sfx.play('quest_done'); announce(r, 'Party quest complete!'); recalc(); saveGame(); } return r; },
   track(id) { P.track = id || null; saveGame(); }, tracked: () => P.track || null,
   setQuality(q) { store.set('aod_gfx', String(q)); if (skyFx && skyFx.setQuality) skyFx.setQuality(q); },
   quality: () => { const v = store.get('aod_gfx') || 'auto'; return v === 'auto' ? 'auto' : +v; },
@@ -5265,7 +5280,7 @@ const G = {
   petRename(name) { if (!P.pet) return; const n = String(name || '').replace(/[<>]/g, '').trim().slice(0, 14); if (n) { P.pet.name = n; buildPet(); saveGame(); } },
   petEquip(i) { const r = R.petEquip(P, i); if (r.ok) cev('petEquip'); return r; },
   petUnequip(slot) { return R.petUnequip(P, slot); },
-  petEnhance(slot) { const r = R.petEnhance(P, slot); if (r.ok) { sfx.level(); if (pet) fx.levelUp(pet.pos); } return r; },
+  petEnhance(slot) { const r = R.petEnhance(P, slot); if (r.ok) { setTimeout(() => sfx.level(), 550); if (pet) fx.levelUp(pet.pos); } return r; },
   petRank(id) { const r = R.petRankUp(P, id); if (r.ok) cev('petSp'); return r; },
   petRespec() { const r = R.petRespec(P); if (modal === 'ui') return r; toast(r.msg, r.ok ? '#9fe0ff' : '#ff9a9a'); if (!r.ok) { sfx.error(); return r; } sfx.level(); recalc(); UI.badges(); saveGame(); if (modal === 'menu') closeModal(); return r; },
   synInfo: () => (P.pet ? { on: syn.on, left: syn.t, dur: PS.synDuration(P.pet), training: !!synTrain, why: synBlock() } : null),
@@ -5869,7 +5884,8 @@ function frame(now) {
 const COMP = D.COMPANIONS || {};
 const inCity = (x, z) => !!(world.inCity && world.inCity(x, z));
 function townAt(x, z, pad = 0) { const T = world.towns; if (T) for (const k in T) { const t = T[k]; if (t && Math.hypot(x - t.x, z - t.z) < t.r + pad) return +k; } return -1; }
-const pickSound = (k) => { if (AC && musicOn) stinger(k); else sfx.coin(); };
+// picking up loot: the recorded loot cue by kind; the music stinger (or a coin) while those clips are not decoded
+const pickSound = (k) => { if ((k === 'coin' || k === 'item' || k === 'rare') && Sfx.has('loot', { kind: k })) Sfx.play('loot', { kind: k }); else if (AC && musicOn) stinger(k); else sfx.coin(); };
 // ---- monster book: what each monster does, for the bestiary page
 const MOVE_INFO = {
   bite: ['Bite', 'near', 'A quick close-range attack.'], charge: ['Charge', 'near', 'Rushes at you in a straight line. Roll aside!'],
@@ -6676,4 +6692,5 @@ Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
 Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView, get mapBuilding() { return mapRow < MAPN; }, renderMap, openMapAt, get mapMark() { return mapMark; } } });
+Object.assign(window.AOD, { Sfx, sfx }); // test hooks: sound effects (Sfx.loaded(), Sfx.stats(), Sfx.active())
 Object.assign(window.AOD, { feel: FEEL, punch }); Object.defineProperty(window.AOD, 'time', { get: () => time }); // test hooks: combat feel (melee contact timing, hit-stop)

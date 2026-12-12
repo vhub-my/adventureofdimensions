@@ -483,7 +483,7 @@ export class Activities {
       if (fresh.length && H.trainingDone() && !H.modal()) {
         for (const s of fresh) P.journal.seen[s.id] = 1;
         H.toast(fresh.length === 1 ? `New sticker: ${fresh[0].name}! Open the Journal to collect it.` : `${fresh.length} new stickers! Open the Journal to collect them.`, '#ffd75e');
-        H.sfx('equip'); H.UI.tip('journal');
+        H.sfx('sticker'); H.UI.tip('journal');
       }
       const bp = $('bPause'), dot = bp && bp.querySelector('.dot'); if (dot) dot.classList.toggle('on', ready.length > 0 && H.trainingDone());
       this.lastReady = ready.length;
@@ -646,7 +646,7 @@ export class Activities {
     const friends = this.H.partyNear(P.pos.x, P.pos.z, 14) > 1;
     if (friends && !this.friendSaid) { this.friendSaid = true; this.H.toast('Fishing with friends: the fish bite faster!', '#9fe0ff'); }
     f.wait = (2.4 + Math.random() * 3.8) * (bait === 'none' ? 1.35 : bait === 'glow' ? 0.8 : 0.9) * (friends ? 0.8 : 1);
-    this.H.sfx('roll'); this.render();
+    this.H.sfx('fish', { step: 'cast' }); this.render();
   }
   mainPress() {
     const f = this.fish; if (!f) return;
@@ -664,14 +664,14 @@ export class Activities {
     if (res.junk) { this.landJunk(res.junk); return; }
     f.f = res.fish; f.state = 'reel'; f.t = 0; f.hits = 0; f.need = NEED[f.f.rarity];
     f.w = ZONE_W[f.f.rarity] + (this.rod ? this.rod.zone : 0) + (this.H.isTouch ? 0.03 : 0); f.period = PERIOD[f.f.rarity];
-    f.zc = 0.25 + Math.random() * 0.5; this.H.sfx('weak'); this.render();
+    f.zc = 0.25 + Math.random() * 0.5; this.H.sfx('fish', { step: 'reel' }); this.render();
   }
   reelTap() {
     const f = this.fish, u = f.needle, ui = this.ui;
     const hit = Math.abs(u - f.zc) <= f.w / 2 + 0.012;
     ui.bar.classList.remove('hit', 'miss'); void ui.bar.offsetWidth; ui.bar.classList.add(hit ? 'hit' : 'miss');
     if (hit) {
-      f.hits++; this.H.sfx('coin'); this.splash(0.6);
+      f.hits++; this.H.sfx('fish', { step: 'reel' }); this.splash(0.6);
       if (f.hits >= f.need) return this.land();
       let c = 0.5; for (let i = 0; i < 20; i++) { c = f.w / 2 + Math.random() * (1 - f.w); if (Math.abs(c - u) >= 0.25) break; } f.zc = c;
       f.period *= 0.93;
@@ -690,7 +690,7 @@ export class Activities {
     f.state = 'caught'; f.size = size; f.first = first; f.rec = rec; f.daily = F.daily && F.daily.day === realDay() && F.daily.id === fish.id && !F.daily.done; f.xp = xp;
     f.msg = left ? (stash ? 'Your bag is full: it went to your storage chest.' : 'Your bag and storage are full: you let it go.') : '';
     this.splash(1.4); H.fx.loot(f.spot && this.gear ? this.gear.bob.position : P.pos, Math.min(3, fish.rarity + 1));
-    if (fish.rarity >= 2 || first) H.stinger(fish.rarity >= 3 ? 'shard' : 'chest'); else H.sfx('level');
+    H.sfx('fish', { step: 'catch' }); if (fish.rarity >= 2 || first) H.stinger(fish.rarity >= 3 ? 'shard' : 'chest');
     if (fish.rarity >= 3) H.toast(`LEGENDARY! You caught ${fish.name}!`, '#ffb347');
     H.changed('bag'); this.render();
   }
@@ -721,7 +721,7 @@ export class Activities {
       if (k >= 1) { f.state = 'wait'; f.t = 0; this.splash(0.3); this.render(); }
     } else {
       let dip = 0, ox = 0, oz = 0;
-      if (f.state === 'wait') { dip = Math.sin(f.t * 3) * 0.04; if (f.t > f.wait - 0.9) dip -= Math.abs(Math.sin(f.t * 22)) * 0.06; if (f.t >= f.wait) { f.state = 'bite'; f.t = 0; f.win = H.isTouch ? 1.5 : 1.3; this.splash(0.9); H.sfx('jump'); H.floatText(bob.position, '!', '#ffe066', true); this.render(); } }
+      if (f.state === 'wait') { dip = Math.sin(f.t * 3) * 0.04; if (f.t > f.wait - 0.9) dip -= Math.abs(Math.sin(f.t * 22)) * 0.06; if (f.t >= f.wait) { f.state = 'bite'; f.t = 0; f.win = H.isTouch ? 1.5 : 1.3; this.splash(0.9); H.sfx('fish', { step: 'bite' }); H.floatText(bob.position, '!', '#ffe066', true); this.render(); } }
       else if (f.state === 'bite') { dip = -0.1 + Math.sin(f.t * 30) * 0.06; if (f.t > f.win) { f.state = 'lost'; f.msg = 'Too slow: the fish nibbled and swam off. Tap as soon as it splashes!'; this.render(); } }
       else if (f.state === 'reel') { dip = -0.05; ox = Math.sin(f.t * 2.3) * 0.5; oz = Math.cos(f.t * 1.7) * 0.5; }
       else if (f.state === 'caught' || f.state === 'lost') { dip = 0.04 * Math.sin(f.t * 2); }
@@ -777,7 +777,7 @@ export class Activities {
     const P = this.P, H = this.H, got = Object.keys(P.journal.got).length, readyL = STICKERS.filter((s) => stickerReady(P, s, c));
     const col = el('div', 'col'), head = el('div', 'aj-sum'), sc = el('div', 'scroll aj-grid'); sc.dataset.sc = 'stk';
     add(head, el('span', null, `${got} / ${STICKERS.length} stickers`));
-    if (readyL.length > 1) head.append(btn(`Collect all (${readyL.length})`, 'gold mini-btn', () => { for (const s of readyL) this.claim(s.id, true); H.sfx('level'); H.stinger('quest'); H.UI.refresh(); }));
+    if (readyL.length > 1) head.append(btn(`Collect all (${readyL.length})`, 'gold mini-btn', () => { for (const s of readyL) this.claim(s.id, true); H.sfx('journal'); H.stinger('quest'); H.UI.refresh(); }));
     if (o.claimed) head.append(el('span', 'note good', o.claimed));
     const order = (s) => (stickerReady(P, s, c) ? 0 : P.journal.got[s.id] ? 2 : 1);
     for (const [cat, name, css] of STICKER_CATS) {
@@ -800,7 +800,7 @@ export class Activities {
     const P = this.P, H = this.H, r = claimSticker(P, id, this.ctx()); if (!r.ok) { H.toast(r.msg); return; }
     P.journal.seen[id] = 1;
     H.grant(r.reward, `Sticker: ${r.sticker.name}!`);
-    if (!quiet) { H.sfx('level'); H.stinger('quest'); }
+    if (!quiet) { H.sfx('journal'); H.stinger('quest'); }
     H.changed('bag'); H.UI.refresh(); if (H.cev) H.cev('stickerClaim', { id });
   }
   pFish(main, o) {
@@ -847,7 +847,7 @@ export class Activities {
       const b = btn('Cook', ok && o.pot ? 'gold' : '', () => {
         const res = cook(P, r.id); if (!res.ok) { H.toast(res.msg); H.sfx('error'); return; }
         const xp = Math.round((10 + 1.5 * P.level) * (res.first ? 3 : 1)); H.gainXp(xp);
-        o.cooked = `${res.msg} +${xp} XP${res.first ? ' (new recipe!)' : ''}`; H.sfx('level');
+        o.cooked = `${res.msg} +${xp} XP${res.first ? ' (new recipe!)' : ''}`; H.sfx('cook');
         const pot = this.pots.find((p) => p.where === o.where); if (pot) { H.fx.burst(new THREE.Vector3(pot.x, pot.y + 1, pot.z), 0xffe9a0, 14, 2.5); }
         H.changed('bag'); UI.refresh();
       });

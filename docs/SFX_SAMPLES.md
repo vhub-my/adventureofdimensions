@@ -1,7 +1,8 @@
 # Recorded sound effects (plan, timing, sources)
 
-**Status: comparison step only.** Nothing in the game uses these clips yet. The owner listens on
-`tools/sfxcompare.html` (iPhone and desktop) and decides; then `js/sfx.js` gets the cue player described below.
+**Status: shipped in version 2.10.** The owner approved the "recorded v2" cues on `tools/sfxcompare.html`; the game
+plays them through `js/sfx.js` with the cue table in `js/sfxcues.js` (`tools/sfxcues.mjs` re-exports it for
+`tools/buildsfx.mjs`). The generated sounds stay as the fallback while a clip is not decoded yet or failed to load.
 
 ## Why
 

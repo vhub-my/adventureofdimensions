@@ -200,14 +200,19 @@ export function initUI(G) {
   const rar = (it) => (D.RARITY || [])[it.rarity || 0] || { name: '', css: '#d8d8d8' };
   const heroOf = () => D.HEROES[G.P.hero] || {};
   const say = (msg, okay) => { if (msg) G.toast(msg, okay ? undefined : BAD); };
-  // after an rpg.* call: message, sound, let main recalculate / save, redraw
+  // after an rpg.* call: message, sound, let main recalculate / save, redraw. snd: a sound name, or [cue, options]
   function finish(r, what, snd) {
     r = r || { ok: false };
-    say(r.msg, r.ok); G.sfx(r.ok ? (snd || 'ui') : 'error');
+    say(r.msg, r.ok); const s = r.ok ? (snd || 'ui') : 'error'; if (Array.isArray(s)) G.sfx(s[0], s[1]); else G.sfx(s);
     G.changed(what);
     if (cur) render();
     badges();
     return !!r.ok;
+  }
+  // the equip sound for the slots that changed: a blade for the weapon, armour, a charm; the weapon wins
+  function equipSnd(slots) {
+    const s = (slots || []).map(String), k = s.includes('weapon') ? 'weapon' : s.includes('accessory') ? (s.length > 1 ? 'armor' : 'charm') : 'armor';
+    return ['equip_item', { slot: k }];
   }
   // a button that asks "are you sure?" by needing a second tap
   function confirmBtn(label, cls, sure, fn) {
@@ -449,7 +454,7 @@ export function initUI(G) {
     }
     stage.emptyMsg = emptyMsg;
     const hint = el('div', 'gear-hint', G.isTouch ? 'Drag to turn' : 'Drag to turn · point at gear to try it on');
-    const best = btn('★ Equip best', 'gold best-btn', () => { const r = rpg.equipBest(P); sel = null; st.swap = null; finish(r, 'equip', r.done && r.done.length ? 'equip' : 'ui'); if (r.done && r.done.length) cev('equip', { best: 1 }); });
+    const best = btn('★ Equip best', 'gold best-btn', () => { const was = { ...P.equip }, r = rpg.equipBest(P); sel = null; st.swap = null; finish(r, 'equip', r.done && r.done.length ? equipSnd(Object.keys(P.equip).filter((k) => P.equip[k] !== was[k])) : 'ui'); if (r.done && r.done.length) cev('equip', { best: 1 }); });
     best.title = 'Put on your strongest weapon, armour, charm and wings from the bag';
     { const up = rpg.betterGear(P); if (up.length) { best.classList.add('glow'); best.title = 'Stronger gear in your bag: ' + up.map((u) => u.name).join(', '); } }
     add(stage, topRow, L, R, tryTag, add(el('div', 'gear-bot'), best, stats, hint));
@@ -486,7 +491,7 @@ export function initUI(G) {
       list.sort((a, b) => (b.pw ?? -1e9) - (a.pw ?? -1e9));
       const wornBox = el('div', 'swap-worn');
       add(wornBox, el('span', 'sl', 'Wearing'), worn && D.ITEMS[worn.id] ? add(el('span', 'nm'), el('b', null, rpg.entryName(worn))) : el('span', 'nm mute', 'Nothing'));
-      if (worn && slot !== 'weapon') wornBox.append(btn('Take off', 'alt', () => { const r = rpg.unequip(P, slot); if (r.ok) sel = null; finish(r, 'equip', 'equip'); }));
+      if (worn && slot !== 'weapon') wornBox.append(btn('Take off', 'alt', () => { const r = rpg.unequip(P, slot); if (r.ok) sel = null; finish(r, 'equip', ['equip_item', { slot: 'off' }]); }));
       for (const { e, i, pw } of list) {
         const c = cell(e, { sel: isSel('bag', i), isNew: newIds.has(e.id), dim: pw == null, on: () => pick('bag', i) });
         if (pw != null && Math.abs(pw - base) > 0.05 * Math.max(1, base) / 10) c.append(el('i', 'pw ' + (pw > base ? 'up' : 'dn'), pw > base ? '▲' : '▼'));
@@ -535,10 +540,10 @@ export function initUI(G) {
       const it = D.ITEMS[entry.id], i = sel.key, acts = [];
       if (sel.src === 'equip') {
         if (i === 'weapon') acts.push(el('div', 'note', 'A hero always carries a weapon. Equip another one to swap.'));
-        else acts.push(btn('Take off', 'alt', () => { const r = rpg.unequip(P, i); if (r.ok) sel = null; finish(r, 'equip', 'equip'); }));
+        else acts.push(btn('Take off', 'alt', () => { const r = rpg.unequip(P, i); if (r.ok) sel = null; finish(r, 'equip', ['equip_item', { slot: 'off' }]); }));
       } else {
-        if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) { sel = { src: 'equip', key: slot }; if (st.swap) st.swap = slot; } finish(r, 'equip', 'equip'); if (r.ok) cev('equip', { slot }); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
-        else if (it.type === 'petgear') { const b = btn(P.pet ? `Put on ${P.pet.name}` : 'Put on Companion', 'gold', () => { const r = G.petEquip ? G.petEquip(i) : { ok: false }; if (r.ok) sel = null; finish(r, 'pet', 'equip'); petChip(true); }); b.disabled = !P.pet || P.pet.lvl < (it.plvl || 1); acts.push(b); }
+        if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) { sel = { src: 'equip', key: slot }; if (st.swap) st.swap = slot; } finish(r, 'equip', equipSnd([slot])); if (r.ok) cev('equip', { slot }); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
+        else if (it.type === 'petgear') { const b = btn(P.pet ? `Put on ${P.pet.name}` : 'Put on Companion', 'gold', () => { const r = G.petEquip ? G.petEquip(i) : { ok: false }; if (r.ok) sel = null; finish(r, 'pet', ['equip_item', { slot: 'pet' }]); petChip(true); }); b.disabled = !P.pet || P.pet.lvl < (it.plvl || 1); acts.push(b); }
         else if (it.type === 'consumable' || it.type === 'mount') acts.push(btn(it.type === 'mount' ? 'Learn' : it.potion ? 'Drink' : 'Use', 'gold', () => { const r = G.useItem(i) || { ok: false }; say(r.msg, r.ok); G.sfx(r.ok ? 'ui' : 'error'); G.changed(it.type === 'mount' ? 'mount' : 'bag'); if (cur) render(); badges(); }));
         if (it.type === 'consumable' && isFn(G.pinQuick)) { // pin to one of the two quick-use slots (next to the skills; keys 5 and 6)
           const q = (P.quick || ['', '']).indexOf(entry.id);
@@ -836,12 +841,12 @@ export function initUI(G) {
       if (buying) {
         const owned = it.type === 'mount' && P.mounts.includes(it.mount);
         const gift = n1 => n1 === 1 && !owned && isFn(G.freeBuy) && G.freeBuy(entry.id); // Tilly's first potion on the Beginner's Road, when coins are short
-        const mk = (n) => { const free = gift(n), b = btn(owned ? 'Owned' : free ? 'Buy · free' : n > 1 ? `Buy ${n} · ${it.price * n}` : `Buy · ${it.price}`, 'gold', () => { const r = rpg.buy(P, entry.id, n, { free }); if (finish(r, 'shop', 'coin')) cev('shopBuy', { id: entry.id, n, free: free ? 1 : 0 }); }); b.disabled = owned || (!free && P.coins < it.price * n); return b; };
+        const mk = (n) => { const free = gift(n), b = btn(owned ? 'Owned' : free ? 'Buy · free' : n > 1 ? `Buy ${n} · ${it.price * n}` : `Buy · ${it.price}`, 'gold', () => { const r = rpg.buy(P, entry.id, n, { free }); if (finish(r, 'shop', 'buy')) cev('shopBuy', { id: entry.id, n, free: free ? 1 : 0 }); }); b.disabled = owned || (!free && P.coins < it.price * n); return b; };
         if (!owned && P.coins < it.price && !gift(1)) acts.push(el('div', 'note bad', `Not enough coins: you need ${it.price - P.coins} more.`));
         acts.push(mk(1)); if (it.stack > 1) acts.push(mk(5));
       } else {
         const i = sel.key, each = rpg.sellPrice(entry), precious = (it.rarity || 0) >= 2 || (entry.enh || 0) > 0;
-        const go = (n) => () => { if (finish(rpg.sell(P, i, n), 'shop', 'coin')) cev('shopSell', { id: entry.id, n }); };
+        const go = (n) => () => { if (finish(rpg.sell(P, i, n), 'shop', 'sell')) cev('shopSell', { id: entry.id, n }); };
         acts.push(precious ? confirmBtn(`Sell · +${each}`, 'alt', 'Tap again to sell', go(1)) : btn(entry.n > 1 ? `Sell 1 · +${each}` : `Sell · +${each}`, 'alt', go(1)));
         if (entry.n > 1) acts.push(btn(`Sell all ${entry.n} · +${each * entry.n}`, 'alt', go(entry.n)));
       }
@@ -874,7 +879,7 @@ export function initUI(G) {
         if (have < cost.n) c.append(el('div', 'note', 'Dig ore veins with your dig tool, or find ore in chests.'));
         const free = isFn(G.freeEnh) && G.freeEnh(slot); // Brenna's first enhance on the Beginner's Road, when coins or ore are short
         if (free) c.append(el('div', 'note good', 'Brenna: "This first one is on me!"'));
-        const b2 = btn(`Enhance to +${lv + 1}`, 'gold', () => { const r = rpg.enhance(P, slot, { free }); if (r.ok) st.pop = slot; if (finish(r, 'equip', 'equip')) cev('smithEnhance', { slot, enh: lv + 1, free: free ? 1 : 0 }); });
+        const b2 = btn(`Enhance to +${lv + 1}`, 'gold', () => { const r = rpg.enhance(P, slot, { free }); if (r.ok) st.pop = slot; if (finish(r, 'equip', 'enhance')) cev('smithEnhance', { slot, enh: lv + 1, free: free ? 1 : 0 }); });
         b2.disabled = !free && (P.coins < cost.coins || have < cost.n); c.append(b2);
       } else c.append(el('div', 'note good', lv >= D.MAX_ENH ? '+10: the finest there is!' : 'This cannot be enhanced.'));
       body.append(c);
@@ -889,7 +894,7 @@ export function initUI(G) {
         if (cost) {
           const have = rpg.countItem(P, cost.ore), nx = petStatLines(PS.petEntryStats({ ...e, enh: lv + 1 })).join(' · ');
           mid.append(el('span', 'sub', `→ ${nx}`), add(el('span', 'sub' + (P.coins < cost.coins || have < cost.n ? ' bad' : '')), `${cost.coins} coins · ${cost.n} × ${D.ITEMS[cost.ore].name} (you have ${have})`));
-          const b2 = btn(`+${lv + 1}`, 'gold', () => { const r = G.petEnhance ? G.petEnhance(sl) : { ok: false }; finish(r, 'pet', 'equip'); }); b2.disabled = P.coins < cost.coins || have < cost.n;
+          const b2 = btn(`+${lv + 1}`, 'gold', () => { const r = G.petEnhance ? G.petEnhance(sl) : { ok: false }; finish(r, 'pet', 'enhance'); }); b2.disabled = P.coins < cost.coins || have < cost.n;
           add(row, icon(e.id), mid, b2);
         } else add(row, icon(e.id), mid, el('span', 'tag', 'MAX'));
         sc.append(row);
@@ -924,7 +929,7 @@ export function initUI(G) {
         for (const [id, k] of n.cost.mats) { const have = rpg.countItem(P, id), m = el('span', have < k ? 'bad' : ''); add(m, icon(id), ` ${k} × ${D.ITEMS[id].name} (${have})`); row.append(m); }
         c2.append(row);
         const miss = rpg.wingMissing(P);
-        const b = btn(`Make ${ni.name}`, 'gold', () => { const r = rpg.upgradeWings(P); if (r.ok) { st.pop = 'wings'; G.toast('Your wings shimmer and grow!', '#cfe8ff'); } finish(r, 'equip', 'equip'); });
+        const b = btn(`Make ${ni.name}`, 'gold', () => { const r = rpg.upgradeWings(P); if (r.ok) { st.pop = 'wings'; G.toast('Your wings shimmer and grow!', '#cfe8ff'); } finish(r, 'equip', 'craft'); });
         b.disabled = miss.length > 0; c2.append(b);
       }
       body.append(c2);
@@ -947,7 +952,7 @@ export function initUI(G) {
     const strip = el('div', 'strip'), entry = selEntry();
     if (entry) {
       const it = D.ITEMS[entry.id], put = sel.src === 'bag', i = sel.key; strip.style.setProperty('--rc', rar(it).css);
-      const go = (n) => () => { const r = put ? rpg.stashPut(P, i, n) : rpg.stashTake(P, i, n); if ((put ? P.bag : P.stash)[i] == null) sel = null; finish(r, 'bag', 'equip'); };
+      const go = (n) => () => { const r = put ? rpg.stashPut(P, i, n) : rpg.stashTake(P, i, n); if ((put ? P.bag : P.stash)[i] == null) sel = null; finish(r, 'bag', ['equip_item', { slot: 'store' }]); };
       add(strip, icon(entry.id), add(el('div', 'mid'), el('b', null, rpg.entryName(entry) + (entry.n > 1 ? ` ×${entry.n}` : '')), el('span', null, rpg.statLines(rpg.entryStats(entry)).join(' · ') || it.desc || '')));
       if (entry.n > 1) strip.append(btn(put ? 'Store 1' : 'Take 1', 'plain', go(1)));
       strip.append(btn(put ? (entry.n > 1 ? 'Store all' : 'Store') : (entry.n > 1 ? 'Take all' : 'Take'), 'gold', go(entry.n)));
@@ -998,7 +1003,7 @@ export function initUI(G) {
       if (!seeds.length) sc.append(add(el('div', 'card'), el('div', 'desc', `You have no seeds. ${D.NPC_NAMES.merchant0 || 'The village trader'} sells them, and Farmer Tobin gives some to helpful heroes.`)));
       for (const id of seeds) {
         const it = D.ITEMS[id], row = el('div', 'lrow seedrow');
-        add(row, icon(id), add(el('div', 'mid'), el('b', null, `${it.name} ×${rpg.countItem(P, id)}`), el('span', 'sub', `${Math.ceil(it.grow / 60)} min · gives ${it.yield[0]}–${it.yield[1]} ${D.ITEMS[it.gives].name}`)), btn('Plant', 'gold', () => finish(rpg.plant(P, plot, id), 'farm', 'equip')));
+        add(row, icon(id), add(el('div', 'mid'), el('b', null, `${it.name} ×${rpg.countItem(P, id)}`), el('span', 'sub', `${Math.ceil(it.grow / 60)} min · gives ${it.yield[0]}–${it.yield[1]} ${D.ITEMS[it.gives].name}`)), btn('Plant', 'gold', () => finish(rpg.plant(P, plot, id), 'farm', 'plant')));
         sc.append(row);
       }
       add(c2, el('div', 'col-h', `Plot ${plot + 1} · pick a seed to plant`), sc);

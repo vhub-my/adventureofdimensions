@@ -3,6 +3,14 @@
 
 export const CHANGELOG = [
   {
+    v: '2.10', date: '12 Dec 2026', title: 'Real sound effects',
+    items: [
+      'Swords swish, arrows twang, fire crackles and water splashes: the sound effects are real recordings now.',
+      'Big skills and Ultimates sound as long as they look, right up to the last meteor, so you hear every boom.',
+      'Drinking potions, eating, opening chests, buying, fishing, cooking and putting on gear all have their own sounds too. Turn them up or down in Settings.',
+    ],
+  },
+  {
     v: '2.9', date: '12 Dec 2026', title: 'Item Catalogue',
     items: [
       'New: Item Catalogue in the Menu (key I on a computer). See every item in the game and exactly where to find it: which shop and person sells it, which monsters and bosses drop it, and which map to go to.',
@@ -233,7 +241,7 @@ function entryHtml(e, open) {
 
 // the changelog panel (Menu → What's new); all versions, the newest open
 export function renderNews(body) {
-  body.innerHTML = `<div class="news">${CHANGELOG.map((e, i) => entryHtml(e, i === 0)).join('')}<p class="credits">Music instruments: FluidR3 GM sound set by Frank Wen, via midi-js-soundfonts by Benjamin Gleitzman, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</p></div>`;
+  body.innerHTML = `<div class="news">${CHANGELOG.map((e, i) => entryHtml(e, i === 0)).join('')}<p class="credits">Music instruments: FluidR3 GM sound set by Frank Wen, via midi-js-soundfonts by Benjamin Gleitzman, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. Sound effects: <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a> recordings from OpenGameArt.org by Kenney, rubberduck, StarNinjas, lentikula, artisticdude, Ogrebane, Vehicle and others (full list in docs/CREDITS.md).</p></div>`;
 }
 
 // popup the first time a player is in the world after an update. Returns true when shown.

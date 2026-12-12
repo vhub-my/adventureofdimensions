@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sound effects: now vs recorded, with the effects</title>
-<!-- Listening page for the owner: every sound effect of the game, as it sounds NOW (js/sfx.js and the music stingers,
+<!-- Listening page for the owner: every sound effect of the game, as it sounded BEFORE (js/sfx.js generated sounds, now
+     the fallback while clips load, and the music stingers,
      called exactly like js/main.js / js/ui.js / js/activities.js call them) next to a NEW version built from recorded
-     clips (assets/sfx/) laid out as timed cues (tools/sfxcues.mjs -> assets/sfx/manifest.json "cues"), each played
+     clips (assets/sfx/) laid out as timed cues (js/sfxcues.js, the game's own table), each played
      together with the game's real visual effect (js/fx.js) in a small 3D view, so sound and picture can be judged
      together. Nothing here changes the game. Plan and timing table: docs/SFX_SAMPLES.md. Test hooks: window.CMP. -->
 <script type="importmap">{ "imports": { "three": "../js/vendor/three.module.min.js" } }</script>
@@ -85,6 +86,7 @@
 import * as THREE from 'three';
 import { Fx } from '../js/fx.js';
 import { makeSfx, SFX_LEVELS } from '../js/sfx.js';
+import { CUES as GAME_CUES, ALIAS as GAME_ALIAS } from '../js/sfxcues.js'; // the game's own cue table
 import { Music } from '../js/music.js';
 
 const BASE = '../assets/sfx/';
@@ -117,7 +119,7 @@ function viewOf(c, dest, clock) {
 }
 const ctxProxy = viewOf(ctx, master);
 // NOW: the game's own js/sfx.js and js/music.js (stingers), unchanged
-const OLD = makeSfx(); OLD.init(ctxProxy); OLD.setLevel(2);
+const OLD = makeSfx(); OLD.init(ctxProxy, { synth: true }); OLD.setLevel(2); // "Now": the generated sounds only
 Music.init(ctxProxy); Music.setEnabled(true);
 Music.loadSamples('../assets/music/').catch(() => {});
 const stinger = (n) => { try { Music.stinger(n); } catch (e) { /* no music */ } };
@@ -663,7 +665,7 @@ async function renderLog(log, side, extra = 3.5) {
       // 0, so a throw-away call far in the past first resets that memory (it fails harmlessly), then the real call
       clock.t = -1000; Music.stinger(x.n.slice(6)); clock.t = x.t; Music.stinger(x.n.slice(6)); continue;
     }
-    if (side === 'old') { if (!s) { s = makeSfx(); s.init(px); s.setLevel(2); } s.play(x.n, { ...x.o, vary: 0 }); }
+    if (side === 'old') { if (!s) { s = makeSfx(); s.init(px, { synth: true }); s.setLevel(2); } s.play(x.n, { ...x.o, vary: 0 }); }
     else { if (!bus) bus = mkChain(oc, oc.destination); playCue(x.n, { ...x.o, vary: 0 }, x.t, bus, oc); }
   }
   if (music) Music.init(ctxProxy);
@@ -745,7 +747,7 @@ function build() {
 const decode = (ab) => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
 async function load() {
   const st = $('status');
-  MAN = await (await fetch(BASE + 'manifest.json')).json(); CUES = MAN.cues || {}; ALIAS = MAN.alias || {};
+  MAN = await (await fetch(BASE + 'manifest.json')).json(); CUES = GAME_CUES; ALIAS = GAME_ALIAS;
   const names = Object.keys(MAN.clips); let ok = 0, bytes = 0; const failed = [];
   await Promise.all(names.map(async (n) => {
     try { const r = await fetch(BASE + n + '.mp3'); const ab = await r.arrayBuffer(); bytes += ab.byteLength; BUF[n] = await decode(ab); ok++; }
