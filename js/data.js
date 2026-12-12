@@ -884,36 +884,7 @@ export const GUIDE = [
   { title: 'Farming', body: ['The fenced field in Valley Village has soil plots. Plant seeds (buy them from Tilly the Trader), then come back later: crops keep growing while you adventure, even when you are not playing.', 'Harvest for food, coins and XP. Every 8 harvests earns a skill point.'] },
   { title: 'Playing as a party', body: ['Invite friends from Menu > Players & party. Up to five heroes play together; the party shares the story quest, kills and rewards. If the host is further in the story, joining moves your story forward to theirs.', 'Party quests (in the Quests screen) only count while two or more heroes play together.', 'Storm Rifts: a Rift Stone in every dimension opens only for two or more heroes. Survive three waves and the Rift Horror for rare loot found nowhere else.', 'Twin Seal vaults: two heroes stand on the two rune plates at the same moment to open the door and the treasure inside.', 'Element combos: when two heroes hit the same monster with two different elements within 4 seconds, it explodes with bonus damage.', 'If a friend is down, stand next to them for three seconds to revive them. Guardians grow tougher with more heroes, and give better loot.'] },
 ];
-export const TIPS = {
-  move: ['Welcome!', 'Follow the QUEST box. The gold dot on the minimap shows where to go. Open the Menu for the Guide any time.'],
-  mob: ['Monsters!', 'Use ATTACK. Each monster shows its level and an element mark on its health bar.'],
-  weak: ['Weak!', 'That element is super effective. Match your element to each monster for big damage.'],
-  resist: ['Resisted', 'This monster resists your element. Switch element if you know another, or just keep hitting.'],
-  immune: ['Immune!', 'This monster cannot be hurt by its own element. Switch to another element.'],
-  level: ['Level up!', 'You gained SP. Open Skills to spend them.'],
-  loot: ['Loot', 'Monsters drop materials and sometimes gear. Sell what you do not need to any merchant.'],
-  night: ['Nightfall', 'More and nastier monsters come out at night — but they give 25% more XP.'],
-  way: ['Waystone', 'Waystones link to every other waystone you have touched: use one to travel there in a blink.'],
-  bagfull: ['Bag full', 'Sell items to a merchant or put them in a storage chest at any camp.'],
-  mount: ['Mount', 'Press H (or the mount button) to ride. You dismount when you attack.'],
-  elem: ['New element!', 'Switch elements with Tab or the element button. Your attacks and skills take on the active element.'],
-  gather: ['Gathered', 'Ore, herbs and crystals go into your bag. The smith needs ore to enhance gear; merchants buy the rest.'],
-  telegraph: ['Danger zone!', 'A red mark on the ground shows where a big attack will land. Roll or run out of it.'],
-  mini: ['Mini boss!', 'Mini bosses are much tougher than normal monsters and have special attacks. They drop trophies and great loot.'],
-  ritual: ['Guardian arena', 'Each guardian is called by a ritual. Follow the quest text: ring the bell, light the fires, or break the seals.'],
-  poison: ['Poisoned', 'Poison hurts over time. Drink an antidote, or wait it out.'],
-  slow: ['Slowed', 'Webs and ice slow you down for a few seconds. Roll to shake it off faster.'],
-  shield: ['Shield!', 'This monster is behind a shield. Hit it with the element it is weak to, or wait for the shield to fade.'],
-  rift: ['Storm Rift', 'A Rift Stone. It only opens for two or more heroes together. Host or join a party to take on the storm.'],
-  vault: ['Twin Seal vault', 'Two rune plates guard this vault. Two heroes must stand on them at the same time.'],
-  combo: ['Combo!', 'You and a friend hit the same monster with two different elements. Keep mixing elements for bonus damage!'],
-  wings: ['Wings!', 'Press JUMP again in the air to double jump, and hold JUMP to float down. Aeris the Wingwright in Valley City makes your wings grow.'],
-  wingfly: ['Flying!', 'Hold JUMP to rise and DOWN to sink. The wing meter fills up again while you stand on the ground.'],
-  gear: ['Gear powers', 'Helmets, masks, boots and wings show on your hero and give powers. Tap one in your Bag to read what it does.'],
-  syn50: ['Synergy!', 'The bar under your health is the Synergy bar. It fills when monsters hit you, and a little when you hit them. It never empties by itself.'],
-  syn100: ['Synergy is full!', 'Tap your Companion\'s glowing portrait to transform it into a hero for a short time. You can also save it for a boss.'],
-  burrow: ['It burrowed!', 'When the ground shakes under you, move — it is coming up beneath your feet.'],
-};
+// (the old tip cards live on as Quill's facts in js/lessons.js)
 
 // ------------------------------------------------------------------ cutscene scripts
 // Each slide is one music section (see Music.playCutscene): intro_solo 10, intro_party 7, ending_solo 7, ending_party 5.

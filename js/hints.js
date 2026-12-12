@@ -61,7 +61,9 @@ export function applyHints(quest, world) {
         where = 'Anywhere';
         if (s.what === 'skill') { hint = 'Open Skills (K, or Menu then Skills) and press + next to your skill to make it stronger with a skill point.'; stuck = ['The skill points (SP) from Trainer Hale are shown at the top of the Skills page.', 'In Skills, tap your first skill, then the + button. One point is enough.']; }
         else if (s.what === 'roll') { hint = 'Press C (or tap the ROLL button) three times. Rolling dodges big attacks.'; stuck = ['You cannot roll while swimming. Stand on dry ground and roll three times.', 'Desktop: press C. Phone: the ROLL button is next to the attack button.']; }
-        else if (s.what === 'equip') { hint = 'Open your Bag (B, or the Bag button), tap the new armour and choose Equip.'; stuck = ['The armour from Elder Rowan is in your Bag. Tap it, then Equip.', 'Already wearing it? Take it off and put it on again.']; }
+        else if (s.what === 'equip') { hint = 'Open your Bag (B, or the Bag button). Tap the armour slot on your hero, tap the new armour, then Equip. Do the same for the sharpened weapon.'; stuck = ['Open your Bag and tap the slot on your hero: the new gear is in the list.', 'Or open the Bag and tap Equip best.']; }
+        else if (s.what === 'shop') { where = `The market, ${CITY_NAME}`; hint = `Tilly the Trader has a stall at the market. ${KEYS.talk[0].toUpperCase() + KEYS.talk.slice(1)}, buy a potion, then sell a monster drop you don't need.`; stuck = ['Follow the gold arrow to Tilly. In her shop tap a potion, then Buy.', 'Nothing to sell? Buying a potion is enough.']; }
+        else if (s.what === 'smith') { where = `The smithy, ${CITY_NAME}`; hint = `Brenna the Smith works at the smithy. ${KEYS.talk[0].toUpperCase() + KEYS.talk.slice(1)}, then tap Enhance on your weapon.`; stuck = ['Follow the gold arrow to Brenna. Tap Enhance under your weapon.', 'Not enough ore or coins? Brenna does the first one for free.']; }
         else { hint = 'Open the map: press M, or tap the round minimap in the top right corner.'; stuck = ['The minimap is the round picture in the top right corner. Tap it!', 'Desktop: press M. Phone: tap the minimap at the top right.']; }
         break;
       case 'kill':
@@ -112,11 +114,11 @@ export function applyHints(quest, world) {
 // ---------------------------------------------------------------- travel tips
 // ctx is read every update: { x, y, z, level, zone, moving, busy, target: { x, z, label } | null,
 //   hasFx(k), count(itemId), ways: [ids], wayOpen(w), wayWakeText(w), stepAge }
-// toast(text, colour) shows a tip. At most one tip every `gap` seconds; each kind has its own longer wait.
+// toast(text, colour, key) shows a tip (main.js hands it to Quill the coach). At most one tip every `gap` seconds; each kind has its own longer wait.
 export class TravelTips {
   constructor(world, toast) { this.world = world; this.toast = toast; this.last = -1e9; this.keys = {}; this.zone = -1; this.zoneT = 0; this.moveT = 0; this.gap = 28; this.saidWay = new Set(); }
   ready(t, key, every) { return t - this.last >= this.gap && t - (this.keys[key] ?? -1e9) >= every; }
-  say(t, key, msg, col) { this.last = t; this.keys[key] = t; this.toast(msg, col); }
+  say(t, key, msg, col) { this.last = t; this.keys[key] = t; this.toast(msg, col, key); }
   update(t, dt, c) {
     if (c.moving) this.moveT += dt; else this.moveT = Math.max(0, this.moveT - dt * 2);
     if (c.zone !== this.zone) { this.zone = c.zone; this.zoneT = t; }
@@ -126,7 +128,7 @@ export class TravelTips {
     if (t - this.zoneT > 3 && t - this.zoneT < 30 && c.zone > 0) {
       const L = zoneLevel(c.zone);
       if (L >= c.level + 5 && this.ready(t, 'lvl' + c.zone, 240)) {
-        this.say(t, 'lvl' + c.zone, `⚠ Monsters in the ${ZONE_INFO[c.zone].name} are level ${L}+ and you are level ${c.level}. Stay close to the road, or come back stronger!`, '#ffb070'); return;
+        this.say(t, 'lvl' + c.zone, `Careful! Monsters here are level ${L}+. Stay near the road!`, '#ffb070'); return;
       }
     }
     // 2. a potion-only place just ahead
@@ -138,7 +140,7 @@ export class TravelTips {
       const key = 'sp' + sp.area; if (!this.ready(t, key, 150)) continue;
       const n = c.count(sp.potion), pn = ITEMS[sp.potion].name, shop = ZONE_INFO[z].place;
       const why = sp.area === 'abyss' ? 'to breathe down there' : sp.area === 'sky' ? 'to fly up to the islands' : 'to survive the heat';
-      this.say(t, key, n ? `${a.name || 'A secret place'} is just ahead. Drink a ${pn} ${why} (you have ${n}).` : `${a.name || 'A secret place'} is just ahead. You need a ${pn} ${why}: buy one at ${shop}.`, '#9fe0ff'); return;
+      this.say(t, key, n ? `A secret place! Drink a ${pn} ${why}.` : `A secret place! You need a ${pn} (${shop} sells it).`, '#9fe0ff'); return;
     }
     // 3. a waystone close by that the hero has not touched
     for (const w of W.waystones) {

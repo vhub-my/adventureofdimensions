@@ -30,7 +30,7 @@ let fails = 0, warns = 0;
 const fail = (i, msg) => { fails++; console.log(`FAIL step ${i}: ${msg}`); };
 const warn = (i, msg) => { warns++; console.log(`warn step ${i}: ${msg}`); };
 const STEP_TYPES = new Set(['talk', 'kill', 'practice', 'do', 'trial', 'mini', 'boss', 'portal', 'jewel']);
-const DO_WHAT = new Set(['equip', 'skill', 'roll', 'map']);
+const DO_WHAT = new Set(['equip', 'skill', 'roll', 'map', 'shop', 'smith']);
 const npcName = (k) => NPC_NAMES[k] || (k.startsWith('keeper') && ZONE_INFO[+k.slice(6)] ? ZONE_INFO[+k.slice(6)].keeper : null);
 const idx = (f) => quest.findIndex(f);
 const bossIdx = (z) => idx((q) => q.type === 'boss' && q.zone === z);
@@ -44,7 +44,7 @@ quest.forEach((s, i) => {
   if (!Array.isArray(s.stuck) || s.stuck.length < 2) fail(i, 'needs at least two "stuck?" hints, the second more explicit');
   if (s.zone !== undefined && !ZONE_INFO[s.zone]) fail(i, `zone ${s.zone} does not exist`);
   for (const tok of [...(s.items || [])]) {
-    const [a] = tok.split('*'); if (/^(W|WG|A):\d+$/.test(a) || a === 'HEAL') continue;
+    const [a] = tok.split('*'); if (/^(W|WG|A):\d+(\+\d+)?$/.test(a) || a === 'HEAL') continue;
     if (!ITEMS[a]) fail(i, `reward item ${a} does not exist`);
   }
   switch (s.type) {
@@ -141,11 +141,13 @@ for (const e of ELEM_ORDER) {
   const sig = quest.map((q) => q.type[0] + (q.npc || q.what || q.elem || (q.zone ?? ''))).join(' ');
   const KNOWN = { // qv -> layout signature (type initial + npc / what / elem / zone)
     6: 'telder ttrainer ptrainer dskill droll telder dequip dmap k0 telder telder m0 b0 telder tking tpetkeeper tkeeper1 k1 tkeeper1 tearth m1 b1 tkeeper2 k2 tkeeper2 m2 b2 tkeeper3 k3 tkeeper3 m3 b3 tkeeper4 k4 tkeeper4 m4 b4 tkeeper9 k9 tkeeper9 m9 b9 tkeeper5 k5 tkeeper5 m5 b5 tkeeper6 k6 tkeeper6 m6 b6 tkeeper7 k7 tkeeper7 m7 b7 telder p tkeeper8 k8 tkeeper8 m8 b8 j',
+    7: 'telder ttrainer ptrainer dskill droll telder dequip dmap k0 telder dshop dsmith telder m0 b0 telder tking tpetkeeper tkeeper1 k1 tkeeper1 tearth m1 b1 tkeeper2 k2 tkeeper2 m2 b2 tkeeper3 k3 tkeeper3 m3 b3 tkeeper4 k4 tkeeper4 m4 b4 tkeeper9 k9 tkeeper9 m9 b9 tkeeper5 k5 tkeeper5 m5 b5 tkeeper6 k6 tkeeper6 m6 b6 tkeeper7 k7 tkeeper7 m7 b7 telder p tkeeper8 k8 tkeeper8 m8 b8 j',
   };
   if (!qv) fail('-', 'could not read the save version (qv) from saveGame in main.js');
   else if (KNOWN[qv] && KNOWN[qv] !== sig) fail('-', `the step layout changed but saves are still qv ${qv}: bump qv in saveGame, add a migrateSave rule, and record the new layout here.\n  now: ${sig}`);
   else if (!KNOWN[qv]) warn('-', `no recorded layout for qv ${qv}; add it to KNOWN in tools/questcheck.mjs:\n  ${sig}`);
   if (!/function migrateSave/.test(main)) fail('-', 'migrateSave is missing');
+  if (qv >= 7 && !/\(s\.qv \|\| 0\) < 7 && P\.step >= 10\) P\.step \+= 2/.test(main)) fail('-', 'migrateSave has no qv 7 rule (the shop and smith steps)');
 }
 
 // ---- 4. walk test: can a hero on foot reach every target from the city?
@@ -211,6 +213,103 @@ if (!args.has('--fast')) {
   });
   // Shadow is reached through the Rift Gate: everything there must be reachable from Rift Landing too
   // (the fill above already covers the overland road if there is one)
+}
+
+// ---- 6. beginner coach (js/lessons.js, docs/BEGINNER_COACH.md 12.1)
+const LZ = await import(pathToFileURL(root + '/js/lessons.js').href);
+{
+  const { LESSONS, EVENTS, TOPICS, CoachEngine, newCoach, lineFor } = LZ;
+  const lfail = (id, msg) => fail('coach ' + id, msg);
+  const stepIdx = (k) => (k === 'adoptDone' ? (idx((q) => q.id === 'adopt') < 0 ? -1 : idx((q) => q.id === 'adopt') + 1) : idx((q) => q.id === k));
+  const adopt = stepIdx('adopt');
+  if (adopt < 0) lfail('-', 'no story step with id adopt');
+  // ids, after, cycles
+  const byId = {};
+  for (const L of LESSONS) { if (byId[L.id]) lfail(L.id, 'duplicate lesson id'); byId[L.id] = L; }
+  for (const L of LESSONS) for (const a of L.after || []) if (!byId[a]) lfail(L.id, `after: unknown lesson ${a}`);
+  const seen = {}, cyc = (id, path) => { if (path.includes(id)) return true; if (seen[id]) return false; seen[id] = 1; return (byId[id].after || []).some((a) => byId[a] && cyc(a, [...path, id])); };
+  for (const L of LESSONS) if (cyc(L.id, [])) { lfail(L.id, 'after: cycle'); break; }
+  // step keys
+  for (const L of LESSONS) for (const k of ['step', 'from', 'to']) if (L[k] && stepIdx(L[k]) < 0) lfail(L.id, `${k}: no story step ${L[k]}`);
+  for (const L of LESSONS) if (L.ch === 'b' && (L.from || L.step) && stepIdx(L.from || L.step) > adopt + 1) lfail(L.id, 'chapter-1 lesson starts after the Companion');
+  // events: lesson events are known, and every known event is emitted somewhere
+  const src = ['main', 'ui', 'activities', 'coachui', 'gamemenu', 'pets', 'citymap', 'controls'].map((f) => { try { return readFileSync(root + `/js/${f}.js`, 'utf8'); } catch (e) { return ''; } }).join('\n');
+  const html = readFileSync(root + '/index.html', 'utf8');
+  for (const e of EVENTS) if (!new RegExp(`cev\\('${e}'`).test(src) && !new RegExp(`'${e}'`).test(src.replace(/^import .*$/gm, ''))) lfail('-', `event ${e} is never emitted (cev('${e}', ...))`);
+  const mocks = [true, false].flatMap((touch) => ['easy', 'classic', 'tap'].map((scheme) => mockCtx({ touch, scheme })));
+  function mockCtx(o = {}) {
+    const P = { step: 0, level: 1, coins: 0, sp: 0, skills: [1, 0, 0, 0], equip: { weapon: { id: 'w', enh: 0 } }, bag: [], pet: null, coach: newCoach(), journal: { got: {} }, ways: [] };
+    return { P, touch: true, scheme: 'easy', aim: true, at: () => false, reached: () => false, past: () => false, idx: stepIdx, near: {}, view: () => ({}), has: () => 0,
+      weaponTier: () => 0, side: () => 0, petTab: () => '', syn: {}, dyn: {}, done: () => false, did: () => false, cnt: () => 0, pos: { x: 0, z: 0 }, hp: 1, ...o };
+  }
+  // targets: every #id named in lessons.js is in index.html or made by the game's scripts
+  const lsrc = readFileSync(root + '/js/lessons.js', 'utf8');
+  const ids = new Set([...html.matchAll(/id="([\w-]+)"/g)].map((m) => m[1]).concat([...src.matchAll(/id ?[=:] ?['"`]([\w-]+)['"`]/g)].map((m) => m[1]), [...src.matchAll(/id="([\w-]+)"/g)].map((m) => m[1])));
+  for (const m of lsrc.matchAll(/'#([A-Za-z][\w-]*)/g)) if (!ids.has(m[1]) && !/^(sk|pk)\d/.test(m[1]) && !new RegExp(`['"\`]${m[1].replace(/\d+$/, '')}`).test(src)) lfail('-', `target #${m[1]} is not in index.html or the game scripts`);
+  // copy rules
+  const BTN = new Set(['ATTACK', 'POWER', 'ROLL', 'HEAL', 'JUMP', 'MAP', 'TALK', 'TAP', 'LEVEL', 'UP', 'XP', 'SP', 'HP', 'ME', 'RUN', 'DODGE', 'ROLL', 'OK', 'GO', 'NOW', 'SKIP', 'HUD', 'LV', 'BOSS', 'FLY', 'RIDE', 'RITUAL', 'TRAIN', 'ARMOUR', 'WEAPON', 'ULTIMATE']); // button and slot labels the player sees
+  const lines = new Map();
+  for (const L of LESSONS) L.beats.forEach((b, bi) => {
+    for (const c of mocks) { let t = '', d = ''; try { t = lineFor(b, { ...c, touch: true }); d = lineFor(b, { ...c, touch: false }); } catch (e) { continue; }
+      if (t) lines.set(L.id + ':' + bi + ':t:' + t, [L, 't', t]); if (d) lines.set(L.id + ':' + bi + ':d:' + d, [L, 'd', d]); }
+  });
+  for (const [, [L, k, line]] of lines) {
+    if (L.ch === 'tip' || L.ch === 'fact') continue;
+    if (k === 't' && line.length > 60) lfail(L.id, `touch line longer than 60 characters: ${line}`);
+    if ((line.match(/[\w')][.!?]+(\s|$)/g) || []).length > 2) lfail(L.id, `line has more than 2 sentences: ${line}`);
+    if (k === 't' && /\bclick/i.test(line)) lfail(L.id, `touch line says click: ${line}`);
+    if (k === 'd' && /\btap\b/i.test(line) && !/\[/.test(line)) lfail(L.id, `desktop line says tap: ${line}`);
+    for (const w of line.match(/\b[A-Z]{2,}\b/g) || []) if (!BTN.has(w)) lfail(L.id, `button word ${w} is not on screen: ${line}`);
+  }
+  // coverage
+  for (const [topic, list] of Object.entries(TOPICS)) if (!list.some((id) => byId[id] && (byId[id].ch === 'b' || ['petgear', 'petsp', 'petsyn'].includes(id)))) lfail('-', `topic not taught in chapter 1: ${topic}`);
+  // simulation over chapter 1: a hero who does what Quill says, one who ignores Quill, one with Quill off
+  const STEP_NPC = (q) => q.npc || '';
+  function run(kind) {
+    const S = newCoach(); if (kind === 'off') S.on = 'off';
+    const E = new CoachEngine(S); let now = 1e6, views = 0, errors = 0, step = 0;
+    const P = { step: 0, level: 1, coins: 60, sp: 0, skills: [1, 0, 0, 0], equip: { weapon: { id: 'w', enh: 0 } }, bag: [], pet: null, coach: S, journal: { got: {} }, ways: [] };
+    for (step = 0; step <= adopt + 1; step++) {
+      P.step = step; const q = quest[step] || {};
+      const c = mockCtx({ P, at: (k) => step === stepIdx(k), reached: (k) => stepIdx(k) >= 0 && step >= stepIdx(k), past: (k) => stepIdx(k) >= 0 && step > stepIdx(k),
+        yard: step >= stepIdx('trainer') && step <= stepIdx('armour'), practice: q.type === 'practice' || q.id === 'roll', inCity: step < stepIdx('firstHunt'), safe: true,
+        near: { npc: STEP_NPC(q) }, sinceScene: 99, coachVis: true });
+      for (let t = 0; t < 240; t++) {
+        now += 500; let r; try { r = E.tick({ ...c, pos: { x: 0, z: 0 } }, now); } catch (e) { errors++; if (errors < 3) lfail(E.cur ? E.cur.id : '-', 'tick threw: ' + e.message); break; }
+        const v = r && r.view; if (!v) continue; views++;
+        if (kind !== 'play') continue;
+        const L = E.cur, b = L && L.beats[E.bi]; if (!b) continue;
+        if (b.tap) E.ev('coachTap', { id: L.id, beat: E.bi }, now);
+        else if (b.ev) { const evs = typeof b.ev === 'function' ? b.ev(c) : b.ev; const n = (typeof b.n === 'function' ? b.n(c) : b.n) || 1; for (const e of [].concat(evs)) for (let k = 0; k < n + 1; k++) E.ev(e, { i: 0, npc: q.npc, charge: 1, kind: 'mob', m: b.sum ? 5 : undefined, deg: b.sum ? 90 : undefined }, now); }
+        else if (b.ok) E.ok(now);
+      }
+      if (kind === 'off' && views) lfail('-', `Quill is Off but a lesson was shown at step ${step}`);
+      if (q.id === 'adopt') P.coach.grad = 1; // main.js: graduation when the Companion is adopted
+      E.ev('step', { prev: q.id, i: step + 1 }, now);
+      if (E.cur && E.cur.ch === 'b' && E.cur.step === q.id && !E.cur.to) lfail(E.cur.id, `still current after its step ${q.id} passed (${kind})`);
+      for (const L of LESSONS) if (L.ch === 'b' && L.required && L.step === q.id && !L.to && !S.done[L.id] && !L.lingers) lfail(L.id, `required lesson not closed when step ${q.id} passed (${kind})`);
+    }
+    if (!S.grad) lfail('-', `not graduated after the Companion (${kind})`);
+    return { views, done: Object.keys(S.done).length };
+  }
+  const play = run('play'), ign = run('ignore'), off = run('off');
+  if (!play.views) lfail('-', 'the scripted chapter 1 never showed a lesson');
+  // GM skip
+  { const E = new CoachEngine(newCoach()); E.skipAll('b', 'gm'); const miss = LESSONS.filter((L) => L.ch === 'b' && !E.S.done[L.id]); if (miss.length || E.S.grad !== 1 || E.S.gm !== 1) lfail('-', 'skipAll(b, gm) left lessons: ' + miss.map((L) => L.id).join(' ')); }
+  // migration of qv 6 saves (two new steps after Rowan's "ready")
+  for (let old = 0; old <= 20; old++) {
+    const ns = old >= 10 ? old + 2 : old, P = { step: ns, level: 1 + old, equip: {}, skills: [1, 0, 0, 0], tips: {}, ways: [] };
+    const S = CoachEngine.migrate(P, stepIdx);
+    for (const L of LESSONS) if (L.ch === 'b' && (L.from || L.step) && stepIdx(L.from || L.step) < ns && !S.done[L.id] && !S.grad) lfail(L.id, `pending after migrating an old step ${old} save (now ${ns})`);
+    if (ns > adopt && !S.grad) lfail('-', `old step ${old} save past the Companion is not graduated`);
+  }
+  console.log(`coach: ${LESSONS.length} lessons, ${LESSONS.filter((L) => L.ch === 'b').length} in chapter 1; scripted run showed ${play.views} views (${play.done} done), ignore run ${ign.views}, off run ${off.views}`);
+  if (args.has('--table')) {
+    console.log('\n| Lesson | Ch | Step | Target | Line (touch) |\n|---|---|---|---|---|');
+    for (const L of LESSONS) { if (L.ch === 'fact' || L.ch === 'tip') continue; const b = L.beats[0]; let line = ''; try { line = lineFor(b, mocks[0]); } catch (e) { line = ''; }
+      const t = typeof b.target === 'function' ? '(depends)' : b.target ? (typeof b.target === 'string' ? b.target : JSON.stringify(b.target)) : b.world ? 'world:' + b.world : '';
+      console.log(`| ${L.id} | ${L.ch} | ${L.from || L.step || ''} | ${t.replace(/\|/g, '/')} | ${String(line).replace(/\|/g, '/')} |`); }
+  }
 }
 
 // ---- 5. the chain as a table

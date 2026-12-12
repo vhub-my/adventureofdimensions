@@ -8,6 +8,7 @@ import {
   PERK_STEPS, WPERK, WEAPON_PERKS_BY_STYLE, WEAPON_FINISHER, CHARGE, CHARGE_MOVE,
   GEAR_SLOTS, GEAR_FN, WING_TIERS, WING_LVL, PET_GEAR_SLOTS, PET_SLOT_NAME,
 } from './data.js';
+import { newCoach, fixCoach } from './lessons.js';
 import { fixPet, petGearItem, petEnhCost, rankBlock, rankCost as petRankCost, rankOf, respecCost, bondStats, RANK, PET_AURA } from './petsyn.js';
 
 const ok = (msg = '') => ({ ok: true, msg });
@@ -60,6 +61,7 @@ export function newState(hero) {
     counts: { kills: 0, chests: 0, harvests: 0, elites: 0, bounties: 0, deaths: 0, helps: 0 },
     buffs: [],                            // { k: 'atk'|'guard'|'speed'|'regen'|'xp', v, t } seconds left
     tips: {},
+    coach: newCoach(),                    // Quill the coach (js/lessons.js): lessons done, settings
     pet: null,                            // { kind, name, lvl, xp, out, trainAt (ms), trains, syn, sp, ranks, gear, synT } (js/petsyn.js fixPet)
     book: {},                             // 'zone:code' -> kills (0 = seen)
     styles: {},                           // hero key -> Wardrobe style { skin, hair, hairStyle, outfit, trim, eyes } (indexes, see models.js HERO_STYLE)
@@ -94,11 +96,12 @@ export function fixState(P) {
   if (!P.elems.includes(P.elem)) P.elem = P.elems[0];
   if (typeof P.styles !== 'object' || Array.isArray(P.styles)) P.styles = {};
   if (P.pet && typeof P.pet === 'object' && COMPANIONS[P.pet.kind]) fixPet(P.pet); else P.pet = null;
+  P.coach = fixCoach(P.coach);
   P.quick = [0, 1].map((i) => { const id = Array.isArray(P.quick) ? P.quick[i] : ''; return typeof id === 'string' && ITEMS[id] && ITEMS[id].type === 'consumable' ? id : ''; });
   return P;
 }
 export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
-  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'pet', 'book', 'styles',
+  'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'coach', 'pet', 'book', 'styles',
   'fish', 'cook', 'journal', 'stars', 'quick'];
 
 // ------------------------------------------------------------------ items
@@ -258,9 +261,11 @@ export function shopStock(P, zone, progress = 0) {
   return [...new Set(out)];
 }
 const SPECIALTY = [['scholar', 'lucky'], ['keen', 'focus'], ['blood', 'rune'], ['focus', 'scholar'], ['keen', 'blood'], ['rune', 'lucky']];
-export function buy(P, id, n = 1) {
+// o.free: a gift (Tilly's first potion on the Beginner's Road, so a hero with no coins never gets stuck)
+export function buy(P, id, n = 1, o = {}) {
   const it = ITEMS[id]; if (!it) return no('Unknown item.');
   if (it.type === 'mount' && P.mounts.includes(it.mount)) return no('You already own that mount.');
+  if (o.free && it.type !== 'mount') { const left = addItem(P, id, n); return n - left ? ok(`Tilly gives you ${it.name}!`) : no('Your bag is full.'); }
   const cost = it.price * n; if (P.coins < cost) return no('Not enough coins.');
   if (it.type === 'mount') { P.coins -= cost; learnMount(P, it.mount); return ok(`${it.name} is yours!`); }
   const left = addItem(P, id, n); const got = n - left; P.coins -= it.price * got;
@@ -278,12 +283,16 @@ export function enhCost(e) {
   const lv = e.enh || 0; if (lv >= MAX_ENH) return null;
   return { coins: Math.round(25 * (lv + 1) * (1 + (it.tier || 0) * 0.6)), ore: ENH_ORE[it.tier || 0], n: 1 + (lv >> 1) };
 }
-export function enhance(P, slot) {
+// o.free: Brenna's first enhance on the Beginner's Road costs nothing
+export function enhance(P, slot, o = {}) {
   const e = P.equip[slot]; if (!e) return no('Nothing equipped there.');
   const c = enhCost(e); if (!c) return no(e.enh >= MAX_ENH ? 'Already at +10, the finest there is.' : 'That cannot be enhanced.');
-  if (P.coins < c.coins) return no('Not enough coins.');
-  if (countItem(P, c.ore) < c.n) return no(`You need ${c.n} ${ITEMS[c.ore].name}. Dig ore veins with your dig tool.`);
-  P.coins -= c.coins; removeItem(P, c.ore, c.n); e.enh = (e.enh || 0) + 1;
+  if (!o.free) {
+    if (P.coins < c.coins) return no('Not enough coins.');
+    if (countItem(P, c.ore) < c.n) return no(`You need ${c.n} ${ITEMS[c.ore].name}. Dig ore veins with your dig tool.`);
+    P.coins -= c.coins; removeItem(P, c.ore, c.n);
+  }
+  e.enh = (e.enh || 0) + 1;
   const pk = slot === 'weapon' ? newWeaponPerk(itemOf(e), e.enh) : null;
   return { ...ok(`${entryName(e)}!${pk ? ` New perk: ${pk.name}!` : ''}`), perk: pk };
 }
@@ -514,12 +523,13 @@ export function nextElem(P) { const i = P.elems.indexOf(P.elem); P.elem = P.elem
 // 'W:3' | 'WG:3' | 'A:3' | 'HEAL' | 'id' | 'id*n'  ->  { id, n }   (HEAL = the heal potion graded for the hero's level now,
 // so a reward potion is never one the hero cannot drink yet or one that has gone weak)
 export function resolveReward(P, tok) {
-  const [a, b] = tok.split('*'), n = b ? +b : 1, m = /^(W|WG|A):(\d+)$/.exec(a);
+  const [a, b] = tok.split('*'), n = b ? +b : 1, m = /^(W|WG|A):(\d+)(?:\+(\d+))?$/.exec(a);
   if (a === 'HEAL') return { id: healId(P.level || 1), n };
   if (!m) return { id: a, n };
-  if (m[1] === 'W') return { id: `w_${P.hero}_${m[2]}`, n };
-  if (m[1] === 'WG') return { id: `w_${P.hero}_${m[2]}g`, n };
-  return { id: `a_${m[2]}_${HEROES[P.hero].gear}`, n };
+  const enh = m[3] ? +m[3] : 0;
+  if (m[1] === 'W') return { id: `w_${P.hero}_${m[2]}`, n, enh };
+  if (m[1] === 'WG') return { id: `w_${P.hero}_${m[2]}g`, n, enh };
+  return { id: `a_${m[2]}_${HEROES[P.hero].gear}`, n, enh };
 }
 // gives { xp, coins, sp, items:[tokens] }. Items that do not fit go to storage. Returns { lines, levels, got:[{id,n}] }.
 export function grant(P, r, stats) {
@@ -527,10 +537,10 @@ export function grant(P, r, stats) {
   if (r.coins) { P.coins += r.coins; lines.push(`+${r.coins} coins`); }
   if (r.sp) { P.sp += r.sp; lines.push(`+${r.sp} SP`); }
   for (const tok of r.items || []) {
-    const { id, n } = resolveReward(P, tok), it = ITEMS[id]; if (!it) continue;
+    const { id, n, enh } = resolveReward(P, tok), it = ITEMS[id]; if (!it) continue;
     if (it.type === 'mount') { if (!P.mounts.includes(it.mount)) { learnMount(P, it.mount); lines.push(`New mount: ${it.name}`); got.push({ id, n: 1 }); } else { P.coins += Math.round(it.price * SELL_RATE); lines.push(`+${Math.round(it.price * SELL_RATE)} coins`); } continue; }
-    const left = addItem(P, id, n); if (left) addItem(P, id, left, 0, P.stash);
-    lines.push(`${n > 1 ? n + ' × ' : ''}${it.name}${left ? ' (sent to storage)' : ''}`); got.push({ id, n });
+    const left = addItem(P, id, n, enh || 0); if (left) addItem(P, id, left, enh || 0, P.stash);
+    lines.push(`${n > 1 ? n + ' × ' : ''}${it.name}${enh ? ' +' + enh : ''}${left ? ' (sent to storage)' : ''}`); got.push({ id, n, enh: enh || 0 });
   }
   if (r.xp) { const x = Math.round(r.xp * (1 + ((stats && stats.xp) || 0) / 100)); levels = gainXp(P, x); lines.unshift(`+${x} XP`); }
   return { lines, levels, got };
