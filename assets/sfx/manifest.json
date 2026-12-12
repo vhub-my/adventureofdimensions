@@ -1,689 +1,573 @@
 {
  "clips": {
-  "sword_1": {
-   "pack": "starninjas_sword",
-   "by": "StarNinjas",
-   "file": "sword.6.ogg",
-   "what": "sword swing",
-   "dur": 0.42,
-   "bytes": 5008
-  },
-  "sword_2": {
-   "pack": "starninjas_sword",
-   "by": "StarNinjas",
-   "file": "sword.4.ogg",
-   "what": "sword swing",
-   "dur": 0.42,
-   "bytes": 5008
-  },
-  "swish_1": {
-   "pack": "artisticdude_swishes",
-   "by": "artisticdude",
-   "file": "swish-3.wav",
-   "what": "quick swish",
-   "dur": 0.118,
-   "bytes": 1874
-  },
-  "swish_2": {
-   "pack": "artisticdude_swishes",
-   "by": "artisticdude",
-   "file": "swish-7.wav",
-   "what": "quick swish",
-   "dur": 0.171,
-   "bytes": 2396
-  },
-  "swish_heavy": {
-   "pack": "ogrebane_battle",
-   "by": "Ogrebane",
-   "file": "swish_3.wav",
-   "what": "heavy swing whoosh",
-   "dur": 0.5,
-   "bytes": 5792
-  },
-  "chop": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "chop.ogg",
-   "what": "axe chop into wood",
-   "dur": 0.196,
-   "bytes": 2657
-  },
-  "dagger_1": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "knifeSlice2.ogg",
-   "what": "knife slice",
-   "dur": 0.32,
-   "bytes": 3963
-  },
-  "dagger_2": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "knifeSlice.ogg",
-   "what": "knife slice",
-   "dur": 0.32,
-   "bytes": 3963
-  },
-  "bow": {
-   "pack": "ogrebane_battle",
-   "by": "Ogrebane",
-   "file": "Bow.wav",
-   "what": "bow string release",
-   "dur": 0.4,
-   "bytes": 4747
-  },
-  "arrow": {
-   "pack": "vehicle_tinysized",
-   "by": "Vehicle",
-   "file": "tin-whistle-whoosh-02.wav",
-   "what": "thin whoosh (arrow flight)",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "staff": {
-   "pack": "rubberduck_rpg80",
-   "by": "rubberduck",
-   "file": "spell_01.ogg",
-   "what": "magic cast shimmer",
-   "dur": 0.55,
-   "bytes": 6314
-  },
-  "crystal_1": {
-   "pack": "rubberduck_sfx100v2",
-   "by": "rubberduck",
-   "file": "sfx100v2_glass_04.ogg",
-   "what": "glass clink",
-   "dur": 0.22,
-   "bytes": 2919
-  },
-  "crystal_2": {
-   "pack": "rubberduck_sfx100",
-   "by": "rubberduck",
-   "file": "glass_01.ogg",
-   "what": "glass clink",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "tink": {
-   "pack": "rubberduck_sfx100v2",
-   "by": "rubberduck",
-   "file": "sfx100v2_glass_01.ogg",
-   "what": "clean glass ping, ~2760 Hz (pitched for chimes)",
-   "dur": 0.355,
-   "bytes": 4225
-  },
-  "fuse": {
-   "pack": "vehicle_tinysized",
-   "by": "Vehicle",
-   "file": "match-light-01.wav",
-   "what": "match strike fizz",
-   "dur": 0.4,
-   "bytes": 4747
-  },
-  "splash_s": {
-   "pack": "rubberduck_water40",
-   "by": "rubberduck",
-   "file": "splash_10.ogg",
-   "what": "small splash",
-   "dur": 0.299,
-   "bytes": 3702
-  },
-  "ice": {
-   "pack": "bart_ice",
-   "by": "Bart Kelsey",
-   "file": "ice.wav",
-   "what": "icy crackle",
-   "dur": 0.45,
-   "bytes": 5270
-  },
-  "hit_1": {
-   "pack": "untamedpixels_combat150",
-   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
-   "file": "impact_punch_medium_000_48kHz_16bit_0.36s_bd322da3_s02.wav",
-   "what": "punch impact",
-   "dur": 0.25,
-   "bytes": 3180
-  },
-  "hit_2": {
-   "pack": "untamedpixels_combat150",
-   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
-   "file": "impact_punch_medium_002_48kHz_16bit_0.42s_212c5895_s02.wav",
-   "what": "punch impact",
-   "dur": 0.25,
-   "bytes": 3180
-  },
-  "hit_3": {
-   "pack": "untamedpixels_combat150",
-   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
-   "file": "impact_punch_medium_004_48kHz_16bit_0.44s_0fa50bbe_s02.wav",
-   "what": "punch impact",
-   "dur": 0.25,
-   "bytes": 3180
-  },
-  "hit_heavy_1": {
-   "pack": "untamedpixels_combat150",
-   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
-   "file": "impact_punch_heavy_001_48kHz_16bit_0.54s_fb104b0a_s02.wav",
-   "what": "heavy punch",
-   "dur": 0.32,
-   "bytes": 3963
-  },
-  "hit_heavy_2": {
-   "pack": "untamedpixels_combat150",
-   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
-   "file": "impact_punch_heavy_003_48kHz_16bit_0.47s_2546df80_s02.wav",
-   "what": "heavy punch",
-   "dur": 0.32,
-   "bytes": 3963
-  },
-  "hit_stone_1": {
-   "pack": "rubberduck_rpg80",
-   "by": "rubberduck",
-   "file": "stones_04.ogg",
-   "what": "stones knock",
-   "dur": 0.25,
-   "bytes": 3180
-  },
-  "hit_stone_2": {
-   "pack": "themightyglider_rock",
-   "by": "themightyglider",
-   "file": "rock_break.ogg",
-   "what": "rock breaking",
-   "dur": 0.35,
-   "bytes": 4225
-  },
-  "hit_armor_1": {
-   "pack": "starninjas_sword",
-   "by": "StarNinjas",
-   "file": "sword_clash.5.ogg",
-   "what": "sword clash (metal)",
-   "dur": 0.4,
-   "bytes": 4747
-  },
-  "hit_armor_2": {
-   "pack": "starninjas_sword",
-   "by": "StarNinjas",
-   "file": "sword_clash.8.ogg",
-   "what": "sword clash (metal)",
-   "dur": 0.4,
-   "bytes": 4747
-  },
-  "block_1": {
-   "pack": "starninjas_impact",
-   "by": "StarNinjas",
-   "file": "impact.2.ogg",
-   "what": "shield block",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "block_2": {
-   "pack": "starninjas_impact",
-   "by": "StarNinjas",
-   "file": "impact.7.ogg",
-   "what": "shield block",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "thud": {
-   "pack": "rubberduck_bfh75",
-   "by": "rubberduck",
-   "file": "bfh1_hit_02.ogg",
-   "what": "dull thud",
-   "dur": 0.35,
-   "bytes": 4225
-  },
-  "pop": {
-   "pack": "rubberduck_sfx100",
-   "by": "rubberduck",
-   "file": "plop_01.ogg",
-   "what": "plop / pop",
-   "dur": 0.2,
-   "bytes": 2657
-  },
-  "bubble": {
-   "pack": "rubberduck_water40",
-   "by": "rubberduck",
-   "file": "bubble_01.ogg",
-   "what": "bubbles",
-   "dur": 0.4,
-   "bytes": 4747
-  },
-  "fire_1": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Fire Spell Impact 3_s06.wav",
-   "what": "fire spell impact",
-   "dur": 0.9,
-   "bytes": 9710
-  },
-  "fire_2": {
-   "pack": "themightyglider_fire",
-   "by": "themightyglider",
-   "file": "flame.ogg",
-   "what": "flame burst",
-   "dur": 0.441,
-   "bytes": 5008
-  },
-  "water_1": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Water Spell Impact 1_s06.wav",
-   "what": "water spell impact",
-   "dur": 0.9,
-   "bytes": 9710
-  },
-  "water_2": {
-   "pack": "rubberduck_water40",
-   "by": "rubberduck",
-   "file": "splash_04.ogg",
-   "what": "splash",
-   "dur": 0.6,
-   "bytes": 6576
-  },
-  "earth_1": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Earth Spell Impact 4_s07.wav",
-   "what": "earth spell impact",
-   "dur": 0.9,
-   "bytes": 9710
-  },
-  "earth_2": {
-   "pack": "rubberduck_bfh75",
-   "by": "rubberduck",
-   "file": "bfh1_rock_falling_01.ogg",
-   "what": "rocks tumbling",
-   "dur": 0.6,
-   "bytes": 6576
-  },
-  "wind_1": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Wind Spell Impact 5_s07.wav",
-   "what": "wind spell impact",
-   "dur": 0.9,
-   "bytes": 9710
-  },
-  "wind_2": {
-   "pack": "rubberduck_sfx100v2",
-   "by": "rubberduck",
-   "file": "sfx100v2_air_03.ogg",
-   "what": "air gust",
-   "dur": 0.267,
-   "bytes": 3441
-  },
-  "magic_1": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Healing Spell Impact 4_s08.wav",
-   "what": "sparkle",
-   "dur": 0.7,
-   "bytes": 7621
-  },
-  "heal": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Healing Spell Impact 10_s08.wav",
-   "what": "healing shimmer",
-   "dur": 1.1,
-   "bytes": 11800
-  },
-  "buff": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Healing Spell Impact 12_s08.wav",
-   "what": "power-up shimmer",
-   "dur": 1,
-   "bytes": 10755
-  },
-  "zap_1": {
-   "pack": "vehicle_tinysized",
-   "by": "Vehicle",
-   "file": "paralyzer-discharge-01.wav",
-   "what": "electric discharge",
-   "dur": 0.5,
-   "bytes": 5792
-  },
-  "zap_2": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Lightning Spell Impact 4_s06.wav",
-   "what": "lightning spell impact",
-   "dur": 1,
-   "bytes": 10755
-  },
-  "thunder": {
-   "pack": "rubberduck_sfx100v2",
-   "by": "rubberduck",
-   "file": "sfx100v2_thunder_01.ogg",
-   "what": "thunder crack",
-   "dur": 1.3,
-   "bytes": 13629
-  },
-  "boom_1": {
-   "pack": "rubberduck_bang25",
-   "by": "rubberduck",
-   "file": "bang_03.ogg",
-   "what": "deep boom",
-   "dur": 0.8,
-   "bytes": 8665
-  },
-  "boom_2": {
-   "pack": "rubberduck_bang25",
-   "by": "rubberduck",
-   "file": "bang_09.ogg",
-   "what": "bang",
-   "dur": 0.8,
-   "bytes": 8665
-  },
-  "boom_big": {
-   "pack": "rubberduck_bang25",
-   "by": "rubberduck",
-   "file": "cannon_02.ogg",
-   "what": "cannon blast",
-   "dur": 1.1,
-   "bytes": 11800
-  },
-  "rumble": {
-   "pack": "untamedpixels_combat150",
-   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
-   "file": "Earth Spell Impact 2_s07.wav",
-   "what": "low rumble (low-passed)",
-   "dur": 0.9,
-   "bytes": 9710
-  },
-  "riser": {
-   "pack": "rubberduck_sfx100v2",
-   "by": "rubberduck",
-   "file": "sfx100v2_air_01.ogg",
-   "what": "air rush, reversed (wind-up riser)",
-   "dur": 0.7,
-   "bytes": 7621
-  },
-  "whirl": {
-   "pack": "rubberduck_sfx100v2",
-   "by": "rubberduck",
-   "file": "sfx100v2_air_01.ogg",
-   "what": "long air rush (spins, whirlwinds)",
-   "dur": 1.6,
-   "bytes": 16763
-  },
-  "gong": {
-   "pack": "rubberduck_sfx100",
-   "by": "rubberduck",
-   "file": "gong_02.ogg",
-   "what": "low gong",
-   "dur": 1.179,
-   "bytes": 12584
-  },
-  "shimmer": {
-   "pack": "rubberduck_sfx100",
-   "by": "rubberduck",
-   "file": "bell_03.ogg",
-   "what": "bright bell shimmer",
-   "dur": 1.1,
-   "bytes": 11800
-  },
-  "roar_1": {
-   "pack": "rubberduck_rpg80",
-   "by": "rubberduck",
-   "file": "creature_roar_03.ogg",
-   "what": "creature roar",
-   "dur": 1.1,
-   "bytes": 11800
-  },
-  "roar_2": {
-   "pack": "rubberduck_creature80",
-   "by": "rubberduck",
-   "file": "monster_06.ogg",
-   "what": "monster growl",
-   "dur": 0.77,
-   "bytes": 8404
-  },
-  "pew": {
-   "pack": "rubberduck_rpg80",
-   "by": "rubberduck",
-   "file": "spell_02.ogg",
-   "what": "small magic shot",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "jump": {
-   "pack": "vehicle_tinysized",
-   "by": "Vehicle",
-   "file": "boots-leather-jump-01.wav",
-   "what": "leather boots jump",
-   "dur": 0.25,
-   "bytes": 3180
-  },
-  "cloth_1": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "cloth1.ogg",
-   "what": "cloth whoosh",
-   "dur": 0.4,
-   "bytes": 4747
-  },
-  "cloth_2": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "cloth2.ogg",
-   "what": "cloth rustle",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "step": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "footstep00.ogg",
-   "what": "footstep",
-   "dur": 0.2,
-   "bytes": 2657
-  },
-  "flap": {
-   "pack": "antumdeluge_wings",
-   "by": "AntumDeluge (from \"fast simple chop 5\" by dave.des, CC0)",
-   "file": "wings_flap_large.ogg",
-   "what": "one large wing flap",
-   "dur": 0.55,
-   "bytes": 6314
-  },
-  "dig": {
-   "pack": "rubberduck_sfx100v2",
-   "by": "rubberduck",
-   "file": "sfx100v2_stones_02.ogg",
-   "what": "gravel scrape",
-   "dur": 0.15,
-   "bytes": 2135
-  },
-  "place": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "bookPlace1.ogg",
-   "what": "wooden thunk",
-   "dur": 0.2,
-   "bytes": 2657
-  },
-  "coin_1": {
-   "pack": "starninjas_coins",
-   "by": "StarNinjas",
-   "file": "coin.2.ogg",
-   "what": "coin",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "coin_2": {
-   "pack": "starninjas_coins",
-   "by": "StarNinjas",
-   "file": "coin.9.ogg",
-   "what": "coin",
-   "dur": 0.3,
-   "bytes": 3702
-  },
-  "gem": {
-   "pack": "rubberduck_rpg80",
-   "by": "rubberduck",
-   "file": "item_gem_01.ogg",
-   "what": "gem / item pickup",
-   "dur": 0.22,
-   "bytes": 2919
-  },
-  "click": {
-   "pack": "kenney_interface",
-   "by": "Kenney (kenney.nl)",
-   "file": "select_001.ogg",
-   "what": "UI click",
-   "dur": 0.04,
-   "bytes": 1090
-  },
-  "error": {
-   "pack": "kenney_interface",
-   "by": "Kenney (kenney.nl)",
-   "file": "error_004.ogg",
-   "what": "UI error",
-   "dur": 0.104,
-   "bytes": 1612
-  },
-  "latch": {
-   "pack": "kenney_rpg",
-   "by": "Kenney (kenney.nl)",
-   "file": "metalLatch.ogg",
-   "what": "metal latch (equip)",
-   "dur": 0.2,
-   "bytes": 2657
-  },
-  "heart": {
-   "pack": "untamedpixels_combat150",
-   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
-   "file": "impact_punch_heavy_002_48kHz_16bit_0.46s_565485a1_s02.wav",
-   "what": "heartbeat (low-passed heavy punch)",
-   "dur": 0.2,
-   "bytes": 2657
-  }
+  "sword_1": {"pack":"starninjas_sword","by":"StarNinjas","file":"sword.6.ogg","what":"sword swing","dur":0.42,"bytes":5008},
+  "sword_2": {"pack":"starninjas_sword","by":"StarNinjas","file":"sword.4.ogg","what":"sword swing","dur":0.42,"bytes":5008},
+  "swish_1": {"pack":"artisticdude_swishes","by":"artisticdude","file":"swish-3.wav","what":"quick swish","dur":0.118,"bytes":1874},
+  "swish_2": {"pack":"artisticdude_swishes","by":"artisticdude","file":"swish-7.wav","what":"quick swish","dur":0.171,"bytes":2396},
+  "swish_heavy": {"pack":"ogrebane_battle","by":"Ogrebane","file":"swish_3.wav","what":"heavy swing whoosh","dur":0.5,"bytes":5792},
+  "chop": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"chop.ogg","what":"axe chop into wood","dur":0.196,"bytes":2657},
+  "dagger_1": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"knifeSlice2.ogg","what":"knife slice","dur":0.32,"bytes":3963},
+  "dagger_2": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"knifeSlice.ogg","what":"knife slice","dur":0.32,"bytes":3963},
+  "bow": {"pack":"ogrebane_battle","by":"Ogrebane","file":"Bow.wav","what":"bow string release","dur":0.4,"bytes":4747},
+  "arrow": {"pack":"vehicle_tinysized","by":"Vehicle","file":"tin-whistle-whoosh-02.wav","what":"thin whoosh (arrow flight)","dur":0.354,"bytes":4225},
+  "staff": {"pack":"rubberduck_rpg80","by":"rubberduck","file":"spell_01.ogg","what":"magic cast shimmer","dur":0.55,"bytes":6314},
+  "crystal_1": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_glass_04.ogg","what":"glass clink","dur":0.22,"bytes":2919},
+  "crystal_2": {"pack":"rubberduck_sfx100","by":"rubberduck","file":"glass_01.ogg","what":"glass clink","dur":0.3,"bytes":3702},
+  "tink": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_glass_01.ogg","what":"clean glass ping, ~2760 Hz (pitched for chimes)","dur":0.355,"bytes":4225},
+  "fuse": {"pack":"vehicle_tinysized","by":"Vehicle","file":"match-light-01.wav","what":"match strike fizz","dur":0.7,"bytes":7621},
+  "splash_s": {"pack":"rubberduck_water40","by":"rubberduck","file":"splash_10.ogg","what":"small splash","dur":0.299,"bytes":3702},
+  "ice": {"pack":"bart_ice","by":"Bart Kelsey","file":"ice.wav","what":"icy crackle","dur":0.45,"bytes":5270},
+  "hit_1": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Impact Sounds / RPG Audio","file":"impact_punch_medium_000_48kHz_16bit_0.36s_bd322da3_s02.wav","what":"punch impact","dur":0.25,"bytes":3180},
+  "hit_2": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Impact Sounds / RPG Audio","file":"impact_punch_medium_002_48kHz_16bit_0.42s_212c5895_s02.wav","what":"punch impact","dur":0.25,"bytes":3180},
+  "hit_3": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Impact Sounds / RPG Audio","file":"impact_punch_medium_004_48kHz_16bit_0.44s_0fa50bbe_s02.wav","what":"punch impact","dur":0.25,"bytes":3180},
+  "hit_heavy_1": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Impact Sounds / RPG Audio","file":"impact_punch_heavy_001_48kHz_16bit_0.54s_fb104b0a_s02.wav","what":"heavy punch","dur":0.32,"bytes":3963},
+  "hit_heavy_2": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Impact Sounds / RPG Audio","file":"impact_punch_heavy_003_48kHz_16bit_0.47s_2546df80_s02.wav","what":"heavy punch","dur":0.32,"bytes":3963},
+  "hit_stone_1": {"pack":"rubberduck_rpg80","by":"rubberduck","file":"stones_04.ogg","what":"stones knock","dur":0.25,"bytes":3180},
+  "hit_stone_2": {"pack":"themightyglider_rock","by":"themightyglider","file":"rock_break.ogg","what":"rock breaking","dur":0.35,"bytes":4225},
+  "hit_armor_1": {"pack":"starninjas_sword","by":"StarNinjas","file":"sword_clash.5.ogg","what":"sword clash (metal)","dur":0.4,"bytes":4747},
+  "hit_armor_2": {"pack":"starninjas_sword","by":"StarNinjas","file":"sword_clash.8.ogg","what":"sword clash (metal)","dur":0.4,"bytes":4747},
+  "block_1": {"pack":"starninjas_impact","by":"StarNinjas","file":"impact.2.ogg","what":"shield block","dur":0.3,"bytes":3702},
+  "block_2": {"pack":"starninjas_impact","by":"StarNinjas","file":"impact.7.ogg","what":"shield block","dur":0.3,"bytes":3702},
+  "thud": {"pack":"rubberduck_bfh75","by":"rubberduck","file":"bfh1_hit_02.ogg","what":"dull thud","dur":0.35,"bytes":4225},
+  "pop": {"pack":"rubberduck_sfx100","by":"rubberduck","file":"plop_01.ogg","what":"plop / pop","dur":0.2,"bytes":2657},
+  "bubble": {"pack":"rubberduck_water40","by":"rubberduck","file":"bubble_01.ogg","what":"bubbles","dur":0.4,"bytes":4747},
+  "fire_1": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Basic Spell Impacts","file":"Fire Spell Impact 3_s06.wav","what":"fire spell impact","dur":1.6,"bytes":13418},
+  "fire_2": {"pack":"themightyglider_fire","by":"themightyglider","file":"flame.ogg","what":"flame burst","dur":0.441,"bytes":5008},
+  "water_1": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Basic Spell Impacts","file":"Water Spell Impact 1_s06.wav","what":"water spell impact","dur":1.7,"bytes":14254},
+  "water_2": {"pack":"rubberduck_water40","by":"rubberduck","file":"splash_04.ogg","what":"splash","dur":0.6,"bytes":6576},
+  "earth_1": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Druid Spell Impacts","file":"Earth Spell Impact 4_s07.wav","what":"earth spell impact","dur":1.6,"bytes":13418},
+  "earth_2": {"pack":"rubberduck_bfh75","by":"rubberduck","file":"bfh1_rock_falling_01.ogg","what":"rocks tumbling","dur":0.6,"bytes":6576},
+  "wind_1": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Druid Spell Impacts","file":"Wind Spell Impact 5_s07.wav","what":"wind spell impact","dur":1.7,"bytes":14254},
+  "wind_2": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_air_03.ogg","what":"air gust","dur":0.267,"bytes":3441},
+  "magic_1": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Healing Spell Impacts","file":"Healing Spell Impact 4_s08.wav","what":"sparkle","dur":1.2,"bytes":10075},
+  "heal": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Healing Spell Impacts","file":"Healing Spell Impact 10_s08.wav","what":"healing shimmer","dur":1.8,"bytes":14881},
+  "buff": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Healing Spell Impacts","file":"Healing Spell Impact 12_s08.wav","what":"power-up shimmer","dur":1.771,"bytes":14672},
+  "zap_1": {"pack":"vehicle_tinysized","by":"Vehicle","file":"paralyzer-discharge-01.wav","what":"electric discharge","dur":0.5,"bytes":5792},
+  "zap_2": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Basic Spell Impacts","file":"Lightning Spell Impact 4_s06.wav","what":"lightning spell impact","dur":2.2,"bytes":18225},
+  "thunder": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_thunder_01.ogg","what":"thunder crack","dur":2.4,"bytes":19688},
+  "boom_1": {"pack":"rubberduck_bang25","by":"rubberduck","file":"bang_03.ogg","what":"deep boom","dur":1.019,"bytes":10755},
+  "boom_2": {"pack":"rubberduck_bang25","by":"rubberduck","file":"bang_09.ogg","what":"bang","dur":1.1,"bytes":11800},
+  "boom_big": {"pack":"rubberduck_bang25","by":"rubberduck","file":"cannon_02.ogg","what":"cannon blast","dur":1.7,"bytes":14254},
+  "rumble": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Druid Spell Impacts","file":"Earth Spell Impact 2_s07.wav","what":"low rumble (low-passed)","dur":0.9,"bytes":9710},
+  "riser": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_air_01.ogg","what":"air rush, reversed (wind-up riser)","dur":1.2,"bytes":12584},
+  "whirl": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_air_01.ogg","what":"long air rush (spins, whirlwinds)","dur":1.6,"bytes":16763},
+  "gong": {"pack":"rubberduck_sfx100","by":"rubberduck","file":"gong_02.ogg","what":"low gong","dur":1.179,"bytes":12584},
+  "shimmer": {"pack":"rubberduck_sfx100","by":"rubberduck","file":"bell_03.ogg","what":"bright bell shimmer","dur":1.7,"bytes":14254},
+  "roar_1": {"pack":"rubberduck_rpg80","by":"rubberduck","file":"creature_roar_03.ogg","what":"creature roar","dur":1.1,"bytes":11800},
+  "roar_2": {"pack":"rubberduck_creature80","by":"rubberduck","file":"monster_06.ogg","what":"monster growl","dur":0.77,"bytes":8404},
+  "pew": {"pack":"rubberduck_rpg80","by":"rubberduck","file":"spell_02.ogg","what":"small magic shot","dur":0.3,"bytes":3702},
+  "jump": {"pack":"vehicle_tinysized","by":"Vehicle","file":"boots-leather-jump-01.wav","what":"leather boots jump","dur":0.25,"bytes":3180},
+  "cloth_1": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"cloth1.ogg","what":"cloth whoosh","dur":0.4,"bytes":4747},
+  "cloth_2": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"cloth2.ogg","what":"cloth rustle","dur":0.3,"bytes":3702},
+  "step": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"footstep00.ogg","what":"footstep","dur":0.2,"bytes":2657},
+  "flap": {"pack":"antumdeluge_wings","by":"AntumDeluge (from \"fast simple chop 5\" by dave.des, CC0)","file":"wings_flap_large.ogg","what":"one large wing flap","dur":0.55,"bytes":6314},
+  "dig": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_stones_02.ogg","what":"gravel scrape","dur":0.15,"bytes":2135},
+  "place": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"bookPlace1.ogg","what":"wooden thunk","dur":0.2,"bytes":2657},
+  "coin_1": {"pack":"starninjas_coins","by":"StarNinjas","file":"coin.2.ogg","what":"coin","dur":0.3,"bytes":3702},
+  "coin_2": {"pack":"starninjas_coins","by":"StarNinjas","file":"coin.9.ogg","what":"coin","dur":0.3,"bytes":3702},
+  "gem": {"pack":"rubberduck_rpg80","by":"rubberduck","file":"item_gem_01.ogg","what":"gem / item pickup","dur":0.22,"bytes":2919},
+  "click": {"pack":"kenney_interface","by":"Kenney (kenney.nl)","file":"select_001.ogg","what":"UI click","dur":0.04,"bytes":1090},
+  "error": {"pack":"kenney_interface","by":"Kenney (kenney.nl)","file":"error_004.ogg","what":"UI error","dur":0.104,"bytes":1612},
+  "latch": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"metalLatch.ogg","what":"metal latch (equip)","dur":0.2,"bytes":2657},
+  "heart": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Impact Sounds / RPG Audio","file":"impact_punch_heavy_002_48kHz_16bit_0.46s_565485a1_s02.wav","what":"heartbeat (low-passed heavy punch)","dur":0.2,"bytes":2657},
+  "fire_3": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Basic Spell Impacts","file":"Fire Spell Impact 2_s06.wav","what":"big fire burst with a long roar (ultimates)","dur":2.4,"bytes":19688},
+  "water_3": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Basic Spell Impacts","file":"Water Spell Impact 3_s06.wav","what":"big water crash with a long wash (ultimates)","dur":2.3,"bytes":19061},
+  "earth_3": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Druid Spell Impacts","file":"Earth Spell Impact 5_s07.wav","what":"big earth crash with a long rumble (ultimates)","dur":2.3,"bytes":19061},
+  "wind_3": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Druid Spell Impacts","file":"Wind Spell Impact 2_s07.wav","what":"big gale burst with a long howl (ultimates)","dur":2.4,"bytes":19688},
+  "ice_2": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Basic Spell Impacts","file":"Ice Spell Impact 2_s06.wav","what":"ice spell impact (frost, freezing)","dur":2,"bytes":16553},
+  "fire_tail": {"pack":"antumdeluge_fire","by":"AntumDeluge","file":"fire-1_0.ogg","what":"fire crackling (burning fields, auras, cooking)","dur":2.6,"bytes":21359},
+  "water_tail": {"pack":"rubberduck_sfx100v2","by":"rubberduck","file":"sfx100v2_loop_water_01.ogg","what":"running water (tides, whirlpools)","dur":2.6,"bytes":21359},
+  "earth_tail": {"pack":"mieki256_quake","by":"mieki256","file":"shake.flac","what":"earthquake rumble (quakes, slams, boss arrivals)","dur":2.6,"bytes":21359},
+  "wind_tail": {"pack":"sketchman_wind","by":"SketchMan3","file":"wind woosh loop.ogg","what":"whooshing wind loop (spins, whirlwinds)","dur":3,"bytes":24494},
+  "boom_low": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Sci-fi Sounds (explosions)","file":"low_frequency_explosion_000_48kHz_16bit_2s_84586419_s04.wav","what":"deep low explosion with a long sub rumble","dur":1.967,"bytes":16344},
+  "blast": {"pack":"untamedpixels_combat150","by":"Kenney (kenney.nl), Sci-fi Sounds (explosions)","file":"explosion_crunch_004_48kHz_16bit_1.98s_b6838d5c_s04.wav","what":"crunchy explosion with debris","dur":1.8,"bytes":14881},
+  "debris_1": {"pack":"rubberduck_bfh75","by":"rubberduck","file":"bfh1_rock_falling_03.ogg","what":"rocks and debris falling","dur":0.788,"bytes":8665},
+  "debris_2": {"pack":"rubberduck_bfh75","by":"rubberduck","file":"bfh1_falling_01.ogg","what":"rubble settling","dur":1.05,"bytes":11278},
+  "whoosh_long": {"pack":"pyrano_whoosh","by":"pyranostudios","file":"whoosh2_0.wav","what":"long air whoosh (wind-ups, dashes, throws)","dur":0.8,"bytes":8665},
+  "suck": {"pack":"untamedpixels_combat150","by":"lentikula (lentikula.itch.io), Healing Spell Impacts","file":"Healing Spell Impact 10_s08.wav","what":"magic inhale (reversed sparkle: charge-ups)","dur":0.6,"bytes":6576},
+  "cure": {"pack":"someoneman_cure","by":"Someoneman","file":"Cure1.wav","what":"healing chime (potions, food)","dur":1.6,"bytes":13418},
+  "bell_quest": {"pack":"pwl_bells","by":"PWL","file":"bell_ding3.wav","what":"bright bell ding (quest complete, rewards)","dur":1.7,"bytes":14254},
+  "teleport": {"pack":"ogrebane_teleport","by":"Ogrebane","file":"teleport.wav","what":"teleport whoosh (waystones, scrolls)","dur":1.5,"bytes":12582},
+  "uncork": {"pack":"vehicle_tinysized","by":"Vehicle","file":"bottle-glass-uncork-01.wav","what":"bottle uncork","dur":0.3,"bytes":3702},
+  "vial": {"pack":"vehicle_tinysized","by":"Vehicle","file":"vial-glass-uncork-01.wav","what":"small vial uncork","dur":0.3,"bytes":3702},
+  "gulp_1": {"pack":"qubodup_bottle","by":"qubodup","file":"swallow-01.flac","what":"gulp","dur":0.32,"bytes":3963},
+  "gulp_2": {"pack":"qubodup_bottle","by":"qubodup","file":"swallow-03.flac","what":"gulp","dur":0.4,"bytes":4747},
+  "brew": {"pack":"bmaczero_bubbles","by":"BMacZero","file":"bubbles-single2.wav","what":"potion bubbles","dur":0.4,"bytes":4747},
+  "brew_loop": {"pack":"bmaczero_bubbles","by":"BMacZero","file":"bubbles-loop1-amp.wav","what":"bubbling brew","dur":1,"bytes":10755},
+  "crunch_1": {"pack":"starninjas_crunch","by":"StarNinjas","file":"crunch.4.ogg","what":"crunchy bite","dur":0.55,"bytes":6314},
+  "crunch_2": {"pack":"starninjas_crunch","by":"StarNinjas","file":"crunch.6.ogg","what":"crunchy bite","dur":0.598,"bytes":6576},
+  "page": {"pack":"vehicle_tinysized","by":"Vehicle","file":"book-page-02.wav","what":"page / scroll unrolled","dur":0.578,"bytes":6576},
+  "paper_tear": {"pack":"vehicle_tinysized","by":"Vehicle","file":"cover-paper-tear-01.wav","what":"paper peeled off (stickers)","dur":0.9,"bytes":9710},
+  "coins_shake": {"pack":"vehicle_tinysized","by":"Vehicle","file":"coins-shake-01.wav","what":"handful of coins (buying, selling)","dur":0.85,"bytes":9188},
+  "coin_spin": {"pack":"vehicle_tinysized","by":"Vehicle","file":"coin-spin-fall-01.wav","what":"coin spinning down","dur":1.2,"bytes":12584},
+  "pouch": {"pack":"vehicle_tinysized","by":"Vehicle","file":"cloth-pouch-shake-01.wav","what":"cloth pouch / bag","dur":0.33,"bytes":3963},
+  "drawer": {"pack":"vehicle_tinysized","by":"Vehicle","file":"drawer-open-01.wav","what":"wooden storage opening","dur":0.9,"bytes":9710},
+  "hammer": {"pack":"vehicle_tinysized","by":"Vehicle","file":"metal-hammer-hit-01.wav","what":"hammer on metal, ringing","dur":1.3,"bytes":10910},
+  "anvil": {"pack":"themightyglider_anvil","by":"themightyglider","file":"forger_0.ogg","what":"hammer on anvil (three strikes)","dur":1,"bytes":10755},
+  "unsheathe": {"pack":"vehicle_tinysized","by":"Vehicle","file":"seax-unsheathe-01.wav","what":"blade drawn","dur":0.42,"bytes":5008},
+  "armor": {"pack":"artisticdude_rpg","by":"artisticdude","file":"armor-light.wav","what":"light armour","dur":0.45,"bytes":5270},
+  "chainmail": {"pack":"artisticdude_rpg","by":"artisticdude","file":"chainmail1.wav","what":"chainmail","dur":0.5,"bytes":5792},
+  "beads": {"pack":"artisticdude_rpg","by":"artisticdude","file":"beads.wav","what":"beads / charm","dur":0.45,"bytes":5270},
+  "spoon": {"pack":"vehicle_tinysized","by":"Vehicle","file":"wood-bowl-spoon-01.wav","what":"spoon in a wooden bowl (cooking)","dur":0.7,"bytes":7621},
+  "pot": {"pack":"rubberduck_sfx100","by":"rubberduck","file":"pot_02.ogg","what":"cooking pot","dur":0.55,"bytes":6314},
+  "twigs": {"pack":"vehicle_tinysized","by":"Vehicle","file":"wood-twigs-break-01.wav","what":"stalks snapping (harvest)","dur":0.316,"bytes":3963},
+  "soil": {"pack":"vehicle_tinysized","by":"Vehicle","file":"soil-steps-01.wav","what":"soil (planting, harvest)","dur":0.35,"bytes":4225},
+  "drop": {"pack":"vehicle_tinysized","by":"Vehicle","file":"water-drop-01.wav","what":"water drop (fishing bite)","dur":0.3,"bytes":3702},
+  "lockbox": {"pack":"vehicle_tinysized","by":"Vehicle","file":"keyhole-lockbox-turn-01.wav","what":"key turning in a lock","dur":0.8,"bytes":8665},
+  "chest": {"pack":"oiboo_chest","by":"Oiboo","file":"open chest_0.wav","what":"chest lid creaking open","dur":1.05,"bytes":11278},
+  "trot": {"pack":"ezduzziteh_horse","by":"EZduzziteh","file":"Trot.ogg","what":"hooves trotting (mount)","dur":1,"bytes":10755},
+  "leather": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"handleSmallLeather.ogg","what":"small leather (gear, pouches)","dur":0.271,"bytes":3441},
+  "belt": {"pack":"kenney_rpg","by":"Kenney (kenney.nl)","file":"beltHandle1.ogg","what":"buckle (companion gear)","dur":0.26,"bytes":3180}
  },
- "credit": "Recorded sound effects: CC0 1.0 packs from OpenGameArt.org by Kenney, lentikula (via untamedpixels), rubberduck, StarNinjas, artisticdude, Ogrebane, Vehicle, Bart Kelsey, AntumDeluge, themightyglider. See docs/CREDITS.md.",
+ "credit": "Recorded sound effects: CC0 1.0 packs from OpenGameArt.org by Kenney, lentikula (via untamedpixels), rubberduck, StarNinjas, Vehicle, artisticdude, Ogrebane, Bart Kelsey, AntumDeluge, themightyglider, Someoneman, PWL, mieki256, BMacZero, SketchMan3, pyranostudios, EZduzziteh, Oiboo, qubodup. See docs/CREDITS.md.",
  "packs": {
-  "kenney_rpg": {
-   "title": "50 RPG sound effects (RPG Audio)",
-   "author": "Kenney (kenney.nl)",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/50-rpg-sound-effects"
-  },
-  "kenney_interface": {
-   "title": "Interface Sounds",
-   "author": "Kenney (kenney.nl)",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/interface-sounds"
-  },
-  "untamedpixels_combat150": {
-   "title": "150 Combat Sound Effects",
-   "author": "untamedpixels (compilation; sounds by Kenney \"Impact Sounds\" and lentikula \"Basic / Druid / Healing Spell Impacts\", all CC0)",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/150-combat-sound-effects"
-  },
-  "rubberduck_rpg80": {
-   "title": "80 CC0 RPG SFX",
-   "author": "rubberduck",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/80-cc0-rpg-sfx"
-  },
-  "rubberduck_creature80": {
-   "title": "80 CC0 creature SFX",
-   "author": "rubberduck",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/80-cc0-creature-sfx"
-  },
-  "rubberduck_sfx100": {
-   "title": "100 CC0 SFX",
-   "author": "rubberduck",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/100-cc0-sfx"
-  },
-  "rubberduck_sfx100v2": {
-   "title": "100 CC0 SFX #2",
-   "author": "rubberduck",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/100-cc0-sfx-2"
-  },
-  "rubberduck_bfh75": {
-   "title": "75 CC0 breaking / falling / hit SFX",
-   "author": "rubberduck",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"
-  },
-  "rubberduck_water40": {
-   "title": "40 CC0 water / splash / slime SFX",
-   "author": "rubberduck",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx"
-  },
-  "rubberduck_bang25": {
-   "title": "25 CC0 bang / firework SFX",
-   "author": "rubberduck",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/25-cc0-bang-firework-sfx"
-  },
-  "starninjas_sword": {
-   "title": "20 Sword Sound Effects (Attacks and Clashes)",
-   "author": "StarNinjas",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes"
-  },
-  "starninjas_impact": {
-   "title": "10 Impact / Shield Blocks",
-   "author": "StarNinjas",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/10-impactshield-blocks"
-  },
-  "starninjas_coins": {
-   "title": "12 Coin Sound Effects",
-   "author": "StarNinjas",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/12-coin-sound-effects"
-  },
-  "artisticdude_swishes": {
-   "title": "Swishes Sound Pack",
-   "author": "artisticdude",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/swishes-sound-pack"
-  },
-  "ogrebane_battle": {
-   "title": "Battle Sound Effects (multi-licensed; used under its CC0 option)",
-   "author": "Ogrebane",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/battle-sound-effects"
-  },
-  "vehicle_tinysized": {
-   "title": "Fantasy Sound Effects (Tinysized SFX)",
-   "author": "Vehicle",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx"
-  },
-  "bart_ice": {
-   "title": "Ice spells",
-   "author": "Bart Kelsey",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/ice-spells"
-  },
-  "antumdeluge_wings": {
-   "title": "Large Wings Flap",
-   "author": "AntumDeluge (from \"fast simple chop 5\" by dave.des, CC0)",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/large-wings-flap"
-  },
-  "themightyglider_fire": {
-   "title": "Catching fire",
-   "author": "themightyglider",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/catching-fire"
-  },
-  "themightyglider_rock": {
-   "title": "Breaking rock",
-   "author": "themightyglider",
-   "licence": "CC0 1.0",
-   "url": "https://opengameart.org/content/breaking-rock"
-  }
+  "kenney_rpg": {"title":"50 RPG sound effects (RPG Audio)","author":"Kenney (kenney.nl)","licence":"CC0 1.0","url":"https://opengameart.org/content/50-rpg-sound-effects"},
+  "kenney_interface": {"title":"Interface Sounds","author":"Kenney (kenney.nl)","licence":"CC0 1.0","url":"https://opengameart.org/content/interface-sounds"},
+  "untamedpixels_combat150": {"title":"150 Combat Sound Effects","author":"untamedpixels (compilation; sounds by Kenney \"Impact Sounds\" and lentikula \"Basic / Druid / Healing Spell Impacts\", all CC0)","licence":"CC0 1.0","url":"https://opengameart.org/content/150-combat-sound-effects"},
+  "rubberduck_rpg80": {"title":"80 CC0 RPG SFX","author":"rubberduck","licence":"CC0 1.0","url":"https://opengameart.org/content/80-cc0-rpg-sfx"},
+  "rubberduck_creature80": {"title":"80 CC0 creature SFX","author":"rubberduck","licence":"CC0 1.0","url":"https://opengameart.org/content/80-cc0-creature-sfx"},
+  "rubberduck_sfx100": {"title":"100 CC0 SFX","author":"rubberduck","licence":"CC0 1.0","url":"https://opengameart.org/content/100-cc0-sfx"},
+  "rubberduck_sfx100v2": {"title":"100 CC0 SFX #2","author":"rubberduck","licence":"CC0 1.0","url":"https://opengameart.org/content/100-cc0-sfx-2"},
+  "rubberduck_bfh75": {"title":"75 CC0 breaking / falling / hit SFX","author":"rubberduck","licence":"CC0 1.0","url":"https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"},
+  "rubberduck_water40": {"title":"40 CC0 water / splash / slime SFX","author":"rubberduck","licence":"CC0 1.0","url":"https://opengameart.org/content/40-cc0-water-splash-slime-sfx"},
+  "rubberduck_bang25": {"title":"25 CC0 bang / firework SFX","author":"rubberduck","licence":"CC0 1.0","url":"https://opengameart.org/content/25-cc0-bang-firework-sfx"},
+  "starninjas_sword": {"title":"20 Sword Sound Effects (Attacks and Clashes)","author":"StarNinjas","licence":"CC0 1.0","url":"https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes"},
+  "starninjas_impact": {"title":"10 Impact / Shield Blocks","author":"StarNinjas","licence":"CC0 1.0","url":"https://opengameart.org/content/10-impactshield-blocks"},
+  "starninjas_coins": {"title":"12 Coin Sound Effects","author":"StarNinjas","licence":"CC0 1.0","url":"https://opengameart.org/content/12-coin-sound-effects"},
+  "artisticdude_swishes": {"title":"Swishes Sound Pack","author":"artisticdude","licence":"CC0 1.0","url":"https://opengameart.org/content/swishes-sound-pack"},
+  "ogrebane_battle": {"title":"Battle Sound Effects (multi-licensed; used under its CC0 option)","author":"Ogrebane","licence":"CC0 1.0","url":"https://opengameart.org/content/battle-sound-effects"},
+  "vehicle_tinysized": {"title":"Fantasy Sound Effects (Tinysized SFX)","author":"Vehicle","licence":"CC0 1.0","url":"https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx"},
+  "bart_ice": {"title":"Ice spells","author":"Bart Kelsey","licence":"CC0 1.0","url":"https://opengameart.org/content/ice-spells"},
+  "antumdeluge_wings": {"title":"Large Wings Flap","author":"AntumDeluge (from \"fast simple chop 5\" by dave.des, CC0)","licence":"CC0 1.0","url":"https://opengameart.org/content/large-wings-flap"},
+  "themightyglider_fire": {"title":"Catching fire","author":"themightyglider","licence":"CC0 1.0","url":"https://opengameart.org/content/catching-fire"},
+  "themightyglider_rock": {"title":"Breaking rock","author":"themightyglider","licence":"CC0 1.0","url":"https://opengameart.org/content/breaking-rock"},
+  "artisticdude_rpg": {"title":"RPG Sound Pack","author":"artisticdude","licence":"CC0 1.0","url":"https://opengameart.org/content/rpg-sound-pack"},
+  "someoneman_cure": {"title":"Cure Magic","author":"Someoneman","licence":"CC0 1.0","url":"https://opengameart.org/content/cure-magic"},
+  "pwl_bells": {"title":"Bell dings / chimes","author":"PWL","licence":"CC0 1.0","url":"https://opengameart.org/content/bell-dingschimes"},
+  "ogrebane_teleport": {"title":"Teleport spell","author":"Ogrebane","licence":"CC0 1.0","url":"https://opengameart.org/content/teleport-spell"},
+  "antumdeluge_fire": {"title":"Fire crackling","author":"AntumDeluge","licence":"CC0 1.0","url":"https://opengameart.org/content/fire-crackling"},
+  "mieki256_quake": {"title":"Earthquake and open sesame","author":"mieki256","licence":"CC0 1.0","url":"https://opengameart.org/content/earthquake-and-open-sesame"},
+  "bmaczero_bubbles": {"title":"Bubble sound effects","author":"BMacZero","licence":"CC0 1.0","url":"https://opengameart.org/content/bubble-sound-effects"},
+  "sketchman_wind": {"title":"Wind whoosh loop","author":"SketchMan3","licence":"CC0 1.0","url":"https://opengameart.org/content/wind-whoosh-loop"},
+  "pyrano_whoosh": {"title":"Air whoosh","author":"pyranostudios","licence":"CC0 1.0","url":"https://opengameart.org/content/air-whoosh"},
+  "ezduzziteh_horse": {"title":"Horse trotting","author":"EZduzziteh","licence":"CC0 1.0","url":"https://opengameart.org/content/horse-trotting"},
+  "starninjas_crunch": {"title":"7 Eating Crunches","author":"StarNinjas","licence":"CC0 1.0","url":"https://opengameart.org/content/7-eating-crunches"},
+  "oiboo_chest": {"title":"Open chest SFX","author":"Oiboo","licence":"CC0 1.0","url":"https://opengameart.org/content/open-chest-sfx"},
+  "themightyglider_anvil": {"title":"Hammer on anvil","author":"themightyglider","licence":"CC0 1.0","url":"https://opengameart.org/content/hammer-on-anvil"},
+  "qubodup_bottle": {"title":"Liquid / bottle / drink set","author":"qubodup","licence":"CC0 1.0","url":"https://opengameart.org/content/liquid-bottle-drink-set"}
  },
  "kbps": 80,
- "sr": 44100
+ "sr": 44100,
+ "alias": {"magic_2":"magic_1","magic_3":"heal","magic_tail":"shimmer"},
+ "cues": {
+  "swing": {
+   "by": ["hero"],
+   "v": {
+    "kael": {"db":-17.1,"l":[{"c":["sword_1","sword_2"],"at":0,"g":0.9},{"c":["swish_1","swish_2"],"at":0,"g":0.35},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "leo": {"db":-26.8,"l":[{"c":"swish_heavy","at":0,"g":0.9,"r":0.85},{"c":"swish_1","at":0.03,"g":0.5,"r":0.7},{"c":"chop","at":0.06,"g":0.45,"r":0.9},{"c":"whoosh_long","at":0,"g":0.22,"r":0.8,"cut":0.45,"fout":0.2},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "nerissa": {"db":-14.7,"l":[{"c":"swish_2","at":0,"g":0.9},{"c":"splash_s","at":0.05,"g":0.45},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "yuki": {"db":-23.5,"l":[{"c":"dagger_1","at":0,"g":0.8},{"c":"dagger_2","at":0.07,"g":0.7,"r":1.06},{"c":"ice","at":0.05,"g":0.3},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "*": {"db":-19,"l":[{"c":["sword_1","sword_2"],"at":0,"g":0.9},{"c":["swish_1","swish_2"],"at":0,"g":0.35},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]}
+   }
+  },
+  "shoot": {
+   "by": ["hero"],
+   "v": {
+    "rokh": {"db":-16.6,"l":[{"c":"bow","at":0,"g":0.9},{"c":"arrow","at":0.03,"g":0.6},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "luna": {"db":-19.8,"l":[{"c":"staff","at":0,"g":0.85},{"c":"tink","at":0.02,"g":0.25,"r":1.1362},{"c":"pew","at":0.04,"g":0.25,"r":0.8},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "zia": {"db":-17.7,"l":[{"c":"crystal_1","at":0,"g":0.8},{"c":"crystal_2","at":0.035,"g":0.6,"r":1.15},{"c":"swish_1","at":0,"g":0.4,"r":1.2},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "ignis": {"db":-13.2,"l":[{"c":"swish_1","at":0,"g":0.8,"r":0.8},{"c":"fuse","at":0.02,"g":0.55},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]},
+    "*": {"db":-17,"l":[{"c":"staff","at":0,"g":0.85},{"c":"tink","at":0.02,"g":0.25,"r":1.1362},{"c":"pew","at":0.04,"g":0.25,"r":0.8},{"c":"shimmer","at":0.03,"g":0.4,"cut":0.6,"fout":0.3,"if":"tier2"}]}
+   }
+  },
+  "whiff": {
+   "by": ["hero"],
+   "v": {
+    "yuki": {"db":-11.9,"l":[{"c":["swish_1","swish_2"],"at":0,"g":0.45,"r":1.3,"lp":5000}]},
+    "leo": {"db":-16.3,"l":[{"c":["swish_1","swish_2"],"at":0,"g":0.45,"r":0.75,"lp":5000}]},
+    "*": {"db":-13.8,"l":[{"c":["swish_1","swish_2"],"at":0,"g":0.45,"lp":5000}]}
+   }
+  },
+  "hit": {
+   "by": ["mat"],
+   "v": {
+    "stone": {"db":-20,"l":[{"c":["hit_stone_1","hit_stone_2"],"at":0,"g":1},{"c":"hit_1","at":0,"g":0.5,"r":0.85}]},
+    "armor": {"db":-20,"l":[{"c":["hit_armor_1","hit_armor_2"],"at":0,"g":0.8},{"c":"hit_1","at":0,"g":0.6}]},
+    "*": {"db":-20,"l":[{"c":["hit_1","hit_2","hit_3"],"at":0,"g":1}]}
+   }
+  },
+  "crit": {
+   "by": ["mat"],
+   "v": {
+    "*": {"db":-16.8,"l":[{"c":["hit_1","hit_2","hit_3"],"at":0,"g":1},{"c":["hit_heavy_1","hit_heavy_2"],"at":0,"g":0.8},{"c":"tink","at":0.01,"g":0.3,"r":0.8511}]},
+    "armor": {"db":-16.8,"l":[{"c":["hit_armor_1","hit_armor_2"],"at":0,"g":0.8},{"c":["hit_heavy_1","hit_heavy_2"],"at":0,"g":0.8},{"c":"tink","at":0.01,"g":0.3,"r":0.8511}]},
+    "stone": {"db":-16.8,"l":[{"c":["hit_stone_1","hit_stone_2"],"at":0,"g":1},{"c":["hit_heavy_1","hit_heavy_2"],"at":0,"g":0.8},{"c":"tink","at":0.01,"g":0.3,"r":0.8511}]}
+   }
+  },
+  "weak": {
+   "v": {
+    "*": {"db":-11,"l":[{"c":["hit_1","hit_2","hit_3"],"at":0,"g":1},{"c":"tink","at":0.03,"g":0.35,"r":0.5681},{"c":"tink","at":0.09,"g":0.35,"r":0.8511}]}
+   }
+  },
+  "resist": {
+   "v": {
+    "*": {"db":-19.7,"l":[{"c":"thud","at":0,"g":0.9,"r":0.9}]}
+   }
+  },
+  "block": {
+   "v": {
+    "*": {"db":-9.7,"l":[{"c":["block_1","block_2"],"at":0,"g":0.9}]}
+   }
+  },
+  "kill": {
+   "v": {
+    "*": {"db":-6.3,"l":[{"c":"pop","at":0,"g":0.8},{"c":"bubble","at":0.02,"g":0.35},{"c":"tink","at":0.05,"g":0.22,"r":0.9558},{"c":"tink","at":0.1,"g":0.22,"r":1.2754},{"c":"magic_1","at":0.06,"g":0.22,"cut":0.8,"fout":0.4},{"c":"boom_1","at":0,"g":0.5,"if":"big"},{"c":"debris_2","at":0.1,"g":0.25,"if":"big"}]}
+   }
+  },
+  "proc": {
+   "v": {
+    "*": {"db":-12.7,"l":[{"c":"{e}_2","at":0,"g":0.8},{"c":"hit_heavy_1","at":0,"g":0.45},{"c":"{e}_1","at":0.03,"g":0.45,"cut":1.1,"fout":0.5}]}
+   }
+  },
+  "finisher": {
+   "v": {
+    "*": {"db":-12.8,"l":[{"c":"{e}_1","at":0,"g":0.95},{"c":"boom_1","at":0,"g":0.5},{"c":"shimmer","at":0.04,"g":0.3,"cut":0.6,"fout":0.3},{"c":"{e}_tail","at":0.15,"g":0.35,"cut":1,"fout":0.5}]}
+   }
+  },
+  "elem": {
+   "by": ["elem"],
+   "v": {
+    "fire": {"db":-8.6,"l":[{"c":"tink","at":0,"g":0.4,"r":0.3792},{"c":"tink","at":0.07,"g":0.4,"r":0.5687},{"c":"tink","at":0.14,"g":0.4,"r":0.7583},{"c":"{e}_2","at":0,"g":0.4}]},
+    "water": {"db":-8.6,"l":[{"c":"tink","at":0,"g":0.4,"r":0.4256},{"c":"tink","at":0.07,"g":0.4,"r":0.6384},{"c":"tink","at":0.14,"g":0.4,"r":0.8512},{"c":"{e}_2","at":0,"g":0.4}]},
+    "earth": {"db":-8.6,"l":[{"c":"tink","at":0,"g":0.4,"r":0.3188},{"c":"tink","at":0.07,"g":0.4,"r":0.4783},{"c":"tink","at":0.14,"g":0.4,"r":0.6377},{"c":"{e}_2","at":0,"g":0.4}]},
+    "wind": {"db":-8.6,"l":[{"c":"tink","at":0,"g":0.4,"r":0.4777},{"c":"tink","at":0.07,"g":0.4,"r":0.7166},{"c":"tink","at":0.14,"g":0.4,"r":0.9554},{"c":"{e}_2","at":0,"g":0.4}]},
+    "*": {"db":-8.6,"l":[{"c":"tink","at":0,"g":0.4,"r":0.3792},{"c":"tink","at":0.07,"g":0.4,"r":0.5687},{"c":"tink","at":0.14,"g":0.4,"r":0.7583},{"c":"{e}_2","at":0,"g":0.4}]}
+   }
+  },
+  "chargeHalf": {
+   "v": {
+    "*": {"db":-7.4,"l":[{"c":"tink","at":0,"g":0.5,"r":0.4779},{"c":"tink","at":0.06,"g":0.5,"r":0.7159}]}
+   }
+  },
+  "chargeFull": {
+   "v": {
+    "*": {"db":-9.8,"l":[{"c":"tink","at":0,"g":0.45,"r":0.6377},{"c":"tink","at":0.05,"g":0.45,"r":0.8033},{"c":"tink","at":0.1,"g":0.45,"r":0.9554},{"c":"tink","at":0.15,"g":0.45,"r":1.2754},{"c":"shimmer","at":0.15,"g":0.6,"cut":0.9,"fout":0.5}]}
+   }
+  },
+  "power": {
+   "by": ["full"],
+   "v": {
+    "false": {"db":-11,"l":[{"c":"swish_heavy","at":0,"g":0.6,"r":0.8},{"c":"boom_1","at":0.05,"g":0.45},{"c":"{e}_2","at":0.07,"g":0.6},{"c":"hit_heavy_1","at":0.07,"g":0.4}]},
+    "true": {"db":-11,"l":[{"c":"swish_heavy","at":0,"g":0.8,"r":0.8},{"c":"boom_big","at":0.05,"g":0.65},{"c":"{e}_1","at":0.08,"g":0.85},{"c":"{e}_tail","at":0.2,"g":0.4,"cut":1.1,"fout":0.6},{"c":"debris_1","at":0.2,"g":0.35}]}
+   }
+  },
+  "skill": {
+   "by": ["kind","hero"],
+   "dur": [1.2,0.4,6,1],
+   "v": {
+    "nova": {"db":-11.5,"l":[{"c":"{e}_1","at":0,"g":1},{"c":"boom_1","at":0,"g":0.7},{"c":"swish_heavy","at":0,"g":0.4,"r":0.7},{"c":"{e}_tail","at":0.1,"g":0.45,"cut":1.4,"fout":0.7},{"c":"debris_1","at":0.2,"g":0.3}]},
+    "volley.leo": {"db":-15.2,"l":[{"c":"swish_heavy","at":0,"g":0.8,"r":0.8},{"c":"whoosh_long","at":0.05,"g":0.55,"r":0.7,"cut":0.75,"fout":0.3},{"c":"earth_2","at":0,"g":0.35}]},
+    "volley.rokh": {"db":-15.2,"l":[{"c":"bow","at":0,"g":0.9},{"c":"bow","at":0.04,"g":0.5,"r":1.08},{"c":"arrow","at":0.02,"g":0.45,"rep":4,"every":0.035},{"c":"{e}_2","at":0.02,"g":0.35}]},
+    "volley.ignis": {"db":-15.2,"l":[{"c":"swish_1","at":0,"g":0.8,"r":0.8},{"c":"fuse","at":0,"g":0.6},{"c":"fuse","at":0.1,"g":0.4,"r":1.2},{"c":"whoosh_long","at":0.03,"g":0.4,"r":1.1,"cut":0.65,"fout":0.3}]},
+    "volley.luna": {"db":-15.2,"l":[{"c":"staff","at":0,"g":0.85},{"c":"magic_1","at":0,"g":0.45,"cut":0.8,"fout":0.4},{"c":"pew","at":0.02,"g":0.3,"rep":5,"every":0.03},{"c":"{e}_2","at":0,"g":0.35}]},
+    "volley.yuki": {"db":-15.2,"l":[{"c":"dagger_1","at":0,"g":0.8},{"c":"dagger_2","at":0.04,"g":0.7},{"c":["swish_1","swish_2"],"at":0.02,"g":0.4,"rep":3,"every":0.03},{"c":"ice_2","at":0.05,"g":0.4,"cut":1,"fout":0.5}]},
+    "volley": {"db":-15.2,"l":[{"c":["sword_1","sword_2"],"at":0,"g":0.8},{"c":"{e}_2","at":0.02,"g":0.7},{"c":"swish_2","at":0,"g":0.4}]},
+    "beam.zia": {"db":-14.6,"l":[{"c":"crystal_1","at":0,"g":0.6},{"c":"{e}_1","at":0,"g":0.85},{"c":"magic_1","at":0,"g":0.5,"r":0.8},{"c":"whirl","at":0,"g":0.35,"r":1.3,"cut":0.6,"fout":0.3},{"c":"shimmer","at":0.05,"g":0.35,"cut":0.9,"fout":0.5}]},
+    "beam": {"db":-14.6,"l":[{"c":"{e}_1","at":0,"g":0.9},{"c":"magic_1","at":0,"g":0.5,"r":0.8},{"c":"whirl","at":0,"g":0.35,"r":1.3,"cut":0.6,"fout":0.3},{"c":"{e}_tail","at":0.05,"g":0.35,"cut":1,"fout":0.5}]},
+    "dash": {"db":-15.3,"l":[{"c":"swish_heavy","at":0,"g":0.8,"r":1.1},{"c":"cloth_1","at":0,"g":0.6},{"c":"whoosh_long","at":0,"g":0.45,"r":1.2,"cut":0.5,"fout":0.25},{"c":["swish_1","swish_2"],"at":0.03,"g":0.45,"rep":3,"every":0.05},{"c":"{e}_2","at":0.1,"g":0.5},{"c":"hit_heavy_1","at":0.12,"g":0.35},{"c":"{e}_1","at":0.12,"g":0.3,"cut":0.9,"fout":0.4}]},
+    "buff": {"db":-14.3,"l":[{"c":"buff","at":0,"g":0.9},{"c":"tink","at":0,"g":0.25,"r":0.7587},{"c":"tink","at":0.07,"g":0.25,"r":0.9558},{"c":"tink","at":0.14,"g":0.25,"r":1.1362},{"c":"tink","at":0.21,"g":0.25,"r":1.5167},{"c":"{e}_2","at":0,"g":0.35},{"c":"shimmer","at":0.3,"g":0.3,"cut":1.4,"fout":0.8}]},
+    "heal": {"db":-2.2,"l":[{"c":"heal","at":0,"g":0.9},{"c":"cure","at":0.05,"g":0.55},{"c":"shimmer","at":0.1,"g":0.4},{"c":"heal","at":0.6,"g":0.3,"r":1.12,"cut":1.4,"fout":0.8}]},
+    "spin": {"db":-9.8,"l":[{"c":"wind_tail","at":0,"g":0.9,"loop":{"d":1,"b":0},"pulse":0.13,"r":1.1,"fin":0.08},{"c":"whirl","at":0,"g":0.35,"cut":0.8,"fout":0.4},{"c":"{e}_2","at":0,"g":0.5},{"c":"{e}_tail","at":0.05,"g":0.4,"loop":{"d":1,"b":0},"fin":0.2},{"c":"swish_heavy","at":{"d":1,"b":-0.2},"g":0.4}]},
+    "chain": {"db":-18.6,"l":[{"c":"zap_1","at":0,"g":0.8},{"c":"zap_1","at":0.06,"g":0.4,"rep":4,"every":0.065,"r":1.2,"cut":0.2,"fout":0.08},{"c":"zap_2","at":0,"g":0.6,"cut":1.2,"fout":0.6},{"c":"{e}_2","at":0,"g":0.3}]},
+    "*": {"db":-13,"l":[{"c":"{e}_1","at":0,"g":1}]}
+   }
+  },
+  "ult": {
+   "v": {
+    "*": {"db":-7,"l":[{"c":"riser","at":0,"g":0.8,"r":0.7,"rise":1.8,"fin":0.4,"cut":0.5},{"c":"boom_big","at":0.45,"g":1},{"c":"{e}_3","at":0.45,"g":0.9},{"c":"{e}_2","at":0.55,"g":0.6},{"c":"gong","at":0.47,"g":0.5},{"c":"shimmer","at":0.5,"g":0.6},{"c":"boom_low","at":0.45,"g":0.45},{"c":"{e}_tail","at":0.6,"g":0.4,"cut":2,"fout":1}]}
+   }
+  },
+  "impact": {
+   "v": {
+    "*": {"db":-11.4,"l":[{"c":["boom_1","boom_2"],"at":0,"g":0.6},{"c":"{e}_2","at":0,"g":0.7},{"c":"debris_1","at":0.08,"g":0.4},{"c":"{e}_1","at":0.02,"g":0.35,"cut":1,"fout":0.5}]}
+   }
+  },
+  "boom": {
+   "v": {
+    "*": {"db":-8.9,"l":[{"c":["boom_1","boom_2"],"at":0,"g":1,"if":"!big"},{"c":"boom_big","at":0,"g":1,"if":"big"},{"c":"blast","at":0,"g":0.4,"cut":1.2,"fout":0.6},{"c":"debris_2","at":0.1,"g":0.3},{"c":"{e}_2","at":0,"g":0.4,"if":"elem"},{"c":"boom_low","at":0,"g":0.45,"if":"big"}]}
+   }
+  },
+  "jump": {
+   "v": {
+    "*": {"db":-21.1,"l":[{"c":"jump","at":0,"g":0.9}]}
+   }
+  },
+  "djump": {
+   "v": {
+    "*": {"db":-12.8,"l":[{"c":"cloth_1","at":0,"g":0.8},{"c":"swish_1","at":0,"g":0.4,"r":0.8}]}
+   }
+  },
+  "flap": {
+   "v": {
+    "*": {"db":-24.2,"l":[{"c":"flap","at":0,"g":0.9}]}
+   }
+  },
+  "roll": {
+   "v": {
+    "*": {"db":-19.8,"l":[{"c":"cloth_1","at":0,"g":0.8,"r":1.1},{"c":"step","at":0.14,"g":0.5}]}
+   }
+  },
+  "hurt": {
+   "v": {
+    "*": {"db":-18.5,"l":[{"c":"hit_2","at":0,"g":0.9,"r":0.8},{"c":"cloth_2","at":0,"g":0.4}]}
+   }
+  },
+  "lowhp": {
+   "v": {
+    "*": {"db":-13.3,"l":[{"c":"heart","at":0,"g":1},{"c":"heart","at":0.22,"g":0.75,"r":0.95}]}
+   }
+  },
+  "dig": {
+   "v": {
+    "*": {"db":-32,"l":[{"c":"dig","at":0,"g":0.9}]}
+   }
+  },
+  "place": {
+   "v": {
+    "*": {"db":-22.2,"l":[{"c":"place","at":0,"g":0.9}]}
+   }
+  },
+  "coin": {
+   "v": {
+    "*": {"db":-8.7,"l":[{"c":["coin_1","coin_2"],"at":0,"g":0.9}]}
+   }
+  },
+  "pickup": {
+   "v": {
+    "*": {"db":-19.2,"l":[{"c":"gem","at":0,"g":0.8,"r":1.1}]}
+   }
+  },
+  "level": {
+   "v": {
+    "*": {"db":-8.6,"l":[{"c":"tink","at":0,"g":0.5,"r":0.3793},{"c":"tink","at":0.08,"g":0.5,"r":0.4779},{"c":"tink","at":0.16,"g":0.5,"r":0.5681},{"c":"tink","at":0.24,"g":0.5,"r":0.7583},{"c":"tink","at":0.32,"g":0.5,"r":0.9554},{"c":"shimmer","at":0.35,"g":0.8},{"c":"coin_1","at":0.32,"g":0.4}]}
+   }
+  },
+  "equip": {
+   "v": {
+    "*": {"db":-12.7,"l":[{"c":"latch","at":0,"g":0.8},{"c":"cloth_2","at":0.03,"g":0.4}]}
+   }
+  },
+  "error": {
+   "v": {
+    "*": {"db":-9.9,"l":[{"c":"error","at":0,"g":0.8},{"c":"thud","at":0,"g":0.4,"r":1.3},{"c":"thud","at":0.11,"g":0.35,"r":1.1}]}
+   }
+  },
+  "ui": {
+   "v": {
+    "*": {"db":-8.9,"l":[{"c":"click","at":0,"g":1}]}
+   }
+  },
+  "boss": {
+   "v": {
+    "*": {"db":-10.8,"l":[{"c":"gong","at":0,"g":0.9},{"c":"boom_1","at":0,"g":0.6,"r":0.7},{"c":"earth_tail","at":0,"g":0.55,"cut":2.2,"fin":0.3,"fout":0.8},{"c":"boom_low","at":1.25,"g":0.55}]}
+   }
+  },
+  "roar": {
+   "v": {
+    "*": {"db":-9.9,"l":[{"c":["roar_1","roar_2"],"at":0,"g":0.85},{"c":"boom_low","at":0.5,"g":0.4},{"c":"earth_tail","at":0.3,"g":0.35,"cut":1.5,"fout":0.8}]}
+   }
+  },
+  "warn": {
+   "dur": [1,0.3,2.5,1],
+   "v": {
+    "*": {"db":-4.2,"l":[{"c":"whirl","at":0,"g":0.7,"loop":{"d":1,"b":0},"r":0.6,"rise":2,"fin":{"d":0.8,"b":0}},{"c":"earth_tail","at":0,"g":0.35,"loop":{"d":1,"b":0},"lp":900,"fin":{"d":0.9,"b":0}}]}
+   }
+  },
+  "slam": {
+   "v": {
+    "*": {"db":-8.6,"l":[{"c":"boom_1","at":0,"g":0.9},{"c":"earth_2","at":0.03,"g":0.7},{"c":"earth_tail","at":0,"g":0.5,"cut":1.3,"fout":0.7},{"c":"debris_1","at":0.15,"g":0.5}]}
+   }
+  },
+  "strike": {
+   "v": {
+    "*": {"db":-11.1,"l":[{"c":"zap_1","at":0,"g":0.6,"r":0.9},{"c":"thunder","at":0.02,"g":0.8,"cut":1.8,"fout":1},{"c":"boom_1","at":0,"g":0.5},{"c":"zap_2","at":0,"g":0.3,"cut":0.8,"fout":0.4}]}
+   }
+  },
+  "whirl": {
+   "dur": [1.5,0.4,3,1.6666666666666667],
+   "v": {
+    "*": {"db":-10.4,"l":[{"c":"wind_tail","at":0,"g":0.7,"loop":{"d":1,"b":0},"pulse":0.16,"fin":0.2},{"c":"whirl","at":0,"g":0.35,"loop":{"d":1,"b":0},"fin":0.3}]}
+   }
+  },
+  "pew": {
+   "v": {
+    "*": {"db":-23.3,"l":[{"c":"pew","at":0,"g":0.8}]}
+   }
+  },
+  "use_potion": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"uncork","at":0,"g":0.7},{"c":"gulp_1","at":0.18,"g":0.9},{"c":"gulp_2","at":0.45,"g":0.8},{"c":"cure","at":0.55,"g":0.45,"cut":1.1,"fout":0.6}]}
+   }
+  },
+  "use_antidote": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"vial","at":0,"g":0.7},{"c":"gulp_1","at":0.16,"g":0.9},{"c":"heal","at":0.35,"g":0.35,"cut":1,"fout":0.5}]}
+   }
+  },
+  "use_elixir": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"vial","at":0,"g":0.7},{"c":"gulp_1","at":0.15,"g":0.9},{"c":"buff","at":0.35,"g":0.45,"cut":1.2,"fout":0.6}]}
+   }
+  },
+  "use_brew": {
+   "by": ["item"],
+   "v": {
+    "breath": {"db":-14,"l":[{"c":"vial","at":0,"g":0.7},{"c":"brew","at":0.1,"g":0.8},{"c":"gulp_1","at":0.3,"g":0.9},{"c":"brew_loop","at":0.4,"g":0.5},{"c":"water_2","at":0.55,"g":0.3}]},
+    "fly": {"db":-14,"l":[{"c":"vial","at":0,"g":0.7},{"c":"brew","at":0.1,"g":0.6},{"c":"gulp_1","at":0.3,"g":0.9},{"c":"wind_1","at":0.45,"g":0.4,"cut":1.1,"fout":0.5},{"c":"flap","at":0.6,"g":0.4}]},
+    "heat": {"db":-14,"l":[{"c":"vial","at":0,"g":0.7},{"c":"brew","at":0.1,"g":0.6},{"c":"gulp_1","at":0.3,"g":0.9},{"c":"fire_2","at":0.45,"g":0.5},{"c":"fire_tail","at":0.5,"g":0.35,"cut":1,"fout":0.5}]},
+    "phoenix": {"db":-14,"l":[{"c":"vial","at":0,"g":0.7},{"c":"gulp_1","at":0.2,"g":0.9},{"c":"fire_2","at":0.4,"g":0.5},{"c":"shimmer","at":0.45,"g":0.5,"cut":1.3,"fout":0.7},{"c":"flap","at":0.5,"g":0.4}]},
+    "*": {"db":-14,"l":[{"c":"vial","at":0,"g":0.7},{"c":"brew","at":0.1,"g":0.7},{"c":"gulp_1","at":0.3,"g":0.9},{"c":"buff","at":0.45,"g":0.4,"cut":1.1,"fout":0.5}]}
+   }
+  },
+  "use_food": {
+   "by": ["item"],
+   "v": {
+    "stew": {"db":-14,"l":[{"c":"spoon","at":0,"g":0.8},{"c":"gulp_1","at":0.4,"g":0.8},{"c":"cure","at":0.6,"g":0.35,"cut":0.9,"fout":0.5}]},
+    "*": {"db":-14,"l":[{"c":["crunch_1","crunch_2"],"at":0,"g":0.9},{"c":["crunch_1","crunch_2"],"at":0.32,"g":0.8,"r":1.05},{"c":"cure","at":0.6,"g":0.3,"cut":0.9,"fout":0.5}]}
+   }
+  },
+  "use_scroll": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"page","at":0,"g":0.8},{"c":"teleport","at":0.1,"g":0.9},{"c":"shimmer","at":0.3,"g":0.3,"cut":1,"fout":0.5}]}
+   }
+  },
+  "use_flask": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"uncork","at":0,"g":0.5},{"c":"zap_1","at":0.05,"g":0.7},{"c":"thunder","at":0.07,"g":0.7,"cut":1.4,"fout":0.8},{"c":"boom_1","at":0.07,"g":0.6}]}
+   }
+  },
+  "use_treat": {
+   "by": ["item"],
+   "v": {
+    "pet_feast": {"db":-14,"l":[{"c":"crunch_1","at":0,"g":0.8},{"c":"crunch_2","at":0.22,"g":0.7,"r":1.1},{"c":"crunch_1","at":0.45,"g":0.6,"r":1.15},{"c":"pop","at":0.7,"g":0.6},{"c":"tink","at":0.72,"g":0.25,"r":0.7587},{"c":"tink","at":0.79,"g":0.25,"r":0.9558},{"c":"tink","at":0.86,"g":0.25,"r":1.1362},{"c":"cure","at":0.75,"g":0.3,"cut":0.9,"fout":0.5}]},
+    "*": {"db":-14,"l":[{"c":"crunch_1","at":0,"g":0.8},{"c":"crunch_2","at":0.25,"g":0.7,"r":1.1},{"c":"pop","at":0.5,"g":0.6},{"c":"tink","at":0.52,"g":0.25,"r":0.7587},{"c":"tink","at":0.6,"g":0.25,"r":0.9558}]}
+   }
+  },
+  "use_mount": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"arrow","at":0,"g":0.7,"r":0.85},{"c":"trot","at":0.2,"g":0.8},{"c":"shimmer","at":0.25,"g":0.3,"cut":0.9,"fout":0.5}]}
+   }
+  },
+  "equip_item": {
+   "by": ["slot"],
+   "v": {
+    "weapon": {"db":-12,"l":[{"c":"unsheathe","at":0,"g":0.9},{"c":"latch","at":0.12,"g":0.45}]},
+    "armor": {"db":-12,"l":[{"c":"armor","at":0,"g":0.9},{"c":"chainmail","at":0.06,"g":0.5},{"c":"cloth_2","at":0.02,"g":0.4}]},
+    "charm": {"db":-12,"l":[{"c":"beads","at":0,"g":0.9},{"c":"tink","at":0.06,"g":0.3,"r":1.1362}]},
+    "pet": {"db":-12,"l":[{"c":"belt","at":0,"g":0.9},{"c":"leather","at":0.06,"g":0.7}]},
+    "off": {"db":-12,"l":[{"c":"cloth_2","at":0,"g":0.8},{"c":"leather","at":0.05,"g":0.7}]},
+    "store": {"db":-12,"l":[{"c":"cloth_2","at":0,"g":0.7},{"c":"place","at":0.08,"g":0.5}]},
+    "*": {"db":-12,"l":[{"c":"latch","at":0,"g":0.8},{"c":"cloth_2","at":0.03,"g":0.4}]}
+   }
+  },
+  "enhance": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"anvil","at":0,"g":0.9},{"c":"hammer","at":0.55,"g":0.45},{"c":"shimmer","at":0.62,"g":0.35,"cut":1,"fout":0.5}]}
+   }
+  },
+  "buy": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"coins_shake","at":0,"g":0.8},{"c":"coin_1","at":0.32,"g":0.6},{"c":"pouch","at":0.5,"g":0.5}]}
+   }
+  },
+  "sell": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"pouch","at":0,"g":0.5},{"c":"coins_shake","at":0.08,"g":0.8},{"c":"coin_2","at":0.3,"g":0.6},{"c":"coin_1","at":0.4,"g":0.5,"r":1.1}]}
+   }
+  },
+  "bag_open": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"pouch","at":0,"g":0.8},{"c":"leather","at":0.08,"g":0.5}]}
+   }
+  },
+  "stash_open": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"drawer","at":0,"g":0.8}]}
+   }
+  },
+  "chest_open": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"lockbox","at":0,"g":0.55,"cut":0.4,"fout":0.15},{"c":"chest","at":0.15,"g":0.9},{"c":"coin_spin","at":0.55,"g":0.35},{"c":"shimmer","at":0.6,"g":0.3,"cut":1,"fout":0.5}]}
+   }
+  },
+  "loot": {
+   "by": ["kind"],
+   "v": {
+    "coin": {"db":-10,"l":[{"c":["coin_1","coin_2"],"at":0,"g":0.9},{"c":["coin_1","coin_2"],"at":0.06,"g":0.55,"r":1.12}]},
+    "item": {"db":-12,"l":[{"c":"gem","at":0,"g":0.7,"r":0.9},{"c":"pouch","at":0.05,"g":0.4}]},
+    "rare": {"db":-12,"l":[{"c":"gem","at":0,"g":0.8},{"c":"tink","at":0.03,"g":0.3,"r":0.7587},{"c":"tink","at":0.08,"g":0.3,"r":0.9558},{"c":"tink","at":0.13,"g":0.3,"r":1.1362},{"c":"tink","at":0.18,"g":0.3,"r":1.4315},{"c":"magic_1","at":0.05,"g":0.4,"cut":1,"fout":0.5},{"c":"shimmer","at":0.1,"g":0.4,"cut":1.4,"fout":0.7}]},
+    "*": {"db":-12,"l":[{"c":"gem","at":0,"g":0.8}]}
+   }
+  },
+  "harvest": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"twigs","at":0,"g":0.8},{"c":"soil","at":0.05,"g":0.6},{"c":"pop","at":0.15,"g":0.6},{"c":"coin_1","at":0.22,"g":0.45}]}
+   }
+  },
+  "plant": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"soil","at":0,"g":0.9},{"c":"place","at":0.1,"g":0.4,"r":0.8}]}
+   }
+  },
+  "fish": {
+   "by": ["step"],
+   "v": {
+    "cast": {"db":-12,"l":[{"c":"swish_1","at":0,"g":0.8,"r":0.8},{"c":"arrow","at":0.03,"g":0.3,"r":1.2},{"c":"drop","at":0.5,"g":0.7}]},
+    "bite": {"db":-12,"l":[{"c":"drop","at":0,"g":0.8},{"c":"splash_s","at":0.04,"g":0.5}]},
+    "reel": {"db":-12,"l":[{"c":"latch","at":0,"g":0.5,"r":1.4},{"c":"splash_s","at":0.02,"g":0.35,"r":1.2}]},
+    "catch": {"db":-12,"l":[{"c":"water_2","at":0,"g":0.8},{"c":"splash_s","at":0.1,"g":0.6},{"c":"tink","at":0.3,"g":0.3,"r":0.5681},{"c":"tink","at":0.37,"g":0.3,"r":0.7587},{"c":"tink","at":0.44,"g":0.3,"r":0.9558},{"c":"coin_1","at":0.5,"g":0.4}]},
+    "*": {"db":-12,"l":[{"c":"drop","at":0,"g":0.8}]}
+   }
+  },
+  "cook": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"spoon","at":0,"g":0.8},{"c":"pot","at":0.2,"g":0.7},{"c":"fire_tail","at":0.1,"g":0.45,"cut":1.2,"fout":0.5},{"c":"brew_loop","at":0.25,"g":0.35},{"c":"tink","at":1,"g":0.3,"r":0.5681},{"c":"tink","at":1.07,"g":0.3,"r":0.7587},{"c":"tink","at":1.14,"g":0.3,"r":0.9558}]}
+   }
+  },
+  "craft": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"hammer","at":0,"g":0.7},{"c":"anvil","at":0.2,"g":0.5},{"c":"flap","at":0.6,"g":0.6},{"c":"shimmer","at":0.7,"g":0.35,"cut":1,"fout":0.5}]}
+   }
+  },
+  "sticker": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"paper_tear","at":0,"g":0.7,"cut":0.6,"fout":0.2},{"c":"place","at":0.5,"g":0.5,"r":1.2},{"c":"tink","at":0.55,"g":0.3,"r":0.9558}]}
+   }
+  },
+  "journal": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"page","at":0,"g":0.8},{"c":"coins_shake","at":0.2,"g":0.5},{"c":"tink","at":0.3,"g":0.3,"r":0.7587},{"c":"tink","at":0.37,"g":0.3,"r":0.9558},{"c":"tink","at":0.44,"g":0.3,"r":1.1362}]}
+   }
+  },
+  "quest_done": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"bell_quest","at":0,"g":0.8},{"c":"coins_shake","at":0.1,"g":0.45},{"c":"coin_1","at":0.25,"g":0.4}]}
+   }
+  },
+  "waystone_wake": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"teleport","at":0,"g":0.6},{"c":"shimmer","at":0.1,"g":0.5},{"c":"tink","at":0.1,"g":0.35,"r":0.3793},{"c":"tink","at":0.19,"g":0.35,"r":0.5681},{"c":"tink","at":0.28,"g":0.35,"r":0.7587}]}
+   }
+  },
+  "travel": {
+   "v": {
+    "*": {"db":-12,"l":[{"c":"teleport","at":0,"g":0.9},{"c":"whoosh_long","at":0.05,"g":0.4}]}
+   }
+  },
+  "mount_call": {
+   "v": {
+    "*": {"db":-14,"l":[{"c":"arrow","at":0,"g":0.7,"r":0.85},{"c":"trot","at":0.15,"g":0.8},{"c":"jump","at":0.1,"g":0.5}]}
+   }
+  }
+ }
 }
