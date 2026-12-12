@@ -7,7 +7,7 @@ import { B, SOLID, makeAtlas } from './world/blocks.js';
 import { NCH, SEA, SITES, TAG_CHASM, TAG_GLACIER, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, WH, WORLD } from './world/layout.js';
 import { hash2, key, vnoise } from './world/util.js';
 import { ChunkMesher, makeWorldMaterials } from './world/mesher.js';
-import { CF, CGD, CGW, CGX, CGZ, CK_CLEAR, CK_LAMP, CK_LINE, CK_MOUTH, CK_PATH, CK_SIDE, CK_TRENCH, CaveBuilders } from './world/caves.js';
+import { CF, CGD, CGW, CGX, CGZ, CK_CLEAR, CK_LAMP, CK_LINE, CK_MOUTH, CK_PATH, CK_SIDE, CK_TRENCH, CaveBuilders, nearMouth } from './world/caves.js';
 import { CAVE_ORE, DECK, PILLAR, RAIL, ROAD_TOP, STRATA, calcColumn } from './world/terrain.js';
 import { SpecialAreas } from './world/special.js';
 import { FloraFeatures, MEGA, forestSlot, stampMega } from './world/flora.js';
@@ -183,8 +183,8 @@ export class World {
           if (lake) { fb = n < 0.5 ? B.GRAVEL : B.SAND; for (let y = cf + 1; y <= cw; y++) data[ci + y * 256] = B.WATER; }
           data[ci + cf * 256] = fb;
           if (hash2(wx, wz, 114) < 0.05) data[ci + (cc + 1) * 256] = hash2(wx, wz, 115) < 0.5 ? B.GLOWMOSS : CAVE_ORE[(n * 4) | 0];
-          if (!lake && (ck & CK_LAMP) && H >= 4) { const b = ci + (cf + 1) * 256; data[b] = B.FENCE; data[b + 256] = B.FENCE; data[b + 512] = B.LANTERN; } // a lantern post at the tunnel wall
-          else if (!lake && !(ck & (CK_PATH | CK_CLEAR | CK_SIDE))) { // decor keeps 4.5 blocks off the path line
+          if (!lake && (ck & CK_LAMP) && H >= 4) data[ci + cc * 256] = B.LANTERN; // lanterns hang by the tunnel wall every 10 blocks
+          else if (!lake && !(ck & (CK_PATH | CK_CLEAR | CK_SIDE))) { // decor keeps 5.5 blocks off the path line
             const r = hash2(wx, wz, 111), r2 = hash2(wx, wz, 112), b = ci + (cf + 1) * 256;
             if (r < 0.03) { const t = 1 + Math.floor(r2 * Math.min(4, H - 3)); for (let k = 0; k < t; k++) data[b + k * 256] = k === t - 1 && r2 > 0.6 ? B.STONE : B.DEEPSTONE; }
             else if (r < 0.06 && H >= 6) { const t = 1 + Math.floor(r2 * 3); for (let k = 0; k < t; k++) data[ci + (cc - k) * 256] = B.DEEPSTONE; }
@@ -193,7 +193,7 @@ export class World {
             else if (r < 0.112) { data[b] = CAVE_ORE[(r2 * 4) | 0]; if (r2 * 4 % 1 > 0.6 && H >= 4) data[b + 256] = CAVE_ORE[(r2 * 4) | 0]; }
             else if (r < 0.118) data[b] = B.MUSHROOM;
           }
-        } else if (zone === 9 && wx > CGX && wz > CGZ && wx < CGX + CGW - 1 && wz < CGZ + CGD - 1) {
+        } else if (zone === 9 && !(ck & CK_TRENCH) && wx > CGX && wz > CGZ && wx < CGX + CGW - 1 && wz < CGZ + CGD - 1) {
           // ore veins in the cavern walls (the caves are the mining map)
           const gi = (wx - CGX) + (wz - CGZ) * CGW, nf = CF[gi - 1] || CF[gi + 1] || CF[gi - CGW] || CF[gi + CGW];
           if (nf) {
@@ -228,7 +228,7 @@ export class World {
       const r = hash2(wx, wz, 31), fs = forestSlot(wx, wz);
       if (r > 0.06 && fs < 0) continue;
       const cc = this.colCache(wx >> 4, wz >> 4), ci = (wx & 15) + (wz & 15) * 16;
-      if (cc.flat[ci] || cc.road[ci] || cc.rd[ci] < 28 || (cc.ck && (cc.ck[ci] & (CK_TRENCH | CK_MOUTH)))) continue; // nothing grows in a cave mouth
+      if (cc.flat[ci] || cc.road[ci] || cc.rd[ci] < 28 || (cc.ck && (cc.ck[ci] & (CK_TRENCH | CK_MOUTH))) || nearMouth(wx, wz, 3)) continue; // nothing grows in or by a cave mouth
       if (fs >= 0 && cc.zone[ci] === 1 && !cc.lvl[ci] && cc.rd[ci] >= 48) this.woodsSlot(set, wx, cc.h[ci] + 1, wz, fs); // the Woods' tree grid
       if (r <= 0.06) this.feature(set, wx, cc.h[ci] + 1, wz, cc.zone[ci], r, hash2(wx, wz, 32), cc.lvl[ci], cc.tag[ci]);
     }

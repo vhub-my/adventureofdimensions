@@ -14,9 +14,9 @@ const CGX = 168 + DX, CGZ = 200 + DZ, CGW = 280, CGD = 208;
 const CF = new Uint8Array(CGW * CGD), CC = new Uint8Array(CGW * CGD), CWL = new Uint8Array(CGW * CGD), CK = new Uint8Array(CGW * CGD);
 const CK_PATH = 1, CK_CLEAR = 2, CK_MOUTH = 4, CK_SIDE = 8, CK_TRENCH = 16, CK_LAMP = 32, CK_LINE = 64, CK_ROOM = 128;
 // v6 phase 2 (docs/WORLD_V6.md 2.2): tunnels at least 11 wide (radius TUN_R0 + 0.4 wob, never under TUN_MIN), 8 blocks of
-// headroom over the path and its sides, no decor within 4.5 blocks of the path line, a glow-moss line down the middle
-// (CK_LINE) and a lantern post every 10 blocks at the tunnel wall (CK_LAMP). CK_ROOM marks room floors.
-const TUN_R0 = 5.8, TUN_MIN = 5.4, SIDE_R = 4.5, HEAD_MIN = 8;
+// headroom over the path and its sides, no decor within 5.5 blocks of the path line, a glow-moss line down the middle
+// (CK_LINE) and lanterns hanging by the tunnel wall every 10 blocks (CK_LAMP cells). CK_ROOM marks room floors.
+const TUN_R0 = 5.8, TUN_MIN = 5.4, SIDE_R = 5.5, HEAD_MIN = 8;
 
 // rooms: [x, z, radius, floor y, clear (no decor) radius]
 const CROOM = {
@@ -59,7 +59,7 @@ function buildCaveGrid() {
       const tr = Math.max(TUN_MIN, TUN_R0 + 0.4 * wob);
       if (d < tr) { isOpen = true; if (t.mouth && s < t.L - t.rb) flag |= CK_MOUTH; }
       if (d < 1.7) { flag |= CK_PATH; if (d < 0.7) flag |= CK_LINE; } else if (d < SIDE_R) flag |= CK_SIDE;
-      else if (d > tr - 1.5 && d < tr - 0.5 && s > t.ra + 3 && s < t.L - t.rb - 3 && Math.round(s) % 10 === 0 && (px - t.ax) * t.uz - (pz - t.az) * t.ux > 0) flag |= CK_LAMP;
+      if (d > tr - 1.6 && d < tr && s > t.ra + 3 && s < t.L - t.rb - 3 && s % 10 < 1.4 && ((px - t.ax) * t.uz - (pz - t.az) * t.ux > 0) === ((Math.floor(s / 10) & 1) === 0)) flag |= CK_LAMP; // left and right in turn
       const o = d + 1.5, w = 1 / (o * o * o); hs += w * hh; ws += w;
     }
     if (!isOpen || gx < 2 || gz < 2 || gx > CGW - 3 || gz > CGD - 3) continue;
@@ -67,7 +67,7 @@ function buildCaveGrid() {
     let f = exact >= 0 ? exact : hs / ws;
     const ld = Math.hypot(x - CLAKE[0], z - CLAKE[1]);
     if (ld < CLAKE[2]) { f -= 5.4 * smooth(1 - ld / CLAKE[2]); flag &= ~(CK_PATH | CK_SIDE); }
-    if (flag & (CK_PATH | CK_SIDE | CK_ROOM)) flag &= ~CK_LAMP; // lanterns only at the walls of a tunnel, never in a crossing
+    if (flag & (CK_PATH | CK_ROOM)) flag &= ~CK_LAMP; // lanterns only at the walls of a tunnel, never in a crossing or a room
     if (flag & CK_ROOM) flag &= ~CK_LINE;
     open[i] = 1; F[i] = f; CK[i] = flag;
   }
@@ -93,6 +93,17 @@ function buildCaveGrid() {
     CC[i] = CF[i] + Math.max(CK[i] & (CK_PATH | CK_SIDE) ? HEAD_MIN : 3, Math.min(15, Math.round(hh)));
     if (CF[i] < CLAKE[3] && Math.hypot(x - CLAKE[0], z - CLAKE[1]) < CLAKE[2] + 2) CWL[i] = CLAKE[3];
   }
+}
+
+// is a cave-mouth cell within r blocks (axes and diagonals)? Nothing grows there, so the way in stays clear.
+function nearMouth(x, z, r) {
+  const gx = x - CGX, gz = z - CGZ;
+  if (gx < -r || gz < -r || gx >= CGW + r || gz >= CGD + r) return false;
+  for (let j = -r; j <= r; j += r) for (let i = -r; i <= r; i += r) {
+    const X = gx + i, Z = gz + j;
+    if (X >= 0 && Z >= 0 && X < CGW && Z < CGD && (CK[X + Z * CGW] & CK_MOUTH)) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- World methods
@@ -157,4 +168,4 @@ export class CaveBuilders {
   }
 }
 
-export { CAVE, CC, CF, CGD, CGW, CGX, CGZ, CK, CK_CLEAR, CK_LAMP, CK_LINE, CK_MOUTH, CK_PATH, CK_ROOM, CK_SIDE, CK_TRENCH, CWL, buildCaveGrid, caveE };
+export { CAVE, CC, CF, CGD, CGW, CGX, CGZ, CK, CK_CLEAR, CK_LAMP, CK_LINE, CK_MOUTH, CK_PATH, CK_ROOM, CK_SIDE, CK_TRENCH, CWL, buildCaveGrid, caveE, nearMouth };

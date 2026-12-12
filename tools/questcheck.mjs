@@ -345,6 +345,32 @@ const LZ = await import(pathToFileURL(root + '/js/lessons.js').href);
   console.log('walk from the fountain (roads, ' + WALK + ' blocks/s): ' + times.join(', '));
 }
 
+// ---- 8. cave tunnels (docs/WORLD_V6.md 2.2): every path cell of a tunnel (not the rooms) is at least 9 blocks wide
+// (the shortest of four walkable runs through it: x, z and both diagonals; a run follows the floor up and down one
+// block per step) and has at least 7 blocks of headroom. Columns of a site (the cave mouths) count as floor.
+{
+  const C = await import(pathToFileURL(root + '/js/world/caves.js').href);
+  const floorAt = (x, z) => { const c = world.colCache(x >> 4, z >> 4), i = (x & 15) + (z & 15) * 16; if (c.cf && c.cf[i]) return c.cf[i]; if ((c.ck && c.ck[i]) || c.flat[i]) return c.h[i]; return -1; };
+  const walkable = (x, z, f) => f > 0 && !world.solid(x, f + 1, z) && !world.solid(x, f + 2, z);
+  let n = 0, wMin = 99, hMin = 99; const bad = [];
+  for (let gz = 0; gz < C.CGD; gz++) for (let gx = 0; gx < C.CGW; gx++) {
+    const ck = C.CK[gx + gz * C.CGW]; if (!(ck & C.CK_PATH) || (ck & C.CK_ROOM)) continue;
+    const x = C.CGX + gx, z = C.CGZ + gz; { const c = world.colCache(x >> 4, z >> 4); if (c.flat[(x & 15) + (z & 15) * 16]) continue; }
+    const fl = floorAt(x, z); n++;
+    let w = 99;
+    for (const [dx, dz] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      let run = 1;
+      for (const sg of [1, -1]) { let pf = fl; for (let k = 1; k <= 20; k++) { const X = x + dx * k * sg, Z = z + dz * k * sg, f = floorAt(X, Z); if (!walkable(X, Z, f) || Math.abs(f - pf) > (dx && dz ? 2 : 1)) break; pf = f; run++; } }
+      w = Math.min(w, run * (dx && dz ? Math.SQRT2 : 1));
+    }
+    let hr = 0; while (hr < 30 && !world.solid(x, fl + 1 + hr, z)) hr++;
+    wMin = Math.min(wMin, w); hMin = Math.min(hMin, hr);
+    if ((w < 9 || hr < 7) && bad.length < 400) bad.push(`${x},${z} (width ${w.toFixed(1)}, headroom ${hr})`);
+  }
+  if (bad.length) fail('-', `${bad.length} cave tunnel path cells narrower than 9 or lower than 7: ${bad.slice(0, 8).join('; ')}`);
+  console.log(`cave tunnels: ${n} path cells, narrowest ${wMin.toFixed(1)}, lowest headroom ${hMin}`);
+}
+
 // ---- 5. the chain as a table
 if (args.has('--table')) {
   const where = (s) => s.where || '';

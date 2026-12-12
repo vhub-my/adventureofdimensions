@@ -189,6 +189,7 @@ const quest = applyHints(D.buildQuest(), world); // every step gets .hint, .wher
 let stuckLvl = 0; // 0, or 1..2 once the hero has spent a long time on the current step (see updateGuide)
 const net = new Net(), account = new Account(), voice = new Voice(net);
 net.wv = WORLD_VERSION; // realms never mix world versions (api.php JOIN)
+const WORLD_PATCH = 2; // world v6 phase 2 rebuilt the Woods and the cave tunnels: dug / built blocks saved before it are dropped once
 let resetting = false, cloudT = 0, authInfo = null;
 // a newer version of the game went live while this page was open: offer a one-tap update (saves first), so
 // nobody has to be logged out; on the title screen it just reloads
@@ -268,7 +269,7 @@ setInterval(() => { if (mode === 'play') healLandIfNewDay(); }, 60000);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting || account.stale) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 7, fx: { ...effects }, wv: WORLD_VERSION, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
+    qv: 7, fx: { ...effects }, wv: WORLD_VERSION, wp: WORLD_PATCH, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -344,7 +345,7 @@ function applySave(s) {
     later(2.5, () => toast('The world has grown! Your hero wakes at ' + woke + '.', '#ffd75e'));
   }
   editDay = dayKey(); landHealed = false;
-  if (s.edits && s.ed !== editDay) { landHealed = Object.keys(s.edits).length > 0; s.edits = null; } // made on another day: the land has healed
+  if (s.edits && (s.ed !== editDay || (+s.wp || 1) < WORLD_PATCH)) { landHealed = Object.keys(s.edits).length > 0; s.edits = null; } // made on another day (or before the Woods and caves were rebuilt): the land has healed
   world.importEdits(s.edits);
 }
 setInterval(() => saveGame(), 5000);
@@ -1254,6 +1255,12 @@ function teleport(x, y, z) {
   zoneHold = 9; // a jump, not a walk over a border: the zone (banner, music, tips) changes at once
   world.update(x, z, 40);
   let g = world.groundBelow(x, Math.min(WH - 2, y + 3), z);
+  if (boxHits(x, g, z, P.hw, P.h)) { // a trunk or a rock where the hero stood (the world changed since the save): step aside first
+    for (let r = 1, done = false; r <= 3 && !done; r++) for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]]) {
+      const gg = world.groundBelow(x + dx, Math.min(WH - 2, y + 3), z + dz);
+      if (Math.abs(gg - g) <= 2 && !boxHits(x + dx, gg, z + dz, P.hw, P.h)) { x += dx; z += dz; g = gg; P.pos.x = x; P.pos.z = z; done = true; break; }
+    }
+  }
   while (boxHits(x, g, z, P.hw, P.h) && g < WH - 3) g++;
   P.pos.y = g; fx.clear();
 }
