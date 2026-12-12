@@ -77,6 +77,7 @@ const CSS = `
 .ctl-grp { display: flex; flex-direction: column; gap: 4px; }
 .ctl-gt { font-size: 12px; font-weight: 900; color: #ffe9a0; display: flex; align-items: center; gap: 5px; }
 .ctl-src { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 4px 3px 8px; border-radius: 7px; background: linear-gradient(#232b58, #181e40); border: 2px solid var(--line); }
+.ctl-src.here { border-color: #c8922a; box-shadow: inset 4px 0 0 var(--gold); }
 .ctl-src .t { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; line-height: 1.25; }
 .ctl-src .t i { font-style: normal; font-size: 10.5px; font-weight: 900; padding: 0 6px; border-radius: 8px; margin-left: 5px; white-space: nowrap; background: var(--slate3); color: #dfe5ff; }
 .ctl-src .t i.always { background: #2c6a32; color: #d8ffd0; } .ctl-src .t i.often { background: #3f6a2c; color: #e8ffd0; } .ctl-src .t i.sometimes { background: #6a5a1c; color: #fff2c0; } .ctl-src .t i.rarely { background: #5a2c40; color: #ffd0e0; }
@@ -217,17 +218,21 @@ export function renderCatalog(body, o = {}) {
 
     right.append(el('div', 'ctl-lab', 'Where to find it'));
     if (!e.sources.length) right.append(el('div', 'ctl-ds', 'Nobody knows yet! It cannot be found in the game right now.'));
-    const groups = new Map(); for (const s of e.sources) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push(s); }
+    // with one map picked, the ways to find it on that map come first in every group (and are marked)
+    const here = (s) => S.zone !== 'any' && (s.zoneList || []).some((z) => String(z) === S.zone);
+    const srcs0 = S.zone === 'any' ? e.sources : [...e.sources.filter(here), ...e.sources.filter((s) => !here(s))];
+    const groups = new Map(); for (const s of srcs0) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push(s); }
     for (const [g, srcs] of groups) {
       const box = el('div', 'ctl-grp'), key = e.id + '|' + g, max = S.more[key] ? srcs.length : 4;
       box.append(el('div', 'ctl-gt', `${GROUP_ICON[g] || '•'} ${GROUPS[g] || g}`));
       for (const s of srcs.slice(0, max)) {
-        const row = el('div', 'ctl-src'), t = el('div', 't', s.text);
+        const row = el('div', 'ctl-src' + (here(s) ? ' here' : '')), t = el('div', 't', s.text);
         if (s.chance) t.append(el('i', s.chance, CHANCE[s.chance] || s.chance));
         row.append(t);
         if (o.onShowMap && s.map && s.map.zone != null) {
-          const zn = zoneName(s.map.zone), mb = btn('Map', 'alt', () => { tap(); o.onShowMap(s.map, e, s); });
-          mb.title = `Show ${s.map.npc ? 'them' : zn} on the map`; mb.setAttribute('aria-label', `Show on the map: ${placeOf(s.map.zone) || zn}`);
+          const tgt = here(s) && s.zoneList.length > 1 && !s.map.npc ? { ...s.map, zone: +S.zone } : s.map; // "in the Valley, Woods and Sand": the map you picked
+          const zn = zoneName(tgt.zone), mb = btn('Map', 'alt', () => { tap(); o.onShowMap(tgt, e, s); });
+          mb.title = `Show ${s.map.npc ? 'them' : zn} on the map`; mb.setAttribute('aria-label', `Show on the map: ${placeOf(tgt.zone) || zn}`);
           row.append(mb);
         }
         box.append(row);
@@ -249,7 +254,7 @@ export function renderCatalog(body, o = {}) {
       P ? add(el('div', 'ctl-intro'), 'A ', el('b', null, 'green tick'), ` means you have it. You have found ${mine} of the ${mineAll.length} items for your hero.`) : null);
   }
 
-  function redraw() { renderCatalog(body, o); }
+  function redraw() { clearTimeout(qT); S.q = inp.value; renderCatalog(body, o); } // a search still being typed is kept
   add(left, tabs, bar, info, grid);
   add(body, left, right);
   body.classList.toggle('picked', !!S.sel && !!cat.byId[S.sel]);
