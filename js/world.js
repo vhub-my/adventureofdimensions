@@ -4,7 +4,7 @@
 // lives in js/world/*.js (module map: docs/WORLD_V6.md, "Module map"); the builder classes there are mixed into
 // World.prototype below, so `this.buildCity(...)` etc. work exactly as before.
 import { B, SOLID, makeAtlas } from './world/blocks.js';
-import { NCH, SEA, SITES, TAG_CHASM, TAG_GLACIER, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, WH, WORLD } from './world/layout.js';
+import { NCH, SEA, SITES, TAG_CHASM, TAG_GLACIER, TAG_KERB, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, WH, WORLD } from './world/layout.js';
 import { hash2, key, vnoise } from './world/util.js';
 import { ChunkMesher, makeWorldMaterials } from './world/mesher.js';
 import { CF, CGD, CGW, CGX, CGZ, CK_CLEAR, CK_LAMP, CK_LINE, CK_MOUTH, CK_PATH, CK_SIDE, CK_TRENCH, CaveBuilders, nearMouth } from './world/caves.js';
@@ -145,7 +145,9 @@ export class World {
         case 4: { const n = hash2(wx, wz, 7); top = h > 44 + n * 3 ? B.SNOW : h > 35 + n * 4 ? (n > 0.9 ? B.GRAVEL : B.STONE) : beach ? (wet ? B.GRAVEL : B.SAND) : B.GRASS; sub = h > 35 ? B.STONE : B.DIRT; break; }
         case 5: top = wet ? B.GRAVEL : (h > 33 ? B.SNOW : B.SNOWGRASS); sub = h > 33 ? B.SNOW : B.DIRT; break;
         case 6: top = wet ? B.SAND : B.TURF; sub = B.STONE; break;
-        case 7: { const n = hash2(wx, wz, 8); top = n < 0.035 ? B.MAGMA : (vnoise(wx / 10, wz / 10, 15) > 0.6 ? B.ASH : B.BASALT); sub = B.BASALT; deep = B.BASALT; break; }
+        case 7: { const n = hash2(wx, wz, 8); top = n < 0.035 ? B.MAGMA : (vnoise(wx / 10, wz / 10, 15) > 0.6 ? B.ASH : B.BASALT); sub = B.BASALT; deep = B.BASALT;
+          if (tag === TAG_KERB) top = (wx * 7 + wz * 13) % 9 === 0 ? B.MAGMA : B.OBSIDIAN; // the causeway kerb, a glowing stud every few blocks
+          break; }
         case 9: { const n = hash2(wx, wz, 7); top = h > 47 + n * 3 ? B.SNOW : (n > 0.8 ? B.GRAVEL : n > 0.5 ? B.DEEPSTONE : B.STONE); sub = B.STONE; deep = B.DEEPSTONE; break; }
         default: { const n = hash2(wx, wz, 9); top = wet ? B.VOID : n < 0.025 ? B.OBSIDIAN : (vnoise(wx / 8, wz / 8, 16) > 0.55 ? B.VOIDGRASS : B.VOID); sub = B.VOID; deep = B.VOID; }
       }

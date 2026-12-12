@@ -892,3 +892,84 @@ Performance, 844 x 390 phone emulation (swiftshader, playwright, two runs each, 
 - Signpost text is a sprite; a few signs on steep exits may stand on a slope.
 - Waystone positions changed, so heroes who remembered a v5 spot will find it moved; the map shows the landmarks to
   help.
+
+## 20. Lava field built (phase 3, WP-C4, 2026-12-12)
+
+The owner's ask: 95% of the Lava dimension is lava, with eruption debris falling from the sky (marked on the
+ground first). Owner decision: towns, site islands and basalt causeways are the 5% of dry ground.
+
+### 20.1 Shape (js/world/terrain.js, zone 7 paths only)
+
+- `zoneH` case 7 sits at 19 to 21 (under `LAVA_LVL` 23) everywhere except rare basalt islets (`ISLET` 0.8 of a
+  noise, 25 to 27 tall). The lava coast meets the sea at a 25-high shore; the old wide rim is now one 27.5-high
+  ledge on the other zones' cells that touch zone 7 (`RIM7`), so no lava spills into a neighbour.
+- Mount Cinder (`cinderFlow`): six winding lava streams run down the cone below the crater; the crater, the Magma
+  door and the sites on the slope stay dry. The cone is about 77% lava.
+- Causeways: inside zone 7 a road over lava is a raised path, `ROAD_W` wide plus a 1-block kerb (`TAG_KERB`,
+  obsidian with a few magma blocks, `js/world.js`), with no lava on top. Site pads blend in 4 blocks
+  (`layout.js`), and the island under a sunk site is r + 5 (was r + 16). Ashfall Ridge mesa is 27 wide (was 36).
+- Five new roads link the shrines 36 to 40 (appended to `EDGES` after the v3 roads, so no old road changes its
+  seed). Geysers stand on the kerb (36, every 34 samples); the signposts and wayposts move closer to the road.
+- `js/world/baked.js` was rebaked. Only the zone 7 roads and the camp2 > camp7 road changed. 62 chunks outside
+  zone 7 differ by a few blocks: a Woods clearing trail ends at every second road sample, so longer zone-7 roads
+  move a few trail ends by one sample (MOSSGRASS to PATH, 3 or 4 blocks).
+
+Coverage (`node tools/eruptcheck.mjs`, 1 m² = 1 column, zone 7 land only):
+
+| part | m² | lava |
+| --- | ---: | ---: |
+| whole zone | 264,400 | 88.9% |
+| towns (r + 12) | 5,056 | 29.9% |
+| site islands (r + bl + 6) | 14,512 | 46.8% |
+| causeways (within 3.8 of a road) | 8,288 | 13.9% |
+| open field | 236,544 | **95.4%** |
+| of which Mount Cinder (r < 75) | 16,024 | 77% |
+| open field without Mount Cinder | 220,520 | 96.7% |
+
+### 20.2 Eruption debris (js/hazards/eruption.js)
+
+- No network: everything comes from the wall clock and a hash, so every client sees the same rocks. A 4 s tick
+  `k`, 24 x 24 cells, `hash2(i, j, k)`, P 0.06 (0.18 in a surge). Each rock starts within the tick (up to 1.2 s
+  spread), shows a red ring that fills for 2.5 s, a shadow that grows and a glowing rock that falls in from the
+  volcano's side for the last 0.9 s. A cooling magma mark stays for 6 s. All of these are effects: no blocks change.
+- Fair rules: there are no rocks on flat (site) ground, in the sea, inside any safe circle (a town r + 12, an outpost or
+  altar r + 6, lairs, the arena, waystones r 6, the Magma door, geysers; 56 circles) widened by the 2.5 ring radius,
+  or within 4 blocks of an earlier rock in the same tick. A hit counts only if my hero saw the ring for at least 1.5 s,
+  once per rock, within 3 blocks up or down. A roll dodges it. There are no rocks during a boss fight (the boss bar), a ritual
+  wave, the arena or a special place, near a downed teammate (3 + R), or in the first two minutes on the field
+  (`P.counts.lavaT` < 120 s halves the rocks, as a subset of what others see).
+- Hit: 8% max HP (half with Ember Ward Tonic or Magmaward Helm), a 2 s burn (none with the ward), knockback 6
+  and a small hop.
+- Surges: every 180 s. A rumble starts at 155 s (toast "Mount Cinder is waking! Watch for red rings!", a shake and
+  the `rumble` cue), then 20 s of surge from 160 s (toast, sky tinted red, 3x rocks).
+- Rates (eruptcheck, one hour): 28,161 rocks over the zone (469/min). A rock lands within 20 blocks of a spot on
+  the open field every 33 s (every 11 s in a surge), and within 40 blocks every 9 s (every 3 s in a surge).
+- Sounds: `debris` (a rising whirl with a wind tail) and `rumble` (a low earth rumble with booms and thunder) are
+  cues in `js/sfxcues.js` built from existing clips. `js/sfx.js` has generated fallbacks. Impact uses `impact` fire.
+- Phones: 5 InstancedMesh (ring, fill, shadow, rock, mark; 24 each), so at most 5 extra draw calls, and none when
+  no rock is near. The plan for a tick is computed once and cached.
+- Quill: the optional fact `eruption` (js/lessons.js) is shown the first time a ring is near.
+
+### 20.3 Lava bounce (js/hazards/lava.js)
+
+- `LavaGuard` remembers a dry spot every 0.2 s. After 0.6 s in lava without heat protection, the hero is thrown back
+  to it (or the one before it, the nearest dry spot within 24 blocks, or else the respawn point). The bounce costs
+  15% max HP plus a short burn. With Ember Ward Tonic or Magmaward Helm the hero wades as before (1.3x).
+- Mobs spawn on dry ground in zone 7 (`drySpawn`), and walkers still avoid lava (lavaOk).
+
+### 20.4 Saves
+
+- `WORLD_VERSION` is unchanged (the city branch uses 7). A save standing in what is now lava wakes at the Lava town
+  waystone (`wakeSpot` in `applySave`, toast "The lava has risen! ..."). `WORLD_PATCH` is unchanged, so block edits
+  made earlier the same day in zone 7 are kept (they may float over lava).
+
+### 20.5 Checks
+
+- `tools/eruptcheck.mjs` (new) replays an hour of ticks and checks the warning time, zone/flat/sea, every safe circle,
+  the per-tick spacing, that a plan does not depend on the window, the rate bands and the grace. It then prints the
+  coverage table above and fails if the open field is under 95%.
+- `tools/questcheck.mjs` also walks to every zone 7 site on dry ground.
+- Perf on phone emulation (844 x 390, software GL, 6 s, 3 runs each). Draw calls: causeway 490 to 524 (HEAD 501 to
+  504), Mount Cinder 84 to 104 (HEAD 74 to 79, the extra calls are the rings), town 480 to 493 (HEAD 483 to 508),
+  surge 161 to 184. FPS on a causeway 14 to 22 (HEAD 14 to 19). Software GL is noisy; there is no clear change.
+- Open: a ring on bright lava reads less clearly than on stone. Old edits in zone 7 can float.

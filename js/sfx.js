@@ -292,6 +292,12 @@ export function makeSfx() {
     warn: { pri: 1, gap: 0.25, max: 2, f: (t, v, p, o) => { // boss wind-up: rising whine + swell
       const d = clamp(o.dur || 1, 0.3, 2.5);
       osc(t, 'sawtooth', 200 * p, 620 * p, d, v * 0.05, { fc: 700, fc1: 2200, a: d * 0.7 }); noise(t, d, v * 0.07, 'bandpass', 400, 1600, { q: 1.5, a: d * 0.8 }); return d; } },
+    debris: { pri: 1, gap: 0.15, max: 3, f: (t, v, p, o) => { // Lava eruption: a falling rock whistles higher and louder as it comes down
+      const d = clamp(o.dur || 2.5, 0.4, 2.6);
+      osc(t, 'sine', 620 * p, 1750 * p, d, v * 0.045, { a: d * 0.75 }); noise(t, d, v * 0.05, 'bandpass', 700, 2300, { q: 4, a: d * 0.8 }); return d; } },
+    rumble: { pri: 2, gap: 3, max: 1, f: (t, v, p, o) => { // Lava eruption: the volcano wakes (low rumble that swells, a deep thud)
+      const d = clamp(o.dur || 5, 1, 6);
+      noise(t, d, v * 0.32, 'lowpass', 110, 240, { a: d * 0.5 }); osc(t, 'sawtooth', 46, 40, d, v * 0.05, { fc: 160, a: d * 0.5 }); thump(t + d - 0.6, v * 0.32, 90, 36, 0.7); return d; } },
     slam: { pri: 1, gap: 0.1, max: 2, duck: true, f: (t, v, p) => { // heavy landing: thud + rumble + debris
       thump(t, v * 0.38, 140 * p, 35, 0.5); noise(t, 0.6, v * 0.3, 'lowpass', 1500 * p, 120); crackle(t + 0.03, 0.3, v * 0.14, 6, 'bandpass', 700); return 0.6; } },
     roar: { pri: 2, gap: 0.6, max: 1, f: (t, v, p) => {
