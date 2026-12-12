@@ -4,6 +4,7 @@ import { HEROES, HERO_ORDER } from '../data.js';
 import { B } from './blocks.js';
 import { ARENA_OUT, ARENA_R, CAMP_NAMES, C_ARENA, C_GATES, C_MOAT0, C_R, C_WALL0, C_WALL1, PORTAL_POS, cityHas, octD } from './layout.js';
 import { blobTree, column, fill, hash2 } from './util.js';
+import { buildFairground } from './fairground.js';
 
 // Colour used on the map for a column.
 // ---------------------------------------------------------------- the walled city: column builders
@@ -488,6 +489,7 @@ export class CityBuilders {
     for (const [tx, tz, th] of [[24, -50, 5], [20, -60, 6], [56, -24, 5], [-56, 30, 5], [-58, -26, 6], [-24, -54, 5], [-44, -42, 5], [34, 46, 5], [-6, -60, 5]]) {
       add(cx + tx - 3, cz + tz - 3, cx + tx + 3, cz + tz + 3, y, (set) => blobTree(set, cx + tx, y, cz + tz, B.LOG, (tx + tz) % 3 === 0 ? B.LEAVES_GOLD : B.LEAVES, th, 2));
     }
+    buildFairground(this, cx, cz, y, add); // the Castle Fair north of the keep (js/world/fairground.js)
     // townsfolk, guards and the royal household
     spot('elder', -9, -33); spot('merchant0', 12, 37);
     spot('v1', -27, -4); spot('v2', -5, 45); spot('v3', 4, -45); spot('v4', -36, 12); spot('v5', 24, 27);

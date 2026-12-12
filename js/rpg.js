@@ -71,6 +71,8 @@ export function newState(hero) {
     journal: { got: {}, seen: {} },       // sticker id -> 1 claimed / 1 announced
     stars: { day: -1, got: [], hunts: 0 }, // Little Pip's daily Star Hunt in Valley City
     quick: ['', ''],                      // the two quick-use slots: item ids pinned from the bag
+    tickets: 0,                           // Fair Tickets (js/fairdata.js): won at the Castle Fair booth games, spent at the Prize Booth
+    fair: { day: -1, today: 0, plays: 0, games: 0, best: {}, own: {}, held: '', frame: '' }, // the Castle Fair (fairdata fixFair keeps it valid)
   };
   addItem(P, 'potion_s', 2);
   return P;
@@ -102,7 +104,7 @@ export function fixState(P) {
 }
 export const PERSIST = ['hero', 'level', 'xp', 'sp', 'coins', 'elems', 'elem', 'trials', 'mastery', 'skills', 'passives', 'equip', 'bag', 'stash', 'mounts', 'mount',
   'side', 'elites', 'minis', 'bosses', 'party', 'partyDone', 'vaults', 'riftDay', 'track', 'bounty', 'bountyDone', 'farm', 'counts', 'buffs', 'tips', 'coach', 'pet', 'book', 'styles',
-  'fish', 'cook', 'journal', 'stars', 'quick'];
+  'fish', 'cook', 'journal', 'stars', 'quick', 'tickets', 'fair'];
 
 // ------------------------------------------------------------------ items
 export const itemOf = (e) => (e ? ITEMS[e.id] : null);
@@ -231,7 +233,7 @@ export function stashTake(P, stashIdx, n = 1e9) {
   n = Math.min(n, e.n); const left = addItem(P, e.id, n, e.enh || 0);
   takeFrom(P.stash, stashIdx, n - left); return left ? no('Your bag is full.') : ok('Taken.');
 }
-export function discard(P, bagIdx) { if (!P.bag[bagIdx]) return no('Nothing there.'); if (ITEMS[P.bag[bagIdx].id].nosell) return no('Your wings are part of you: you cannot throw them away.'); P.bag[bagIdx] = null; return ok('Discarded.'); }
+export function discard(P, bagIdx) { if (!P.bag[bagIdx]) return no('Nothing there.'); if (ITEMS[P.bag[bagIdx].id].nosell && !ITEMS[P.bag[bagIdx].id].fair) return no('Your wings are part of you: you cannot throw them away.'); P.bag[bagIdx] = null; return ok('Discarded.'); }
 // the best potion in the bag (used by the quick HEAL button): prefers the smallest one that fully heals the missing health
 export function bestPotion(P, missingFrac) {
   let best = -1, bestScore = 1e9;
@@ -273,7 +275,7 @@ export function buy(P, id, n = 1, o = {}) {
 }
 export function sell(P, bagIdx, n = 1) {
   const e = P.bag[bagIdx]; if (!e) return no('Nothing there.');
-  if (ITEMS[e.id].nosell) return no('Your wings are part of you: they cannot be sold.');
+  if (ITEMS[e.id].nosell) return no(ITEMS[e.id].fair ? 'Fair prizes cannot be sold.' : 'Your wings are part of you: they cannot be sold.');
   n = Math.min(n, e.n); const gain = sellPrice(e) * n; takeFrom(P.bag, bagIdx, n); P.coins += gain;
   return ok(`Sold for ${gain} coins.`);
 }

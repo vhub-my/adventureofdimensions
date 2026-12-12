@@ -25,6 +25,7 @@ import * as D from './data.js';
 import * as R from './rpg.js';
 import * as AR from './arena.js';
 import * as ACT from './activities.js';
+import * as FD from './fairdata.js';
 import { GATHER, BLOCKS } from './world.js';
 
 const { ITEMS, ZONE_INFO, STORY, CHAPTER, HEROES, HERO_ORDER, NPC_NAMES, RARITY, TIERS } = D;
@@ -40,6 +41,7 @@ export const CATS = [
   { k: 'pet', name: 'Companion' },
   { k: 'ride', name: 'Mounts & Wings' },
   { k: 'farm', name: 'Farm & Fish' },
+  { k: 'fair', name: 'Fair prizes' },
   { k: 'special', name: 'Special' },
 ];
 // the maps, in story order, plus the Battle Arena (it has no ZONE_INFO dimension: its gate is in Valley City)
@@ -51,7 +53,7 @@ export function placeOf(z) { return z === 'arena' || z === 0 ? 'Valley City' : (
 
 // NPC key -> the dimension they stand in (keepers, merchants, scouts and innkeepers carry the zone in their key)
 export function npcZone(key) { const m = /^(?:keeper|merchant|scout|inn)(\d)$/.exec(key || ''); return m ? +m[1] : 0; }
-const EXTRA_NPC = { angler: 'Angler Gilly' }; // added by js/activities.js (H.addNpc('angler', 'Angler Gilly', ...))
+const EXTRA_NPC = { angler: 'Angler Gilly', fairkeeper: 'Fair Keeper Wren' }; // added by js/activities.js (H.addNpc('angler', 'Angler Gilly', ...))
 export function npcName(key) {
   const m = /^keeper(\d)$/.exec(key || '');
   if (m && ZONE_INFO[+m[1]] && !NPC_NAMES[key]) return ZONE_INFO[+m[1]].keeper;
@@ -291,6 +293,9 @@ export function buildCatalog() {
     for (const [id, n] of w.cost.mats) use(id, `${npcName('wingwright')} needs ${n} to make ${ITEMS[w.id].name}`);
   });
 
+  // the Castle Fair's Prize Booth (js/fairdata.js PRIZES): fixed ticket prices, Fair Tickets come from the booth games
+  for (const p of FD.PRIZES) add(p.id, { kind: 'fair', group: 'shop', zone: 0, npc: 'fairkeeper', chance: null, tickets: p.price, text: `Castle Fair, Prize Booth: ${p.n > 1 ? p.n + ' for ' : ''}${p.price} Fair Tickets (win them at the booth games)`, map: { zone: 0, npc: 'fairkeeper' } });
+
   // ---- what things are used for
   { const tiersOf = {}; D.ENH_ORE.forEach((o, t) => { (tiersOf[o] ||= []).push(TIERS[t]); });
     for (const o in tiersOf) use(o, `${npcName('smith')} uses it to make ${list(tiersOf[o])} weapons and armour stronger`); }
@@ -337,8 +342,9 @@ const GROUP_ORDER = Object.keys(GROUPS);
 const zoneOrder = (z) => (z === 'arena' ? 50 : z == null ? 60 : CHAPTER[z] ?? 40);
 
 // ------------------------------------------------------------------ one item's card data
-const TYPE_NAME = { weapon: 'Weapon', armor: 'Armour', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', accessory: 'Charm', consumable: 'Potion', petgear: 'Companion gear', mount: 'Mount', wings: 'Wings', seed: 'Seeds', material: 'Material' };
+const TYPE_NAME = { prize: 'Fair prize', weapon: 'Weapon', armor: 'Armour', helmet: 'Helmet', mask: 'Mask', boots: 'Boots', accessory: 'Charm', consumable: 'Potion', petgear: 'Companion gear', mount: 'Mount', wings: 'Wings', seed: 'Seeds', material: 'Material' };
 export function catOf(it, id) {
+  if (it.fair) return 'fair';
   if (it.type === 'weapon') return 'weapon';
   if (['armor', 'helmet', 'mask', 'boots'].includes(it.type)) return 'armor';
   if (it.type === 'accessory') return 'charm';
@@ -393,7 +399,8 @@ export function ownInfo(P, e) {
   if (it.type === 'mount' && (P.mounts || []).includes(it.mount)) { worn = true; n = Math.max(n, 1); }
   const rod = /^rod_(\d)$/.exec(e.id); if (rod && P.fish && (P.fish.rod | 0) >= +rod[1]) { worn = true; n = Math.max(n, 1); }
   if (it.fish && P.fish && P.fish.caught && P.fish.caught[e.id]) had = true;
+  if (it.fair && P.fair && P.fair.own && P.fair.own[e.id]) { worn = true; n = Math.max(n, 1); }
   if (it.meal && P.cook && P.cook.made) { const r = ACT.RECIPES.find((x) => x.out === e.id); if (r && P.cook.made[r.id]) had = true; }
-  const label = worn ? (it.type === 'mount' ? 'Yours' : /^rod_/.test(e.id) ? 'Your rod' : 'Wearing it') : n ? `You have ${n}` : had ? 'Found before' : '';
+  const label = worn ? (it.type === 'mount' || (it.fair && it.type === 'prize') ? 'Yours' : /^rod_/.test(e.id) ? 'Your rod' : 'Wearing it') : n ? `You have ${n}` : had ? 'Found before' : '';
   return { n, worn, had: had || n > 0, label };
 }

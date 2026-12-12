@@ -96,7 +96,7 @@ Design: `docs/BEGINNER_COACH.md`. Lessons: `js/lessons.js`. Coach view: `js/coac
 | `button with text /^Sell( 1)? · /` |  | F3.3 | (worked out at run time) |
 | `button with text /^Sell$/` |  | F3.1 | I buy things too! Tap Sell. · desktop: I buy things too! Click Sell. |
 | `gate` |  | E1.1 | Out this way! |
-| `hero` |  | f-bagfull.1, f-poison.1, f-slow.1, f-burrow.1, f-pull.1, f-quicksand.1, f-bounce.1, f-warp.1, f-rift.1, f-vault.1, f-gear.1, f-mini.1, f-ritual.1, f-wings.1, f-wingfly.1, f-fishhint.1, f-fish.1, f-cook.1, f-stars.1 | Bag full! Sell or store things.<br>Poison! Drink an antidote.<br>Slowed! ROLL to shake it off. |
+| `hero` |  | f-bagfull.1, f-poison.1, f-slow.1, f-burrow.1, f-pull.1, f-quicksand.1, f-bounce.1, f-warp.1, f-rift.1, f-vault.1, f-gear.1, f-mini.1, f-ritual.1, f-wings.1, f-wingfly.1, f-fishhint.1, f-fish.1, f-fair.1, f-cook.1, f-stars.1 | Bag full! Sell or store things.<br>Poison! Drink an antidote.<br>Slowed! ROLL to shake it off. |
 | `loot` |  | E4.1 | Walk over it to grab it! |
 | `menu tile /Journal/` |  | D4.2 | Tap Journal. · desktop: Click Journal. |
 | `mini` |  | G3.1 | Big Bertha! When she lowers her head: ROLL! |
@@ -267,6 +267,7 @@ If a button's label changes, update these lessons' lines.
 | f-wingfly | fact | Good to know | Quill | world |  | 1. `hero` → Flying! Hold JUMP to rise. |
 | f-fishhint | fact | Good to know | Quill | world |  | 1. `hero` → Water! Angler Gilly gives fishing rods. |
 | f-fish | fact | Good to know | Quill | world |  | 1. `hero` → Wait for the splash, then tap fast! |
+| f-fair | fact | Good to know | Quill | world |  | 1. `hero` → The Castle Fair! Play to win tickets. |
 | f-cook | fact | Good to know | Quill | world |  | 1. `hero` → Pick a recipe: meals heal and help. |
 | f-journal | fact | Good to know | Quill | nudge |  | 1. `#bPause` → Sticker ready! Menu → Journal. |
 | f-stars | fact | Good to know | Quill | world |  | 1. `hero` → A lucky star! Find all five. |

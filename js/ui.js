@@ -306,7 +306,7 @@ export function initUI(G) {
     if (it.desc) card.append(el('div', 'desc', it.desc));
     const ut = rpg.useText ? rpg.useText(it, G.P) : ''; if (ut && it.type !== 'mount') card.append(el('div', 'note', ut));
     if (o.price === 'buy') card.append(add(el('div', 'note'), 'Price: ', el('span', 'price', it.price)));
-    else if (it.nosell && o.price !== 'none') card.append(el('div', 'note', 'Your own wings: they cannot be sold.'));
+    else if (it.nosell && o.price !== 'none') card.append(el('div', 'note', it.fair ? 'A Castle Fair prize: it cannot be sold.' : 'Your own wings: they cannot be sold.'));
     else if (o.price !== 'none') card.append(add(el('div', 'note'), 'Merchants pay ', el('span', 'price', rpg.sellPrice(entry)), entry.n > 1 ? ' each' : ''));
     return card;
   }
@@ -1397,7 +1397,7 @@ export function initUI(G) {
     } else { const [t, sub] = titleOf(), tt = el('div', 'pn-title', t); if (sub) tt.append(el('small', null, sub)); hd.append(tt); }
     const res = el('div', 'pn-res'), coin = el('span', 'res coin', P.coins), sp = el('span', 'res sp' + (P.sp > 0 ? ' has' : ''), 'SP ' + P.sp);
     if (st.coins != null && st.coins !== P.coins) coin.classList.add('bump'); if (st.sp != null && st.sp !== P.sp) sp.classList.add('bump'); st.coins = P.coins; st.sp = P.sp;
-    if (cur !== 'social' && cur !== 'account' && cur !== 'style') res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp);
+    if (cur !== 'social' && cur !== 'account' && cur !== 'style') res.append(coin); if (['bag', 'skills', 'quests', 'board'].includes(cur)) res.append(sp); if ((cur === 'bag' && P.tickets > 0) || cur === 'fair') res.append(el('span', 'res tix', '🎟 ' + (P.tickets | 0))); // Castle Fair tickets (js/fair.js)
     const x = btn('✕', 'plain pn-x', () => { G.sfx('ui'); close(); }); x.setAttribute('aria-label', 'Close');
     add(hd, res, x); add(win, hd, body); root.append(win);
     try { PANELS[cur](body, opts); } catch (err) { console.error('UI panel "' + cur + '" failed', err); body.append(el('div', 'note bad', 'Something went wrong showing this screen.')); }
