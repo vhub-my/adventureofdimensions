@@ -353,7 +353,7 @@ function placeToasts() {
   const [body, sel] = sh, bw = box.offsetWidth, bh = box.offsetHeight; if (!bw || !bh) return;
   const busy = [], scr = new Map(), vr = (r) => r.width > 0 && r.height > 0;
   for (const e of document.querySelectorAll(sel + ', #coachLayer .c-bub')) {
-    const hot = e.matches('button, input, select, textarea, .cell, .seg, .gslot, #coachLayer .c-bub'), w = e.matches('#coachLayer .c-bub') ? 20 : hot ? 4 : 1;
+    const hot = e.matches('button, input, select, textarea, .cell, .seg, .gslot, #coachLayer .c-bub'), w = e.matches('#coachLayer .c-bub') ? 30 : hot ? 10 : 1;
     if (!hot && ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     let r = e.getBoundingClientRect(); const sc = e.closest('.scroll'); // a list shows only part of itself
     if (sc) { const v = scr.get(sc) || scr.set(sc, sc.getBoundingClientRect()).get(sc); r = { left: Math.max(r.left, v.left), right: Math.min(r.right, v.right), top: Math.max(r.top, v.top), bottom: Math.min(r.bottom, v.bottom) }; r.width = r.right - r.left; r.height = r.bottom - r.top; }

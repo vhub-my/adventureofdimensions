@@ -7,16 +7,16 @@
 const CSS = `
 #coachLayer { position: fixed; inset: 0; pointer-events: none; z-index: 50; --gold: #ffd75e; --cream: #fff6dc; --ink: #1d1a2e; }
 #coachLayer.off { display: none; }
-#coachLayer .c-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(8,10,24,.5); transition: left .25s, top .25s, width .25s, height .25s; display: none; }
+#coachLayer .c-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 150vmax rgba(8,10,24,.56); transition: left .25s, top .25s, width .25s, height .25s; display: none; }
 /* a page is already dark: dim it harder so the one bright thing still stands out */
-body.ui-open #coachLayer .c-hole, body:has(#mapview:not(.hidden)) #coachLayer .c-hole { box-shadow: 0 0 0 200vmax rgba(2,3,10,.66); }
+body.ui-open #coachLayer .c-hole, body:has(#mapview:not(.hidden)) #coachLayer .c-hole { box-shadow: 0 0 0 150vmax rgba(2,3,10,.66); }
 #coachLayer .c-ring { position: absolute; border: 3px solid var(--gold); border-radius: 12px; box-shadow: 0 0 12px rgba(255,215,94,.8); display: none; animation: cqPulse 1.2s ease-in-out infinite; }
 #coachLayer .c-ring.two { animation: none; border-style: dashed; }
 #coachLayer .round { border-radius: 50%; }
 #coachLayer .c-hand { position: absolute; width: 34px; height: 34px; display: none; animation: cqTap 1s ease-in-out infinite; filter: drop-shadow(0 2px 2px #0008); }
 #coachLayer .c-hand.hold { animation: cqHold 2s ease-in-out infinite; } #coachLayer .c-hand.drag { animation: cqDrag 1.6s ease-in-out infinite; }
 #coachLayer .c-key { position: absolute; display: none; padding: 3px 8px; border-radius: 6px; background: #f6f2e4; color: var(--ink); border: 2px solid #8a7430; border-bottom-width: 5px; font: 900 13px/1.2 system-ui, sans-serif; white-space: nowrap; animation: cqKey 1s ease-in-out infinite; }
-#coachLayer .c-bub { position: absolute; display: none; left: 0; top: 0; max-width: 270px; min-height: 48px; padding: 7px 26px 7px 48px; background: var(--cream); color: var(--ink); border: 3px solid var(--gold); border-radius: 14px;
+#coachLayer .c-bub { position: absolute; display: none; left: 0; top: 0; width: max-content; max-width: 270px; min-height: 48px; padding: 7px 26px 7px 48px; background: var(--cream); color: var(--ink); border: 3px solid var(--gold); border-radius: 14px;
   box-shadow: 0 4px 14px rgba(0,0,0,.45); font: 800 15px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; pointer-events: auto; text-align: left; }
 #coachLayer .c-bub .face { position: absolute; left: 6px; top: 50%; width: 36px; height: 36px; margin-top: -18px; }
 #coachLayer .c-bub .x { position: absolute; right: 0; top: 0; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; text-shadow: none; color: #8a7a5a; font: 900 14px/26px system-ui, sans-serif; cursor: pointer; }
@@ -44,7 +44,7 @@ body.ui-open #coachLayer .c-hole, body:has(#mapview:not(.hidden)) #coachLayer .c
 @keyframes cqPop { 0% { transform: scale(.4); opacity: 0; } 30% { transform: scale(1.3); opacity: 1; } 100% { transform: scale(1) translateY(-20px); opacity: 0; } }
 #coachLayer.calm .c-ring, #coachLayer.calm .c-hand, #coachLayer.calm .c-key, #coachLayer.calm .c-bub.wow .face, #coachLayer.calm .c-check { animation: none !important; }
 #coachLayer.calm .c-ring { box-shadow: 0 0 0 3px #000, 0 0 0 6px var(--gold); } #coachLayer.calm .c-hole { transition: none; }
-@media (prefers-reduced-motion: reduce) { #coachLayer .c-ring, #coachLayer .c-hand, #coachLayer .c-key, #coachLayer .c-bub.wow .face { animation: none !important; } #coachLayer .c-hole { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #coachLayer .c-ring, #coachLayer .c-hand, #coachLayer .c-key, #coachLayer .c-bub.wow .face, #coachLayer .c-check, #quest .q-quill.hop svg { animation: none !important; } #coachLayer .c-hole { transition: none; } #coachLayer .c-ring { box-shadow: 0 0 0 3px #000, 0 0 0 6px var(--gold); } }
 @media (min-width: 1000px) and (pointer: fine) { #coachLayer .c-bub { font-size: 16px; } #coachLayer .c-bub .face { width: 40px; height: 40px; margin-top: -20px; } }
 body.coach-spot .qb .dot, body.coach-spot #quest.ready::after { visibility: hidden; }
 /* Quill's home: a small face at the top-right corner of the quest box */
@@ -77,7 +77,7 @@ body.calm-fx #quest .q-quill.hop svg { animation: none; }
 #gmCoach .box { width: min(470px, 96vw); background: #fff6dc; color: #1d1a2e; border: 3px solid #ffd75e; border-radius: 16px; padding: 12px 16px 14px 78px; position: relative; font: 600 14px/1.35 system-ui, sans-serif; }
 #gmCoach .box .face { position: absolute; left: 12px; top: 14px; width: 54px; height: 54px; }
 #gmCoach .box b { font-size: 16px; } #gmCoach .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-#gmCoach button { font: 800 14px/1.2 system-ui, sans-serif; padding: 9px 14px; min-height: 44px; border-radius: 9px; border: 2px solid #b0801a; background: #fff; color: #2a1a00; cursor: pointer; }
+#gmCoach button { text-shadow: none; font: 800 14px/1.2 system-ui, sans-serif; padding: 9px 14px; min-height: 44px; border-radius: 9px; border: 2px solid #b0801a; background: #fff; color: #2a1a00; cursor: pointer; }
 #gmCoach button.gold { background: linear-gradient(#ffe08a, #e0a830); }
 `;
 
@@ -122,6 +122,19 @@ export function findTarget(t) {
   if (t.zone === 'look') return { rect: { left: innerWidth * 0.58, top: innerHeight * 0.3, width: innerWidth * 0.26, height: innerHeight * 0.32, right: innerWidth * 0.84, bottom: innerHeight * 0.62 }, zone: true };
   return null;
 }
+// is the element really on screen, not under an open page, the map or the Menu? (HUD parts may not take taps, so only
+// these covers count.) A few points inside it are enough.
+const COVERS = '#panel, #menu, #mapview, #dialog, #newsPop, #catchPop, #gmCoach';
+const onTop = (e) => {
+  if (!e) return true;
+  const r = e.getBoundingClientRect();
+  for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.3], [0.75, 0.3], [0.25, 0.7], [0.75, 0.7]]) {
+    const x = r.left + r.width * fx, y = r.top + r.height * fy; if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+    const h = document.elementFromPoint(x, y), cov = h && h.closest && h.closest(COVERS);
+    if (!cov || cov.contains(e)) return true;
+  }
+  return false;
+};
 const rectOf = (f) => {
   if (!f) return null;
   if (f.rect) return f.rect;
@@ -136,6 +149,7 @@ const withKeys = (s) => esc(s).replace(/\[([^\]]+)\]/g, '<span class="kc">$1</sp
 
 const HARD = ['stats', 'hpBar']; // hpBar again: a target inside the hero frame (XP bar, level) lifts 'stats', never the HP bar
 const HARD_TOUCH = ['joy'];
+const WORLD_AVOID = ['stats', 'quest', 'mini', 'bBag', 'bSkills', 'bPause', 'hotbar', 'bossbar'];
 const COMBAT_BTNS = ['tAct', 'tPow', 'tDodge', 'tJump', 'tPot', 'tUse'];
 const SOFT = ['quest', 'hotbar', 'bBag', 'bSkills', 'bPause', 'mini', 'sk0', 'sk1', 'sk2', 'sk3', 'potBelt', 'commBtns', 'banner', 'petChip'];
 
@@ -229,11 +243,22 @@ export class CoachUI {
       if (!p || p.x < 8 || p.x > W - 8 || p.y < 30 || p.y > H) { this.world.style.display = 'none'; this.shown = false; return; }
       const html = '<span class="face">' + (FACES[v.speaker] || QUILL) + '</span>' + withKeys(v.collapsed ? v.short || v.text : v.text);
       if (this.world.innerHTML !== html) { this.world.innerHTML = html; this.speak(v.text); }
-      this.world.style.left = Math.round(Math.max(60, Math.min(W - 60, p.x))) + 'px'; this.world.style.top = Math.round(Math.max(34, p.y - 6)) + 'px'; this.world.style.display = 'block';
+      this.world.style.display = 'block';
+      // centred above the thing, but never over the hero frame, the quest box, the minimap or the top buttons: slide sideways off them
+      const ww = this.world.offsetWidth, wh = this.world.offsetHeight;
+      let x = Math.max(ww / 2 + 6, Math.min(W - ww / 2 - 6, p.x)), y = Math.max(wh + 4, p.y - 6);
+      for (const id of WORLD_AVOID) {
+        const e = document.getElementById(id); if (!e || !vis(e)) continue;
+        const r = e.getBoundingClientRect(); if (x + ww / 2 < r.left || x - ww / 2 > r.right || y < r.top || y - wh > r.bottom) continue;
+        x = r.left + r.width / 2 < W / 2 ? r.right + ww / 2 + 6 : r.left - ww / 2 - 6;
+      }
+      this.world.style.left = Math.round(x) + 'px'; this.world.style.top = Math.round(y) + 'px';
       this.lastBox = { x: p.x - 20, y: p.y - 30, w: 40, h: 30 }; this.shown = true; return;
     }
     this.world.style.display = 'none';
-    const f = v.target ? findTarget(v.target) : null; this.found = f;
+    let f = v.target ? findTarget(v.target) : null;
+    if (f && !onTop(f.nodeType ? f : f.two ? f.two[0] : null)) f = null; // under a page, the map or the Menu: not on screen
+    this.found = f;
     if (v.target && !f) { this.hideAll(); this.view = v; return; } // its button is not on screen (yet)
     const r = f ? rectOf(f) : null, tr = r ? box(r) : null, el = f && f.nodeType ? f : f && f.two ? f.two[0] : null, round = isRound(el);
     const ring = (e, b, pad, rnd) => { e.style.left = (b.x - pad) + 'px'; e.style.top = (b.y - pad) + 'px'; e.style.width = (b.w + pad * 2) + 'px'; e.style.height = (b.h + pad * 2) + 'px'; e.classList.toggle('round', !!rnd); e.style.display = 'block'; };

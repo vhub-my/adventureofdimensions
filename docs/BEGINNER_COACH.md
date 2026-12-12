@@ -901,3 +901,22 @@ line, no instruction).
 - **Skills page**: the ▲ mark and the Rank up button now respect the level a rank needs (rank 3 at level 10), so
   Quill never points at a Rank up that only answers "needs level 10".
 - **G12** (guardian stars) runs from the step after King Gloop, not during the bell step.
+- **UI review fixes**:
+  - Coach notes use the whole Guide page (they sat in the Guide's narrow list column, one word per line). Rows show the
+    note, a small "✓ learned / not tried yet / skipped" line and Show me; two or three columns on wider screens.
+  - With a page, the Menu board or the map open, toasts go to the spot on it that covers the least (buttons, cells and
+    Quill's bubble count most): `placeToasts()` in main.js, re-run when a toast comes or the page changes. They never
+    sit on tabs such as the merchant's Buy / Sell any more.
+  - The spotlight dims more (56% in the world, 66% over a page: a page is already dark, 45% hardly showed), with a
+    150vmax shadow (enough to reach every corner from a round hole in a corner of the screen).
+  - A target under an open page, the map or the Menu counts as not on screen (no ring on an empty spot of the page;
+    the 10 s give-way rule then lets the next lesson come).
+  - The bubble is `width: max-content`, so its size never depends on where it was last (it used to squeeze against
+    the right edge and run off the bottom of the screen next to ATTACK).
+  - Banners count real seconds (they counted frames: at 20 fps a zone banner, and Quill waiting for it, lasted 8 s).
+  - D2 (map marks) is a `chain` lesson: the breathing-room rule does not hold it back, as it goes on inside the map
+    from D1.
+  - A hero on the Beginner's Road (until the graduation lesson) gets no What's new popup; that version counts as seen.
+  - "Skip to chapter 2" clears the level-up / quest toasts and banner it causes (the card lists them).
+  - Tap targets: the bubble's OK has a 44 px tap area, the game master card's buttons are 44 px high.
+  - Menu board on a 667 px phone: tiles drop their icon so words are not split ("Wardrob/e").

@@ -366,7 +366,8 @@ body.boss-on #toasts { top: calc(50px + var(--st)); } body.boss-on #banner { top
 @keyframes tin { 0% { opacity: 0; transform: translateY(8px) scale(.9); } 7%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 /* with a page, the Menu board or the map open, notes go to the emptiest spot on it (placeToasts in main.js), never over its tabs and buttons */
 #toasts.inpage, body.touch #toasts.inpage { left: var(--tx, 50%) !important; right: auto !important; top: var(--ty, 6px) !important; transform: none; align-items: flex-start; width: max-content; max-width: min(330px, 42vw); }
-#toasts.inpage .toast, body.touch #toasts.inpage .toast { text-align: left; } #toasts.inpage .toast:nth-last-child(n+3) { display: none; }
+#toasts.inpage .toast, body.touch #toasts.inpage .toast { text-align: left; -webkit-line-clamp: 3; } #toasts.inpage .toast:nth-last-child(n+3) { display: none; }
+body:has(#catchPop) #toasts, body:has(#newsPop) #toasts, body:has(#gmCoach) #toasts { visibility: hidden; } /* a card is up: notes behind its dark backdrop only blur it */
 #prompt { left: 50%; bottom: calc(118px + var(--sb)); transform: translateX(-50%); background: rgba(10,13,28,.86); padding: 6px 16px; border-radius: 16px; font-size: 14px; border: 2px solid var(--gold); pointer-events: auto; white-space: nowrap; cursor: pointer; box-shadow: 0 0 12px rgba(255,215,94,.35); }
 #cross { left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; }
 #cross::before, #cross::after { content: ''; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
@@ -648,6 +649,8 @@ body.touch #deskInfo, body.touch #prompt { display: none; }
   .gt .gx b { font-size: 14px; } .gt .gx small { -webkit-line-clamp: 1; }
   .gm-foot { padding: 4px 6px 4px 10px; } .gm-quit { min-height: 40px; }
 }
+/* a small phone (667 wide): five columns leave too little room for icon + words, so the words get the whole tile (no "Wardrob/e") */
+@media (max-width: 720px) { .gt { grid-template-columns: minmax(0, 1fr); padding: 4px 8px; } .gt .gi { display: none; } .gt .gx b { font-size: 14px; overflow-wrap: break-word; } }
 @media (max-width: 640px) { .gm-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gm-tip { display: none; } }
 #mapview { gap: 10px; background: rgba(4,6,14,.88); }
 #mapWrap { flex: 1 1 auto; height: 100%; min-width: 0; max-width: calc(100% - 120px); border: 3px solid var(--line); border-radius: 8px; box-shadow: 0 0 0 2px var(--gold2), 0 5px 0 2px rgba(0,0,0,.4); background: #123; overflow: hidden; touch-action: none; position: relative; }
