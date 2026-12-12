@@ -1057,6 +1057,24 @@ const GEAR_HELM = {
     for (const s of [-1, 1]) h.add(rot(rb(0.08, 0.26, 0.08, I, s * 0.25, 0.58, -0.02, 0.02, 0.15, 0.15, 0.5, I), 0, 0, -s * 0.55), rot(rb(0.05, 0.14, 0.05, 0xeefaff, s * 0.17, 0.6, -0.12, 0.015, 0.2, 0.2, 0.4, I), 0, 0, -s * 0.3));
     return 0.74;
   },
+  partyhat(h) { // Castle Fair prize: a striped party cone with a pom-pom (js/fairdata.js)
+    const A = 0xff8ad8, W = 0xfff6fb, Y = 0xffd75e;
+    h.add(rb(0.56, 0.06, 0.54, Y, 0, 0.37, -0.01, 0.02), rb(0.42, 0.22, 0.42, A, 0, 0.5, -0.01, 0.02, 0.66, 0.66), rb(0.28, 0.2, 0.28, W, 0, 0.71, -0.01, 0.015, 0.6, 0.6),
+      rb(0.17, 0.2, 0.17, A, 0, 0.9, -0.01, 0.01, 0.35, 0.35), rr(0.13, 0.13, 0.13, Y, 0, 1.04, -0.01, 0.06));
+    return 1.1;
+  },
+  jester(h) { // Castle Fair prize: a two-pointed floppy cap with bells
+    const A = 0xb48cff, B2 = 0x4cc0ff, Y = 0xffd75e;
+    h.add(rr(0.58, 0.22, 0.56, A, 0, 0.45, -0.01, 0.1, 0.86, 0.86), rb(0.6, 0.06, 0.58, Y, 0, 0.35, -0.01, 0.02));
+    for (const s of [-1, 1]) h.add(rot(rb(0.16, 0.34, 0.16, s < 0 ? A : B2, s * 0.3, 0.66, -0.01, 0.02, 0.4, 0.4), 0, 0, -s * 0.85), rr(0.09, 0.09, 0.09, Y, s * 0.5, 0.72, -0.01, 0.045));
+    return 0.66;
+  },
+  propeller(h) { // Castle Fair prize: a beanie with a little propeller on top
+    const A = 0x4cc0ff, R = 0xe2504a, Y = 0xffd75e, G = 0x7fe37f;
+    h.add(rr(0.57, 0.22, 0.55, A, 0, 0.45, -0.01, 0.11, 0.84, 0.84), rb(0.58, 0.06, 0.56, R, 0, 0.36, -0.01, 0.02), rb(0.12, 0.06, 0.12, G, 0, 0.57, -0.01, 0.01),
+      rb(0.04, 0.12, 0.04, Y, 0, 0.64, -0.01, 0.01), rot(rb(0.5, 0.025, 0.09, R, 0, 0.71, -0.01, 0.01), 0, 0.5, 0), rot(rb(0.5, 0.025, 0.09, Y, 0, 0.715, -0.01, 0.01), 0, 2.07, 0));
+    return 0.76;
+  },
   magma(h) { // obsidian helm with glowing seams and a crest of horns
     const M = 0x2a2024, L = 0xff7a2c, D = 0x14101a;
     h.add(rr(0.58, 0.27, 0.56, M, 0, 0.43, -0.01, 0.11, 0.82, 0.82), rb(0.59, 0.05, 0.57, L, 0, 0.345, -0.01, 0.02, 1, 1, 0.9, L), rb(0.52, 0.24, 0.12, M, 0, 0.2, -0.22, 0.035),

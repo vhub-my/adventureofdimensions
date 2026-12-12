@@ -29,6 +29,7 @@ const TAB_TIP = {
   pet: 'Treats and gear for your Companion. Keeper Fen in the Companion Grove sells them.',
   ride: 'Mounts make you fast. Wings come at level 30 and the Wingwright makes them grow.',
   farm: 'Seeds, crops, fish, bait and meals. Farm in Valley City, fish anywhere with water.',
+  fair: 'Prizes from the Castle Fair: win Fair Tickets at the booth games, swap them at the Prize Booth.',
   special: 'Rare treasures you cannot buy: boss prizes, arena prizes and quest rewards.',
 };
 

@@ -17,6 +17,7 @@ import { Holiday, isHolidaySeason } from './holiday.js';
 import { Townsfolk } from './townsfolk.js';
 import { Animals } from './animals.js';
 import { Activities, STICKERS } from './activities.js';
+import { Fair } from './fair.js'; // the Castle Fair: rides, booth games, prizes, emotes
 import { VERSION, renderNews, maybeShowNews, newsOpen, markNewsSeen } from './news.js';
 import { Horizon } from './horizon.js';
 import { Landmarks } from './landmarks.js';
@@ -901,6 +902,7 @@ function updateCamera() {
   }
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.25; camera.position.y += rand(-1, 1) * shake * 0.25; }
   if (punch.t > 0) { const k = punch.a * (punch.t / punch.d) ** 2; camera.position.x += punch.x * k; camera.position.y -= k * 0.35; camera.position.z += punch.z * k; } // hit punch along the blow
+  FAIR.cam(camera, _cl, camT, fwd); // the Starwheel's view / a booth game's view
   camera.lookAt(_cl);
   // my own wing aura: fade it when the camera is close behind it (Near, or pulled in by a wall), so even the biggest
   // pair never fills the view (fainter and folded smaller); full size and strength from about 6.7 m back
@@ -1033,6 +1035,7 @@ function useItem(i) {
   if (it.type === 'mount') { R.learnMount(P, it.mount); P.bag[i] = null; Sfx.play('use_mount'); return { ok: true, msg: `${it.name} learned! Press ${isTouch ? 'MOUNT' : 'H'} to ride.` }; }
   if (it.type === 'seed') return { ok: false, msg: 'Plant seeds in a farm plot in Valley Village.' };
   if (it.type !== 'consumable') return { ok: false, msg: 'That cannot be used.' };
+  if (it.use && it.use.fair) return FAIR.useItem(i, e, it);
   if (it.lvl && P.level < it.lvl) return { ok: false, msg: `${it.name} needs level ${it.lvl}.` };
   const u = it.use, f = R.potency(P, it), weak = f < 0.98 ? ` (only ${Math.round(f * 100)}% strength at your level)` : '';
   if (u.pet) { if (!P.pet) return { ok: false, msg: 'You have no Companion to feed yet.' }; if (P.pet.lvl >= D.PET_MAX) return { ok: false, msg: `${P.pet.name} is already at the highest level.` }; e.n--; if (e.n <= 0) P.bag[i] = null; if (pet) { pet.act = 1; fx.aura(pet.model, 'heal', 0x9fe0ff, 1); } petXp(D.petNeed(P.pet.lvl) * u.pet); Sfx.play('use_treat', { item: e.id }); return { ok: true, msg: `${P.pet.name} loved the ${it.name}!` }; }
@@ -1450,6 +1453,7 @@ function updatePlayer(dt) {
     mx += joy.x; my -= joy.y;
   }
   let ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  if (FAIR.hold(dt, ml)) return; // seated on a Castle Fair ride or bench (js/fair.js)
   updateWings(dt);
   const fl = fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z), flying = flyingNow();
   // Shift sinks while flying or swimming; otherwise it is sprint
@@ -3874,6 +3878,7 @@ function syncPeers() {
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
     { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
     o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.gm = !!s.gm; o.pf = typeof s.pf === 'string' || typeof s.pf === 'number' ? String(s.pf).slice(0, 40) : ''; o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0; o.petF = Array.isArray(s.pt) && s.pt[2] === 1 && !!FORM_INFO[o.petK]; o.petA = Array.isArray(s.pt) ? clamp(num(s.pt[3]) | 0, 0, 6) : 0;
+    FAIR.peerSync(o, s);
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
     if (s.ac !== o.ac) { o.ac = s.ac; o.atkT = 1; peerSwing(o, s); }
     // shared quest progress
@@ -3914,6 +3919,7 @@ function updateOthers(dt) {
     if (o.mount) { o.mount.position.copy(o.pos); o.mount.rotation.y = o.yaw + Math.PI; if (o.mount.userData.anim) o.mount.userData.anim(o.t, o.moving); }
     if (o.wst) o.wst.beat = Math.max(0, o.wst.beat - dt * 2.2);
     animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, !!(o.wst && o.wst.fly), { mounted: !!o.mount, strike: o.atkRate ? FEEL.contact : 0 }); weaponMotes(o.model, dt, o.el);
+    FAIR.peerPose(o, dt);
   }
 }
 function netState() {
@@ -3922,7 +3928,7 @@ function netState() {
   const L = ST.look;
   return { n: P.name, h: P.hero, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), w: r2(P.yaw), hp: Math.round(P.hp), mh: P.maxHp, lv: P.level, mv: P.moving ? 1 : 0, ac: P.atkCount, dn: P.down ? 1 : 0,
     q: P.step, kc: P.kc, ho: net.host ? 1 : 0, gm: account.test ? 1 : 0, pf: net.party && String(net.party.leader) === String(net.id) && focusSet != null ? focusSet : '', zn: curZone, pt: P.pet && P.pet.out ? [P.pet.kind, R.petStageOf(P), syn.on ? 1 : 0, PS.petAuraTier(P.pet.lvl), ...['collar', 'charm'].map((k) => (P.pet.gear && P.pet.gear[k] && ITEMS[P.pet.gear[k].id] ? (ITEMS[P.pet.gear[k].id].rarity | 0) + 1 : 0))] : 0, el: ELEM_ORDER.indexOf(P.elem), mt: P.riding ? P.mount : 0,
-    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style), gearNet()], wb: wingBits(), fx: auraCode(myAuras()), m };
+    lk: [L.wTier, L.wEnh, L.aTier, ELEM_ORDER.indexOf(L.elem), L.harmony ? 1 : 0, L.wGuardian ? 1 : 0, L.aStyle === 'g' ? 1 : 0, MD.styleCode(L.style), gearNet()], wb: wingBits(), fx: auraCode(myAuras()), m, ...FAIR.netState() };
 }
 function onNetEvents(list) {
   for (const { d, f, g } of list) {
@@ -3984,6 +3990,7 @@ function netEvent(d, from) {
     case 'kill': if (isMatePid(from) || helped.has(d.id) || storyKillNearby(d)) creditKill(d, helped.has(d.id)); helped.delete(d.id); break;
     case 'rtc': voice.onSignal(from, d); break;
     case 'arena': arenaNet(d, from); break;
+    case 'fair': FAIR.netEvent(d, from); break;
     case 'pa': { const o = others.get(from); if (o && o.pet) o.pet.act = o.pet.form ? 0.01 : 1; break; }
     case 'syn': case 'sfs': case 'psh': synNet(d, from); break;
     case 'blk': if (!inCity(d.x, d.z)) world.set(d.x, d.y, d.z, d.id); break;
@@ -4074,7 +4081,7 @@ function interactables() {
   for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v && v.chest) add(v.chest.x + 0.5, v.chest.y, v.chest.z + 0.5, 2.8, P.vaults[z] ? 'Vault chest (empty)' : 'Open the vault chest', 'OPEN', () => openVaultChest(z)); }
   for (const e in world.temples || {}) { const t = world.temples[e]; add(t.x, t.y, t.z, 4, 'Touch the altar of the ' + TEMPLE_NAME[e], 'TRIAL', () => touchTemple(t, e)); }
   royalInteract(add);
-  ACT.interact(add);
+  ACT.interact(add); FAIR.interact(add);
   cityInteract(add, out);
   for (const s of world.restSpots || []) {
     const tz = s.inn !== undefined ? s.inn : townAt(s.x, s.z);
@@ -4145,6 +4152,7 @@ function talk(n) {
   for (const q of R.sidesOf(n.key)) if (R.sideState(P, q) === 0 && sideAvailable(q)) { say(n.name, q.lines, () => { R.acceptSide(P, q); toast('New quest: ' + q.name, '#ffd75e'); toast(q.text); sfx.coin(); UI.badges(); saveGame(); }); return; }
   if (royalTalk(n)) return;
   if (ACT.talk(n)) return;
+  if (FAIR.talk(n)) return;
   const k = n.key;
   if (k === 'elder') {
     say(n.name, !s ? ['The world is whole again. We will sing of you for a thousand years.']
@@ -5200,6 +5208,7 @@ function updateMusic(dt) {
     if (hm && hm.bed && P.pos.x > hm.x0 && P.pos.x < hm.x1 + 1 && P.pos.z > hm.z0 && P.pos.z < hm.z1 + 1) want = 'home';
     if (XMAS && Music.has && Music.has('xmas')) want = 'xmas'; // carols all around the city in December
   } else if (townAt(P.pos.x, P.pos.z) >= 0) want = 'town';
+  { const fm = FAIR.music(); if (fm) want = fm; } // the carousel's waltz
   if (!Music.has || !Music.has(want)) { if (want === 'citynight' || want === 'city' || want === 'home') want = 'castle'; else if (want === 'town') want = 'zone' + curZone; }
   let big = null;
   if (rift && riftOf(rift.z) && Math.hypot(P.pos.x - riftOf(rift.z).x, P.pos.z - riftOf(rift.z).z) < 60) want = 'rift';
@@ -5439,6 +5448,8 @@ const ACT = new Activities({
   sfx: G.sfx, stinger, grant: giveReward, changed: G.changed, zone: () => curZone, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
   setModal(v) { modal = v; if (v) exitLock(); }, partyNear, progress: shardCount, trainingDone: () => trainingDone(), cev: (n, d) => cev(n, d),
 });
+const FAIR = new Fair({ P, world, scene, camera, renderer, fx, UI, isTouch, toast, say, openUI, closeModal, dismount, sfx: G.sfx, stinger, changed: G.changed, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
+  setModal(v) { modal = v; if (v) exitLock(); }, peers: () => others, isMate, send: (d) => net.send(d), inCity: (x, z) => inCity(x, z), place(x, y, z) { P.pos.set(x, y, z); P.vel.set(0, 0, 0); }, cev: (n, d) => cev(n, d) });
 // ------------------------------------------------------------ realm: players, party, chat, voice
 const muted = new Set((() => { try { return JSON.parse(store.get('aod_muted') || '[]').map(String); } catch (e) { return []; } })());
 const partyOthers = () => (net.party && net.party.members ? net.party.members.map(String).filter((p) => p !== String(net.id)) : []);
@@ -5967,7 +5978,7 @@ function frame(now) {
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
-  fogReveal(dt); ACT.update(dt); updateGuide(dt); coachUI.place(); updatePet(dt); synShrinkTick(dt); petAuraTick(dt); updateSynTrain(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
+  fogReveal(dt); ACT.update(dt); FAIR.update(dt); updateGuide(dt); coachUI.place(); updatePet(dt); synShrinkTick(dt); petAuraTick(dt); updateSynTrain(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) {
@@ -5985,6 +5996,7 @@ function frame(now) {
   M.position.copy(P.pos); M.position.y += up; M.rotation.y = P.yaw + Math.PI; M.rotation.x = P.down ? -1.4 : 0; if (P.down) M.position.y += 0.3;
   WST.air = !P.onGround && !P.inFluid && !P.riding ? 1 : 0; WST.fly = flyingNow() && !P.onGround ? 1 : 0; WST.glide = WING.glide ? 1 : 0; WST.beat = WING.beat; M.userData.wst = WST;
   animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0, strike: P.atkRate ? FEEL.contact : 0 }); weaponMotes(M, dt, P.elem);
+  FAIR.pose(M, dt); // fair seats, emotes and held prizes
   if (mountMesh) { mountMesh.visible = !P.fp && !camClose; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
   if (P.hurtT > 0) M.visible = M.visible && Math.sin(time * 50) > 0;
   // jewel
@@ -6808,7 +6820,7 @@ function royalInteract(add) {
 setInterval(() => { if (mode === 'play') net.tick(0.2, netState, onNetEvents); }, 200);
 buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
-window.AOD = { arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeModal, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
+window.AOD = { FAIR, arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeModal, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;

@@ -1054,3 +1054,42 @@ after (`7f8f00d7c189e9b7`).
 | JS heap | 95-96 MB | 96 MB |
 
 (Software GL: absolute frame times are much slower than an iPhone; compare only before vs after.)
+
+## 18. Fair built (phase 5: WP-E1, E2, E4 and emotes, 2026-12-12)
+
+The Castle Fair: a fairground on the city's fair plaza north of the castle (the keep itself is unchanged).
+
+- **Anchor.** `js/world/fairground.js` places everything from one anchor. With the 4x city it is the centre of the
+  city's fair plaza `world.city.fair` (60 x 49, just outside the inner north gate): `buildFairground(this, cx, cz, y, add,
+  plaza)` takes the plaza as its 6th argument, or reads `world.city.fair` if that is already set when it runs. Without a
+  plaza it falls back to `FAIR_OFF = [17, -48]` from the keep centre (inside the old ward). `fairAnchor(world)` follows the
+  same order. The layout is a 26 x 28 block rectangle (`FAIR_RECT`), wheel at the north end, booths towards the gate.
+  `city.js` has one import line and one call line, after its own buildings, so the fair clears its rectangle. It fills
+  `world.fair` (wheel, carousel, booth stands, benches, signs, bell) and `world.npcSpots.fairkeeper`. Voxels only: paving,
+  fences, booths, the bell pole, lanterns.
+- **Models** (`js/fair.js`): one shared vertex-colour Lambert material with a shader patch (`aFx`: night glow for the bulbs,
+  carousel animals bobbing in the vertex shader). Starwheel (24 blocks across, 10 instanced gondolas, about 1,800
+  triangles, one turn every 90 s of wall-clock time so every hero sees the same angle), carousel (8 original box-built
+  ponies, slimes and drakes, 24 s a turn), benches and sign posts merged into one static mesh, all signboards one textured
+  quad mesh. 5 draw calls for the whole fair; animated only when the camera is within 170 blocks, hidden past 300.
+- **Rides.** Board the wheel at its gate (the gondola nearest the bottom; a party member already riding is joined in the
+  same gondola), the carousel from its edge, benches with SIT. Seated like a mount, no fighting, step off any time (the
+  wheel puts you back at its gate). The camera orbits as usual and pulls back on the wheel. Network: `ride: [kind, i, seat]`
+  in the player state; other heroes are posed in their seats locally. The carousel plays its own music-box waltz ('fair').
+- **Booth games** (`js/minigames/*.js`, one file each, a small host API from `js/fair.js`, one compact panel; the HUD dims
+  like fishing): Hoop Toss, Star Gallery (balloons in the booth, element bolts), Fair Fishing Pond (the fishing reel bar),
+  Slime Derby (tap on the drum beat; no bets), Bell Striker (rings the real bell for everyone).
+- **Tickets** (`js/fairdata.js`, `P.tickets` + `P.fair` in PERSIST): finish = 1, good score = 2, great = 3; +2 for the
+  first game of the (real) day, +1 when a party member is at the fair; at most 30 a day (then "play just for fun").
+  Coins never buy tickets; prizes cannot be sold.
+- **Prize Booth** (Fair Keeper Wren): fixed prices, all on show: 3 hats (helmets with their own looks), 3 balloons and
+  3 plushies (carried, shown to others as `fh`), 3 emotes, 3 photo frames (the fair camera: a framed picture to save),
+  Companion Treats, Fair Fireworks (used from the Bag; others nearby see them). All in the Item Catalogue (tab "Fair
+  prizes", source "Castle Fair, Prize Booth").
+- **Emotes**: key 7 or the smile button (touch, in the city): wave, cheer, dance, sit, high five, bow, plus prize emotes.
+  Sent as `em: [id, seq]`. Sit snaps to a bench within 4 blocks; a high five needs two heroes within 2 blocks, facing
+  each other, picking it within 3 s.
+- Quill: one optional fact ('fair') the first time near the fair; no lesson.
+- Test: `tools/faircheck.mjs` (two heroes: rides, every game's tier, the daily cap, prizes, emote sync, high five, firework).
+- Still to do (section 7): hedge maze, Ward Race, Tug of Ropes, Bard's Beat, library riddles, telescope, a fixed photo
+  spot (the frame camera works anywhere for now).

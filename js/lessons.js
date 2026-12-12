@@ -470,6 +470,7 @@ export const FACTS = {
   wingfly: ['hero', 'Flying! Hold JUMP to rise.', 'While flying, hold JUMP to rise and DOWN to sink.'],
   fishhint: ['hero', 'Water! Angler Gilly gives fishing rods.', 'Angler Gilly, by the moat outside the south gate, gives fishing rods.'],
   fish: ['hero', 'Wait for the splash, then tap fast!', 'Fishing: wait for the splash, tap fast, then REEL while the marker is in the green.'],
+  fair: ['hero', 'The Castle Fair! Play to win tickets.', 'Play the booth games to win Fair Tickets, then swap them for prizes at the Prize Booth. The rides are free.'],
   cook: ['hero', 'Pick a recipe: meals heal and help.', 'Meals heal you and give buffs. Eat them from your Bag.'],
   journal: ['#bPause', 'Sticker ready! Menu → Journal.', 'Stickers in the Journal (Menu) give rewards: tap Collect.'],
   stars: ['hero', 'A lucky star! Find all five.', 'Little Pip hides five lucky stars around Valley City every day.'],
