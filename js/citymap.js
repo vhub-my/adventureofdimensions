@@ -177,6 +177,8 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     if (s.home) list.push({ x: s.home.x, z: s.home.z, icon: '⭐', short: 'My Home', long: 'My Home', pri: 9, col: '#ffd75e', ring: '#ffd75e' });
     list.sort((a, b) => b.pri - a.pri);
     for (const p of list) { if (p.text) continue; const x = X(p.x), y = Z(p.z); used.push([x - R, y - R, x + R, y + R]); }
+    // keep names off the quest pin and the you-arrow (drawn on top later): the pin covered a Carriage name on a phone
+    for (const [q, r] of [[s.quest, 16], [s.me && [s.me.x, s.me.z], 17]]) if (q) { const x = X(q[0]), y = Z(q[1]); used.push([x - r * dpr, y - r * dpr, x + r * dpr, y + r * dpr]); }
     for (const p of list.slice().reverse()) if (!p.text) badge(X(p.x), Z(p.z), p.icon, p.ring || (p.col === '#fff' ? '#9fb4d8' : p.col));
     const spots = (x, y, tw) => [[x, y + R + 9 * dpr], [x + R + 4 * dpr + tw / 2, y], [x - R - 4 * dpr - tw / 2, y], [x, y - R - 9 * dpr]];
     for (const p of list) { // below the icon, else beside it or above it; the short name if the long one fits nowhere
