@@ -15,7 +15,7 @@ import { Sky } from './sky.js';
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities, STICKERS } from './activities.js';
-import { VERSION, renderNews, maybeShowNews } from './news.js';
+import { VERSION, renderNews, maybeShowNews, newsOpen } from './news.js';
 import { Horizon } from './horizon.js';
 import { applyHints, TravelTips, compass } from './hints.js';
 import { initGM } from './gm.js';
@@ -24,8 +24,8 @@ import { loadControls, saveControls, openChooser, chooserOpen, targetMarker } fr
 import { initGameMenu } from './gamemenu.js';
 import { LevelAura } from './levelaura.js';
 import { ArGuide } from './arguide.js';
-import { Coach } from './coach.js';
-import { Tour } from './tour.js';
+import { CoachEngine, newCoach, LESSON_BY_ID } from './lessons.js';
+import { CoachUI } from './coachui.js';
 import * as AR from './arena.js';
 import './arenabeasts.js'; import './arenatech.js'; import './arenamyth.js'; // the arena bosses' own models (register with models.js)
 import { createCityMap } from './citymap.js';
@@ -247,7 +247,7 @@ function updateArGuide(dt) {
   // the guide steps aside while you fight (a monster hunting you or one you hit lately) and comes back 2.5 s after
   if (mobs.some((m) => !m.dead && m.hp > 0 && ((m.aggro && m.pos.distanceTo(P.pos) < 16) || (time - (m.hitT || -99) < 4 && m.pos.distanceTo(P.pos) < 22))) || document.body.classList.contains('boss-on')) arFightT = time;
   const fighting = time - arFightT < 2.5;
-  const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down ? (coachGoal() || questWay(h ? h.q : P.step)) : null;
+  const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down ? (lessonGoal() || questWay(h ? h.q : P.step)) : null;
   arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z), P.vel);
   const list = [];
   if (store.get('aod_armates') !== '0') for (const o of others.values()) if (isMate(o) && o.pos) list.push({ id: o.pid, name: o.name, pos: o.pos, img: portraits[o.hero] || '', down: o.down });
@@ -262,7 +262,7 @@ setInterval(() => { if (mode === 'play') healLandIfNewDay(); }, 60000);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting || account.stale) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 6, fx: { ...effects }, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
+    qv: 7, fx: { ...effects }, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -301,6 +301,10 @@ function migrateSave(s) {
   if ((s.qv || 0) < 5 && P.step > 4) P.step += 1;
   // v6: the beginner training moved inside the city walls, before the first hunt
   if ((s.qv || 0) < 6) { const o = P.step; P.step = o <= 0 ? 0 : o <= 4 ? 1 : o === 5 ? 2 : o === 6 ? 3 : o + 3; }
+  // v7: Quill's Beginner's Road added two errands after Rowan's "ready" talk (step 9): Tilly's market and Brenna's smithy
+  if ((s.qv || 0) < 7 && P.step >= 10) P.step += 2;
+  // heroes from before Quill the coach: lessons they already know are done, nobody is sent back (docs/BEGINNER_COACH.md 8.3)
+  if (!s.coach) P.coach = CoachEngine.migrate(P, stepIdx);
   for (let i = 0; i < Math.min(P.step, quest.length); i++) { const q = quest[i]; if (q.unlock !== undefined) R.unlockSkill(P, q.unlock); }
   // old digging inside what is now the walled city would cut holes in the walls: drop it (chunk key = cx * 4096 + cz)
   if (s.edits && world.inCity) for (const k in s.edits) { const cx = Math.floor(+k / 4096), cz = +k - cx * 4096, a = s.edits[k], keep = []; for (let i = 0; i < a.length; i += 2) { if (!inCity(cx * 16 + (a[i] & 15), cz * 16 + ((a[i] >> 4) & 15))) keep.push(a[i], a[i + 1]); } s.edits[k] = keep; }
@@ -585,7 +589,7 @@ const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const viewYaw = () => (autoCam() ? camYaw : P.yaw);
 // camera look from the mouse or a right-thumb drag
 function lookBy(dx, dy) {
-  dx *= CTL.sens; dy *= CTL.sens; lookT = time;
+  dx *= CTL.sens; dy *= CTL.sens; lookT = time; coachLook += Math.abs(dx) * 57.3;
   if (autoCam()) camYaw -= dx; else P.yaw -= dx;
   P.pitch = clamp(P.pitch - dy, -1.45, 1.45);
 }
@@ -681,7 +685,8 @@ function updateAim(dt) {
       if (aim.m) { aim.losT = canSee(aim.m) ? 0 : aim.losT + 0.35; if (aim.losT > 1.2) aim.m = null; }
       // dragging to look while holding ATTACK picks what the crosshair is on
       const c = time - lookT < 0.5 ? crossMob(aimRange()) : null;
-      aim.m = c || pickTarget(aim.m) || aim.m;
+      const was = aim.m; aim.m = c || pickTarget(aim.m) || aim.m;
+      if (aim.m && aim.m !== was) cev('aimLock');
     }
     if (aim.m && (autoCam() || time - lookT > 0.45)) { faceTo(aim.m, dt * 14); if (!autoCam()) aimPitch(aim.m, dt, 3); }
   } else if (aim.hold > 0) { aim.hold -= dt; if (aim.hold <= 0) aim.m = null; }
@@ -854,7 +859,7 @@ function onLevelUp() {
   recalc(); P.hp = P.maxHp; sfx.level(); stinger('levelup');
   toast(`Level up! You are now level ${P.level} — +2 SP`, '#ffd75e');
   { const g = R.fitBag(P); if (g > 0) toast(`Your bag grew: ${P.bag.length} slots (+${g})`, '#9fe8a0'); }
-  fx.levelUp(_a.set(P.pos.x, P.pos.y, P.pos.z)); UI.tip('level'); UI.badges();
+  fx.levelUp(_a.set(P.pos.x, P.pos.y, P.pos.z)); cev('levelUp', { level: P.level }); UI.badges();
   checkWings();
 }
 // level 30: every hero's wing aura awakens (also on load, for heroes who were already 30 before wings existed)
@@ -884,7 +889,7 @@ function usePotion() {
   if (P.hp >= P.maxHp) return;
   const i = R.bestPotion(P, 1 - P.hp / P.maxHp);
   if (i < 0) { toast('No potions left — merchants in every camp sell them'); sfx.error(); return; }
-  potCd = 0.8; useItem(i); if (huntOn()) did('hpot');
+  potCd = 0.8; useItem(i);
 }
 function useItem(i) {
   const e = P.bag[i], it = e && ITEMS[e.id];
@@ -897,6 +902,7 @@ function useItem(i) {
   const u = it.use, f = R.potency(P, it), weak = f < 0.98 ? ` (only ${Math.round(f * 100)}% strength at your level)` : '';
   if (u.pet) { if (!P.pet) return { ok: false, msg: 'You have no Companion to feed yet.' }; if (P.pet.lvl >= D.PET_MAX) return { ok: false, msg: `${P.pet.name} is already at the highest level.` }; e.n--; if (e.n <= 0) P.bag[i] = null; if (pet) { pet.act = 1; fx.aura(pet.model, 'heal', 0x9fe0ff, 1); } petXp(D.petNeed(P.pet.lvl) * u.pet); pickSound('item'); return { ok: true, msg: `${P.pet.name} loved the ${it.name}!` }; }
   if (u.heal && !u.buff && P.hp >= P.maxHp) return { ok: false, msg: 'You are already at full health.' };
+  if (u.heal) cev('potionUse', { id: e.id });
   if (u.home) { const w = homeSpot(); if (UI.isOpen()) UI.close(); flash(); teleport(w.x, w.y, w.z); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); }
   if (u.cure) { if (!(P.deb.poison > 0 || P.deb.burn > 0 || P.deb.slow > 0 || P.deb.root > 0) && !u.heal) return { ok: false, msg: 'Nothing to cure.' }; P.deb.poison = P.deb.burn = P.deb.slow = P.deb.root = 0; }
   if (u.blast) { // Thunder Flask: a thunderclap around the hero
@@ -996,7 +1002,7 @@ function wingTakeOff() {
   if (WING.fly || wingMax() < 0 || P.riding || P.inFluid || P.down) return false;
   if (arenaOn()) { sayOnce('arenafly', 'No flying in the Battle Arena!', '#ffd75e', 6); return false; }
   if (wingMax() > 0 && WING.left < 1) { sayOnce('wingtired', 'Your wings are tired: land to let them rest.', '#cfe8ff', 4); return false; }
-  WING.fly = true; did('fly'); WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.flap(); sfx.djump();
+  WING.fly = true; cev('fly'); WING.flyT = 0; WING.beat = 1; P.vel.y = Math.max(P.vel.y, 6); sfx.flap(); sfx.djump();
   fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xe8f6ff, 12, 3); UI.tip('wingfly');
   return true;
 }
@@ -1107,7 +1113,7 @@ const gearCovers = (id) => (id === 'potion_breath' && gear('breath')) || (id ===
 // the two quick-use slots (pinned from the bag; next to the skills; keys 5 and 6)
 const itemCount = (id) => P.bag.reduce((n, e) => n + (e && e.id === id ? e.n || 1 : 0), 0);
 function quickSlots() { return (P.quick || ['', '']).map((id) => ({ id: id || '', n: id ? itemCount(id) : 0 })); }
-function pinQuick(k, id) { if (!Array.isArray(P.quick)) P.quick = ['', '']; const o = P.quick.indexOf(id); if (id && o >= 0) P.quick[o] = ''; P.quick[k] = id || ''; UI.badges(); }
+function pinQuick(k, id) { if (!Array.isArray(P.quick)) P.quick = ['', '']; const o = P.quick.indexOf(id); if (id && o >= 0) P.quick[o] = ''; P.quick[k] = id || ''; UI.badges(); if (id) cev('quickPin', { k }); }
 function useQuick(k) {
   if (mode !== 'play' || P.down) return;
   const id = (P.quick || [])[k];
@@ -1146,7 +1152,7 @@ function downPlayer() {
     fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.6, 0xff9a3c, 26); fx.ring(P.pos.x, P.pos.y, P.pos.z, 5, 0xffd75e); sfx.level();
     banner('Phoenix Feather!', 'You rise again'); return;
   }
-  P.hp = 0; P.down = true; P.revive = 0; P.spin = null; closeModal(); P.counts.deaths++; stinger('death');
+  P.hp = 0; P.down = true; P.revive = 0; P.spin = null; closeModal(); P.counts.deaths++; stinger('death'); cev('down');
   P.deb.slow = P.deb.root = P.deb.burn = P.deb.poison = 0;
   $('bRespawn').textContent = arenaOn() ? 'Leave the arena' : 'Respawn at waystone';
   if (arenaOn()) { P.downT = 1e9; $('downText').textContent = ARENA_DOWN; show('downed'); return; } // the arena: wait for a teammate or the end of the stage
@@ -1167,7 +1173,7 @@ function respawnSpot() {
 const ARENA_DOWN = 'You are down! A teammate can help you up by standing next to you, and you get up anyway when the boss falls.';
 function respawn() {
   if (arenaOn()) { arenaExit('leave'); return; }
-  P.down = false; show('downed', false);
+  P.down = false; show('downed', false); cev('respawn');
   P.coins -= R.deathCost(P); recalc(); P.hp = P.maxHp; resetSurvival();
   const w = respawnSpot();
   teleport(w.x, w.y, w.z);
@@ -1175,7 +1181,7 @@ function respawn() {
 }
 onTap('bRespawn', respawn);
 function teleport(x, y, z) {
-  dismount(); P.pos.set(x, y, z); P.vel.set(0, 0, 0);
+  dismount(); P.pos.set(x, y, z); P.vel.set(0, 0, 0); sceneT = performance.now();
   world.update(x, z, 40);
   let g = world.groundBelow(x, Math.min(WH - 2, y + 3), z);
   while (boxHits(x, g, z, P.hw, P.h) && g < WH - 3) g++;
@@ -1241,13 +1247,13 @@ onTap('bUnstuck', goHomeUnstuck);
 function switchElem() {
   if (mode !== 'play' || modal || P.down) return;
   if (P.elems.length < 2) { toast('You know only one element. Pass a temple trial to learn another.'); return; }
-  const e = R.nextElem(P); recalc(); sfx.elem(e); did('elem');
+  const e = R.nextElem(P); recalc(); sfx.elem(e); cev('elemSwitch', { elem: e });
   floatText(_a.set(P.pos.x, P.pos.y + 2.3, P.pos.z), ELEMENTS[e].icon + ' ' + ELEMENTS[e].name, elemCss(e), true);
   fx.ring(P.pos.x, P.pos.y, P.pos.z, 2.2, elemColor(e));
 }
 function doRoll() {
   if (mode !== 'play' || modal || P.down || P.rollCd > 0 || P.inFluid) return;
-  if (huntOn()) did('hroll');
+  cev('roll'); if (hazards.some((h) => !h.fired && inHazard(h, P.pos))) cev('rollDodge'); // rolled out of a red mark
   { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'roll') { P.kc++; if (P.kc >= (s.n || 1)) later(0.5, () => { if (quest[P.step] === s) advance(); }); } }
   if (P.riding) dismount();
   let dx = wish.x, dz = wish.z; const l = Math.hypot(dx, dz);
@@ -1265,7 +1271,7 @@ function toggleMount() {
   if (P.riding) { dismount(); return; }
   if (!P.mount) { toast('You have no mount yet. Earn one in the Dimension of Sand, or ask Stablemaster Jory.'); return; }
   if (P.inFluid) { toast('You cannot ride here.'); return; }
-  P.riding = true; did('ride'); buildMount(); sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 0.5, P.pos.z), 0xffffff, 10, 3); UI.tip('mount');
+  P.riding = true; cev('ride'); buildMount(); sfx.jump(); fx.burst(_a.set(P.pos.x, P.pos.y + 0.5, P.pos.z), 0xffffff, 10, 3); UI.tip('mount');
 }
 const mountSpeed = () => { const it = ITEMS['mount_' + P.mount]; return it ? it.mspeed : 1.6; };
 
@@ -1306,6 +1312,7 @@ function updatePlayer(dt) {
   const fl = fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z), flying = flyingNow();
   // Shift sinks while flying or swimming; otherwise it is sprint
   const sprint = (!fl && !flying && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || Math.hypot(joy.x, joy.y) > 0.92;
+  coachMove(dt, sprint);
   const vy = viewYaw(), fx_ = -Math.sin(vy), fz = -Math.cos(vy), rx = Math.cos(vy), rz = -Math.sin(vy);
   wish.set(fx_ * my + rx * mx, 0, fz * my + rz * mx);
   if (ml > 0.15 || modal) { tapGoal = null; if (ml > 0.15) tapFightM = null; }
@@ -1336,11 +1343,11 @@ function updatePlayer(dt) {
   } else {
     P.vel.y = Math.max(-30, P.vel.y - gravity() * dt);
     const jv = (curZone === 8 ? 10.6 : 8.8) * T.jump * (gear('jump') ? 1.18 : 1);
-    if (jumpEdge && P.onGround && !rooted) { P.vel.y = jv; sfx.jump(); }
-    else if (jumpEdge && gear('djump') && P.jumps < 1 && !P.riding && !rooted) { P.vel.y = 8.6; P.jumps++; did('djump'); WING.beat = 1; if (ST.wing && ST.wing.t > 0) sfx.flap(); sfx.djump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xe8f6ff, 6, 2); }
+    if (jumpEdge && P.onGround && !rooted) { P.vel.y = jv; sfx.jump(); cev('jump'); }
+    else if (jumpEdge && gear('djump') && P.jumps < 1 && !P.riding && !rooted) { P.vel.y = 8.6; P.jumps++; cev('djump'); WING.beat = 1; if (ST.wing && ST.wing.t > 0) sfx.flap(); sfx.djump(); fx.burst(_a.set(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xe8f6ff, 6, 2); }
     else if (jumpEdge && P.jumps >= 1 && wingMax() >= 0 && !P.riding && !rooted) wingTakeOff();
     WING.glide = false;
-    if (gear('glide') && jumpHeld && P.vel.y < -1.3 && !P.riding) { P.vel.y = -1.3; WING.glide = true; did('glide'); } // spread wings: a long, fast glide
+    if (gear('glide') && jumpHeld && P.vel.y < -1.3 && !P.riding) { P.vel.y = -1.3; if (!WING.glide) cev('glide'); WING.glide = true; } // spread wings: a long, fast glide
     else if (gear('slowfall') && jumpHeld && P.vel.y < -2.4 && !P.riding) P.vel.y = -2.4;
     if (SURV.feather > 0 && P.vel.y < -2.6) P.vel.y = -2.6; // the draught wears off gently
   }
@@ -1397,7 +1404,7 @@ function mine(dt) {
     const gid = GATHER[t.id], c = _a.set(t.x + 0.5, t.y + 0.5, t.z + 0.5);
     if (gid && ITEMS[gid]) {
       if (R.addItem(P, gid, 1)) { toast('Your bag is full'); UI.tip('bagfull'); sfx.error(); mineReset(); return; }
-      floatText(c, '+1 ' + ITEMS[gid].name, '#9fe0ff'); gainXp(2 + curZone); sfx.coin(); UI.tip('gather'); UI.badges();
+      floatText(c, '+1 ' + ITEMS[gid].name, '#9fe0ff'); gainXp(2 + curZone); sfx.coin(); cev('gather', { id: gid }); UI.badges();
     } else {
       const give = t.id === B.GRASS || t.id === B.SNOWGRASS || t.id === B.PATH ? B.DIRT : t.id;
       P.blocks[give] = (P.blocks[give] || 0) + 1; sfx.place();
@@ -1778,7 +1785,7 @@ function chargeTick(dt, held) {
 }
 // the power attack itself: lvl 1 (half) or 2 (full); weapon perks ride along (element strike, finisher)
 function chargedStrike(lvl) {
-  if (huntOn()) did('hpow');
+  cev('powerRelease', { charge: lvl / 3 });
   const h = hero(), e = P.elem, c = elemColor(e), M = D.CHARGE.mult[lvl], full = lvl === 2, fin = WP.fin, move = D.CHARGE_MOVE[P.hero];
   if (P.riding) dismount();
   P.atkCd = h.cd * D.CHARGE.recover + 0.08; P.atkT = 1; P.atkRate = 0; P.atkCount++; wpChain = 0;
@@ -1843,7 +1850,7 @@ function peerSwing(o, s) {
 // One of my attacks lands on a monster: element, crit and status are worked out here, then the owner applies the damage.
 function hitMob(m, dmg, kx, kz, o = {}) {
   if (m.burrow || (m.anim & 32) || m.hp <= 0) return;
-  m.hitT = time; if (!o.pet) lastHitMob = m;
+  m.hitT = time; if (!o.pet) { lastHitMob = m; cev('hit', { skill: o.skill ? 1 : 0 }); }
   const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + (m.big ? m.h * 0.72 : m.h + 0.4), m.pos.z);
   if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.block(); UI.tip('immune'); } return; }
   const crit = Math.random() * 100 < ST.crit;
@@ -1857,8 +1864,8 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   function send() { if (m.mine) damageMob(m, d, kx, kz, e, o.skill ? 1 : 0, net.id, brk, o.ml); else net.send({ t: 'dmg', m: m.id, d, kx: r2(kx), kz: r2(kz), e: ELEM_ORDER.indexOf(e), s: o.skill ? 1 : 0, b: brk, ...(o.ml ? { ml: o.ml } : {}) }); }
   const pop = crit ? 'hit crit' : 'hit'; // damage numbers pop on impact (index.html .ftext.hit / .crit)
   const calm = m.big && m.kind !== 'totem'; // bosses: merged numbers beside the boss (bossNum)
-  if (em.tag === 'weak') { if (calm) bossNum(m, d, crit, elemCss(e), 'Weak!'); else floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true, pop); sfx.weak(m, crit); UI.tip('weak'); }
-  else if (em.tag === 'resist') { if (calm) bossNum(m, d, false, '#9aa2b0', 'Resist'); else floatText(top, d + ' Resist', '#9aa2b0', false, 'hit'); sfx.resist(); UI.tip('resist'); }
+  if (em.tag === 'weak') { if (calm) bossNum(m, d, crit, elemCss(e), 'Weak!'); else floatText(top, (crit ? '✦' : '') + d + ' Weak!', elemCss(e), true, pop); sfx.weak(m, crit); UI.tip('weak'); if (!o.pet) cev('weakHit'); }
+  else if (em.tag === 'resist') { if (calm) bossNum(m, d, false, '#9aa2b0', 'Resist'); else floatText(top, d + ' Resist', '#9aa2b0', false, 'hit'); sfx.resist(); UI.tip('resist'); if (!o.pet) cev('resistHit'); }
   else { if (calm) bossNum(m, d, crit, '#fff'); else floatText(top, (crit ? '✦' : '') + d, crit ? '#ffd75e' : '#fff', crit, pop); sfx.hit(m, crit); }
   fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15; hitFeel(m, o, crit, em.tag || '', kx, kz);
   if (ST.lifesteal > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + Math.max(1, d * ST.lifesteal));
@@ -1885,6 +1892,7 @@ function useSkill(i) {
   if (info.ult) { sfx.ult(e); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && info.e[0].kind, info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
   castFx('cast', { pos: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], elem: e, rank: D.skillTier ? D.skillTier(rank) : rank, ult: info.ult });
   for (const ef of info.e) runEffect(ef, ctx);
+  cev('skillUse', { i });
 }
 function runEffect(ef, { rank, ult, elem, mul }) {
   const base = { elem, rank: D.skillTier ? D.skillTier(rank) : rank, ult }, here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)], dmg = ST.atk * (ef.dmg || 0) * mul, col = elemColor(elem);
@@ -2148,7 +2156,7 @@ function comboEvent(d) {
 // splitting bosses: at each HP mark they shed a pair of smaller monsters
 function checkSplit(m) {
   const at = m.def.splitAt; if (!at || m.splitI >= at.length || m.hp > m.maxHp * at[m.splitI]) return;
-  m.splitI++;
+  m.splitI++; if (m.boss) cev('bossSplit', { zone: m.zone });
   fx.mobFx('split', { pos: [m.pos.x, m.pos.y + m.h * 0.5, m.pos.z], color: m.def.color });
   if (m.def.mini && !m.def.summon) { // a mirror copy of itself
     const c = makeMob(m.zone, m.code, m.pos.x + 2, m.pos.y, m.pos.z + 2, true, net.id + ':s' + (++mobSeq), null, { lvl: m.lvl, elem: m.elem, child: true, hpMul: 0.4 });
@@ -2195,6 +2203,7 @@ function creditKill(ev, hit = false) {
   const def = mobDef(ev.z, ev.k); if (!def) return;
   sfx.kill(kindOf(ev.k) !== 'mob', ev.x, ev.zz);
   const kind = kindOf(ev.k), pos = new V3(ev.x, (ev.y || P.pos.y) + 1, ev.zz), short = def.name.split(',')[0];
+  cev(kind === 'boss' ? 'bossDown' : kind === 'mini' ? 'miniDown' : 'kill', { kind, z: ev.z });
   let mates = 0; for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) mates++;
   const share = kind === 'mob' ? (1 + 0.15 * mates) / (1 + mates) : 1 + 0.1 * mates, cu = R.catchUpXp(P, ev.z);
   gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * share * (nightF > 0.6 ? 1.25 : 1) * (hit ? cu : Math.min(cu, 1.2)));
@@ -2203,7 +2212,7 @@ function creditKill(ev, hit = false) {
   if (P.pet && P.pet.out) petXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * 0.6);
   P.counts.kills++;
   const drops = ev.ch ? [] : R.rollDrops(P, def, ev.z, kind);
-  if (kind === 'mob' && huntOn() && !drops.length) drops.push({ id: 'potion_s', n: 1 }); // the first hunt: every monster drops something
+  if (kind === 'mob' && huntOn() && !drops.length) drops.push({ id: P.coach.did.lootPick || !ITEMS[def.drop] ? 'potion_s' : def.drop, n: 1 }); // the first hunt: every monster drops something (the first one a thing to sell)
   if (kind === 'boss' && mates > 0 && P.step > questIdx((q) => q.type === 'boss' && q.zone === ev.z)) drops.push(...R.rollDrops(P, def, ev.z, 'mini')); // party rematch bonus
   for (const dr of drops) { const it = ITEMS[dr.id]; if (it) dropLoot(pos, it.stack === 1 ? 'gear' : 'item', { id: dr.id, n: dr.n, rarity: it.rarity || 0 }); }
   if (kind === 'mob' && P.pet && Math.random() < 0.04) dropLoot(pos, 'item', { id: 'pet_treat', n: 1 });
@@ -2285,6 +2294,7 @@ const POOL_COL = { gel: 0x7fe08a, poison: 0x9be04a, spore: 0xb8a0ff, burn: 0xff7
 function hazard(h, send = true) {
   h.w = clamp(num(h.w, 0.8), 0, 4); h.r = clamp(num(h.r, 2), 0.3, h.s === 'z' ? 40 : 30); h.d = clamp(num(h.d), 0, 1e5); if (typeof h.e === 'string') h.e = ELEM_ORDER.indexOf(h.e);
   hazardFx(h, true); hazards.push(h);
+  if (h.w > 0.3 && Math.abs(h.y - P.pos.y) < 4 && Math.hypot(h.x - P.pos.x, h.z - P.pos.z) < 6 + (h.r || 0)) cev('telegraph');
   if (send) net.send({ t: 'hz', h: { sp: h.sp !== undefined ? r2(h.sp) : undefined, lf: h.lf !== undefined ? r2(h.lf) : undefined, s: h.s, x: r2(h.x), y: r2(h.y), z: r2(h.z), r: r2(h.r), bx: h.bx !== undefined ? r2(h.bx) : undefined, bz: h.bz !== undefined ? r2(h.bz) : undefined, dx: h.dx !== undefined ? r2(h.dx) : undefined, dz: h.dz !== undefined ? r2(h.dz) : undefined, a: h.a, lw: h.lw, w: r2(h.w), d: Math.round(h.d), e: h.e, st: h.st, pl: h.pl, pk: h.pk, c: h.c, fs: h.fs, ff: h.ff, q: h.q, sv: h.sv ? h.sv.map((v) => [r2(v[0]), r2(v[1]), r2(v[2])]) : undefined, ox: h.ox !== undefined ? r2(h.ox) : undefined, oy: h.oy !== undefined ? r2(h.oy) : undefined, oz: h.oz !== undefined ? r2(h.oz) : undefined } });
 }
 const HZ_FX = new Set(['slam', 'explode', 'fuse', 'lob', 'beam', 'breath', 'leap', 'pull', 'burrowOut', 'meteor', 'charge', 'swoop', 'wave', 'whirl', 'spikes', 'strike', 'meteorHit', 'nova']);
@@ -2756,7 +2766,7 @@ function callout(name, ab, col, big) {
     const st = document.createElement('style');
     st.textContent = '#bossCall{position:absolute;left:50%;top:calc(68px + var(--st,0px));transform:translateX(-50%) scale(.9);z-index:6;pointer-events:none;text-align:center;white-space:nowrap;opacity:0;transition:opacity .25s,transform .25s;font-weight:900;text-shadow:0 2px 0 #000,0 0 10px rgba(0,0,0,.9)}'
       + '#bossCall.on{opacity:1;transform:translateX(-50%) scale(1)}#bossCall b{display:block;font-size:clamp(14px,4vh,24px);line-height:1.1;letter-spacing:.04em}#bossCall i{display:block;font-style:normal;font-size:clamp(9px,2.4vh,13px);line-height:1.1;color:#fff;opacity:.9}'
-      + '#bossCall.big b{font-size:clamp(17px,5vh,30px)}body.touch #bossCall{top:calc(80px + var(--st,0px))}body.bcall #tipCard{visibility:hidden}';
+      + '#bossCall.big b{font-size:clamp(17px,5vh,30px)}body.touch #bossCall{top:calc(80px + var(--st,0px))}';
     document.head.append(st); callEl = document.createElement('div'); callEl.id = 'bossCall'; ($('hud') || document.body).append(callEl);
   }
   callEl.innerHTML = ''; const b = document.createElement('b'), i = document.createElement('i');
@@ -3426,7 +3436,7 @@ function resetRitual(z) {
 function useNode(z, i) {
   const a = arenaOf(z), zi = ZONE_INFO[z], nm = (zi.boss.arena && zi.boss.arena.node) || 'altar', block = ritualBlock(z);
   if (block) { if (block.length) say(nm, block); return; }
-  const r = ritOf(z), n = a.nodes[i], pos = [n.x + 0.5, n.y + 1, n.z + 0.5];
+  const r = ritOf(z), n = a.nodes[i], pos = [n.x + 0.5, n.y + 1, n.z + 0.5]; cev('bossCall', { zone: z });
   if (a.kind === 'light') {
     if (r.lit.has(i)) return;
     r.lit.add(i); setNode(n, true); fx.ritual('light', { pos }); sfx.level();
@@ -3492,6 +3502,7 @@ function totemBroken(m) {
 function summonBoss(zone) {
   const a = arenaOf(zone); if (!a) return;
   for (const m of mobs) if (m.boss && m.zone === zone) return;
+  cev('bossSpawn', { zone });
   const sp = a.spawn || [a.x + 5, a.y + 1, a.z + 5], def = mobDef(zone, BOSS);
   const gy = groundAt(sp[0], sp[1] + 4, sp[2]), by = gy > 1 && Math.abs(gy - sp[1]) < 8 ? gy : sp[1]; // the ground may not be loaded yet
   const m = makeMob(zone, BOSS, sp[0], by + (def.fly ? 2.5 : 0), sp[2], true, net.id + ':b' + (++mobSeq), null);
@@ -3966,7 +3977,7 @@ function announce(g, title) {
 }
 
 function talk(n) {
-  const s = quest[P.step];
+  const s = quest[P.step]; cev('talk', { npc: n.key });
   n.model.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
   { const wl = keeperWake(n.key); if (wl) { say(n.name, wl, () => later(0.2, () => { if (!modal) talk(n); })); return; } }
   if (s && s.type === 'talk' && s.npc === n.key) { if (n.key === 'king') stinger('royal'); say(n.name, s.lines, () => advance()); return; }
@@ -4072,11 +4083,11 @@ function rest() {
 function useWaystone(w) {
   if (!wayOpen(w)) { say(w.name, ['The waystone is cold and silent.', wayWakeText(w), 'Until then you must travel on foot.']); sfx.error(); return; }
   if (!P.ways.includes(w.id)) { P.ways.push(w.id); toast(`Waystone awakened: ${w.name}`, '#9fe0ff'); sfx.level(); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); }
-  saveGame(); UI.tip('way');
+  saveGame(); cev('waystoneTouch', { id: w.id });
   const known = world.waystones.filter((x) => P.ways.includes(x.id) && wayOpen(x)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
   openMenu('Waystone — ' + w.name, known.map((t) => ({
     label: t.name, desc: ZONE_INFO[t.zone].name, btn: t.id === w.id ? 'Here' : 'Travel', enabled: t.id !== w.id,
-    fn: () => { closeModal(); flash(); did('travel'); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
+    fn: () => { closeModal(); flash(); cev('travel'); teleport(t.x + 1.5, t.y, t.z + 0.5); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); },
   })), 'Waystones wake when a dimension\'s guardian falls. Beat a guardian and the keeper of the next camp wakes that camp\'s waystone for you. Awake waystones you have touched are linked.');
 }
 function openChest(c) {
@@ -4220,6 +4231,8 @@ function helperTick() {
 function advance(silent) {
   const s = quest[P.step]; if (!s) return;
   P.step++; P.kc = 0; P.stepT = 0; stuckLvl = 0;
+  if (s.id === 'adopt' && P.coach && !P.coach.grad) P.coach.grad = 1; // the Beginner's Road is done: Coach Medal sticker
+  cev('step', { i: P.step, id: (quest[P.step] || {}).id || '', prev: s.id || '' });
   if (s.type === 'trial' && !P.trials.includes(s.elem)) { const r = R.passTrial(P, s.elem); if (r.elem) toast(`${ELEMENTS[r.elem].name} learned!`, elemCss(r.elem)); }
   const newSkill = s.unlock !== undefined && R.unlockSkill(P, s.unlock) ? s.unlock : -1;
   if (s.pet && !P.pet) later(silent ? 0.1 : 0.6, adoptPet);
@@ -4230,8 +4243,8 @@ function advance(silent) {
     if (s.type === 'boss' && ZONE_INFO[s.zone].shard) toast(`${ZONE_INFO[s.zone].shard} obtained (${shardCount()}/8)`, ZONE_INFO[s.zone].shardColor);
   }
   if (newSkill >= 0) {
-    const sk = hero().skills[newSkill];
-    later(silent ? 0.2 : 2, () => { banner((sk.ult ? 'Ultimate unlocked: ' : 'New skill: ') + sk.name, isTouch ? 'Tap its button to use it' : `Press ${newSkill + 1} to use it`); sfx.level(); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.5, elemColor(P.elem), 20); });
+    const sk = hero().skills[newSkill]; cev('skillUnlock', { i: newSkill });
+    later(silent ? 0.2 : 2, () => { banner((sk.ult ? 'Ultimate unlocked: ' : 'New skill: ') + sk.name); sfx.level(); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.5, elemColor(P.elem), 20); });
   }
   if (g.levels) onLevelUp(); else recalc();
   drawShards(); UI.badges(); saveGame(); checkStep();
@@ -4240,7 +4253,11 @@ function advance(silent) {
 // some steps complete by themselves (the tutorial "do" steps, a trial already passed, a mini boss already beaten)
 function checkStep() {
   const s = quest[P.step]; if (!s) return;
-  const done = (s.type === 'do' && s.what === 'equip' && !!P.equip.armor) || (s.type === 'do' && s.what === 'skill' && (P.skills.some((r) => r > 1) || Object.values(P.passives).some((v) => v > 0))) || (s.type === 'trial' && P.trials.includes(s.elem))
+  const w = P.equip.weapon, weaponOk = !!w && ((w.enh || 0) >= 1 || ((ITEMS[w.id] || {}).tier || 0) >= 1 || !coachHas('weaponPlusInBag')); // the sharpened weapon (or one at least as good)
+  const errand = s.type === 'do' && P.coach && P.coach.gm && (s.what === 'shop' || s.what === 'smith'); // the game master skipped the lessons: no errands
+  const done = errand || (s.type === 'do' && s.what === 'equip' && !!P.equip.armor && weaponOk)
+    || (s.type === 'do' && s.what === 'shop' && coachDid('shopBuy') && (coachDid('shopSell') || !coachHas('materialInBag')))
+    || (s.type === 'do' && s.what === 'smith' && coachDid('smithEnhance')) || (s.type === 'do' && s.what === 'skill' && (P.skills.some((r) => r > 1) || Object.values(P.passives).some((v) => v > 0))) || (s.type === 'trial' && P.trials.includes(s.elem))
     || (s.type === 'mini' && (P.minis[s.zone + '-' + (s.i || 0)] || 0) > 0); // beaten on the way there: no need to wait for it to come back
   if (done) later(0.4, () => { if (quest[P.step] === s) advance(); });
 }
@@ -4327,7 +4344,7 @@ const mapView = { x: WORLD / 2, z: WORLD / 2, zoom: 1, ptrs: new Map(), pinch: 0
 function openMap(pick) {
   if (mode !== 'play' || modal || P.down) return;
   mapPick = pick || null;
-  modal = 'map'; exitLock(); show('mapview');
+  modal = 'map'; exitLock(); show('mapview'); if (!pick) cev('mapOpen');
   { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'map') later(0.3, () => { if (quest[P.step] === s) advance(); }); }
   CITYMAP.refresh(); mapShowCity(!pick && world.inCity(P.pos.x, P.pos.z));
 }
@@ -4433,7 +4450,7 @@ const GMENU = initGameMenu({
   portrait: () => portraits[P.hero] || '', heroLine: () => { const h = hero(); return `${h.name}, ${h.title} · level ${P.level} · ${Math.round(P.playTime / 60)} min played`; },
   netInfo: () => (net.on ? `${net.room} · ${Object.keys(net.roster).length || 1} online${net.party ? ` · party of ${net.party.members.length}` : ''}` : 'Offline right now'),
   actItems: () => ACT.menuItems(),
-  openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), skipTraining: () => skipTraining(), openControls: () => openControls(),
+  openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), openControls: () => openControls(),
   musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n],
   arStyle: () => arGuide.style, arStyleName: (s) => AR_NAMES[s] || 'Off', setArStyle: (s) => setArStyle(s), nextArStyle: () => AR_STYLES[(AR_STYLES.indexOf(arGuide.style) + 1) % AR_STYLES.length],
   arMates: () => store.get('aod_armates') !== '0', setArMates: (on) => store.set('aod_armates', on ? '1' : '0'), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
@@ -4442,11 +4459,13 @@ const GMENU = initGameMenu({
   whatsNew: { desc: () => `Version ${VERSION}: what changed in every update`, open: () => openUI('news') },
   wardrobeDesc: () => { const w = wardrobeAway(); return w ? `Visit your home to change your style (${w.short})` : 'Skin, hair, outfit and eye colours'; },
   controlsDesc: () => `${ctlName()} · auto-aim ${CTL.aim ? 'on' : 'off'}`,
+  coachOn: () => (P.coach ? P.coach.on : 'full'), setCoachOn: (v) => { setCoachOn(v); GMENU.refresh && GMENU.refresh(); }, coachSay: () => !!(P.coach && P.coach.say), setCoachSay: (b) => { P.coach.say = b ? 1 : 0; saveGame(); },
+  coachCalm: () => !!(P.coach && P.coach.calm), setCoachCalm: (b) => { P.coach.calm = b ? 1 : 0; coachTick(); saveGame(); }, coachGrad: () => !!(P.coach && P.coach.grad), gmSkipBeginner: (k) => gmSkipBeginner(k),
   close: () => closeModal(), isOpen: () => modal === 'menu' && $('menu').classList.contains('gm'), sfx: () => sfx.ui(),
 });
 function showGameMenu() {
   if (modal !== 'menu') UI.guardTap();
-  modal = 'menu'; menuBack = false; exitLock(); show('menu'); $('menu').classList.add('gm'); show('gameMenu'); show('menuBack', false); GMENU.open();
+  modal = 'menu'; menuBack = false; exitLock(); show('menu'); $('menu').classList.add('gm'); show('gameMenu'); show('menuBack', false); GMENU.open(); cev('menuOpen');
 }
 function openPause() {
   if (mode !== 'play' || modal || P.down) return;
@@ -4479,7 +4498,6 @@ function hudHp() {
 }
 function updateHud() {
   synHud();
-  show('bSkipTut', !!account.test && !trainingDone());
   hudHp(); setText('hpText', `${Math.ceil(P.hp)} / ${P.maxHp}`);
   { const w = clamp(P.xp / xpNeed(P.level) * 100, 0, 100).toFixed(1) + '%'; if (hudCache.xpW !== w) { hudCache.xpW = w; $('xpFill').style.width = w; $('xpBar').title = `XP ${P.xp | 0} / ${xpNeed(P.level)}`; } }
   setText('pName', P.name); setText('pTitle', hero().title); setText('lvl', String(P.level));
@@ -4562,7 +4580,7 @@ function gearHint() {
   if (!inSafePlace()) return; // the ▲ stays on the Bag button; the message waits for the city or a camp
   const fresh = up.filter((g) => !gearSeen.has(g.id));
   for (const g of up) gearSeen.add(g.id);
-  if (fresh.length && !modal) toast(`▲ Stronger gear in your bag: ${fresh.map((g) => g.name).join(', ')}. Open the Bag and tap ★ Equip best.`, '#7dff8a');
+  if (fresh.length && !modal && P.coach && P.coach.on === 'off') toast(`▲ Stronger gear in your bag: ${fresh.map((g) => g.name).join(', ')}. Open the Bag and tap ★ Equip best.`, '#7dff8a');
 }
 // ---- the castle keep: a "Leave castle" button while you are inside, straight out to the great door
 let inCastle = false;
@@ -4574,25 +4592,24 @@ function castleExitCheck() {
 }
 function leaveCastle() {
   const c = castleSpot(); if (!c || mode !== 'play' || modal || P.down) return;
-  flash(); teleport(c.x, c.y + 1, c.z + 21); P.yaw = Math.PI; inCastle = false; show('bLeaveCastle', false); sfx.ui && sfx.ui();
+  flash(); teleport(c.x, c.y + 1, c.z + 21); P.yaw = Math.PI; inCastle = false; show('bLeaveCastle', false); sfx.ui && sfx.ui(); cev('leaveCastle');
 }
 onTap('bLeaveCastle', leaveCastle);
-// ---- the coach (js/coach.js): one lesson at a time under the quest box, the first time each way of growing
-// stronger becomes possible; "Show me" opens the page or points the quest arrow at the place to go
-const coach = new Coach();
-const did = (k) => { const t = P.tips || (P.tips = {}); if (!t['d_' + k]) t['d_' + k] = 1; };
-function coachCtx() {
-  const canEnh = ['weapon', 'armor'].some((sl) => { const e = P.equip[sl], c = e && R.enhCost(e); return !!c && P.coins >= c.coins && R.countItem(P, c.ore) >= c.n; });
-  return {
-    P, ST, better: R.betterGear(P), did: (k) => !!(P.tips && P.tips['d_' + k]), canEnhance: canEnh,
-    skillUp: P.skills.some((r) => r > 0 && r < D.MAX_RANK && P.level >= D.rankLevel(r) && P.sp >= D.rankCost(r)),
-    petTrainable: !!P.pet && Date.now() >= (P.pet.trainAt || 0) + D.PET_TRAIN_CD * 1000,
-    wingTier: ST.wing ? ST.wing.t || 0 : 0,
-    linkedWays: world.waystones.filter((w) => P.ways.includes(w.id) && wayOpen(w)).length,
-    fighting: time - arFightT < 2.5, training: !trainingDone() || !!training,
-  };
+// ---- Quill the coach (docs/BEGINNER_COACH.md): js/lessons.js decides what to teach, js/coachui.js draws it next to
+// the button or the thing it talks about. Game events go in with cev(name, data); a ctx is built 4 times a second.
+const coachEng = new CoachEngine(P.coach || newCoach());
+const coachSync = () => { if (!P.coach) P.coach = newCoach(); if (coachEng.S !== P.coach) coachEng.setState(P.coach); };
+const CEV_STEP = new Set(['shopBuy', 'shopSell', 'smithEnhance', 'equip']);
+function cev(name, data) {
+  if (mode !== 'play') return; coachSync();
+  coachEng.ev(name, data || {}, Date.now());
+  if (CEV_STEP.has(name)) checkStep();
 }
-function coachPlace(k) { // [x, y, z, name] of the place a lesson sends you to
+const coachDid = (k) => !!(P.coach && P.coach.did && P.coach.did[k]);
+// quest step keys (data.js step ids; 'adoptDone' = the step after the Companion, chapter 2's first)
+function stepIdx(k) { if (k === 'adoptDone') { const a = quest.findIndex((q) => q.id === 'adopt'); return a < 0 ? -1 : a + 1; } return quest.findIndex((q) => q.id === k); }
+let sceneT = 0; // performance.now() of the last teleport / scene change: the coach waits a moment after one
+function lessonPlace(k) { // [x, y, z, name] of the place a lesson sends you to
   const sp = world.npcSpots || {};
   if (k === 'merchant') { const m = (curZone > 0 && sp['merchant' + curZone]) || sp.merchant0; return m && [...m, 'the merchant']; }
   if (k === 'petRing') { const r = world.city && world.city.petRing; return r && [r[0], r[1], r[2], 'the training ring']; }
@@ -4603,81 +4620,184 @@ function coachPlace(k) { // [x, y, z, name] of the place a lesson sends you to
   const names = { smith: 'Brenna the Smith', petkeeper: 'the Companion Grove', wingwright: 'Aeris the Wingwright' };
   return sp[k] && names[k] ? [...sp[k], names[k]] : null;
 }
-function coachGoal() {
-  if (!coach.goal && tour.goal) { const p = coachPlace(tour.goal); if (p) return { x: p[0], y: p[1], z: p[2], label: p[3] }; }
-  const g = coach.goal; if (!g) return null;
-  if (Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < 5) { coach.goal = null; return null; }
-  return g;
-}
-function coachShow() {
-  const L = coach.cur; if (!L || mode !== 'play') return;
-  sfx.ui();
-  if (L.show === 'bag' || L.show === 'skills') { openUI(L.show); return; }
-  const pulse = { elemBtn: 'elemBtn', tMount: isTouch ? 'tMount' : null, jump: isTouch ? 'tJump' : null }[L.show];
-  if (L.show in { elemBtn: 1, tMount: 1, jump: 1 }) {
-    const el = pulse && $(pulse); if (el) { el.classList.add('coach-pulse'); setTimeout(() => el.classList.remove('coach-pulse'), 8000); }
-    toast(L.text, '#ffd75e'); return;
-  }
-  const p = coachPlace(L.show); if (!p) { toast(L.text, '#ffd75e'); return; }
-  coach.goal = { id: L.id, x: p[0], y: p[1], z: p[2], label: p[3] };
-  if (arGuide.style === 'off') toast(`${p[3]} is ${Math.round(Math.hypot(p[0] - P.pos.x, p[2] - P.pos.z))} m away. Turn on Menu > Settings > Quest guide to see the arrow.`, '#ffd75e');
-  else toast(`Follow the gold arrow to ${p[3]}.`, '#ffd75e');
+// "Show me" on a lesson that lives somewhere: the quest arrow points there for a minute
+let lessonGo = null;
+function lessonGoal() {
+  if (lessonGo && (time > lessonGo.until || Math.hypot(lessonGo.x - P.pos.x, lessonGo.z - P.pos.z) < 5)) lessonGo = null;
+  if (lessonGo) return lessonGo;
+  const L = coachEng.cur; if (!L || !L.place || coachEng.S.on === 'off') return null;
+  const p = lessonPlace(L.place); return p ? { x: p[0], y: p[1], z: p[2], label: p[3] } : null;
 }
 // tips only in safe places (Valley City or a dimension's camp), never out in the wild where they get in the way
 const inSafePlace = () => world.inCity(P.pos.x, P.pos.z) || townAt(P.pos.x, P.pos.z, 4) >= 0;
-function coachTick() {
-  if (mode !== 'play') { show('coach', false); return; }
-  const cx = coachCtx(); cx.busy = !!modal || UI.isOpen() || !!$('catchPop') || (typeof tour !== 'undefined' && !tour.el.classList.contains('hidden'));
-  const r = coach.check(cx, Date.now(), inSafePlace());
-  for (const L of r.fresh) { toast(`✔ Well done! ${L.title}: learned.`, '#7dff8a'); sfx.coin(); }
-  const L = r.lesson, el = $('coach'); if (!el) return;
-  show('coach', !!L);
-  if (L && el.dataset.id !== L.id) {
-    el.dataset.id = L.id;
-    el.querySelector('.ci').textContent = L.icon; el.querySelector('b').textContent = L.title; el.querySelector('small').textContent = L.text;
-  }
-  if (!L) el.dataset.id = '';
+// the first hunt outside the walls: gentle monsters that always drop something, while Quill teaches the fight
+const huntOn = () => { const s = quest[P.step]; return !!s && s.id === 'firstHunt' && !!P.coach && P.coach.on !== 'off' && !P.coach.grad; };
+const huntLessons = () => !huntOn() || (coachDid('hit') && coachDid('lootPick')) || (P.stepT || 0) > 240;
+// ---- what the coach needs to know about the world around the hero
+const coachNear = { mob: null, loot: null, way: null, mini: null, boss: null, ore: null };
+function nearestMob(f, r) { let best = null, bd = r; for (const m of mobs) { if (m.dead || m.hp <= 0 || !f(m)) continue; const d = Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z); if (d < bd) { bd = d; best = m; } } return best; }
+function coachNearby() {
+  const N = coachNear, near = {};
+  { let best = null, bd = 4.5; for (const n of npcs) { const d = Math.hypot(n.pos.x - P.pos.x, n.pos.z - P.pos.z); if (d < bd) { bd = d; best = n; } } near.npc = best ? best.key : ''; }
+  N.mob = nearestMob((m) => !m.boss && m.kind !== 'totem', 16);
+  if (N.mob) {
+    const m = N.mob, diff = (m.lvl || 1) - P.level, em = R.elemMult(P, ST, P.elem, m), el = ELEMENTS[m.elem];
+    near.mob = { name: m.name, lvl: m.lvl, rel: diff >= 5 ? 'red' : diff >= 2 ? 'orange' : 'ok', match: em.tag === 'weak' ? 'win' : em.tag === 'resist' || em.tag === 'immune' ? 'lose' : '', elemName: el ? el.name : '', practice: !!m.practice };
+  } else near.mob = null;
+  N.mini = nearestMob((m) => m.kind === 'mini', 30); near.mini = !!N.mini;
+  N.boss = nearestMob((m) => m.boss, 60);
+  N.loot = null; { let bd = 10; for (const l of loot) if (l.mesh) { const d = Math.hypot(l.mesh.position.x - P.pos.x, l.mesh.position.z - P.pos.z); if (d < bd) { bd = d; N.loot = l; } } } near.loot = !!N.loot;
+  near.telegraph = hazards.some((h) => !h.fired && h.w > 0.15 && inHazard(h, P.pos));
+  N.way = null; { let bd = 12; for (const w of world.waystones) { const d = Math.hypot(w.x - P.pos.x, w.z - P.pos.z); if (d < bd) { bd = d; N.way = w; } } }
+  near.waystone = N.way ? { awake: wayOpen(N.way), touched: P.ways.includes(N.way.id) } : null;
+  { const a = arenaOf(0), n = a && a.nodes && a.nodes[0]; near.bell = !!n && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) < 16; }
+  N.ore = null; if (!inCity(P.pos.x, P.pos.z)) { const t = targetBlock(); if (t && /^ore_/.test(GATHER[t.id] || '')) N.ore = t; } near.ore = !!N.ore;
+  return near;
 }
-onTap('coachGo', (e) => { e.stopPropagation(); coachShow(); });
-// ---- the tour (js/tour.js): a gold arrow that points at the next button to tap for brand-new heroes, and the guided
-// first hunt outside the walls (weaker monsters, POWER, ROLL, HEAL, loot) while the 'firstHunt' step runs
-const tour = new Tour();
-const huntOn = () => { const s = quest[P.step]; return !!s && s.id === 'firstHunt' && tour.left(P, 'hunt'); };
-const huntLessons = () => { const t = P.tips || {}; return !!(t.d_hpow && t.d_hroll && t.d_hloot); };
-function tourTick() {
-  if (mode !== 'play' || resetting) { tour.hide(); return; }
-  const gm = modal === 'menu' && $('menu').classList.contains('gm');
-  let lootNear = false; for (const l of loot) if (l.mesh && Math.hypot(l.mesh.position.x - P.pos.x, l.mesh.position.z - P.pos.z) < 14) { lootNear = true; break; }
-  tour.tick({
-    P, step: quest[P.step], ui: UI.isOpen() ? UI.current : '', map: modal === 'map', menu: gm, touch: isTouch,
-    did: (k) => !!(P.tips && P.tips['d_' + k]), hunt: huntOn() && !world.inCity(P.pos.x, P.pos.z), hurt: P.hp / (P.maxHp || 1), loot: lootNear,
-    trained: P.skills.some((r) => r >= 2), armour: !!P.equip.armor, inCity: world.inCity(P.pos.x, P.pos.z),
+function coachHas(k) {
+  const bag = P.bag.filter(Boolean), it = (e) => ITEMS[e.id] || {};
+  if (k === 'weaponPlusInBag') { const w = P.equip.weapon, wt = w ? (ITEMS[w.id] || {}).tier || 0 : 0; return bag.some((e) => it(e).type === 'weapon' && ((e.enh || 0) > (w ? w.enh || 0 : 0) || (it(e).tier || 0) > wt)); }
+  if (k === 'materialInBag') return bag.some((e) => it(e).type === 'material' && !/^ore_/.test(e.id));
+  if (k === 'charmInBag') return bag.some((e) => it(e).type === 'accessory');
+  if (k === 'twoUsables') return new Set(bag.filter((e) => it(e).type === 'consumable').map((e) => e.id)).size >= 2;
+  if (k === 'guardianWeaponInBag') return bag.some((e) => it(e).type === 'weapon' && /g$/.test(e.id));
+  if (k === 'guardianWeaponWorn') return !!P.equip.weapon && /g$/.test(P.equip.weapon.id);
+  return false;
+}
+// Beginner's Road gifts, so a hero short of coins never gets stuck: Tilly's first potion, Brenna's first enhance
+const cheapPotion = () => { let p = 1e9; for (const id of R.shopStock(P, 0, shardCount())) { const it = ITEMS[id]; if (it && it.potion) p = Math.min(p, it.price); } return p; };
+const freeBuyOk = (id) => { const s = quest[P.step], it = ITEMS[id]; return !!s && s.id === 'shop' && !coachDid('shopBuy') && !!it && !!it.potion && P.coins < it.price; };
+const freeEnhOk = (slot) => { const s = quest[P.step], e = P.equip[slot], c = e && R.enhCost(e); return !!s && s.id === 'smith' && slot === 'weapon' && !coachDid('smithEnhance') && !!c && (P.coins < c.coins || R.countItem(P, c.ore) < c.n); };
+const canEnhanceNow = () => ['weapon', 'armor'].some((sl) => { const e = P.equip[sl], c = e && R.enhCost(e); return !!c && P.coins >= c.coins && R.countItem(P, c.ore) >= c.n; });
+function coachCtx() {
+  const at = (k) => P.step === stepIdx(k), reached = (k) => { const i = stepIdx(k); return i >= 0 && P.step >= i; }, past = (k) => { const i = stepIdx(k); return i >= 0 && P.step > i; };
+  const gm = modal === 'menu' && $('menu').classList.contains('gm'), yc = yardCenter(), cut = $('cut');
+  const ui = UI.isOpen() ? UI.current : '';
+  return {
+    P, touch: isTouch, scheme: CTL.scheme, aim: CTL.aim, stepIdx: P.step, idx: stepIdx, at, reached, past,
+    ui, map: modal === 'map', menu: modal === 'menu', board: gm,
+    busy: (!!modal && modal !== 'map' && modal !== 'ui' && modal !== 'menu') || newsOpen() || !!$('catchPop') || !!$('gmCoach') || mode !== 'play' || chooserOpen() || (cut && !cut.classList.contains('hidden')),
+    down: !!P.down, fighting: time - arFightT < 2.5, boss: document.body.classList.contains('boss-on'), banner: bannerT > 0.4,
+    sinceScene: (performance.now() - sceneT) / 1000,
+    inCity: inCity(P.pos.x, P.pos.z), safe: inSafePlace(), inCastle, leaveBtn: inCastle,
+    yard: !!yc && Math.hypot(P.pos.x - yc[0], P.pos.z - yc[2]) < 16, practice: !!practice, trained: P.skills.some((r) => r >= 2),
+    hp: P.hp / (P.maxHp || 1), pots: R.potionCount(P), coins: P.coins, sp: P.sp, level: P.level, night: nightF > 0.6,
     stickers: P.journal && P.journal.got ? Object.keys(P.journal.got).length : 0,
-    busy: (!!modal && modal !== 'map' && modal !== 'ui' && !gm) || !!$('catchPop') || P.down,
-    fighting: time - arFightT < 2.5, charm: !!P.equip.accessory, enhanced: ['weapon', 'armor'].some((sl) => P.equip[sl] && P.equip[sl].enh > 0),
-    shopReady: shopReady(), smithReady: trainingDone() && coachCtx().canEnhance,
-    side: (id) => { const q = R.sideById(id); return q ? R.sideState(P, q) : 0; }, petTab: () => { const b = document.querySelector('#panel .ptabs button.on'); return b ? b.dataset.tab : ''; },
+    pos: { x: P.pos.x, z: P.pos.z }, cityDist: Math.hypot(P.pos.x - VILLAGE[0], P.pos.z - VILLAGE[1]),
+    near: coachNearby(), has: coachHas, view: () => UI.view || {}, weaponTier: () => { const w = P.equip.weapon; return w ? (ITEMS[w.id] || {}).tier || 0 : 0; },
+    digSlot: !!document.querySelector('#hotbar .slot.sel[data-ic="dig"]'), canCharm: P.coins >= 60,
+    freeBuy: (() => { const s = quest[P.step]; return !!s && s.id === 'shop' && !coachDid('shopBuy') && P.coins < cheapPotion(); })(),
+    freeEnh: freeEnhOk('weapon'),
+    side: (id) => { const q = R.sideById(id); return q ? R.sideState(P, q) : 0; }, petTab: () => (UI.view || {}).petTab || '',
     syn: { on: syn.on, used: syn.used, train: !!synTrain, done: !!(P.pet && P.pet.synT), full: !!(P.pet && P.pet.syn >= PS.SYN.max), near: (() => { const r = world.city && world.city.petRing; return !!r && Math.hypot(P.pos.x - r[0], P.pos.z - r[2]) < 6; })() },
-    selKind: () => { const e = document.querySelector('#panel .pcell .cell.sel[title]'), it = e && ITEM_BY_NAME[e.title]; return !it ? '' : it.potion ? 'potion' : it.type === 'accessory' ? 'charm' : 'other'; },
-    cellOf: (k) => [...document.querySelectorAll('#panel .pcell .cell[title]')].find((e) => { const it = ITEM_BY_NAME[e.title]; return it && (k === 'potion' ? it.potion : it.type === 'accessory') && !e.closest('.pcell').classList.contains('poor'); }) || null,
-  }, Date.now());
-  tourCounts = invCounts();
+    betterGear: R.betterGear(P).length, canEnhance: canEnhanceNow(),
+    expert: P.level >= 15 || Object.keys(P.coach.done).filter((k) => k.startsWith('L-')).length >= 5,
+    wingTier: ST.wing ? ST.wing.t || 0 : 0,
+    linkedWays: world.waystones.filter((w) => P.ways.includes(w.id) && wayOpen(w)).length,
+    petTrainable: !!P.pet && Date.now() >= (P.pet.trainAt || 0) + D.PET_TRAIN_CD * 1000,
+    coachVis: coachUI.visible,
+  };
 }
-// first shopping trip: past the first hunt, no charm yet, and coins for a potion and the cheapest charm the merchant sells
-let ITEM_BY_NAME = null, tourCounts = { pot: 0, acc: 0 };
-const invCounts = () => { let pot = 0, acc = 0; for (const e of P.bag) { const it = e && ITEMS[e.id]; if (!it) continue; if (it.potion) pot += e.n || 1; if (it.type === 'accessory') acc++; } return { pot, acc }; };
-function shopReady() {
-  if (!ITEM_BY_NAME) { ITEM_BY_NAME = {}; for (const id in ITEMS) ITEM_BY_NAME[ITEMS[id].name] = ITEMS[id]; }
-  const hunt = questIdx((q) => q.id === 'firstHunt');
-  if (P.equip.accessory || (hunt >= 0 && P.step <= hunt) || !trainingDone()) return false;
-  let acc = 1e9, pot = 1e9;
-  for (const id of R.shopStock(P, curZone > 0 ? curZone : 0, shardCount())) { const it = ITEMS[id]; if (!it) continue; if (it.type === 'accessory') acc = Math.min(acc, it.price); if (it.potion) pot = Math.min(pot, it.price); }
-  return acc < 1e9 && P.coins >= acc + (pot < 1e9 ? pot : 0);
+// where a world label goes on screen
+const _cw = new V3(), _cd = new V3();
+function coachAnchor(a) {
+  const N = coachNear, top = (m) => [m.pos.x, m.pos.y + (m.big ? m.h * 0.95 : m.h + 1.0), m.pos.z];
+  if (a === 'mob') return N.mob && !N.mob.dead ? top(N.mob) : null;
+  if (a === 'mini') return N.mini && !N.mini.dead ? top(N.mini) : null;
+  if (a === 'boss') return N.boss && !N.boss.dead ? top(N.boss) : null;
+  if (a === 'loot') return N.loot && N.loot.mesh ? [N.loot.mesh.position.x, N.loot.mesh.position.y + 0.9, N.loot.mesh.position.z] : null;
+  if (a === 'waystone') return N.way ? [N.way.x + 0.5, N.way.y + 3.2, N.way.z + 0.5] : null;
+  if (a === 'ore') return N.ore ? [N.ore.x + 0.5, N.ore.y + 1.6, N.ore.z + 0.5] : null;
+  if (a === 'hero') return [P.pos.x, P.pos.y + 2.5, P.pos.z];
+  if (a === 'bell') { const ar = arenaOf(0), n = ar && ar.nodes && ar.nodes[0]; return n ? [n.x + 0.5, n.y + 3, n.z + 0.5] : null; }
+  if (a === 'ring') { const r = world.city && world.city.petRing; return r ? [r[0], r[1] + 2.2, r[2]] : null; }
+  if (a === 'gate') { const g = questGoal(); return g && inCity(P.pos.x, P.pos.z) ? [g.x, (g.y ?? P.pos.y) + 3, g.z] : null; }
+  if (a.startsWith('npc:')) { const k = a.slice(4) === 'merchant' ? 'merchant0' : a.slice(4), n = npcs.find((q) => q.key === k); return n ? [n.pos.x, n.pos.y + 2.9, n.pos.z] : null; }
+  return null;
 }
-setInterval(tourTick, 250);
-onTap('coachX', (e) => { e.stopPropagation(); coach.snooze(Date.now()); show('coach', false); $('coach').dataset.id = ''; });
+function coachWorldPos(a) {
+  const p = coachAnchor(a); if (!p) return null;
+  _cw.set(p[0], p[1], p[2]); camera.getWorldDirection(_cd);
+  if (_cw.clone().sub(camera.position).dot(_cd) < 0.5) return null; // behind the camera
+  _cw.project(camera); return { x: (_cw.x + 1) / 2 * innerWidth, y: (1 - _cw.y) / 2 * innerHeight };
+}
+const coachUI = new CoachUI({
+  touch: isTouch, worldPos: coachWorldPos, sfx: (n) => (sfx[n] || sfx.ui)(),
+  onOk: () => { coachEng.ok(Date.now()); coachTick(); }, onX: () => { coachEng.notNow(Date.now()); coachTick(); },
+  onExpand: () => { coachEng.expand(Date.now()); coachTick(); },
+  onFace: () => { const s = quest[P.step]; if (s && s.stuck && s.stuck.length) cev('stuck', { text: s.stuck[stuckLvl > 1 ? 1 : 0] }); else if (s) cev('stuck', { text: s.hint || s.text }); coachTick(); },
+  onTap: (id, beat) => { cev('coachTap', { id, beat }); later(0.05, coachTick); }, onIgnored: (n) => coachEng.tapped(n),
+  onNotes: () => { if (mode === 'play' && !P.down) { closeModal(); openUI('guide', { tab: 'notes' }); } },
+});
+let coachDotT = 0;
+function coachTick() {
+  if (mode !== 'play' || resetting) { coachUI.render(null); return; }
+  coachSync();
+  const S = P.coach, now = Date.now(), r = coachEng.tick(coachCtx(), now);
+  coachUI.setOpts({ calm: S.calm, say: S.say, off: S.on === 'off' });
+  coachUI.render(r.view);
+  coachUI.setDot(!!r.dot && !r.view);
+  if (r.fresh.length) { coachUI.celebrate(); sfx.coin(); }
+  if (S.grad && !S.medalTold && P.journal && !P.journal.got.coach) { S.medalTold = 1; later(4, () => { if (P.journal && !P.journal.got.coach) cev('fact', { key: 'journal' }); }); }
+}
+setInterval(coachTick, 250);
+// Coach notes (Guide → Coach notes) and the settings
+let coachOffAsked = false;
+function setCoachOn(v) {
+  coachSync(); const S = P.coach;
+  if (v === 'off' && !S.grad && !coachOffAsked && S.on !== 'off') { coachOffAsked = true; toast('Quill will stay quiet. Everything is in Guide → Coach notes. Choose Off again to be sure.', '#ffd75e'); return false; }
+  S.on = v; coachTick(); saveGame(); return true;
+}
+function coachNotesPanel(body, rerender) {
+  coachSync(); const c = coachCtx(); c.done = (id) => !!P.coach.done[id]; c.did = coachDid; c.cnt = () => 0; c.dyn = {};
+  coachUI.renderNotes(body, coachEng.notes(c), {
+    state: P.coach, el: (t, cl, tx) => { const e = document.createElement(t); if (cl) e.className = cl; if (tx != null) e.textContent = tx; return e; },
+    btn: (label, cl, fn) => { const b = document.createElement('button'); b.textContent = label; if (cl) b.className = cl; b.addEventListener('click', (e) => { e.stopPropagation(); sfx.ui(); fn(); }); return b; },
+    showMe: (id) => { const L = LESSON_BY_ID[id]; if (!L) return; UI.close(); closeModal(); if (P.coach.on === 'off') toast('Quill is off: Menu → Settings → Coach Quill turns it back on.', '#ffd75e'); coachEng.replay(id);
+      const p = L.place && lessonPlace(L.place); if (p) lessonGo = { x: p[0], y: p[1], z: p[2], label: p[3], until: time + 60 }; later(0.3, coachTick); },
+    replay: () => { coachEng.replayBeginner(); toast('Quill will show the Beginner\'s Road lessons again as they come up.', '#ffd75e'); saveGame(); rerender(); },
+    setOn: (v) => { if (setCoachOn(v)) rerender(); }, setSay: (b) => { P.coach.say = b ? 1 : 0; saveGame(); rerender(); }, setCalm: (b) => { P.coach.calm = b ? 1 : 0; coachTick(); saveGame(); rerender(); },
+  });
+}
+// moving, running and looking around, for the first lessons (batched: one event every half second)
+let coachLook = 0, coachMoveAcc = 0, coachMoveT = 0, sprintT = 0, sprintSaid = false;
+function coachMove(dt, sprint) {
+  const v = Math.hypot(P.vel.x, P.vel.z);
+  if (v > 0.8 && P.onGround !== undefined) coachMoveAcc += v * dt;
+  if (sprint && v > 3) { sprintT += dt; if (sprintT > 1 && !sprintSaid) { sprintSaid = true; cev('sprint'); } } else { sprintT = 0; sprintSaid = false; }
+  coachMoveT += dt; if (coachMoveT < 0.5) return; coachMoveT = 0;
+  if (coachMoveAcc > 0.3) { cev('move', { m: coachMoveAcc }); coachMoveAcc = 0; }
+  if (coachLook > 2) { cev('look', { deg: coachLook }); coachLook = 0; }
+}
+// a brand-new hero is in the world (after the controls chooser): the game master first gets a choice
+function coachStart() {
+  sceneT = performance.now(); coachSync();
+  if (account.test && P.step === 0 && !P.coach.grad) coachUI.gmCard((k) => { if (k === 'coach') coachTick(); else gmSkipBeginner(k); });
+}
+// ---- game master: skip the coaching, or the whole first map (docs 8.1)
+function gmSkipBeginner(kind) {
+  if (!account.test || mode !== 'play') return;
+  closeModal(); if (UI.isOpen()) UI.close(); coachSync();
+  const lv = P.level, sp = P.sp, co = P.coins, from = P.step;
+  coachEng.skipAll('beginner', 'gm'); P.coach.gm = 1;
+  if (kind === 'map1') {
+    const end = stepIdx('adopt');
+    for (const m of mobs.slice()) if (m.practice) removeMob(m); practice = null;
+    while (P.step <= end) advance(true);
+    P.minis['0-0'] = Math.max(1, P.minis['0-0'] || 0); P.bosses[0] = Math.max(1, P.bosses[0] || 0); // the Valley's waystones wake
+    if (!P.ways.includes('village')) P.ways.push('village');
+    R.equipBest(P); recalc();
+  } else checkStep();
+  saveGame(); UI.badges(); coachTick();
+  const g = [P.level > lv ? `Level ${lv} → ${P.level}` : '', P.sp > sp ? `+${P.sp - sp} skill points` : '', P.coins > co ? `+${P.coins - co} coins` : '', P.pet && kind === 'map1' ? `Companion: ${P.pet.name}` : ''].filter(Boolean);
+  const d = document.createElement('div'); d.id = 'catchPop';
+  d.innerHTML = `<div class="news-card"><h2>${kind === 'map1' ? 'Skipped to chapter 2' : 'Beginner coaching skipped'}</h2><p>${kind === 'map1' ? `You skipped ${P.step - from} quests of the Valley story.` : 'Quill stays quiet on this hero. The story is unchanged: errands at Tilly and Brenna finish by themselves.'}</p>${g.length ? `<ul>${g.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}<p>Now on: ${quest[P.step] ? escapeHtml(quest[P.step].text) : 'the end of the story'}</p><div class="row"><button class="gold">OK</button></div></div>`;
+  d.addEventListener('click', (e) => { if (e.target.closest('button')) { sfx.ui(); d.remove(); } });
+  if (!$('catchPop')) { exitLock(); document.body.append(d); }
+}
 // ---- quest guide: arrow and distance in the quest box, the step's hint, "stuck?" hints, travel tips
-const travelTips = new TravelTips(world, (m, c) => toast(m, c)), _gv = new V3();
+// travel tips go to Quill (a short line by the quest box); "the quest is that way" is dropped: the quest box shows it
+const travelTips = new TravelTips(world, (m, c, key) => { if (key !== 'dir' && key !== 'way') cev('travelTip', { key, text: m }); }), _gv = new V3();
 let guideT = 0, stuckToastT = 0, guideKey = '';
 // seconds on one step before the first and the second "stuck?" hint
 const stuckTimes = (s) => (s.type === 'do' || s.type === 'practice' ? [70, 170] : s.type === 'talk' || s.type === 'portal' || s.type === 'jewel' ? [150, 330] : [240, 540]);
@@ -4686,8 +4806,9 @@ function updateGuide(dt) {
   if (s && !modal && !P.down) P.stepT = (P.stepT || 0) + dt;
   if (s && s.stuck && s.stuck.length) {
     const th = stuckTimes(s), lvl = P.stepT >= th[1] ? 2 : P.stepT >= th[0] ? 1 : 0;
-    if (lvl > stuckLvl) { stuckLvl = lvl; stuckToastT = time; if (!modal) toast('💡 Stuck? ' + s.stuck[lvl - 1], '#ffe9a0'); }
-    else if (lvl === 2 && time - stuckToastT > 240 && !modal && !P.down) { stuckToastT = time; toast('💡 ' + s.stuck[1], '#ffe9a0'); }
+    // Quill hops in the quest box and says the hint next to it (no toast)
+    if (lvl > stuckLvl) { stuckLvl = lvl; stuckToastT = time; cev('stuck', { text: s.stuck[lvl - 1] }); coachUI.hop(); }
+    else if (lvl === 2 && time - stuckToastT > 240 && !modal && !P.down) { stuckToastT = time; cev('stuck', { text: s.stuck[1] }); coachUI.hop(); }
   }
   guideT -= dt; if (guideT > 0) return; guideT = 0.25;
   helperTick();
@@ -4745,7 +4866,7 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   const night = nightF > 0.6;
   if (night !== wasNight) {
     wasNight = night; try { if (Music.setNight) Music.setNight(night); } catch (e) { /* optional */ }
-    if (mode === 'play') { toast(night ? 'Night falls — more monsters prowl, but they give bonus XP' : 'The sun rises — the land grows calmer', night ? '#b8c8ff' : '#ffe08a'); stinger(night ? 'night' : 'dawn'); if (night) UI.tip('night'); }
+    if (mode === 'play') { toast(night ? 'Night falls — more monsters prowl, but they give bonus XP' : 'The sun rises — the land grows calmer', night ? '#b8c8ff' : '#ffe08a'); stinger(night ? 'night' : 'dawn'); if (night) cev('night', { on: 1 }); }
   }
 }
 let musicT = 0;
@@ -4899,12 +5020,8 @@ async function beginPlay(fresh) {
   drawShards(); hotbarKey = ''; drawHotbar(); curZone = -1; P.safeT = 3; P.down = false; P.riding = false; buildMount();
   refreshCrops(); UI.badges(); musicWant = ''; musicHold = 0; musicT = 0;
   clearLoot(); training = null; buildPet();
-  if (fresh) { flash(); say('Adventure of Dimensions', [
-      `Morning light falls through the window. ${P.name} wakes up in a cosy little house in Valley City: a home of your very own, given to every hero who answers the Beacon.`,
-      'Your bed here is free. Sleep in it any time to heal, and if you fall in battle, you will wake up here.',
-      'Other heroes are arriving from every dimension. Say hello, team up in a party of up to five, and take on the great guardians together.',
-      'First things first: Elder Rowan is waiting in his hall in the north of the city. Follow the arrow in the QUEST box.'], () => askControls(() => UI.tip('move'))); }
-  else if (!CTL.chosen && !store.get('aod_ctl_hint')) { store.set('aod_ctl_hint', '1'); later(4, () => toast('New: easier controls and auto-aim! Open the Menu and pick Controls.', '#9fe0ff')); }
+  if (fresh) { flash(); sceneT = performance.now(); askControls(() => coachStart()); } // no wake-up text: Quill (lesson A1) says hello by itself
+  else if (!CTL.chosen && !store.get('aod_ctl_hint') && P.coach && P.coach.grad) { store.set('aod_ctl_hint', '1'); later(4, () => toast('New: easier controls and auto-aim! Open the Menu and pick Controls.', '#9fe0ff')); }
   checkWings(true); saveGame(); checkStep();
 }
 
@@ -4937,7 +5054,9 @@ const chapters = [];
 quest.forEach((q, i) => { const c = q.ch ?? 0; let ch = chapters.find((x) => x.ch === c); if (!ch) chapters.push(ch = { ch: c, zone: D.STORY ? D.STORY[c] : c, name: (D.CHAPTER_NAMES && D.CHAPTER_NAMES[c]) || 'Chapter ' + (c + 1), from: i, to: i }); ch.to = i; });
 const G = {
   P, stats: () => ST, isTouch, toast, isGM: () => !!account.test,
-  changed(what) { if (what === 'shop') { const n = invCounts(); if (n.pot > tourCounts.pot) did('buypot'); if (n.acc > tourCounts.acc) did('buyacc'); tourCounts = n; } if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
+  // Quill the coach: game events from the pages, the Coach notes page, the Beginner's Road gifts
+  cev: (name, data) => cev(name, data), coachNotes: (body, rerender) => coachNotesPanel(body, rerender), freeBuy: (id) => freeBuyOk(id), freeEnh: (slot) => freeEnhOk(slot),
+  changed(what) { if (what === 'pet') buildPet(); recalc(); if (what === 'mount' && P.riding) buildMount(); if (what === 'farm') refreshCrops(); UI.badges(); checkStep(); saveGame(); },
   useItem(i) { const r = useItem(i); recalc(); UI.badges(); return r; },
   meters: survivalMeters, quickItems, useItemId, quickSlots, pinQuick, useQuick,
   input(k, v) { if (k === 'down') SURV.down = !!v; },
@@ -4966,16 +5085,16 @@ const G = {
   book: () => { const seen = {}, kills = {}; for (const k in P.book) { seen[k] = 1; kills[k] = P.book[k]; } return { seen, kills }; },
   mobInfo, pet: petPublic, petTrain() { startTraining(); }, petFeed() { const i = P.bag.findIndex((e) => e && (e.id === 'pet_treat' || e.id === 'pet_feast')); if (i < 0) return { ok: false, msg: 'No treats. Keeper Fen sells them in the Companion Grove.' }; const r = useItem(i); UI.badges(); saveGame(); return r; },
   petRename(name) { if (!P.pet) return; const n = String(name || '').replace(/[<>]/g, '').trim().slice(0, 14); if (n) { P.pet.name = n; buildPet(); saveGame(); } },
-  petEquip(i) { const r = R.petEquip(P, i); if (r.ok) did('petgear'); return r; },
+  petEquip(i) { const r = R.petEquip(P, i); if (r.ok) cev('petEquip'); return r; },
   petUnequip(slot) { return R.petUnequip(P, slot); },
   petEnhance(slot) { const r = R.petEnhance(P, slot); if (r.ok) { sfx.level(); if (pet) fx.levelUp(pet.pos); } return r; },
-  petRank(id) { const r = R.petRankUp(P, id); if (r.ok) did('petsp'); return r; },
+  petRank(id) { const r = R.petRankUp(P, id); if (r.ok) cev('petSp'); return r; },
   petRespec() { const r = R.petRespec(P); if (modal === 'ui') return r; toast(r.msg, r.ok ? '#9fe0ff' : '#ff9a9a'); if (!r.ok) { sfx.error(); return r; } sfx.level(); recalc(); UI.badges(); saveGame(); if (modal === 'menu') closeModal(); return r; },
   synInfo: () => (P.pet ? { on: syn.on, left: syn.t, dur: PS.synDuration(P.pet), training: !!synTrain, why: synBlock() } : null),
   synTrain() { startSynTraining(); },
   petToggle() { if (!P.pet) return; P.pet.out = !P.pet.out; buildPet(); recalc(); saveGame(); toast(P.pet.out ? `${P.pet.name} is by your side` : `${P.pet.name} is resting at the Grove`, '#9fe0ff'); },
   wardrobeAway,
-  onOpen() { modal = 'ui'; exitLock(); }, onClose() { if (modal === 'ui') modal = null; P.safeT = Math.max(P.safeT, 0.5); },
+  onOpen(name) { modal = 'ui'; exitLock(); cev('uiOpen', { name }); }, onClose() { if (modal === 'ui') modal = null; P.safeT = Math.max(P.safeT, 0.5); cev('uiClose'); },
 };
 const UI = initUI(G);
 // game master: the account control panel (js/gm.js; the server checks the game master session itself)
@@ -4999,7 +5118,7 @@ UI.addPanel('news', (body) => renderNews(body), () => ['What\'s new', `Version $
 const ACT = new Activities({
   P, world, scene, fx, UI, isTouch, toast, say, openMenu, closeModal, openUI, nameSprite, addNpc, npcs, floatText, gainXp, dismount,
   sfx: G.sfx, stinger, grant: giveReward, changed: G.changed, zone: () => curZone, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
-  setModal(v) { modal = v; if (v) exitLock(); }, partyNear, progress: shardCount, trainingDone: () => trainingDone(),
+  setModal(v) { modal = v; if (v) exitLock(); }, partyNear, progress: shardCount, trainingDone: () => trainingDone(), cev: (n, d) => cev(n, d),
 });
 // ------------------------------------------------------------ realm: players, party, chat, voice
 const muted = new Set((() => { try { return JSON.parse(store.get('aod_muted') || '[]').map(String); } catch (e) { return []; } })());
@@ -5321,7 +5440,9 @@ let newsDone = false, newsT = 0;
 function newsCheck() {
   if (newsDone || mode !== 'play' || modal || P.down) { newsT = 0; return; }
   if ((newsT += 1 / 60) < 1.5) return; // let the world settle first
-  newsDone = true; try { maybeShowNews(P.step === 0 && (P.playTime || 0) < 120); } catch (e) { /* no news */ }
+  newsDone = true;
+  if (!P.coach || !(P.coach.grad || P.coach.legacy)) return; // a hero on the Beginner's Road: the news waits until Quill's lessons are done
+  try { maybeShowNews(P.step === 0 && (P.playTime || 0) < 120); } catch (e) { /* no news */ }
 }
 async function gmPendingCheck() {
   if (gmFly && mode === 'play' && (effects.fly || 0) < 300) { effects.fly = 600; effTotal.fly = 600; } // fly mode: never runs out
@@ -5362,7 +5483,8 @@ function openGM() {
     { label: 'Fill the Synergy bar', desc: P.pet ? `${P.pet.name}: ${Math.floor(P.pet.syn || 0)}%` : 'Adopt a Companion first', btn: 'Fill', enabled: !!P.pet, fn: () => { if (!P.pet.out) { P.pet.out = true; buildPet(); } P.pet.syn = 0; synAdd(PS.SYN.max * 2); P.pet.syn = PS.SYN.max; done('Synergy is full'); } },
     { label: 'Reset my hero to level 1', desc: 'A brand-new start for this hero (same hero, name and look). A backup is kept.', btn: 'Reset', cls: 'warn', fn: () => gmResetMine(0) },
     sec('Story'),
-    ...(trainingDone() ? [] : [{ label: 'Skip the training', desc: 'Jump to the first hunt outside the city walls', btn: 'Skip', fn: () => skipTraining() }]),
+    ...(P.coach && P.coach.grad ? [] : [{ label: 'Skip beginner coaching', desc: 'Quill stays quiet on this hero; the story stays as it is', btn: 'Skip', fn: () => gmSkipBeginner('lessons') },
+      { label: 'Skip to chapter 2', desc: 'Skip the coaching and the whole Valley story', btn: 'Skip', fn: () => gmSkipBeginner('map1') }]),
     { label: 'Complete this quest step', desc: quest[P.step] ? quest[P.step].text : 'Story finished', btn: 'Done', enabled: P.step < quest.length, fn: () => { advance(); done('Quest step completed'); } },
     { label: 'Skip ahead to a chapter', desc: 'Completes every story step before it', btn: 'Pick', enabled: P.step < quest.length, fn: () => openGMChapters() },
     sec('Powers (this session only)'),
@@ -5479,15 +5601,6 @@ async function openGMTeleport() {
   if (!account.test || mode !== 'play' || P.down || (modal && modal !== 'menu')) return; // closed while loading
   openMenu('Teleport', items, 'Back to where I was undoes a jump. Teleporting other players: Players → a player.');
 }
-// testing helper (test mode only): jump straight to the first hunt outside the walls
-function skipTraining() {
-  if (!account.test || trainingDone()) return;
-  closeModal(); if (UI.isOpen()) UI.close();
-  while (P.step < gateIdx) advance(true);
-  for (const m of mobs.slice()) if (m.practice) removeMob(m); practice = null;
-  toast('Training skipped. The city gates are open.', '#9fe0ff'); saveGame();
-}
-onTap('bSkipTut', (e) => { e.stopPropagation(); skipTraining(); });
 onTap('bHelp', (e) => { e.stopPropagation(); toggleHelp(); });
 async function reconnect() {
   if (net.on || resetting || !account.signedIn) return;
@@ -5529,7 +5642,7 @@ function frame(now) {
   for (const m of mobs.slice()) updateMob(m, dt);
   updateHazards(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
-  fogReveal(dt); ACT.update(dt); updateGuide(dt); updatePet(dt); synShrinkTick(dt); petAuraTick(dt); updateSynTrain(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
+  fogReveal(dt); ACT.update(dt); updateGuide(dt); coachUI.place(); updatePet(dt); synShrinkTick(dt); petAuraTick(dt); updateSynTrain(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
   if (net.on && net.rev !== netRev) { netRev = net.rev; syncPeers(); }
   if (net.on && net.fail > 25) {
@@ -5711,14 +5824,14 @@ function updateLoot(dt) {
 function pickLoot(l) {
   const p = l.mesh.position;
   if (l.kind === 'coin' || l.kind === 'coins') {
-    if (huntOn()) did('hloot');
+    cev('lootPick');
     P.coins += l.n; floatText(_a.set(p.x, p.y + 1, p.z), '+' + l.n + ' ●', '#ffd75e'); pickSound('coin');
   } else {
     const it = ITEMS[l.id]; if (!it) { removeLoot(l); return true; }
     const left = R.addItem(P, l.id, l.n);
     if (left) { l.n = left; if (time - l.warn > 4) { l.warn = time; toast('Bag full — make room to pick up ' + it.name, '#ffb0a0'); UI.tip('bagfull'); sfx.error(); } return false; }
     const txt = `+${l.n > 1 ? l.n + ' × ' : ''}${it.name}`;
-    if (huntOn()) did('hloot');
+    cev('lootPick');
     if (it.rarity > 0 || it.stack === 1) { toast(txt, D.RARITY[it.rarity].css); fx.loot(_a.copy(p), it.rarity); pickSound('rare'); } else { floatText(_a.set(p.x, p.y + 1, p.z), txt, '#cfe8ff'); pickSound('item'); }
     UI.tip('loot'); UI.badges();
   }
@@ -5890,7 +6003,7 @@ function startPractice() {
   practice = { n: 0, spawned: 0 };
   const total = practiceTotal();
   for (let i = 0; i < Math.min(3, total); i++) later(0.5 + i * 0.7, practiceSpawn);
-  banner('Practice fight!', !P.skills.some((r) => r > 0) ? 'Use ATTACK to fight' : isTouch ? 'Tap a skill button to use your skill' : 'Press 1 to use your skill'); stinger('quest');
+  banner('Practice fight!'); stinger('quest'); // Quill and Trainer Hale point at the buttons (lessons B4, B7)
 }
 // in the story step the trainer keeps sending monsters until enough were beaten with a skill
 function practiceTotal() { const s = quest[P.step]; return s && s.type === 'practice' ? 99 : 3; }
@@ -5917,11 +6030,15 @@ function endPractice(msg) {
   for (const m of mobs.slice()) if (m.practice) { fx.burst(m.pos, m.def.color, 8, 3); removeMob(m); }
   practice = null; if (msg) toast(msg, '#9fe0ff');
 }
-function updatePractice() {
+function updatePractice(dt = 0) {
   const c = yardCenter(); if (!c || mode !== 'play') return;
   const s = quest[P.step], far = Math.hypot(P.pos.x - c[0], P.pos.z - c[2]);
   if (!practice) { if (s && s.type === 'practice' && far < 9 && !modal && !P.down) startPractice(); return; }
   if (P.down || far > 22) { endPractice('You left the training yard. Talk to Trainer Hale to practise again.'); return; }
+  // the practice ram: every few seconds a red mark under the hero, a soft slam (Quill teaches ROLL out of it)
+  if (!P.down && !modal) { practice.ramT = (practice.ramT ?? 5) - dt; if (practice.ramT <= 0) { practice.ramT = 6;
+    const m = mobs.find((o) => o.practice && !o.dead && o.hp > 0);
+    if (m) hazard({ s: 'c', x: P.pos.x, y: P.pos.y, z: P.pos.z, r: 2.2, w: 1.5, d: Math.max(1, Math.round(P.maxHp * 0.04)), e: 'none', ff: 'slam', c: 0xff4a3a }, false); } }
   for (const m of mobs) if (m.practice) { // stay inside the yard fence
     const dx = m.pos.x - c[0], dz = m.pos.z - c[2];
     if (Math.abs(dx) > 7.5) m.pos.x = c[0] + Math.sign(dx) * 7.5;
@@ -6026,7 +6143,7 @@ function synAdd(n) {
   const a = P.pet.syn || 0; if (a >= PS.SYN.max) return;
   const b = Math.min(PS.SYN.max, a + n * PS.synFillMul(P.pet) * (synTrain ? PS.SYN.train : 1)); P.pet.syn = b;
   if (a < 50 && b >= 50) UI.tip('syn50');
-  if (b >= PS.SYN.max) { UI.tip('syn100'); sfx.level(); floatText(_a.set(P.pos.x, P.pos.y + 2.6, P.pos.z), 'Synergy ready!', '#ffd75e', true); const e = $('tSyn'); if (e) { e.classList.remove('on'); void e.offsetWidth; } }
+  if (b >= PS.SYN.max) { UI.tip('syn100'); cev('synFull'); sfx.level(); floatText(_a.set(P.pos.x, P.pos.y + 2.6, P.pos.z), 'Synergy ready!', '#ffd75e', true); const e = $('tSyn'); if (e) { e.classList.remove('on'); void e.offsetWidth; } }
 }
 // one of my hits landed (several targets of one skill count once)
 function synHit(skill) { if (time - syn.hitT < PS.SYN.hitGap) return; syn.hitT = time; synAdd(skill ? PS.SYN.skill : PS.SYN.hit); }
@@ -6052,7 +6169,7 @@ function startSynergy() {
   const st = synSpot(null, 0), gy = world.groundBelow(st[0], P.pos.y + 2.5, st[1]);
   if (gy > 0 && Math.abs(gy - P.pos.y) < 2.5 && !world.solid(Math.floor(st[0]), Math.floor(gy + 0.5), Math.floor(st[1])) && !world.solid(Math.floor(st[0]), Math.floor(gy + 1.5), Math.floor(st[1]))) pet.pos.set(st[0], gy, st[1]);
   const c = petDef(), col = elemColor(c.elem), x = pet.pos.x, y = pet.pos.y, z = pet.pos.z;
-  P.pet.syn = 0; did('syn');
+  P.pet.syn = 0; cev('synOn');
   Object.assign(syn, { on: true, side: 0, dur: PS.synDuration(P.pet), cd: [0, 0], grow: 0, act: 0, hitDone: true, atkT: 0.7, thinkT: 0, target: null, pose: 0, poseT: 0, used: 0 });
   syn.t = syn.dur;
   if (syn.shrink) dropForm(syn.shrink);
@@ -6129,6 +6246,7 @@ function synSkill(n) {
   let tgt = syn.target && syn.target.hp > 0 ? syn.target : synFindTarget();
   if (!tgt && (sk.mul && !['erupt', 'gale', 'tidal', 'howl', 'dazzle'].includes(sk.k))) { toast('No monster to hit!', '#ffe9a0'); return; }
   syn.cd[n - 1] = sk.cd; syn.pose = sk.pose; syn.poseT = 1; syn.used |= n; syn.act = 0;
+  cev('synSkill', { n });
   if (tgt) pet.yaw = Math.atan2(tgt.pos.x - here.x, tgt.pos.z - here.z);
   const a = v3a(here), b = tgt ? v3a(tgt.pos) : [a[0] + Math.sin(pet.yaw) * 4, a[1], a[2] + Math.cos(pet.yaw) * 4];
   floatText(_a.set(here.x, here.y + 3.2, here.z), sk.name + '!', elemCss(e), true); sfx.skill(e, 'nova');
@@ -6364,7 +6482,7 @@ window.AOD = { arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeMo
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { tour, huntOn: () => huntOn(), tourTick: () => tourTick(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), coach, stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)

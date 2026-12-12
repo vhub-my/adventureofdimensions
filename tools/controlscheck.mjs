@@ -42,18 +42,21 @@ if (st === 'cut') {
   await sleep(500);
   await page.screenshot({ path: SHOTS + '/select.png' });
   await page.locator('#select button.gold').click();
-  await wait(() => AOD.mode === 'play' && AOD.modal === 'dialog');
-  ok(true, 'new hero: Play as → intro dialog');
+  await wait(() => AOD.mode === 'play' && (AOD.modal === 'dialog' || AOD.modal === 'ctl'));
+  ok(true, 'new hero: Play as → into the game (no wake-up dialog: Quill the coach takes over)');
   for (let i = 0; i < 10 && (await ev(() => AOD.modal)) === 'dialog'; i++) { await page.locator('#dialog').tap(); await sleep(150); }
   await sleep(300);
   st = await ev(() => ({ modal: AOD.modal, vis: !!document.getElementById('ctlPick') && !document.getElementById('ctlPick').classList.contains('hidden'), cards: document.querySelectorAll('#ctlPick .ccard').length }));
-  ok(st.modal === 'ctl' && st.vis && st.cards === 3, 'chooser shows after the intro with 3 cards: ' + JSON.stringify(st));
+  ok(st.modal === 'ctl' && st.vis && st.cards === 3, 'chooser shows for a new hero with 3 cards: ' + JSON.stringify(st));
+  await sleep(600);
+  st = await ev(() => ({ coach: !!(AOD.coachUI && AOD.coachUI.visible), bub: [...document.querySelectorAll('#coachLayer .c-bub')].some((e) => e.offsetParent && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden') }));
+  ok(!st.coach && !st.bub, 'no coach view while the chooser is open: ' + JSON.stringify(st));
   await page.screenshot({ path: SHOTS + '/chooser_phone.png' });
   const fit = await ev(() => { const b = document.getElementById('ctlGo').getBoundingClientRect(); return b.bottom <= innerHeight && b.top > 0; });
   ok(fit, 'Let\'s go button fits on 844x390 without scrolling');
   await page.locator('#ctlPick .ccard[data-k="easy"]').tap();
   await page.locator('#ctlGo').tap(); await sleep(300);
-  st = await ev(() => ({ modal: AOD.modal, ls: JSON.parse(localStorage.getItem('aod_controls')), tip: !document.getElementById('tipCard').classList.contains('hidden') }));
+  st = await ev(() => ({ modal: AOD.modal, ls: JSON.parse(localStorage.getItem('aod_controls')) }));
   ok(st.modal === null && st.ls.scheme === 'easy' && st.ls.chosen && st.ls.aim === true, 'chosen Easy, auto-aim on by default, saved: ' + JSON.stringify(st));
 } else ok(false, 'expected the intro cut for a new hero, got ' + st);
 await ev(() => AOD.saveGame(true)); await sleep(800);

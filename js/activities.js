@@ -170,6 +170,7 @@ const stk = (id, cat, name, desc, ic, need, have2, reward) => ({ id, cat, name, 
 export const STICKER_CATS = [['explore', 'Explorer', '#9fe0ff'], ['hero', 'Hero', '#ff9a7a'], ['home', 'Farm and home', '#8fd14f'], ['fish', 'Angler', '#4cc0ff'], ['cook', 'Chef', '#ffb347'], ['star', 'Star Hunt', '#ffe066'], ['friends', 'Friends', '#ff8ad8'], ['book', 'Sticker book', '#ffd75e']];
 export const STICKERS = [
   stk('journal', 'book', 'My Journal', 'Open your Adventurer\'s Journal', 'sp', 1, () => 1, 'S'),
+  stk('coach', 'book', 'Coach Medal', 'Finish Quill\'s Beginner\'s Road', 'scroll_home', 1, (P) => (P.coach && P.coach.grad ? 1 : 0), plus('S', ['potion_s*2'])),
   stk('ways3', 'explore', 'Pathfinder', 'Touch 3 waystones', 'scroll_home', 3, (P) => (P.ways || []).length, 'S'),
   stk('ways10', 'explore', 'Waystone Wanderer', 'Touch 10 waystones', 'scroll_home', 10, (P) => (P.ways || []).length, 'M'),
   stk('chests5', 'explore', 'Treasure Seeker', 'Open 5 treasure chests', 'acc_coin', 5, (P) => P.counts.chests, 'S'),
@@ -237,13 +238,6 @@ if (Array.isArray(D.GUIDE)) D.GUIDE.push(
   { title: 'Cooking', body: ['Cook at the big pot in Baker Suli\'s bakery or at the pot in your own home. Meals use fish and farm crops.', 'Meals heal you and give a buff: faster running, more attack, less damage taken, more coins or XP. Eat them from your Bag. Every recipe is in the Cookbook in your Journal.'] },
   { title: 'Journal and Star Hunt', body: ['The Adventurer\'s Journal (Menu, or L on a keyboard) collects stickers for the things you do all over the world: exploring, fighting, farming, fishing, cooking, and playing with friends. Each sticker has a reward: tap Collect!', 'Little Pip hides five lucky stars around Valley City every day. Walk into a star to pick it up; find all five for a Star Jar. Pip gives hints, and friends see the very same stars.'] },
 );
-if (D.TIPS) Object.assign(D.TIPS, {
-  fishhint: ['Fishing!', 'Angler Gilly, by the moat outside the south gate of Valley City, gives fishing rods to young heroes.'],
-  fish: ['Gone fishing', 'Wait for the splash, then tap fast! Tap REEL while the marker is in the green zone.'],
-  cook: ['Cooking', 'Pick a recipe. Meals heal and give buffs: eat them from your Bag.'],
-  journal: ['Sticker ready!', 'You earned a sticker. Open the Journal from the Menu to collect its reward.'],
-  stars: ['Lucky stars', 'Walk into a glowing star to pick it up. Ask Little Pip for a hint if you get stuck.'],
-});
 
 // ------------------------------------------------------------------ pixel sprites for ui.js icons
 const SPRITES = {
@@ -499,7 +493,7 @@ export class Activities {
     this.scanT -= dt;
     if (this.scanT <= 0 && !this.fish) {
       this.scanT = 0.25; this.spot = P.fish.rod > 0 && !H.modal() ? this.scanWater() : null;
-      if (!P.fish.rod && H.trainingDone() && !H.modal() && (P.tips || {}).fishhint !== 1) { const sw = this.scanWater(); if (sw && sw.fluid === 'water') H.UI.tip('fishhint'); }
+      if (!P.fish.rod && H.trainingDone() && !H.modal() && !H.UI.tipSeen('fishhint')) { const sw = this.scanWater(); if (sw && sw.fluid === 'water') H.UI.tip('fishhint'); }
     }
     if (this.fish) this.updateFish(dt);
   }
@@ -807,7 +801,7 @@ export class Activities {
     P.journal.seen[id] = 1;
     H.grant(r.reward, `Sticker: ${r.sticker.name}!`);
     if (!quiet) { H.sfx('level'); H.stinger('quest'); }
-    H.changed('bag'); H.UI.refresh();
+    H.changed('bag'); H.UI.refresh(); if (H.cev) H.cev('stickerClaim', { id });
   }
   pFish(main, o) {
     const P = this.P, H = this.H, F = P.fish; main.classList.add('aj-two');

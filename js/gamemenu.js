@@ -2,7 +2,7 @@
 //
 // The menu is one board of sections, so every choice is one tap away and nothing hides behind tabs:
 //   Hero (Wardrobe, Companion) · Adventure (Journal and other activities, Monster Book, Guide) ·
-//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Music, Sound effects, Quest guide, Friend markers, Full screen) ·
+//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Music, Sound effects, Quest guide, Friend markers, Coach Quill, Full screen) ·
 //   Game master (GM only: tools, skip training).
 // It never repeats the always-visible quick buttons: Bag and Skills are the top-right buttons, Quests is the quest
 // scroll and Map is the minimap. The footer says so, and their keys (B K J M) also work while the menu is open.
@@ -92,12 +92,17 @@ export function initGameMenu(H) {
           desc: 'Points the way to your quest: tap for Arrow, Ring or Off', fn: () => H.setArStyle(H.nextArStyle()) },
         { id: 'armates', icon: 'party', label: 'Friend markers', value: H.arMates() ? 'On' : 'Off', on: H.arMates(), stay: true,
           desc: 'Shows where party friends are when they are far or off screen', fn: () => H.setArMates(!H.arMates()) }] : []),
+        ...(H.coachOn ? [{ id: 'coach', icon: 'guide', label: 'Coach Quill', value: { full: 'Full help', quick: 'Quick hints', off: 'Off' }[H.coachOn()], on: H.coachOn() !== 'off', stay: true,
+          desc: 'Quill shows you how to play: tap for Full help, Quick hints or Off', fn: () => H.setCoachOn({ full: 'quick', quick: 'off', off: 'full' }[H.coachOn()]) },
+        { id: 'coachsay', icon: H.coachSay() ? 'sound' : 'soundOff', label: 'Read tips aloud', value: H.coachSay() ? 'On' : 'Off', on: H.coachSay(), stay: true, desc: 'Quill reads its tips out loud', fn: () => H.setCoachSay(!H.coachSay()) },
+        { id: 'calm', icon: 'graphics', label: 'Calm effects', value: H.coachCalm() ? 'On' : 'Off', on: H.coachCalm(), stay: true, desc: 'Less moving and pulsing on screen', fn: () => H.setCoachCalm(!H.coachCalm()) }] : []),
         { id: 'full', icon: 'fullscreen', label: 'Full screen', value: H.isFull() ? 'On' : 'Off', on: H.isFull(), fn: () => { H.fullscreen(); H.close(); } },
       ] },
     ];
     if (gm) S.push({ id: 'gm', title: 'Game master', gm: true, items: [
       { id: 'gmtools', icon: 'gm', label: 'GM tools', desc: 'Approvals, heroes, levels, gear, shortcuts', fn: () => H.openGM() },
-      ...(!H.trainingDone() ? [{ id: 'skip', icon: 'skip', label: 'Skip training', desc: 'Open the city gates now', fn: () => H.skipTraining() }] : []),
+      ...(H.coachGrad && !H.coachGrad() ? [{ id: 'skipcoach', icon: 'skip', label: 'Skip beginner coaching', desc: 'Quill stays quiet on this hero; the story stays as it is', fn: () => H.gmSkipBeginner('lessons') },
+        { id: 'skipmap1', icon: 'skip', label: 'Skip to chapter 2', desc: 'Skip the coaching and the whole Valley story', fn: () => H.gmSkipBeginner('map1') }] : []),
     ] });
     return S;
   }

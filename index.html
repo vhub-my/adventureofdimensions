@@ -325,7 +325,6 @@ body.xmas #titleBox .frame, body.xmas #titleBox > div:first-child { border-top-c
 #questSub { display: block; color: #5a3a14; font-size: 12px; margin-top: 4px; padding-top: 3px; border-top: 2px dashed rgba(90,58,20,.4); font-weight: 800; } #questSub:empty { display: none; }
 .prow .pq { display: block; font-size: 11px; line-height: 13px; opacity: .85; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bHelp { display: block; margin-top: 6px; font-size: 12px; padding: 3px 9px; min-height: 0; background: #2f8a4a; border-radius: 5px; pointer-events: auto; } #bHelp.hidden { display: none; }
-#bSkipTut { margin-top: 6px; font-size: 12px; padding: 3px 9px; min-height: 0; background: #6a4bb8; border-radius: 5px; }
 body:not(.touch) #quest { position: fixed; right: calc(10px + var(--sr)); top: calc(170px + var(--st)); width: min(270px, 26vw); }
 /* ---- top right: minimap (tap = world map) and the three quick buttons */
 #mini { right: calc(8px + var(--sr)); top: calc(6px + var(--st)); width: 132px; height: 132px; border-radius: 50%; border: 3px solid var(--line); box-shadow: 0 0 0 2px var(--gold2), 0 0 0 4px var(--line), 0 4px 0 4px rgba(0,0,0,.35); overflow: hidden; background: #123; pointer-events: auto; cursor: pointer; }
@@ -398,40 +397,14 @@ body.touch #elemBtn.switch::after { left: 50%; right: auto; bottom: calc(100% + 
 .qb .upg.on { display: block; animation: dotPulse 1.1s ease-in-out infinite; }
 .best-btn.glow { animation: ebPulse 0.9s ease-in-out infinite; }
 #bLeaveCastle, #bLeaveArena { position: fixed; z-index: 84; right: calc(8px + var(--sr)); top: calc(144px + var(--st)); min-width: 132px; padding: 4px 10px; white-space: nowrap; text-align: center; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.92); color: #fff; font: 800 14px/1.1 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; } #bLeaveCastle.hidden, #bLeaveArena.hidden { display: none; }
-#coach { position: relative; margin-top: 6px; display: flex; align-items: center; gap: 6px; width: min(370px, 44vw); padding: 5px 6px 5px 8px; border-radius: 10px; background: rgba(10,13,28,.9); border: 2px solid var(--gold); color: #fff; pointer-events: auto; box-shadow: 0 0 0 2px #000, 0 3px 10px rgba(0,0,0,.45); animation: tipIn .3s; }
-#coach.hidden { display: none; }
-#coach .ci { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #10131f; font: 900 15px/26px sans-serif; text-align: center; }
-#coach .ct { flex: 1; min-width: 0; font-size: 12px; line-height: 1.2; } #coach .ct b { display: block; color: var(--gold); font-size: 13px; } #coach .ct small { display: block; font-size: 11.5px; color: #e8ecff; }
-#coach button { flex: none; min-height: 0; padding: 5px 8px; font-size: 12px; border-radius: 7px; pointer-events: auto; } #coachGo { background: #2f8a4a; } #coachX { background: #3a4060; padding: 5px 7px; }
-.coach-pulse { animation: ebPulse 0.8s ease-in-out infinite !important; outline: 3px solid var(--gold); outline-offset: 2px; }
 body.touch:has(#bLeaveCastle:not(.hidden)) #toasts, body.touch:has(#bLeaveArena:not(.hidden)) #toasts { top: calc(160px + var(--st)); }
 body.touch #bLeaveCastle, body.touch #bLeaveArena { top: calc(111px + var(--st)); width: auto; min-width: 84px; min-height: 42px; padding: 0 12px; font-size: 14px; }
 /* desktop: the leave button sits where the quest card starts, so push the card below it */
 body:not(.touch):has(#bLeaveCastle:not(.hidden)) #quest, body:not(.touch):has(#bLeaveArena:not(.hidden)) #quest { top: calc(186px + var(--st)); }
-/* a tip card that pops up before a boss arrives would sit on the boss bar: drop it below once the bar shows */
-body.boss-on #tipCard { top: calc(96px + var(--st)); } body.touch.boss-on #tipCard { top: calc(88px + var(--st)); }
 /* banner subtitle ("Stage 4 · Power ×5.6") was ~9px on a phone */
 body.touch #banner small { font-size: max(12px, .45em); }
-/* the downed card: no tip card on top of it, and its text wraps in a readable column */
-body:has(#downed:not(.hidden)) #tipCard { display: none; } #downText { max-width: min(560px, 80vw); }
-/* ---- the tour (js/tour.js): a bouncing gold arrow under / over the button to tap, with a bubble */
-#tour { position: fixed; z-index: 200; width: 0; height: 0; pointer-events: none; }
-#tour.hidden { display: none; }
-#tour .tr-arrow { position: absolute; width: 0; height: 0; border: 0 solid transparent; filter: drop-shadow(0 0 2px #000) drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
-#tour.up .tr-arrow { left: -17px; top: 0; border-width: 0 17px 26px; border-bottom-color: #ffd75e; }
-#tour.down .tr-arrow { left: -17px; top: -26px; border-width: 26px 17px 0; border-top-color: #ffd75e; }
-#tour.rt .tr-arrow { left: -26px; top: -17px; border-width: 17px 0 17px 26px; border-left-color: #ffd75e; }
-#tour.lt .tr-arrow { left: 0; top: -17px; border-width: 17px 26px 17px 0; border-right-color: #ffd75e; }
-#tour.free .tr-arrow { display: none; }
-#tour .tr-bub { position: absolute; left: 0; top: 0; width: max-content; max-width: min(300px, 60vw); padding: 7px 12px; border-radius: 12px; background: #ffd75e; color: #1d1405; font: 900 15px/1.25 inherit; font-family: inherit; text-align: center; border: 2px solid #1d1405; box-shadow: 0 0 0 2px #fff6, 0 4px 14px rgba(0,0,0,.55); }
-#tour.up > *, #tour.lt > * { animation: trUp .8s ease-in-out infinite; } #tour.lt > * { animation-name: trLt; }
-#tour.down > *, #tour.rt > * { animation: trDown .8s ease-in-out infinite; } #tour.rt > * { animation-name: trRt; }
-#tour.free .tr-bub { transform: translateX(-50%); font-size: 16px; max-width: min(340px, 62vw); }
-@keyframes trUp { 0%,100% { translate: 0 0; } 50% { translate: 0 7px; } }
-@keyframes trDown { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
-@keyframes trRt { 0%,100% { translate: 0 0; } 50% { translate: -7px 0; } }
-@keyframes trLt { 0%,100% { translate: 0 0; } 50% { translate: 7px 0; } }
-@media (prefers-reduced-motion: reduce) { #tour > * { animation: none !important; } }
+/* the downed card: its text wraps in a readable column */
+#downText { max-width: min(560px, 80vw); }
 #bUnstuck { position: fixed; z-index: 85; left: 50%; top: 60%; transform: translateX(-50%); padding: 12px 22px; border-radius: 18px; border: 3px solid var(--gold); background: linear-gradient(#3aa25c, #24723f); color: #fff; font: 800 18px/1.1 inherit; font-family: inherit; text-shadow: 0 2px 0 rgba(0,0,0,.4); box-shadow: 0 0 0 2px #000, 0 6px 18px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; animation: unstuckPulse 1.6s ease-in-out infinite; } #bUnstuck.hidden { display: none; }
 @keyframes unstuckPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
 #updBtn { position: fixed; z-index: 90; left: 50%; bottom: calc(var(--sb) + 112px); transform: translateX(-50%); padding: 8px 16px; border-radius: 16px; border: 2px solid var(--gold); background: rgba(10,13,28,.94); color: #fff; font: 700 14px/1.2 inherit; font-family: inherit; box-shadow: 0 0 0 2px #000, 0 4px 14px rgba(0,0,0,.5); animation: tipIn .3s; cursor: pointer; } #updBtn b { color: var(--gold); margin-right: 4px; }
@@ -585,7 +558,7 @@ body.touch #stats:has(#statRow) #heroMain { padding-bottom: 19px; }
 body.touch .hc { height: 17px; padding: 0 5px 0 2px; gap: 2px; border-width: 1px; } body.touch .hc::before { width: 12px; height: 12px; }
 body.touch #buffs, body.touch #debuffs { margin-top: 2px; } body.touch .buff { font-size: 10px; line-height: 14px; padding: 0 4px; }
 body.touch #quest.qmin { width: max-content; max-width: min(330px, 42vw); padding: 4px 8px 4px 7px; margin-top: 2px; border-width: 2px; border-radius: 14px; font-size: 12px; }
-body.touch #quest.qmin::before, body.touch #quest.qmin > b, body.touch #quest.qmin #questHint, body.touch #quest.qmin #questSub, body.touch #quest.qmin #bSkipTut, body.touch #quest.qmin #bHelp { display: none; }
+body.touch #quest.qmin::before, body.touch #quest.qmin > b, body.touch #quest.qmin #questHint, body.touch #quest.qmin #questSub, body.touch #quest.qmin #bHelp { display: none; }
 body.touch #quest.qmin #questDir { margin: 0; font-size: 12px; }
 body.touch #quest.qmin:not(:has(#questDir:empty)) #questText { display: none; }
 body.touch #quest.qmin #questText { -webkit-line-clamp: 1; font-size: 12px; }
@@ -639,7 +612,6 @@ body.touch #deskInfo, body.touch #prompt { display: none; }
 @keyframes popIn { from { opacity: 0; transform: scale(.96); } }
 /* ---- game menu (js/gamemenu.js): one board of sections, big tiles with icons; the list menu stays for GM tools / NPCs */
 #menu.gm #menuBox { display: none; }
-body:has(#menu:not(.hidden)) #tipCard { display: none; }
 #menuBack { flex: none; height: 40px; padding: 0 12px; font-size: 14px; }
 #gameMenu { width: min(1000px, 100%); max-height: 100%; min-height: 0; display: flex; }
 .gm-box { width: 100%; max-height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; animation: popIn .16s ease-out; box-shadow: inset 0 0 0 2px rgba(120,140,220,.2), 0 0 0 2px var(--gold2), 0 0 0 4px var(--line), 0 6px 0 3px rgba(0,0,0,.4); }
@@ -695,10 +667,6 @@ body:has(#menu:not(.hidden)) #tipCard { display: none; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
 
 /* tips: a small card near the top centre, never in the way of the controls */
-#tipCard { position: fixed; left: 50%; top: calc(58px + var(--st)); transform: translateX(-50%); z-index: 45; width: max-content; max-width: min(360px, 60vw); padding: 5px 12px 6px; border-left: 5px solid var(--gold); cursor: pointer; animation: tipIn .3s cubic-bezier(.2,1.4,.4,1); font-size: 13px; line-height: 1.3; pointer-events: auto; }
-#tipCard b { display: block; color: var(--gold); font-size: 13px; letter-spacing: .03em; } #tipCard span { font-weight: 600; }
-#tipCard.out { opacity: 0; transform: translate(-50%, -10px); transition: opacity .22s, transform .22s; }
-body.touch #tipCard { top: calc(50px + var(--st)); max-width: min(250px, 38vw); font-size: 12px; padding: 4px 9px 5px; } body.touch #tipCard.low { top: calc(88px + var(--st)); }
 @keyframes tipIn { from { opacity: 0; transform: translate(-50%, -14px); } }
 
 /* ================================================================== panels (rendered by js/ui.js into #panel) */
@@ -1096,8 +1064,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
 <!-- every module gets a release version (stamped at deploy) so browsers never mix old cached files with new ones -->
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js?v=dev", "./js/main.js": "./js/main.js?v=dev", "./js/world.js": "./js/world.js?v=dev", "./js/data.js": "./js/data.js?v=dev", "./js/rpg.js": "./js/rpg.js?v=dev", "./js/models.js": "./js/models.js?v=dev", "./js/scenes.js": "./js/scenes.js?v=dev", "./js/net.js": "./js/net.js?v=dev", "./js/music.js": "./js/music.js?v=dev", "./js/fx.js": "./js/fx.js?v=dev", "./js/ui.js": "./js/ui.js?v=dev", "./js/icons.js": "./js/icons.js?v=dev", "./js/sky.js": "./js/sky.js?v=dev", "./js/account.js": "./js/account.js?v=dev", "./js/voice.js": "./js/voice.js?v=dev", "./js/auras.js": "./js/auras.js?v=dev", "./js/holiday.js": "./js/holiday.js?v=dev", "./js/activities.js": "./js/activities.js?v=dev", "./js/news.js": "./js/news.js?v=dev", "./js/horizon.js": "./js/horizon.js?v=dev", "./js/gm.js": "./js/gm.js?v=dev", "./js/gmtools.js": "./js/gmtools.js?v=dev", "./js/hints.js": "./js/hints.js?v=dev", "./js/gamemenu.js": "./js/gamemenu.js?v=dev",
       "./js/levelaura.js": "./js/levelaura.js?v=dev", "./js/arguide.js": "./js/arguide.js?v=dev",
-      "./js/coach.js": "./js/coach.js?v=dev",
-      "./js/tour.js": "./js/tour.js?v=dev", "./js/arena.js": "./js/arena.js?v=dev", "./js/arenabeasts.js": "./js/arenabeasts.js?v=dev", "./js/arenatech.js": "./js/arenatech.js?v=dev", "./js/arenamyth.js": "./js/arenamyth.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
+      "./js/lessons.js": "./js/lessons.js?v=dev", "./js/coachui.js": "./js/coachui.js?v=dev", "./js/arena.js": "./js/arena.js?v=dev", "./js/arenabeasts.js": "./js/arenabeasts.js?v=dev", "./js/arenatech.js": "./js/arenatech.js?v=dev", "./js/arenamyth.js": "./js/arenamyth.js?v=dev", "./js/citymap.js": "./js/citymap.js?v=dev", "./js/controls.js": "./js/controls.js?v=dev",
       "./js/wings.js": "./js/wings.js?v=dev", "./js/petsyn.js": "./js/petsyn.js?v=dev", "./js/petaura.js": "./js/petaura.js?v=dev", "./js/petforms.js": "./js/petforms.js?v=dev", "./js/sfx.js": "./js/sfx.js?v=dev" } }</script>
 </head>
 <body>
@@ -1123,8 +1090,7 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
       <div id="survival" class="hidden"><div id="effects"></div><div id="airMeter" class="hidden" role="img"></div><div id="heatMeter" class="hidden" role="img"><span class="ti"></span><span class="tb2"><i></i></span></div></div>
       <div id="petChip" class="hidden" role="button" aria-label="Companion"></div>
     </div>
-    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bSkipTut" class="hidden">Skip training</button><button id="bHelp" class="hidden"></button></div>
-    <div id="coach" class="hidden"><span class="ci"></span><span class="ct"><b></b><small></small></span><button id="coachGo">Show me</button><button id="coachX" aria-label="Later">✕</button></div>
+    <div id="quest"><b>QUEST</b><span id="questText"></span><span id="questDir"></span><span id="questHint"></span><span id="questSub"></span><button id="bHelp" class="hidden"></button></div>
     <button id="bUnstuck" class="hidden">⤴ Go home</button>
     <button id="bLeaveCastle" class="hidden">🚪 Leave castle</button>
     <button id="bLeaveArena" class="hidden">🚪 Leave arena</button>
@@ -1183,7 +1149,6 @@ body.touch #leftCol:has(#survival:not(.hidden)) #questText { -webkit-line-clamp:
 </div>
 
 <div id="toasts"></div>
-<div id="tipCard" class="frame hidden"><b></b><span></span></div>
 <div id="chatSheet" class="frame hidden"></div>
 <div id="voiceNote" class="hidden"></div>
 

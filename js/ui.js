@@ -225,14 +225,20 @@ export function initUI(G) {
     const c = el('div', 'cell'), it = entry && D.ITEMS[entry.id];
     if (it) {
       c.classList.add('has'); c.style.setProperty('--rc', rar(it).css); c.append(icon(entry.id)); c.title = rpg.entryName(entry);
+      c.dataset.id = entry.id; c.dataset.kind = kindOf(it, entry.id); if (entry.enh) c.dataset.enh = entry.enh;
       if (entry.n > 1) c.append(el('span', 'n', entry.n)); if (entry.enh) c.append(el('span', 'enh', '+' + entry.enh));
     }
     if (o.sel) c.classList.add('sel'); if (o.isNew) c.classList.add('new'); if (o.dim) c.classList.add('dim');
     if (o.on) c.addEventListener('click', o.on);
     return c;
   }
+  // what kind of thing a cell holds (Quill points at "the armour", "a potion", "a monster drop")
+  const kindOf = (it, id) => (/^ore_/.test(id || '') ? 'ore' : it.potion ? 'potion' : it.type === 'accessory' ? 'charm' : it.type === 'armor' || it.type === 'weapon' || it.type === 'material' ? it.type : it.type || 'item');
   const isSel = (src, key) => !!sel && sel.src === src && sel.key === key;
-  function pick(src, key) { sel = isSel(src, key) ? null : { src, key }; G.sfx('ui'); render(); }
+  function pick(src, key) { sel = isSel(src, key) ? null : { src, key }; G.sfx('ui'); render(); cev('uiSelect', { src, key }); }
+  const cev = (name, data) => { if (G.cev) G.cev(name, data || {}); };
+  // the kind of the item picked in the bag or a shop (not gear already worn)
+  function selKind() { if (!sel || (sel.src !== 'bag' && sel.src !== 'stock')) return ''; const e = selEntry(), it = e && D.ITEMS[e.id]; return it ? kindOf(it, e.id) : ''; }
   function selEntry() {
     const P = G.P; if (!sel) return null; let e = null;
     if (sel.src === 'bag') e = P.bag[sel.key]; else if (sel.src === 'stash') e = P.stash[sel.key];
@@ -443,7 +449,7 @@ export function initUI(G) {
     }
     stage.emptyMsg = emptyMsg;
     const hint = el('div', 'gear-hint', G.isTouch ? 'Drag to turn' : 'Drag to turn · point at gear to try it on');
-    const best = btn('★ Equip best', 'gold best-btn', () => { const r = rpg.equipBest(P); sel = null; st.swap = null; finish(r, 'equip', r.done && r.done.length ? 'equip' : 'ui'); });
+    const best = btn('★ Equip best', 'gold best-btn', () => { const r = rpg.equipBest(P); sel = null; st.swap = null; finish(r, 'equip', r.done && r.done.length ? 'equip' : 'ui'); if (r.done && r.done.length) cev('equip', { best: 1 }); });
     best.title = 'Put on your strongest weapon, armour, charm and wings from the bag';
     { const up = rpg.betterGear(P); if (up.length) { best.classList.add('glow'); best.title = 'Stronger gear in your bag: ' + up.map((u) => u.name).join(', '); } }
     add(stage, topRow, L, R, tryTag, add(el('div', 'gear-bot'), best, stats, hint));
@@ -531,7 +537,7 @@ export function initUI(G) {
         if (i === 'weapon') acts.push(el('div', 'note', 'A hero always carries a weapon. Equip another one to swap.'));
         else acts.push(btn('Take off', 'alt', () => { const r = rpg.unequip(P, i); if (r.ok) sel = null; finish(r, 'equip', 'equip'); }));
       } else {
-        if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) { sel = { src: 'equip', key: slot }; if (st.swap) st.swap = slot; } finish(r, 'equip', 'equip'); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
+        if (rpg.slotOf(it)) { const b = btn('Equip', 'gold', () => { const slot = rpg.slotOf(it), r = rpg.equip(P, i); if (r.ok) { sel = { src: 'equip', key: slot }; if (st.swap) st.swap = slot; } finish(r, 'equip', 'equip'); if (r.ok) cev('equip', { slot }); }); b.disabled = !rpg.canEquip(P, entry.id); acts.push(b); }
         else if (it.type === 'petgear') { const b = btn(P.pet ? `Put on ${P.pet.name}` : 'Put on Companion', 'gold', () => { const r = G.petEquip ? G.petEquip(i) : { ok: false }; if (r.ok) sel = null; finish(r, 'pet', 'equip'); petChip(true); }); b.disabled = !P.pet || P.pet.lvl < (it.plvl || 1); acts.push(b); }
         else if (it.type === 'consumable' || it.type === 'mount') acts.push(btn(it.type === 'mount' ? 'Learn' : it.potion ? 'Drink' : 'Use', 'gold', () => { const r = G.useItem(i) || { ok: false }; say(r.msg, r.ok); G.sfx(r.ok ? 'ui' : 'error'); G.changed(it.type === 'mount' ? 'mount' : 'bag'); if (cur) render(); badges(); }));
         if (it.type === 'consumable' && isFn(G.pinQuick)) { // pin to one of the two quick-use slots (next to the skills; keys 5 and 6)
@@ -612,7 +618,7 @@ export function initUI(G) {
     const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'sk';
     sc2.append(el('div', 'col-h', 'Skills'));
     h.skills.forEach((s, i) => {
-      const r = P.skills[i], row = el('div', 'lrow' + (r ? '' : ' locked') + (st.skill.t === 's' && st.skill.k === i ? ' sel' : '')); row.dataset.elem = P.elem;
+      const r = P.skills[i], row = el('div', 'lrow' + (r ? '' : ' locked') + (st.skill.t === 's' && st.skill.k === i ? ' sel' : '')); row.dataset.elem = P.elem; row.dataset.sk = i;
       const tag = el('span', 'tag', s.ult ? 'ULT' : String(i + 1)); if (s.ult && r) { tag.style.color = 'var(--gold)'; tag.style.borderColor = 'var(--gold)'; }
       add(row, tag, svgEl(IC.skillIcon(P.hero, i), 'skic' + (s.ult ? ' ult' : '')), add(el('div', 'mid'), el('b', null, s.name), r ? pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec) : el('span', 'sub', 'Locked')));
       if (r && r < D.MAX_RANK && D.rankCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
@@ -621,7 +627,7 @@ export function initUI(G) {
     });
     sc2.append(el('div', 'col-h', 'Talents'));
     for (const k of D.PASSIVE_ORDER) {
-      const p = D.PASSIVES[k], r = P.passives[k] || 0, row = el('div', 'lrow' + (st.skill.t === 'p' && st.skill.k === k ? ' sel' : ''));
+      const p = D.PASSIVES[k], r = P.passives[k] || 0, row = el('div', 'lrow' + (st.skill.t === 'p' && st.skill.k === k ? ' sel' : '')); row.dataset.pk = k;
       const tag = el('span', 'tag', '✦'); tag.style.color = '#ffd75e'; tag.style.borderColor = '#8a6a1a';
       add(row, tag, add(el('div', 'mid'), el('b', null, p.name), pips(r, D.MAX_RANK, '#ffd75e')));
       if (r < D.MAX_RANK && D.passiveCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
@@ -640,14 +646,14 @@ export function initUI(G) {
       else {
         const pp = pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec, st.pop === 's' + i); pp.classList.add('big');
         add(card, pp, el('div', 'sec', `Rank ${r} of ${D.MAX_RANK}`), ...rpg.skillLines(P.hero, i, r).map((t) => el('div', 'stl', t)));
-        if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), ...rpg.skillLines(P.hero, i, r + 1).map((t) => el('div', 'stl up', '▲ ' + t))); upBtn(D.rankCost(r), () => { const res = rpg.skillUp(P, i); if (res.ok) st.pop = 's' + i; finish(res, 'skill', 'level'); }); }
+        if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), ...rpg.skillLines(P.hero, i, r + 1).map((t) => el('div', 'stl up', '▲ ' + t))); upBtn(D.rankCost(r), () => { const res = rpg.skillUp(P, i); if (res.ok) st.pop = 's' + i; finish(res, 'skill', 'level'); if (res.ok) cev('skillRank', { i }); }); }
         else card.append(el('div', 'note good', 'Highest rank. Magnificent!'));
         card.append(el('div', 'note', `Takes on your active element: ${D.elemInfo(P.elem).name}.`));
       }
     } else {
       const k = st.skill.k, p = D.PASSIVES[k], r = P.passives[k] || 0, pp = pips(r, D.MAX_RANK, '#ffd75e', st.pop === 'p' + k); pp.classList.add('big');
       add(card, add(el('div', 'ttl'), add(el('div'), el('div', 'nm', p.name), el('div', 'sub', 'Talent · always active'))), el('div', 'desc', p.desc), pp, el('div', 'sec', `Rank ${r} of ${D.MAX_RANK}`), el('div', 'stl', r ? pasTotal(k, r) : 'Not trained yet'));
-      if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), el('div', 'stl up', '▲ ' + pasTotal(k, r + 1))); upBtn(D.passiveCost(r), () => { const res = rpg.passiveUp(P, k); if (res.ok) st.pop = 'p' + k; finish(res, 'skill', 'level'); }); }
+      if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), el('div', 'stl up', '▲ ' + pasTotal(k, r + 1))); upBtn(D.passiveCost(r), () => { const res = rpg.passiveUp(P, k); if (res.ok) st.pop = 'p' + k; finish(res, 'skill', 'level'); if (res.ok) cev('passiveRank', { k }); }); }
       else card.append(el('div', 'note good', 'Highest rank. Magnificent!'));
     }
     st.pop = null;
@@ -789,10 +795,14 @@ export function initUI(G) {
 
   // ---------------------------------------------------------------- GUIDE
   function pGuide(body) {
+    // two pages: Quill's Coach notes (everything the coach taught, with Show me again) and the Guide
+    const sw = add(el('div', 'seg gsw'), btn('Coach notes', st.gtab === 'notes' ? 'on' : '', () => { st.gtab = 'notes'; G.sfx('ui'); fresh = true; render(); }),
+      btn('Guide', st.gtab === 'notes' ? '' : 'on', () => { st.gtab = 'guide'; G.sfx('ui'); fresh = true; render(); }));
+    if (st.gtab === 'notes' && isFn(G.coachNotes)) { const c = el('div', 'col notescol'), sc = el('div', 'scroll'); sc.dataset.sc = 'cn'; add(c, sw, sc); G.coachNotes(sc, () => render()); body.append(c); return; }
     const pages = D.GUIDE || [], c1 = el('div', 'col'), list = el('div', 'scroll glist'); list.dataset.sc = 'gl';
     if (st.guide >= pages.length) st.guide = 0;
     pages.forEach((p, i) => list.append(btn(p.title, i === st.guide ? 'on' : '', () => { st.guide = i; G.sfx('ui'); fresh = true; render(); })));
-    add(c1, el('div', 'col-h', 'How to play'), list);
+    add(c1, sw, el('div', 'col-h', 'How to play'), list);
     const c2 = el('div', 'col'), sc = el('div', 'scroll gbody'), p = pages[st.guide] || { title: '', body: [] }; if (!fresh) sc.dataset.sc = 'gb';
     sc.append(el('h3', null, p.title));
     if (/element/i.test(p.title)) {
@@ -825,12 +835,13 @@ export function initUI(G) {
       const it = D.ITEMS[entry.id], acts = [];
       if (buying) {
         const owned = it.type === 'mount' && P.mounts.includes(it.mount);
-        const mk = (n) => { const b = btn(owned ? 'Owned' : n > 1 ? `Buy ${n} · ${it.price * n}` : `Buy · ${it.price}`, 'gold', () => finish(rpg.buy(P, entry.id, n), 'shop', 'coin')); b.disabled = owned || P.coins < it.price * n; return b; };
-        if (!owned && P.coins < it.price) acts.push(el('div', 'note bad', `Not enough coins: you need ${it.price - P.coins} more.`));
+        const gift = n1 => n1 === 1 && !owned && isFn(G.freeBuy) && G.freeBuy(entry.id); // Tilly's first potion on the Beginner's Road, when coins are short
+        const mk = (n) => { const free = gift(n), b = btn(owned ? 'Owned' : free ? 'Buy · free' : n > 1 ? `Buy ${n} · ${it.price * n}` : `Buy · ${it.price}`, 'gold', () => { const r = rpg.buy(P, entry.id, n, { free }); if (finish(r, 'shop', 'coin')) cev('shopBuy', { id: entry.id, n, free: free ? 1 : 0 }); }); b.disabled = owned || (!free && P.coins < it.price * n); return b; };
+        if (!owned && P.coins < it.price && !gift(1)) acts.push(el('div', 'note bad', `Not enough coins: you need ${it.price - P.coins} more.`));
         acts.push(mk(1)); if (it.stack > 1) acts.push(mk(5));
       } else {
         const i = sel.key, each = rpg.sellPrice(entry), precious = (it.rarity || 0) >= 2 || (entry.enh || 0) > 0;
-        const go = (n) => () => finish(rpg.sell(P, i, n), 'shop', 'coin');
+        const go = (n) => () => { if (finish(rpg.sell(P, i, n), 'shop', 'coin')) cev('shopSell', { id: entry.id, n }); };
         acts.push(precious ? confirmBtn(`Sell · +${each}`, 'alt', 'Tap again to sell', go(1)) : btn(entry.n > 1 ? `Sell 1 · +${each}` : `Sell · +${each}`, 'alt', go(1)));
         if (entry.n > 1) acts.push(btn(`Sell all ${entry.n} · +${each * entry.n}`, 'alt', go(entry.n)));
       }
@@ -861,8 +872,10 @@ export function initUI(G) {
         add(ore, icon(cost.ore), ` ${cost.n} × ${D.ITEMS[cost.ore].name} (you have ${have})`);
         add(row, el('span', 'price' + (P.coins < cost.coins ? ' bad' : ''), cost.coins), ore); c.append(row);
         if (have < cost.n) c.append(el('div', 'note', 'Dig ore veins with your dig tool, or find ore in chests.'));
-        const b2 = btn(`Enhance to +${lv + 1}`, 'gold', () => { const r = rpg.enhance(P, slot); if (r.ok) st.pop = slot; finish(r, 'equip', 'equip'); });
-        b2.disabled = P.coins < cost.coins || have < cost.n; c.append(b2);
+        const free = isFn(G.freeEnh) && G.freeEnh(slot); // Brenna's first enhance on the Beginner's Road, when coins or ore are short
+        if (free) c.append(el('div', 'note good', 'Brenna: "This first one is on me!"'));
+        const b2 = btn(`Enhance to +${lv + 1}`, 'gold', () => { const r = rpg.enhance(P, slot, { free }); if (r.ok) st.pop = slot; if (finish(r, 'equip', 'equip')) cev('smithEnhance', { slot, enh: lv + 1, free: free ? 1 : 0 }); });
+        b2.disabled = !free && (P.coins < cost.coins || have < cost.n); c.append(b2);
       } else c.append(el('div', 'note good', lv >= D.MAX_ENH ? '+10: the finest there is!' : 'This cannot be enhanced.'));
       body.append(c);
     }
@@ -1389,9 +1402,10 @@ export function initUI(G) {
   }
   function open(name, o) {
     if (!PANELS[name] || !G.P) return;
-    cur = name; opts = o || {}; hideTip(true); sel = null; st.popIn = true; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
+    cur = name; opts = o || {}; sel = null; st.popIn = true; st.claim = null; st.pclaim = null; st.ch = null; if (name === 'quests') st.q = (o && o.tab) || 'story'; st.pop = null; st.coins = null; st.sp = null; fresh = true;
     if (name === 'bag') { newIds = newSince(G.P); bagSeen = snapshot(G.P); st.swap = null; }
     if (name === 'shop') st.shop = 'buy';
+    if (name === 'guide') st.gtab = opts.tab === 'notes' ? 'notes' : 'guide';
     if (name === 'guide' && opts.page) { const gi = (D.GUIDE || []).findIndex((pg) => pg.title === opts.page); if (gi >= 0) st.guide = gi; }
     if (name === 'account') st.reset = false;
     if (name === 'social') { const pt = partyNow(); S.pid = opts.pid != null ? opts.pid : null; S.scrolled = false; S.tab = opts.tab || (S.pid != null ? (pt.members.some((m) => String(m.pid) === String(S.pid)) ? 'party' : 'nearby') : (pt.members.length > 1 || pt.invites.length ? 'party' : 'nearby')); }
@@ -1409,7 +1423,7 @@ export function initUI(G) {
     cur = null; sel = null; clearInterval(farmTimer); farmTimer = 0;
     root.classList.add('hidden'); root.textContent = ''; document.body.classList.remove('ui-open');
     if (G.onClose) G.onClose();
-    badges(); pumpTips();
+    badges();
   }
   // A screen opened by a touch that is still going on (the TALK / USE button acts on pointerdown) must not get that
   // same touch's click: the browser sends it to whatever is now under the finger, the dark backdrop (it closed the
@@ -1453,27 +1467,9 @@ export function initUI(G) {
   }
   if (hb && window.MutationObserver) new MutationObserver(() => { dressHotbar(); const s = hb.querySelector('.slot.sel'); if (s && hb.scrollWidth > hb.clientWidth) hb.scrollLeft = s.offsetLeft - (hb.clientWidth - s.offsetWidth) / 2; }).observe(hb, { childList: true });
 
-  // ---------------------------------------------------------------- tips
-  const tipCard = $('tipCard'), tipQ = []; let tipOn = false, tipT = 0;
-  function tip(key) {
-    const P = G.P, t = D.TIPS && D.TIPS[key]; if (!t || !P || !tipCard) return;
-    if (!P.tips) P.tips = {}; if (P.tips[key]) return;
-    P.tips[key] = 1; tipQ.push(t); pumpTips();
-  }
-  function pumpTips() {
-    if (tipOn || !tipQ.length || cur || !tipCard) return;
-    const [title, text] = tipQ.shift(), bb = $('bossbar'); tipOn = true;
-    tipCard.firstElementChild.textContent = title; tipCard.lastElementChild.textContent = text;
-    tipCard.classList.toggle('low', !!bb && !bb.classList.contains('hidden'));
-    tipCard.classList.remove('hidden', 'out'); void tipCard.offsetWidth;
-    clearTimeout(tipT); tipT = setTimeout(() => hideTip(false), 7000);
-  }
-  function hideTip(now) {
-    if (!tipOn || !tipCard) return; clearTimeout(tipT);
-    const end = () => { tipCard.classList.add('hidden'); tipCard.classList.remove('out'); tipOn = false; pumpTips(); };
-    if (now) end(); else { tipCard.classList.add('out'); tipT = setTimeout(end, 240); }
-  }
-  if (tipCard) tipCard.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); hideTip(false); });
+  // ---------------------------------------------------------------- tips: Quill shows them now (js/lessons.js FACTS)
+  function tip(key) { if (G.P) cev('fact', { key }); }
+  const tipSeen = (key) => !!(G.P && G.P.coach && G.P.coach.did && G.P.coach.did['fact:' + key]);
 
   // ---------------------------------------------------------------- hero select
   function showSelect(cb, o = {}) {
@@ -2026,11 +2022,13 @@ export function initUI(G) {
   if ($('mapZoomIn')) $('mapZoomIn').title = 'Zoom in'; if ($('mapZoomOut')) $('mapZoomOut').title = 'Zoom out'; if ($('mapCenter')) $('mapCenter').title = 'Center on me';
 
   const UI = {
-    open, close, tip, showSelect, icon, badges, addPanel, addSprites, guardTap,
+    open, close, tip, tipSeen, showSelect, icon, badges, addPanel, addSprites, guardTap,
     authShow, chatAdd, chatOpen, chatClose, chatIsOpen: () => C.open, invite, partyChanged, voiceChanged: updMic,
     isOpen: () => !!cur,
     refresh() { if (cur) render(); },
     get current() { return cur; },
+    // what the open page shows, for Quill: the slot being swapped, the kind of item picked, the shop side, the Companion tab
+    get view() { return { swap: cur === 'bag' ? st.swap : null, selKind: cur ? selKind() : '', shop: cur === 'shop' ? st.shop : '', petTab: cur === 'pet' ? st.petTab : '' }; },
   };
   return UI;
 }

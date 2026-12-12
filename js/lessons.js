@@ -30,11 +30,11 @@ export const GROUPS = [
 // every game event a lesson may wait for (main.js / ui.js emit them: cev('name', ...) / G.cev('name', ...))
 export const EVENTS = [
   'move', 'sprint', 'look', 'jump', 'djump', 'glide', 'fly', 'talk', 'hit', 'weakHit', 'resistHit', 'aimLock', 'powerRelease',
-  'roll', 'rollDodge', 'telegraph', 'skillUse', 'skillUnlock', 'skillRank', 'passiveRank', 'kill', 'lootDrop', 'lootPick', 'gather',
-  'levelUp', 'hurt', 'potionUse', 'quickPin', 'uiOpen', 'uiClose', 'uiSelect', 'equip', 'shopBuy', 'shopSell', 'smithEnhance',
-  'mapOpen', 'mapTab', 'mapCenter', 'mapClose', 'menuOpen', 'menuTile', 'stickerClaim', 'step', 'waystoneTouch', 'travel', 'gateOut',
-  'down', 'respawn', 'bossCall', 'bossSpawn', 'bossSplit', 'bossDown', 'miniSpawn', 'miniDown', 'elemSwitch', 'ride', 'night',
-  'leaveCastle', 'petEquip', 'petSp', 'synFull', 'synOn', 'synSkill', 'fact', 'travelTip', 'coachTap',
+  'roll', 'rollDodge', 'telegraph', 'skillUse', 'skillUnlock', 'skillRank', 'passiveRank', 'kill', 'lootPick', 'gather',
+  'levelUp', 'potionUse', 'quickPin', 'uiOpen', 'uiClose', 'uiSelect', 'equip', 'shopBuy', 'shopSell', 'smithEnhance',
+  'mapOpen', 'menuOpen', 'stickerClaim', 'step', 'waystoneTouch', 'travel',
+  'down', 'respawn', 'bossCall', 'bossSpawn', 'bossSplit', 'bossDown', 'miniDown', 'elemSwitch', 'ride', 'night',
+  'leaveCastle', 'petEquip', 'petSp', 'synFull', 'synOn', 'synSkill', 'fact', 'travelTip', 'stuck', 'coachTap',
 ];
 
 // 6.11: every topic and the lessons that teach it (questcheck: each must be taught by a chapter-1 lesson)
@@ -71,7 +71,7 @@ export const LESSONS = [
   // ---------------------------------------------------------------- Act A: wake up (step 0)
   { id: 'A1', ch: 'b', group: 'move', topic: 'hello', speaker: 'quill', step: 'wake', mode: 'spot', prio: 3,
     when: (c) => c.at('wake') && calm(c), note: 'Quill is your map-scroll friend. Everything Quill teaches is kept here.',
-    beats: [look(null, T('Hi! I\'m Quill, your map. I\'ll help you!'), 6), look(null, T('Elder Rowan is waiting. Let\'s go!'), 6)] },
+    beats: [look(null, T('Hi! I\'m Quill, your map friend!'), 6), look(null, T('Elder Rowan is waiting. Let\'s go!'), 6)] },
   { id: 'A2', ch: 'b', group: 'move', topic: 'move', speaker: 'quill', step: 'wake', to: 'firstHunt', after: ['A1'], mode: 'nudge', prio: 3,
     when: (c) => calm(c) && !c.map && !c.ui, note: 'The stick walks (or W A S D). Push it all the way, or hold Shift, to run.',
     beats: [
@@ -250,7 +250,7 @@ export const LESSONS = [
     beats: [{ target: '#clock', look: 3, keep: true, line: T('Night: more monsters, more XP!') }] },
   { id: 'E10', ch: 'b', group: 'fight', topic: 'down', speaker: 'quill', from: 'wake', mode: 'spot', prio: 1, down: true,
     when: (c) => c.down && !c.boss, note: 'If you fall, you wake up at home (or your inn) and keep your things.',
-    beats: [look('#downText', T('Oops! You wake up at home. You keep your things.'), 4), { target: '#bRespawn', hand: 'tap', ev: 'respawn', keep: true, done: (c) => !c.down, line: T('Tap here to get up.', 'Click here to get up.') }] },
+    beats: [look('#downText', T('Oops! You wake up at home with all your things.'), 4), { target: '#bRespawn', hand: 'tap', ev: 'respawn', keep: true, done: (c) => !c.down, line: T('Tap here to get up.', 'Click here to get up.') }] },
 
   // ---------------------------------------------------------------- Act F: errands in town (steps 9-11)
   { id: 'F1', ch: 'b', group: 'shop', topic: 'goShop', speaker: 'quill', step: 'shop', mode: 'world', prio: 4, required: true,
@@ -314,11 +314,11 @@ export const LESSONS = [
       { target: (c) => (c.touch ? '#tDodge' : null), key: 'C', hand: 'tap', ev: ['rollDodge', 'miniDown'], keep: true, line: T('ROLL sideways!', 'Press [C] to roll!') }] },
   { id: 'G4', ch: 'b', group: 'boss', topic: 'bell', speaker: 'quill', step: 'gloop', mode: 'world', prio: 3,
     when: (c) => c.at('gloop') && c.near.bell && calm(c), note: 'A guardian wakes with a ritual: here, ring the Old Bell. Fill up on potions first.',
-    beats: [{ world: 'bell', look: 4, keep: true, line: T('The Old Bell. Ready? Potions full?') },
-      { target: (c) => (c.touch ? '#tUse' : '#prompt'), hand: 'tap', key: 'E', ev: 'bossCall', keep: true, line: T('Tap RING to wake King Gloop!', 'Press [E] to ring it!') }] },
+    beats: [{ world: 'bell', look: 4, keep: true, line: T('This is the Old Bell. Are your potions full?') },
+      { target: (c) => (c.touch ? '#tUse' : '#prompt'), hand: 'tap', key: 'E', ev: 'bossCall', keep: true, line: T('Tap RITUAL to ring it and wake King Gloop!', 'Press [E] to ring it!') }] },
   { id: 'G5', ch: 'b', group: 'boss', topic: 'bossCam', speaker: 'quill', from: 'guardians', mode: 'nudge', prio: 1, combat: true, boss: true,
     when: (c) => c.boss && c.did('bossSpawn'), note: 'In a boss fight the camera steps back so you can see the whole boss.',
-    beats: [{ target: null, look: 3, keep: true, line: T('He\'s BIG! The camera steps back.') }] },
+    beats: [{ target: null, look: 3, keep: true, line: T('He\'s big! The camera steps back.') }] },
   { id: 'G6', ch: 'b', group: 'boss', topic: 'bossBar', speaker: 'quill', from: 'guardians', after: ['G5'], mode: 'nudge', prio: 1, combat: true, boss: true,
     when: (c) => c.boss, note: 'A boss has a big health bar at the top. Make it empty!',
     beats: [{ target: '#bossbar', look: 3, keep: true, line: T('His health is up here. Make it empty!') }] },
@@ -432,6 +432,15 @@ export const LESSONS = [
     beats: [{ world: 'ring', look: 6, keep: true, line: T('Train together at the ring!') }] },
 ];
 
+// lessons that come back whenever there is something new to say (never "done"): travel tips (hints.js TravelTips) and
+// the "stuck?" hints of the current quest step. The text comes with the event.
+LESSONS.push(
+  { id: 'tip', ch: 'tip', group: 'travel', speaker: 'quill', mode: 'nudge', prio: 4, repeat: true, note: 'Travel tips show up next to the quest box while you explore.',
+    when: (c) => !!c.dyn.tip && calm(c) && !c.ui && !c.map, beats: [{ target: '#quest', look: 7, line: (c) => T(c.dyn.tip || '') }] },
+  { id: 'stuck', ch: 'tip', group: 'quest', speaker: 'quill', mode: 'nudge', prio: 3, repeat: true, note: 'Stuck? Quill gives a hint about the quest after a while.',
+    when: (c) => !!c.dyn.stuck && calm(c) && !c.ui && !c.map, beats: [{ target: '#quest', look: 9, line: (c) => T(c.dyn.stuck || '') }] },
+);
+
 // facts: the old tip cards, now a short label at the moment it happens (docs 7.1). key -> [anchor, line, note]
 export const FACTS = {
   weak: ['mob', 'Weak! x1.5 damage!', 'Hit a monster with the element that beats it for one and a half times the damage.'],
@@ -506,7 +515,7 @@ export class CoachEngine {
     this.cur = null; this.bi = -1; this.flags = {}; this.beatT = 0; this.shownT = 0; this.visT = 0; this.lastNow = 0;
     this.escal = false; this.collapsed = false; this.ignored = 0; this.pos0 = null; this.snooze = {}; this.xs = {};
     this.base = {}; this.counts = {}; this.spotRun = 0; this.freeT = 0; this.fresh = []; this.replayId = null; this.view = null;
-    this.visit = { safeT: 0, done: false, shown: {} };
+    this.dyn = {}; this.dynT = {};
   }
   done(id) { return !!this.S.done[id]; }
   did(k) { return !!this.S.did[k]; }
@@ -515,6 +524,7 @@ export class CoachEngine {
   ev(name, data = {}, now = Date.now()) {
     const S = this.S;
     if (name === 'fact') { if (data.key && !S.did['fact:' + data.key]) S.did['fact:' + data.key] = 1; return; }
+    if (name === 'travelTip' || name === 'stuck') { const k = name === 'stuck' ? 'stuck' : 'tip'; if (data.text) { this.dyn[k] = data.text; this.dynT[k] = now; if (this.cur && this.cur.id === k) { this.drop(); this.flags = Object.fromEntries(Object.entries(this.flags).filter(([f]) => !f.startsWith(k + ':'))); } } return; }
     if (!S.did[name]) S.did[name] = 1;
     this.counts[name] = (this.counts[name] || 0) + (data.m !== undefined ? +data.m || 0 : data.deg !== undefined ? +data.deg || 0 : 1);
     if (name === 'step' && data.prev) this.stepPassed(data.prev);
@@ -587,6 +597,7 @@ export class CoachEngine {
     return L.beats.length;
   }
   finish(L, shown) {
+    if (L.repeat) { delete this.dyn[L.id]; for (const k in this.flags) if (k.startsWith(L.id + ':')) delete this.flags[k]; if (this.cur === L) this.drop(); return; }
     this.S.done[L.id] = 1; if (this.replayId === L.id) this.replayId = null;
     if (shown) { this.fresh.push(L); if (L.mode === 'spot') this.spotRun++; }
     if (this.cur === L) this.drop();
@@ -594,6 +605,8 @@ export class CoachEngine {
   tick(c, now = Date.now()) {
     const S = this.S, dt = this.lastNow ? Math.min(1000, now - this.lastNow) : 0; this.lastNow = now;
     c.done = (id) => !!S.done[id]; c.did = (k) => !!S.did[k]; c.cnt = (k) => this.counts[k] || 0;
+    for (const k in this.dyn) if (now - this.dynT[k] > 40000) delete this.dyn[k]; // an old tip is not worth showing any more
+    c.dyn = this.dyn;
     this.lastCtx = c; const fresh = this.fresh; this.fresh = [];
     // lessons already true in the game (worn, learned...) finish quietly
     for (const L of LESSONS) if (!S.done[L.id] && L.done && !(this.cur === L) && this.inSpanLoose(L, c)) { let d = false; try { d = L.done(c); } catch (e) { d = false; } if (d) S.done[L.id] = 1; }
@@ -641,7 +654,7 @@ export class CoachEngine {
     if (L.ch === 'later' && !this.shownT) { const n = S.seen[L.id] || 0; if (n >= (c.expert ? 2 : 5)) { this.finish(L, false); return { view: null, fresh, dot: !!S.dot }; } }
     if (!this.shownT) { this.shownT = now; S.seen[L.id] = Math.min(99, (S.seen[L.id] || 0) + 1); }
     // escalation and collapse (docs 5.3), timed by how long the beat has been on screen
-    this.visT += dt;
+    if (c.coachVis !== false) this.visT += dt; // only while it is really on screen
     if (!this.pos0 && c.pos) this.pos0 = { x: c.pos.x, z: c.pos.z };
     const walked = this.pos0 && c.pos ? Math.hypot(c.pos.x - this.pos0.x, c.pos.z - this.pos0.z) : 0;
     const lookS = resolve(b.look, c), lookOn = lookS && (!b.lookIf || b.lookIf(c));
@@ -655,7 +668,7 @@ export class CoachEngine {
     const v = {
       id: L.id, beat: bi, of: L.beats.length, speaker: L.speaker || 'quill', mode, world: b.world || null,
       target: target || null, hand: b.hand || '', key: b.key || '', dim: mode === 'spot' && !busyFight && !this.collapsed,
-      ok: !!b.ok, tap: !!b.tap, escalated: this.escal, collapsed: this.collapsed, small: busyFight || mode === 'nudge',
+      ok: !!b.ok, tap: !!b.tap, combat: !!busyFight, escalated: this.escal, collapsed: this.collapsed, small: busyFight || mode === 'nudge',
       text: lineFor(b, c, { more: this.escal }), short: lineFor(b, c, { short: true }), required: !!L.required, scroll: !!b.scroll,
     };
     this.view = v;
@@ -669,7 +682,7 @@ export class CoachEngine {
     for (const [g, title] of GROUPS) {
       const rows = [];
       for (const L of LESSONS) {
-        if (L.group !== g) continue;
+        if (L.group !== g || L.ch === 'tip') continue;
         if (L.ch === 'fact' && !this.S.did['fact:' + L.fact] && !this.S.done[L.id]) continue;
         if (L.ch === 'later' && !this.S.done[L.id] && !(this.S.seen[L.id] > 0)) continue;
         let line = ''; try { line = lineFor(L.beats[0], c || { touch: true, near: {} }); } catch (e) { line = L.note || ''; }
