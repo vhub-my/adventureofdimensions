@@ -42,7 +42,7 @@ export const PACKS = {
   starninjas_coins: ['12-coin-sound-effects', ['coins_-_starninjas.zip'], 'StarNinjas', '12 Coin Sound Effects'],
   artisticdude_swishes: ['swishes-sound-pack', ['swishes.zip'], 'artisticdude', 'Swishes Sound Pack'],
   ogrebane_battle: ['battle-sound-effects', ['battle_sound_effects_0.zip'], 'Ogrebane', 'Battle Sound Effects (multi-licensed; used under its CC0 option)'],
-  vehicle_tinysized: ['fantasy-sound-effects-tinysized-sfx', ['tinysized.zip'], 'Vehicle (Jan Schupke)', 'Fantasy Sound Effects (Tinysized SFX)'],
+  vehicle_tinysized: ['fantasy-sound-effects-tinysized-sfx', ['tinysized.zip'], 'Vehicle', 'Fantasy Sound Effects (Tinysized SFX)'],
   bart_ice: ['ice-spells', ['icespells.zip'], 'Bart Kelsey', 'Ice spells'],
   antumdeluge_wings: ['large-wings-flap', ['wings_flap_large.zip'], 'AntumDeluge (from "fast simple chop 5" by dave.des, CC0)', 'Large Wings Flap'],
   themightyglider_fire: ['catching-fire', ['flame.ogg'], 'themightyglider', 'Catching fire'],
@@ -72,11 +72,11 @@ export const CLIPS = {
   splash_s: ['rubberduck_water40', 'x/splash_10.ogg', { len: 0.3, db: -4 }, 'small splash'],
   ice: ['bart_ice', 'x/ice.wav', { len: 0.45, db: -5 }, 'icy crackle'],
   // ---- hits
-  hit_1: ['untamedpixels_combat150', MEL + 'impact_punch_medium_000_48kHz_16bit_0.36s_bd322da3_s02.wav', { len: 0.25 }, 'punch impact (Kenney Impact Sounds)'],
-  hit_2: ['untamedpixels_combat150', MEL + 'impact_punch_medium_002_48kHz_16bit_0.42s_212c5895_s02.wav', { len: 0.25 }, 'punch impact (Kenney Impact Sounds)'],
-  hit_3: ['untamedpixels_combat150', MEL + 'impact_punch_medium_004_48kHz_16bit_0.44s_0fa50bbe_s02.wav', { len: 0.25 }, 'punch impact (Kenney Impact Sounds)'],
-  hit_heavy_1: ['untamedpixels_combat150', MEL + 'impact_punch_heavy_001_48kHz_16bit_0.54s_fb104b0a_s02.wav', { len: 0.32, db: 1 }, 'heavy punch (Kenney Impact Sounds)'],
-  hit_heavy_2: ['untamedpixels_combat150', MEL + 'impact_punch_heavy_003_48kHz_16bit_0.47s_2546df80_s02.wav', { len: 0.32, db: 1 }, 'heavy punch (Kenney Impact Sounds)'],
+  hit_1: ['untamedpixels_combat150', MEL + 'impact_punch_medium_000_48kHz_16bit_0.36s_bd322da3_s02.wav', { len: 0.25 }, 'punch impact'],
+  hit_2: ['untamedpixels_combat150', MEL + 'impact_punch_medium_002_48kHz_16bit_0.42s_212c5895_s02.wav', { len: 0.25 }, 'punch impact'],
+  hit_3: ['untamedpixels_combat150', MEL + 'impact_punch_medium_004_48kHz_16bit_0.44s_0fa50bbe_s02.wav', { len: 0.25 }, 'punch impact'],
+  hit_heavy_1: ['untamedpixels_combat150', MEL + 'impact_punch_heavy_001_48kHz_16bit_0.54s_fb104b0a_s02.wav', { len: 0.32, db: 1 }, 'heavy punch'],
+  hit_heavy_2: ['untamedpixels_combat150', MEL + 'impact_punch_heavy_003_48kHz_16bit_0.47s_2546df80_s02.wav', { len: 0.32, db: 1 }, 'heavy punch'],
   hit_stone_1: ['rubberduck_rpg80', 'x/stones_04.ogg', { len: 0.25, db: -2 }, 'stones knock'],
   hit_stone_2: ['themightyglider_rock', 'rock_break.ogg', { len: 0.35, db: -3 }, 'rock breaking'],
   hit_armor_1: ['starninjas_sword', 'x/sword_clash.5.ogg', { len: 0.4, db: -4 }, 'sword clash (metal)'],
@@ -87,25 +87,25 @@ export const CLIPS = {
   pop: ['rubberduck_sfx100', 'x/plop_01.ogg', { len: 0.2, db: -3 }, 'plop / pop'],
   bubble: ['rubberduck_water40', 'x/bubble_01.ogg', { len: 0.4, db: -6 }, 'bubbles'],
   // ---- elements (lentikula spell impacts, trimmed short) + recorded textures
-  fire_1: ['untamedpixels_combat150', SPL + 'Fire Spell Impact 3_s06.wav', { len: 0.9, fade: 0.35, db: -2 }, 'fire spell impact (lentikula)'],
+  fire_1: ['untamedpixels_combat150', SPL + 'Fire Spell Impact 3_s06.wav', { len: 0.9, fade: 0.35, db: -2 }, 'fire spell impact'],
   fire_2: ['themightyglider_fire', 'flame.ogg', { len: 0.45, db: -3 }, 'flame burst'],
-  water_1: ['untamedpixels_combat150', SPL + 'Water Spell Impact 1_s06.wav', { len: 0.9, fade: 0.35, db: -2 }, 'water spell impact (lentikula)'],
+  water_1: ['untamedpixels_combat150', SPL + 'Water Spell Impact 1_s06.wav', { len: 0.9, fade: 0.35, db: -2 }, 'water spell impact'],
   water_2: ['rubberduck_water40', 'x/splash_04.ogg', { len: 0.6, db: -3 }, 'splash'],
-  earth_1: ['untamedpixels_combat150', SPL + 'Earth Spell Impact 4_s07.wav', { len: 0.9, fade: 0.35, db: -2 }, 'earth spell impact (lentikula)'],
+  earth_1: ['untamedpixels_combat150', SPL + 'Earth Spell Impact 4_s07.wav', { len: 0.9, fade: 0.35, db: -2 }, 'earth spell impact'],
   earth_2: ['rubberduck_bfh75', 'x/bfh1_rock_falling_01.ogg', { len: 0.6, db: -2 }, 'rocks tumbling'],
-  wind_1: ['untamedpixels_combat150', SPL + 'Wind Spell Impact 5_s07.wav', { len: 0.9, fade: 0.4, db: -3 }, 'wind spell impact (lentikula)'],
+  wind_1: ['untamedpixels_combat150', SPL + 'Wind Spell Impact 5_s07.wav', { len: 0.9, fade: 0.4, db: -3 }, 'wind spell impact'],
   wind_2: ['rubberduck_sfx100v2', 'x/sfx100v2_air_03.ogg', { len: 0.28, db: -5 }, 'air gust'],
-  magic_1: ['untamedpixels_combat150', SPL + 'Healing Spell Impact 4_s08.wav', { len: 0.7, fade: 0.3, db: -3 }, 'sparkle (lentikula healing impact)'],
-  heal: ['untamedpixels_combat150', SPL + 'Healing Spell Impact 10_s08.wav', { len: 1.1, fade: 0.45, db: -3 }, 'healing shimmer (lentikula)'],
-  buff: ['untamedpixels_combat150', SPL + 'Healing Spell Impact 12_s08.wav', { len: 1.0, fade: 0.4, db: -3 }, 'power-up shimmer (lentikula)'],
+  magic_1: ['untamedpixels_combat150', SPL + 'Healing Spell Impact 4_s08.wav', { len: 0.7, fade: 0.3, db: -3 }, 'sparkle'],
+  heal: ['untamedpixels_combat150', SPL + 'Healing Spell Impact 10_s08.wav', { len: 1.1, fade: 0.45, db: -3 }, 'healing shimmer'],
+  buff: ['untamedpixels_combat150', SPL + 'Healing Spell Impact 12_s08.wav', { len: 1.0, fade: 0.4, db: -3 }, 'power-up shimmer'],
   zap_1: ['vehicle_tinysized', 'x/sfx-cc0/paralyzer-discharge-01.wav', { len: 0.5, db: -5 }, 'electric discharge'],
-  zap_2: ['untamedpixels_combat150', SPL + 'Lightning Spell Impact 4_s06.wav', { len: 1.0, fade: 0.4, db: -3 }, 'lightning spell impact (lentikula)'],
+  zap_2: ['untamedpixels_combat150', SPL + 'Lightning Spell Impact 4_s06.wav', { len: 1.0, fade: 0.4, db: -3 }, 'lightning spell impact'],
   thunder: ['rubberduck_sfx100v2', 'x/sfx100v2_thunder_01.ogg', { len: 1.3, fade: 0.6, db: -1 }, 'thunder crack'],
   // ---- big moments
   boom_1: ['rubberduck_bang25', 'x/bang_03.ogg', { len: 0.8, fade: 0.35 }, 'deep boom'],
   boom_2: ['rubberduck_bang25', 'x/bang_09.ogg', { len: 0.8, fade: 0.35, db: -1 }, 'bang'],
   boom_big: ['rubberduck_bang25', 'x/cannon_02.ogg', { len: 1.1, fade: 0.5 }, 'cannon blast'],
-  rumble: ['untamedpixels_combat150', SPL + 'Earth Spell Impact 2_s07.wav', { len: 0.9, fade: 0.4, lp: 1800 }, 'low rumble (lentikula, low-passed)'],
+  rumble: ['untamedpixels_combat150', SPL + 'Earth Spell Impact 2_s07.wav', { len: 0.9, fade: 0.4, lp: 1800 }, 'low rumble (low-passed)'],
   riser: ['rubberduck_sfx100v2', 'x/sfx100v2_air_01.ogg', { len: 0.7, rev: true, fade: 0.02, db: -6 }, 'air rush, reversed (wind-up riser)'],
   whirl: ['rubberduck_sfx100v2', 'x/sfx100v2_air_01.ogg', { at: 0.1, len: 1.6, fade: 0.4, db: -7 }, 'long air rush (spins, whirlwinds)'],
   gong: ['rubberduck_sfx100', 'x/gong_02.ogg', { len: 1.2, fade: 0.6, db: -3 }, 'low gong'],
@@ -131,6 +131,9 @@ export const CLIPS = {
   heart: ['untamedpixels_combat150', MEL + 'impact_punch_heavy_002_48kHz_16bit_0.46s_565485a1_s02.wav', { len: 0.2, lp: 400, db: -3 }, 'heartbeat (low-passed heavy punch)'],
 };
 
+// the compilation pack credits each file's original author by a suffix (see its LICENSES.txt)
+const byOf = (pack, file) => (pack !== M ? PACKS[pack][2] : /_s0[234]\.wav$/.test(file) ? 'Kenney (kenney.nl), Impact Sounds / RPG Audio'
+  : /_s0[678]\.wav$/.test(file) ? 'lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts' : PACKS[pack][2]);
 const sh = (cmd, args, o = {}) => execFileSync(cmd, args, { maxBuffer: 1 << 28, ...o });
 function fetchPack(id) {
   const [page, files] = PACKS[id], dir = join(CACHE, id);
@@ -193,7 +196,7 @@ for (const [name, [pack, file, o, what]] of Object.entries(CLIPS)) {
   const { y, rmsDb, peakDb } = shape(decode(src, o), o);
   const out = join(OUT, name + '.mp3'); encode(y, out);
   const bytes = statSync(out).size; total += bytes;
-  man.clips[name] = { pack, file: basename(file), what, dur: +(y.length / SR).toFixed(3), bytes };
+  man.clips[name] = { pack, by: byOf(pack, file), file: basename(file), what, dur: +(y.length / SR).toFixed(3), bytes };
   process.stdout.write(`${name.padEnd(12)} ${(y.length / SR).toFixed(2)} s  rms ${rmsDb.toFixed(1)}  peak ${peakDb.toFixed(1)} dBFS  ${(bytes / 1024).toFixed(1)} kB  <- ${pack}/${basename(file)}\n`);
 }
 writeFileSync(mf, JSON.stringify(man, null, 1) + '\n');

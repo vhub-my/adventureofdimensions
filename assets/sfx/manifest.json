@@ -2,6 +2,7 @@
  "clips": {
   "sword_1": {
    "pack": "starninjas_sword",
+   "by": "StarNinjas",
    "file": "sword.6.ogg",
    "what": "sword swing",
    "dur": 0.42,
@@ -9,6 +10,7 @@
   },
   "sword_2": {
    "pack": "starninjas_sword",
+   "by": "StarNinjas",
    "file": "sword.4.ogg",
    "what": "sword swing",
    "dur": 0.42,
@@ -16,6 +18,7 @@
   },
   "swish_1": {
    "pack": "artisticdude_swishes",
+   "by": "artisticdude",
    "file": "swish-3.wav",
    "what": "quick swish",
    "dur": 0.118,
@@ -23,6 +26,7 @@
   },
   "swish_2": {
    "pack": "artisticdude_swishes",
+   "by": "artisticdude",
    "file": "swish-7.wav",
    "what": "quick swish",
    "dur": 0.171,
@@ -30,6 +34,7 @@
   },
   "swish_heavy": {
    "pack": "ogrebane_battle",
+   "by": "Ogrebane",
    "file": "swish_3.wav",
    "what": "heavy swing whoosh",
    "dur": 0.5,
@@ -37,6 +42,7 @@
   },
   "chop": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "chop.ogg",
    "what": "axe chop into wood",
    "dur": 0.196,
@@ -44,6 +50,7 @@
   },
   "dagger_1": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "knifeSlice2.ogg",
    "what": "knife slice",
    "dur": 0.32,
@@ -51,6 +58,7 @@
   },
   "dagger_2": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "knifeSlice.ogg",
    "what": "knife slice",
    "dur": 0.32,
@@ -58,6 +66,7 @@
   },
   "bow": {
    "pack": "ogrebane_battle",
+   "by": "Ogrebane",
    "file": "Bow.wav",
    "what": "bow string release",
    "dur": 0.4,
@@ -65,6 +74,7 @@
   },
   "arrow": {
    "pack": "vehicle_tinysized",
+   "by": "Vehicle",
    "file": "tin-whistle-whoosh-02.wav",
    "what": "thin whoosh (arrow flight)",
    "dur": 0.3,
@@ -72,6 +82,7 @@
   },
   "staff": {
    "pack": "rubberduck_rpg80",
+   "by": "rubberduck",
    "file": "spell_01.ogg",
    "what": "magic cast shimmer",
    "dur": 0.55,
@@ -79,6 +90,7 @@
   },
   "crystal_1": {
    "pack": "rubberduck_sfx100v2",
+   "by": "rubberduck",
    "file": "sfx100v2_glass_04.ogg",
    "what": "glass clink",
    "dur": 0.22,
@@ -86,6 +98,7 @@
   },
   "crystal_2": {
    "pack": "rubberduck_sfx100",
+   "by": "rubberduck",
    "file": "glass_01.ogg",
    "what": "glass clink",
    "dur": 0.3,
@@ -93,6 +106,7 @@
   },
   "tink": {
    "pack": "rubberduck_sfx100v2",
+   "by": "rubberduck",
    "file": "sfx100v2_glass_01.ogg",
    "what": "clean glass ping, ~2760 Hz (pitched for chimes)",
    "dur": 0.355,
@@ -100,6 +114,7 @@
   },
   "fuse": {
    "pack": "vehicle_tinysized",
+   "by": "Vehicle",
    "file": "match-light-01.wav",
    "what": "match strike fizz",
    "dur": 0.4,
@@ -107,6 +122,7 @@
   },
   "splash_s": {
    "pack": "rubberduck_water40",
+   "by": "rubberduck",
    "file": "splash_10.ogg",
    "what": "small splash",
    "dur": 0.299,
@@ -114,6 +130,7 @@
   },
   "ice": {
    "pack": "bart_ice",
+   "by": "Bart Kelsey",
    "file": "ice.wav",
    "what": "icy crackle",
    "dur": 0.45,
@@ -121,41 +138,47 @@
   },
   "hit_1": {
    "pack": "untamedpixels_combat150",
+   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
    "file": "impact_punch_medium_000_48kHz_16bit_0.36s_bd322da3_s02.wav",
-   "what": "punch impact (Kenney Impact Sounds)",
+   "what": "punch impact",
    "dur": 0.25,
    "bytes": 3180
   },
   "hit_2": {
    "pack": "untamedpixels_combat150",
+   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
    "file": "impact_punch_medium_002_48kHz_16bit_0.42s_212c5895_s02.wav",
-   "what": "punch impact (Kenney Impact Sounds)",
+   "what": "punch impact",
    "dur": 0.25,
    "bytes": 3180
   },
   "hit_3": {
    "pack": "untamedpixels_combat150",
+   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
    "file": "impact_punch_medium_004_48kHz_16bit_0.44s_0fa50bbe_s02.wav",
-   "what": "punch impact (Kenney Impact Sounds)",
+   "what": "punch impact",
    "dur": 0.25,
    "bytes": 3180
   },
   "hit_heavy_1": {
    "pack": "untamedpixels_combat150",
+   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
    "file": "impact_punch_heavy_001_48kHz_16bit_0.54s_fb104b0a_s02.wav",
-   "what": "heavy punch (Kenney Impact Sounds)",
+   "what": "heavy punch",
    "dur": 0.32,
    "bytes": 3963
   },
   "hit_heavy_2": {
    "pack": "untamedpixels_combat150",
+   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
    "file": "impact_punch_heavy_003_48kHz_16bit_0.47s_2546df80_s02.wav",
-   "what": "heavy punch (Kenney Impact Sounds)",
+   "what": "heavy punch",
    "dur": 0.32,
    "bytes": 3963
   },
   "hit_stone_1": {
    "pack": "rubberduck_rpg80",
+   "by": "rubberduck",
    "file": "stones_04.ogg",
    "what": "stones knock",
    "dur": 0.25,
@@ -163,6 +186,7 @@
   },
   "hit_stone_2": {
    "pack": "themightyglider_rock",
+   "by": "themightyglider",
    "file": "rock_break.ogg",
    "what": "rock breaking",
    "dur": 0.35,
@@ -170,6 +194,7 @@
   },
   "hit_armor_1": {
    "pack": "starninjas_sword",
+   "by": "StarNinjas",
    "file": "sword_clash.5.ogg",
    "what": "sword clash (metal)",
    "dur": 0.4,
@@ -177,6 +202,7 @@
   },
   "hit_armor_2": {
    "pack": "starninjas_sword",
+   "by": "StarNinjas",
    "file": "sword_clash.8.ogg",
    "what": "sword clash (metal)",
    "dur": 0.4,
@@ -184,6 +210,7 @@
   },
   "block_1": {
    "pack": "starninjas_impact",
+   "by": "StarNinjas",
    "file": "impact.2.ogg",
    "what": "shield block",
    "dur": 0.3,
@@ -191,6 +218,7 @@
   },
   "block_2": {
    "pack": "starninjas_impact",
+   "by": "StarNinjas",
    "file": "impact.7.ogg",
    "what": "shield block",
    "dur": 0.3,
@@ -198,6 +226,7 @@
   },
   "thud": {
    "pack": "rubberduck_bfh75",
+   "by": "rubberduck",
    "file": "bfh1_hit_02.ogg",
    "what": "dull thud",
    "dur": 0.35,
@@ -205,6 +234,7 @@
   },
   "pop": {
    "pack": "rubberduck_sfx100",
+   "by": "rubberduck",
    "file": "plop_01.ogg",
    "what": "plop / pop",
    "dur": 0.2,
@@ -212,6 +242,7 @@
   },
   "bubble": {
    "pack": "rubberduck_water40",
+   "by": "rubberduck",
    "file": "bubble_01.ogg",
    "what": "bubbles",
    "dur": 0.4,
@@ -219,13 +250,15 @@
   },
   "fire_1": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Fire Spell Impact 3_s06.wav",
-   "what": "fire spell impact (lentikula)",
+   "what": "fire spell impact",
    "dur": 0.9,
    "bytes": 9710
   },
   "fire_2": {
    "pack": "themightyglider_fire",
+   "by": "themightyglider",
    "file": "flame.ogg",
    "what": "flame burst",
    "dur": 0.441,
@@ -233,13 +266,15 @@
   },
   "water_1": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Water Spell Impact 1_s06.wav",
-   "what": "water spell impact (lentikula)",
+   "what": "water spell impact",
    "dur": 0.9,
    "bytes": 9710
   },
   "water_2": {
    "pack": "rubberduck_water40",
+   "by": "rubberduck",
    "file": "splash_04.ogg",
    "what": "splash",
    "dur": 0.6,
@@ -247,13 +282,15 @@
   },
   "earth_1": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Earth Spell Impact 4_s07.wav",
-   "what": "earth spell impact (lentikula)",
+   "what": "earth spell impact",
    "dur": 0.9,
    "bytes": 9710
   },
   "earth_2": {
    "pack": "rubberduck_bfh75",
+   "by": "rubberduck",
    "file": "bfh1_rock_falling_01.ogg",
    "what": "rocks tumbling",
    "dur": 0.6,
@@ -261,13 +298,15 @@
   },
   "wind_1": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Wind Spell Impact 5_s07.wav",
-   "what": "wind spell impact (lentikula)",
+   "what": "wind spell impact",
    "dur": 0.9,
    "bytes": 9710
   },
   "wind_2": {
    "pack": "rubberduck_sfx100v2",
+   "by": "rubberduck",
    "file": "sfx100v2_air_03.ogg",
    "what": "air gust",
    "dur": 0.267,
@@ -275,27 +314,31 @@
   },
   "magic_1": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Healing Spell Impact 4_s08.wav",
-   "what": "sparkle (lentikula healing impact)",
+   "what": "sparkle",
    "dur": 0.7,
    "bytes": 7621
   },
   "heal": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Healing Spell Impact 10_s08.wav",
-   "what": "healing shimmer (lentikula)",
+   "what": "healing shimmer",
    "dur": 1.1,
    "bytes": 11800
   },
   "buff": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Healing Spell Impact 12_s08.wav",
-   "what": "power-up shimmer (lentikula)",
+   "what": "power-up shimmer",
    "dur": 1,
    "bytes": 10755
   },
   "zap_1": {
    "pack": "vehicle_tinysized",
+   "by": "Vehicle",
    "file": "paralyzer-discharge-01.wav",
    "what": "electric discharge",
    "dur": 0.5,
@@ -303,13 +346,15 @@
   },
   "zap_2": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Lightning Spell Impact 4_s06.wav",
-   "what": "lightning spell impact (lentikula)",
+   "what": "lightning spell impact",
    "dur": 1,
    "bytes": 10755
   },
   "thunder": {
    "pack": "rubberduck_sfx100v2",
+   "by": "rubberduck",
    "file": "sfx100v2_thunder_01.ogg",
    "what": "thunder crack",
    "dur": 1.3,
@@ -317,6 +362,7 @@
   },
   "boom_1": {
    "pack": "rubberduck_bang25",
+   "by": "rubberduck",
    "file": "bang_03.ogg",
    "what": "deep boom",
    "dur": 0.8,
@@ -324,6 +370,7 @@
   },
   "boom_2": {
    "pack": "rubberduck_bang25",
+   "by": "rubberduck",
    "file": "bang_09.ogg",
    "what": "bang",
    "dur": 0.8,
@@ -331,6 +378,7 @@
   },
   "boom_big": {
    "pack": "rubberduck_bang25",
+   "by": "rubberduck",
    "file": "cannon_02.ogg",
    "what": "cannon blast",
    "dur": 1.1,
@@ -338,13 +386,15 @@
   },
   "rumble": {
    "pack": "untamedpixels_combat150",
+   "by": "lentikula (lentikula.itch.io), Basic / Druid / Healing Spell Impacts",
    "file": "Earth Spell Impact 2_s07.wav",
-   "what": "low rumble (lentikula, low-passed)",
+   "what": "low rumble (low-passed)",
    "dur": 0.9,
    "bytes": 9710
   },
   "riser": {
    "pack": "rubberduck_sfx100v2",
+   "by": "rubberduck",
    "file": "sfx100v2_air_01.ogg",
    "what": "air rush, reversed (wind-up riser)",
    "dur": 0.7,
@@ -352,6 +402,7 @@
   },
   "whirl": {
    "pack": "rubberduck_sfx100v2",
+   "by": "rubberduck",
    "file": "sfx100v2_air_01.ogg",
    "what": "long air rush (spins, whirlwinds)",
    "dur": 1.6,
@@ -359,6 +410,7 @@
   },
   "gong": {
    "pack": "rubberduck_sfx100",
+   "by": "rubberduck",
    "file": "gong_02.ogg",
    "what": "low gong",
    "dur": 1.179,
@@ -366,6 +418,7 @@
   },
   "shimmer": {
    "pack": "rubberduck_sfx100",
+   "by": "rubberduck",
    "file": "bell_03.ogg",
    "what": "bright bell shimmer",
    "dur": 1.1,
@@ -373,6 +426,7 @@
   },
   "roar_1": {
    "pack": "rubberduck_rpg80",
+   "by": "rubberduck",
    "file": "creature_roar_03.ogg",
    "what": "creature roar",
    "dur": 1.1,
@@ -380,6 +434,7 @@
   },
   "roar_2": {
    "pack": "rubberduck_creature80",
+   "by": "rubberduck",
    "file": "monster_06.ogg",
    "what": "monster growl",
    "dur": 0.77,
@@ -387,6 +442,7 @@
   },
   "pew": {
    "pack": "rubberduck_rpg80",
+   "by": "rubberduck",
    "file": "spell_02.ogg",
    "what": "small magic shot",
    "dur": 0.3,
@@ -394,6 +450,7 @@
   },
   "jump": {
    "pack": "vehicle_tinysized",
+   "by": "Vehicle",
    "file": "boots-leather-jump-01.wav",
    "what": "leather boots jump",
    "dur": 0.25,
@@ -401,6 +458,7 @@
   },
   "cloth_1": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "cloth1.ogg",
    "what": "cloth whoosh",
    "dur": 0.4,
@@ -408,6 +466,7 @@
   },
   "cloth_2": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "cloth2.ogg",
    "what": "cloth rustle",
    "dur": 0.3,
@@ -415,6 +474,7 @@
   },
   "step": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "footstep00.ogg",
    "what": "footstep",
    "dur": 0.2,
@@ -422,6 +482,7 @@
   },
   "flap": {
    "pack": "antumdeluge_wings",
+   "by": "AntumDeluge (from \"fast simple chop 5\" by dave.des, CC0)",
    "file": "wings_flap_large.ogg",
    "what": "one large wing flap",
    "dur": 0.55,
@@ -429,6 +490,7 @@
   },
   "dig": {
    "pack": "rubberduck_sfx100v2",
+   "by": "rubberduck",
    "file": "sfx100v2_stones_02.ogg",
    "what": "gravel scrape",
    "dur": 0.15,
@@ -436,6 +498,7 @@
   },
   "place": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "bookPlace1.ogg",
    "what": "wooden thunk",
    "dur": 0.2,
@@ -443,6 +506,7 @@
   },
   "coin_1": {
    "pack": "starninjas_coins",
+   "by": "StarNinjas",
    "file": "coin.2.ogg",
    "what": "coin",
    "dur": 0.3,
@@ -450,6 +514,7 @@
   },
   "coin_2": {
    "pack": "starninjas_coins",
+   "by": "StarNinjas",
    "file": "coin.9.ogg",
    "what": "coin",
    "dur": 0.3,
@@ -457,6 +522,7 @@
   },
   "gem": {
    "pack": "rubberduck_rpg80",
+   "by": "rubberduck",
    "file": "item_gem_01.ogg",
    "what": "gem / item pickup",
    "dur": 0.22,
@@ -464,6 +530,7 @@
   },
   "click": {
    "pack": "kenney_interface",
+   "by": "Kenney (kenney.nl)",
    "file": "select_001.ogg",
    "what": "UI click",
    "dur": 0.04,
@@ -471,6 +538,7 @@
   },
   "error": {
    "pack": "kenney_interface",
+   "by": "Kenney (kenney.nl)",
    "file": "error_004.ogg",
    "what": "UI error",
    "dur": 0.104,
@@ -478,6 +546,7 @@
   },
   "latch": {
    "pack": "kenney_rpg",
+   "by": "Kenney (kenney.nl)",
    "file": "metalLatch.ogg",
    "what": "metal latch (equip)",
    "dur": 0.2,
@@ -485,6 +554,7 @@
   },
   "heart": {
    "pack": "untamedpixels_combat150",
+   "by": "Kenney (kenney.nl), Impact Sounds / RPG Audio",
    "file": "impact_punch_heavy_002_48kHz_16bit_0.46s_565485a1_s02.wav",
    "what": "heartbeat (low-passed heavy punch)",
    "dur": 0.2,
@@ -585,7 +655,7 @@
   },
   "vehicle_tinysized": {
    "title": "Fantasy Sound Effects (Tinysized SFX)",
-   "author": "Vehicle (Jan Schupke)",
+   "author": "Vehicle",
    "licence": "CC0 1.0",
    "url": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx"
   },
