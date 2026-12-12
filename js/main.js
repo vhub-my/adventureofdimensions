@@ -41,6 +41,8 @@ import { wingFade } from './wings.js';
 import { formModel, FORM_INFO } from './petforms.js';
 import { renderCatalog } from './catalogui.js';
 import * as IC from './icons.js';
+import { Eruptions } from './hazards/eruption.js';
+import { LavaGuard, wakeSpot, drySpawn } from './hazards/lava.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
 const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2], WORLD_VERSION = WM.WORLD_VERSION || 5;
@@ -371,6 +373,7 @@ function applySave(s) {
   for (const k in effects) delete effects[k];
   if (s.fx && typeof s.fx === 'object') for (const k in EFFECT_NAME) { const v = +s.fx[k]; if (v > 0 && v < 3600) { effects[k] = v; effTotal[k] = v; } }
   migrateSave(s); const woke = migrateWorld(s); fogReset(s.fog);
+  { const ws = !woke && wakeSpot(world, P.pos.x, P.pos.y, P.pos.z); if (ws) { P.pos.set(ws[0], ws[1], ws[2]); later(2.5, () => toast('The lava has risen! Your hero wakes safely at ' + ws[3] + '.', '#ffd75e')); } } // a spot that is lava sea now (world v6)
   if (woke) { // reveal the towns of every dimension whose guardian is beaten; tell the player once
     for (const w of world.waystones) if (w.id.startsWith('camp') && bossBeaten(+w.id.slice(4))) fogRevealAt(w.x, w.z, 4);
     later(2.5, () => toast('The world has grown! Your hero wakes at ' + woke + '.', '#ffd75e'));
@@ -1504,7 +1507,7 @@ function updatePlayer(dt) {
   if (hit && P.onGround && (ml > 0.2 || P.rollT > 0) && !boxHits(P.pos.x + wish.x * 0.6, P.pos.y + 1.05, P.pos.z + wish.z * 0.6, P.hw, P.h)) P.vel.y = 8.8;
   P.pos.x = clamp(P.pos.x, 2, WORLD - 2); P.pos.z = clamp(P.pos.z, 2, WORLD - 2);
   if (P.pos.y < -8) respawn();
-  if (fl === B.LAVA && !heatProof()) { P.lavaT -= dt; if (P.lavaT <= 0) { P.lavaT = 0.5; hurtPlayer(6 + P.maxHp * 0.06, null, 'fire'); } }
+  lavaGuard.update(dt, fl); // lava without heat protection: thrown back to the last safe spot (js/hazards/lava.js)
   P.moving = ml > 0.15; if (P.moving) P.walkT += dt * (sprint || P.riding ? 1.3 : 1);
   P.playTime += dt;
   // whirl skills keep hitting while they last
@@ -3495,7 +3498,7 @@ function spawnMobs(dt) {
   if (specialKey()) return; // the special areas have their own monsters
   let near = 0; for (const m of mobs) if (!m.big && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 48) near++;
   if (near >= (night ? 12 : 8)) return;
-  const a = rand(Math.PI * 2), d = rand(20, 36), x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d;
+  const a = rand(Math.PI * 2), d = rand(20, 36), [x, z] = curZone === 7 ? drySpawn(P.pos.x + Math.sin(a) * d, P.pos.z + Math.cos(a) * d, P.pos.x, P.pos.z) : [P.pos.x + Math.sin(a) * d, P.pos.z + Math.cos(a) * d]; // Lava: onto dry ground
   if (x < 6 || z < 6 || x > WORLD - 6 || z > WORLD - 6 || inSafe(x, z)) return;
   if (!MA.spawnAllowed(x, z, P.pos.x, P.pos.z, time)) return; // not where a monster just gave up, not ahead of a running hero
   for (const o of others.values()) if (Math.hypot(o.pos.x - x, o.pos.z - z) < 12) return;
@@ -3836,6 +3839,14 @@ function updateMechanics(dt) {
   }
   return T;
 }
+// ---- the Lava dimension (docs/WORLD_V6.md 4 and 20): eruption debris (js/hazards/eruption.js) and the lava bounce
+const eruptions = new Eruptions({ scene, world, fx, P, B, sfx: (n, o) => Sfx.play(n, o), hurt: (d) => envHurt(d, 'heat'), heat: () => heatProof(),
+  active: () => mode === 'play' && curZone === 7 && !P.down && !specialKey() && !arenaOn(), calm: () => !hudBoss && !(rit[7] && rit[7].wave > 0),
+  downed: () => [...others.values()].filter((o) => o.down).map((o) => [o.pos.x, o.pos.z]), toast, shake: (v) => { shake = Math.max(shake, v); }, tip: (k) => UI.tip(k),
+  float: (t, c) => floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), t, c) });
+const lavaGuard = new LavaGuard({ P, world, B, fx, heat: () => heatProof(), hurt: (d) => envHurt(d, 'heat'), sfx: (n, o) => Sfx.play(n, o), say: (k, m, c) => sayOnce(k, m, c, 30),
+  burn: (t, d) => { P.deb.burn = Math.max(P.deb.burn, t); P.deb.burnD = Math.max(P.deb.burnD || 0, d); }, teleport: (x, y, z) => { if (P.riding) dismount(); P.pos.set(x, y, z); P.vel.set(0, 0, 0); },
+  fallback: () => { const w = respawnSpot(); teleport(w.x, w.y, w.z); return [w.x, w.y, w.z]; } });
 
 // ------------------------------------------------------------ other players (co-op)
 const others = new Map(), helped = new Set(); // mob ids I hit: their kills give me credit
@@ -5185,7 +5196,7 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
-  skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: ZONE_INFO[curZone], focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000, lamp: mode === 'play' ? lampPower() : 0 });
+  skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: eruptions.skyInfo(ZONE_INFO[curZone], curZone), focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000, lamp: mode === 'play' ? lampPower() : 0 });
   horizonView(dt); underView(); arenaSky(dt);
   fx.ambient(curZone, nightF, camera.position, dt, { underground: underground() });
   const night = nightF > 0.6;
@@ -5976,7 +5987,7 @@ function frame(now) {
   updatePlayer(dt); updateGate(); arenaTick(dt); gmPendingCheck(); newsCheck();
   spawnMobs(dt); updateArenas(); updateRift(dt); updateVaults(dt);
   for (const m of mobs.slice()) updateMob(m, dt);
-  updateHazards(dt);
+  updateHazards(dt); eruptions.update(dt);
   updateProjs(dt); updateOthers(dt); updatePeerPets(dt);
   fogReveal(dt); ACT.update(dt); FAIR.update(dt); updateGuide(dt); coachUI.place(); updatePet(dt); synShrinkTick(dt); petAuraTick(dt); updateSynTrain(dt); updateTraining(dt); updatePractice(dt); updateLoot(dt); updatePlates(dt);
   if (P.barrierT > 0) { P.barrierT -= dt; if (P.barrierT <= 0) P.barrier = 0; }
@@ -6831,5 +6842,6 @@ Object.defineProperty(window.AOD, 'cam', { get: () => ({ set: camSet, d: cam.d, 
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
 Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView, get mapBuilding() { return mapRow < MAPN; }, renderMap, openMapAt, get mapMark() { return mapMark; } } });
+Object.assign(window.AOD, { eruptions, lavaGuard, effects }); // test hooks: the Lava dimension (eruption rings, lava bounce, potion effects)
 Object.assign(window.AOD, { Sfx, sfx }); // test hooks: sound effects (Sfx.loaded(), Sfx.stats(), Sfx.active())
 Object.assign(window.AOD, { feel: FEEL, punch }); Object.defineProperty(window.AOD, 'time', { get: () => time }); // test hooks: combat feel (melee contact timing, hit-stop)

@@ -214,6 +214,8 @@ if (!args.has('--fast')) {
   // world v6: every town and every waystone on the continent can be walked to (the Shadow is reached by the Rift Gate)
   for (const z in world.towns) { if (+z === 8) continue; const t = world.towns[z]; check('-', `the town of ${t.name}`, [t.x, t.y, t.z], 6, 6); }
   for (const w of world.waystones) if (world.zoneAt(w.x, w.z) !== 8) check('-', `waystone ${w.id}`, [w.x, w.y, w.z], 4, 6);
+  // the Lava dimension is a lava sea (docs/WORLD_V6.md 4.1): its causeways reach every one of its sites
+  for (const s of W.SITES) if (s.zone === 7 && s.kind !== 'node') check('-', `Lava site ${s.name}`, [s.x, s.h + 1, s.z], Math.min(6, s.r), 6);
   // Shadow is reached through the Rift Gate: everything there must be reachable from Rift Landing too
   // (the fill above already covers the overland road if there is one)
 }

@@ -501,12 +501,13 @@ export class SiteBuilders {
       }
     }
     this.buildCrossings(add);
-    // geysers: vents beside the Lava roads
-    for (const R of ROADS) for (let i = R.i0 + 12, n = 0; i < R.i1 - 12; i += 17, n++) {
-      const tx = RX[i + 2] - RX[i - 2], tz = RZ[i + 2] - RZ[i - 2], tl = Math.hypot(tx, tz) || 1, sd = n % 2 ? 4.6 : -4.6;
+    // geysers: vents in the kerb of the Lava causeways (v6: the lava sea leaves no verge beside the road), so a hero
+    // can pass on the far side or wait for the burst
+    for (const R of ROADS) for (let i = R.i0 + 12, n = 0; i < R.i1 - 12; i += 34, n++) { // every 34 blocks, sides taking turns
+      const tx = RX[i + 2] - RX[i - 2], tz = RZ[i + 2] - RZ[i - 2], tl = Math.hypot(tx, tz) || 1, sd = n % 2 ? 2.8 : -2.8;
       const x = Math.round(RX[i] - tz / tl * sd), z = Math.round(RZ[i] + tx / tl * sd);
       calcColumn(x, z, o);
-      if (o.zone !== 7 || o.flat || o.road || o.lvl || o.rd < 3.4 || o.rd > 6.5 || Math.abs(o.h - RP[i]) > 1.2) continue;
+      if (o.zone !== 7 || o.flat || o.road || o.lvl || o.rd < 2.3 || o.rd > 6.5 || Math.abs(o.h - RP[i]) > 1.2) continue;
       if (this.geysers.some((g) => Math.hypot(g.x - x, g.z - z) < 12)) continue;
       const h = o.h;
       add(x, z, x, z, h + 1, (set) => { set(x, h, z, B.GEYSER); set(x, h + 1, z, B.AIR); set(x, h + 2, z, B.AIR); });
@@ -740,7 +741,7 @@ export class SiteBuilders {
     // a level spot beside the road (phase 2: no sign on a slope): 8 to 18 blocks out, right side first, 3.5 or 4.5 off
     const levelSpot = (r) => {
       let first = null;
-      for (const t of [10, 12, 8, 14, 16, 18]) for (const sd of [3.5, -3.5, 4.5, -4.5]) {
+      for (const t of [10, 12, 8, 14, 16, 18]) for (const sd of r.a.zone === 7 ? [2.8, -2.8] : [3.5, -3.5, 4.5, -4.5]) { // Lava: on the causeway kerb
         const i = Math.min(r.i1 - 2, r.i0 + Math.round(r.a.r + t)), x = RX[i], z = RZ[i], tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1;
         const px = Math.round(x - tz / tl * sd), pz = Math.round(z + tx / tl * sd);
         calcColumn(px, pz, o); if (o.lvl || o.city || o.cf || o.road) continue;
@@ -770,7 +771,7 @@ export class SiteBuilders {
       const zone = r.b.zone ?? r.a.zone ?? 0, L = len(r);
       for (let t = 40; t < L - 30; t += zone === 5 ? 48 : 64) { // Frost: every 48 blocks (snow blindness)
         const i = r.i0 + t, x = RX[i], z = RZ[i], tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1;
-        const px = Math.round(x - tz / tl * 3.4), pz = Math.round(z + tx / tl * 3.4);
+        const sd = zone === 7 ? 2.8 : 3.4, px = Math.round(x - tz / tl * sd), pz = Math.round(z + tx / tl * sd); // Lava: on the causeway kerb
         calcColumn(px, pz, o);
         if (o.lvl || o.flat || o.road || o.city || o.cf || Math.abs(o.h - RP[i]) > 2 || Math.hypot(px - VILLAGE[0], pz - VILLAGE[1]) < 100) continue;
         const y = o.h + 1; this.wayposts++;

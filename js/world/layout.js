@@ -136,6 +136,8 @@ const SHRINES5 = [
 ];
 export const SHRINES = SHRINES5.map((s) => [...P(s[2], s[0], s[1]), s[2]]);
 SHRINES.forEach((s, i) => site('shrine', 'shrine' + i, s[0], s[1], 4, { zone: s[2] }));
+// v6 Lava field: the sites of the lava sea are islands with short shores (the dry 5%, docs/WORLD_V6.md 4.1)
+for (const s of SITES) if (s.zone === 7 && s.kind !== 'altar' && s.kind !== 'node') s.bl = 4;
 // where each site stood on the v5 map (new sites such as the farms have none)
 for (const s of SITES) if (s.kind !== 'farm') s.v5 = s.kind === 'village' ? [640, 680] : s.zone === undefined ? null : P5(s.xf ?? s.zone, s.x, s.z);
 for (const n of ['J1', 'J2', 'J3', 'J4', 'J7']) SITE_BY[n].v5 = P5(+n[1], SITE_BY[n].x, SITE_BY[n].z);
@@ -192,6 +194,10 @@ V3_SITES.forEach((v) => {
   const A = SITE_BY[v[6]], Bs = SITE_BY[v[0]], dx = A.x - Bs.x, dz = A.z - Bs.z;
   EDGES.push([v[6], v[7], v[0], Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : (dz > 0 ? 's' : 'n')]);
 });
+// v6 Lava field (docs/WORLD_V6.md 4.1): the lava sea covers the open land, so basalt causeways also reach the five
+// treasure shrines (shrine40 sits on the flank of Mount Cinder: its causeway is the way up the volcano). Appended last
+// so the index (and so the wander seed) of every other road stays the same.
+EDGES.push(['altar7', 'w', 'shrine36', 0], ['altar7', 's', 'shrine37', 0], ['lair7b', 's', 'shrine38', 0], ['rift7', 's', 'shrine39', 0], ['camp7', 's', 'shrine40', 0]);
 
 // Explicit terrain shapes. peak/mesa/isle raise the land, basin digs a lake (optionally above sea level), ridge raises a
 // mountain spine along a polyline (and is a zone border, see RIDGES).
@@ -201,7 +207,7 @@ const SHAPES = [
   { t: 'mesa', x: P(4, 430, 400)[0], z: P(4, 430, 400)[1], r: 36, top: 45.4, low: 22 },
   { t: 'mesa', x: P(6, 1180, 430)[0], z: P(6, 1180, 430)[1], r: 32, top: 41.4, low: 22 },
   { t: 'mesa', x: P(5, 400, 130)[0], z: P(5, 400, 130)[1], r: 32, top: 37.4, low: 20 },
-  { t: 'mesa', x: P(7, 100, 1000)[0], z: P(7, 100, 1000)[1], r: 36, top: 39.4, low: 22 },
+  { t: 'mesa', x: P(7, 100, 1000)[0], z: P(7, 100, 1000)[1], r: 27, top: 39.4, low: 22 }, // Ashfall Ridge: a basalt table in the lava sea (v6: narrower)
   { t: 'basin', x: 1260, z: 1110, r: 30, floor: 13, lvl: SEA, fl: 0 }, // Millpond, in the countryside south-east of the city
   { t: 'basin', x: P(5, 545, 100)[0], z: P(5, 545, 100)[1], r: 44, floor: 13, lvl: SEA, fl: 0 },
   { t: 'basin', x: VOLCANO[0], z: VOLCANO[1], r: 11, floor: 46, lvl: 52, fl: 1, rim: 1 },
@@ -238,7 +244,7 @@ const RIDGES = [ // the Greyback: Woods | Crystal
 ];
 
 // Carved paths: rivers, lava rivers, the sand canyon and the crystal chasm.
-const TAG_STRATA = 1, TAG_GLACIER = 2, TAG_CHASM = 3, TAG_VOLCANO = 4, TAG_RIVER = 5;
+const TAG_STRATA = 1, TAG_GLACIER = 2, TAG_CHASM = 3, TAG_VOLCANO = 4, TAG_RIVER = 5, TAG_KERB = 6; // TAG_KERB: the obsidian kerb of a lava causeway
 const PP = (z, pts) => pts.map((p) => P(z, p[0], p[1]));
 const CP = [
   ...RIVERS.map((r) => ({ type: 'river', pts: r.pts, w: r.w, floor: SEA - 3, slope: 1.1, reach: r.reach, tag: TAG_RIVER, name: r.name })),
@@ -262,4 +268,4 @@ const LANDMARKS = [
 ];
 const NCH = Math.ceil(WORLD / 16);
 
-export { ARENAS, ARENA_OUT, ARENA_R, BAYS, BORDER_PEN, CAMP_NAMES, CAVE_SHIFT, CITY_X, CITY_Z, CP, C_ARENA, C_GATES, C_IN0, C_IN1, C_IN_GATE, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, INN_NAMES, ISLES, LANDMARKS, LAND_EXTRA, LAND_R, MOAT_LVL, MOAT_PROF, NCH, POST_NAMES, RIDGES, RIVERS, SEEDS_EXTRA, SEED_W, SHADOW_A, SHADOW_B, SHAPES, SITE_BY, SP_SHIFT, SUMMIT, TAG_CHASM, TAG_GLACIER, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, XF, octD };
+export { ARENAS, ARENA_OUT, ARENA_R, BAYS, BORDER_PEN, CAMP_NAMES, CAVE_SHIFT, CITY_X, CITY_Z, CP, C_ARENA, C_GATES, C_IN0, C_IN1, C_IN_GATE, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, INN_NAMES, ISLES, LANDMARKS, LAND_EXTRA, LAND_R, MOAT_LVL, MOAT_PROF, NCH, POST_NAMES, RIDGES, RIVERS, SEEDS_EXTRA, SEED_W, SHADOW_A, SHADOW_B, SHAPES, SITE_BY, SP_SHIFT, SUMMIT, TAG_CHASM, TAG_GLACIER, TAG_KERB, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, XF, octD };

@@ -474,6 +474,7 @@ export const FACTS = {
   cook: ['hero', 'Pick a recipe: meals heal and help.', 'Meals heal you and give buffs. Eat them from your Bag.'],
   journal: ['#bPause', 'Sticker ready! Menu → Journal.', 'Stickers in the Journal (Menu) give rewards: tap Collect.'],
   stars: ['hero', 'A lucky star! Find all five.', 'Little Pip hides five lucky stars around Valley City every day.'],
+  eruption: ['hero', 'Red ring: a rock is falling! Step out.', 'In the Lava dimension, glowing rocks from Mount Cinder land on red rings. Step out of a ring before it fills, or roll.'],
 };
 // tips that a lesson now teaches in its own moment (no label of their own)
 export const FACT_LESSON = { move: 'A2', mob: 'E2', level: 'E7', loot: 'E4', telegraph: 'B9', night: 'E9', way: 'G1', gather: 'F8', mount: 'L-ride', elem: 'L-elem' };

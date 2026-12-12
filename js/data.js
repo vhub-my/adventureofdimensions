@@ -303,7 +303,7 @@ export const GEAR_FN = {
   dig: ['Quick digging', 'Dig blocks and ore 50% faster.'],
   steady: ['Steady', 'Monsters cannot knock you back or pull you.'],
   warm: ['Warm', 'Ice cannot freeze you in place, and chills wear off fast.'],
-  heat: ['Heat shield', 'Volcano heat cannot hurt you, and you can wade through lava.'],
+  heat: ['Heat shield', 'Volcano heat cannot hurt you, you can wade through lava, and falling volcano rocks hurt half as much.'],
   poison: ['Poison filter', 'Poison and spores cannot hurt you.'],
   breath: ['Water breathing', 'Breathe underwater as long as you like.'],
   swim: ['Fast swimmer', 'Swim 45% faster.'],
@@ -382,7 +382,7 @@ item('pumpkin', { type: 'consumable', name: 'Pumpkin Pie', price: 18, use: { hea
 // survival potions for the special areas: timed effects (main.js: effects)
 item('potion_breath', { type: 'consumable', name: 'Bubble Brew', price: 45, rarity: 1, use: { effect: 'breath', dur: 120 }, desc: 'Breathe underwater for 2 minutes. Sold at Port Coral. (Diving Goggles let you breathe underwater for good.)' });
 item('potion_fly', { type: 'consumable', name: 'Cloudwalk Draught', price: 70, rarity: 1, use: { effect: 'fly', dur: 60 }, desc: 'Fly for 1 minute: hold JUMP to rise, DOWN to sink. You float gently down when it ends. Sold at Highpass Lodge. (Aurora Wings, from the Wingwright at level 70, fly without it.)' });
-item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, rarity: 1, use: { effect: 'heat', dur: 120 }, desc: 'Shrug off volcano heat and wade through lava for 2 minutes. Sold at Cinder Outpost. (A Magmaward Helm is a heat shield for good.)' });
+item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, rarity: 1, use: { effect: 'heat', dur: 120 }, desc: 'Shrug off volcano heat and wade through lava for 2 minutes; falling volcano rocks hurt half as much and do not burn. Sold at Cinder Outpost. (A Magmaward Helm is a heat shield for good.)' });
 // ---- brews: timed potions in five grades (ids family_1 .. family_5). Each shows an aura on the hero while it works.
 export const GRADES = [{ name: 'Minor', lvl: 1 }, { name: '', lvl: 20 }, { name: 'Greater', lvl: 40 }, { name: 'Superior', lvl: 60 }, { name: 'Legendary', lvl: 80 }];
 export const gradeFor = (level) => (level >= 80 ? 4 : level >= 60 ? 3 : level >= 40 ? 2 : level >= 20 ? 1 : 0);

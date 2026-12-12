@@ -143,6 +143,12 @@ export const CUES = {
   roar: { v: { '*': V(-9.9, [L(['roar_1', 'roar_2'], 0, 0.85), L('boom_low', 0.55, 0.4), L('boom_big', 0.55, 0.35), L('earth_tail', 0.3, 0.35, { cut: 2.1, fout: 0.9 })]) } },
   // the wind-up circle under a boss fills for dur (0.7-1.6 s): rising air + a growing rumble
   warn: { dur: [1, 0.3, 2.5, 1], v: { '*': V(-4.2, [L('whirl', 0, 0.7, { loop: D(1), r: 0.6, rise: 2, fin: D(0.8) }), L('earth_tail', 0, 0.35, { loop: D(1), lp: 900, fin: D(0.9) })]) } },
+  // Lava eruption debris (js/hazards/eruption.js): the warning ring fills for dur (up to 2.5 s) while the rock comes
+  // down: a rising whistle (the whirl clip played fast and rising, the wind gust on top near the end)
+  debris: { dur: [2.5, 0.4, 2.6, 1], v: { '*': V(-13, [L('whirl', 0, 0.55, { loop: D(1), r: 1.5, rise: 1.9, fin: D(0.8), hp: 700 }), L('wind_2', D(1, -0.7), 0.35, { r: 1.5, cut: 0.7, fout: 0.2 })]) } },
+  // Mount Cinder wakes (5 s before a surge): a deep rumble that swells (earth tail looped low), thunder far away, a thud
+  rumble: { dur: [5, 1, 6, 1], v: { '*': V(-7, [L('earth_tail', 0, 0.85, { loop: D(1), r: 0.6, lp: 420, fin: D(0.5) }), L('boom_low', 0.1, 0.5, { r: 0.8 }),
+    L('thunder', 0.9, 0.45, { r: 0.6, lp: 350, cut: 3, fout: 1.5 }), L('boom_low', D(1, -0.6), 0.7, { r: 0.7 })]) } },
   // shock ring 0.5, crater 1.2, debris ~1.1 s
   slam: { v: { '*': V(-8.6, [L('boom_1', 0, 0.9), L('earth_2', 0.03, 0.7), L('earth_tail', 0, 0.5, { cut: 1.3, fout: 0.7 }), L('debris_1', 0.15, 0.5)]) } },
   // bolt 0.3 s, ring 0.4, scorch 1.1 s (the thunder rolls a little longer, as thunder does)

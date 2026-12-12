@@ -2,13 +2,14 @@
 // calcColumn(), the one function that describes every column of the world. Also the per-zone road / bridge
 // materials genChunk uses. Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { ARENA_OUT, ARENA_R, CITY_X, CITY_Z, CP, ZONE_C5, C_ARENA, C_IN0, C_IN1, C_IN_GATE, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, LAVA_LVL, MOAT_LVL, MOAT_PROF, RIDGES, SEA, SHADOW_A, SHADOW_B, SHAPES, SITES, SITE_BY, TAG_GLACIER, TAG_STRATA, WH, WORLD, octD } from './layout.js';
+import { ARENA_OUT, ARENA_R, CITY_X, CITY_Z, CP, C_ARENA, C_IN0, C_IN1, C_IN_GATE, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, LAVA_LVL, MOAT_LVL, MOAT_PROF, RIDGES, SEA, SHADOW_A, SHADOW_B, SHAPES, SITES, SITE_BY, SP_SHIFT, TAG_GLACIER, TAG_KERB, TAG_STRATA, TAG_VOLCANO, VOLCANO, WH, WORLD, ZONE_C5, octD } from './layout.js';
 import { lerp, smooth, sn, sn2 } from './util.js';
 import { CAVE, CC, CF, CGD, CGW, CGX, CGZ, CK, CK_MOUTH, CK_TRENCH, CWL, buildCaveGrid, caveE } from './caves.js';
 import { BAKE, ROAD_VIA, ZONES_RLE } from './baked.js';
 
 // ---------------------------------------------------------------- height field
-const BW = 64, KMIN = 0.35, ROAD_K_R = 26, ROAD_W = 2.3, RAIL_W = 3.2, ROAD_SLOPE = 0.25;
+const BW = 64, KMIN = 0.35, ROAD_K_R = 26, ROAD_W = 2.3, RAIL_W = 3.2, ROAD_SLOPE = 0.25, KERB_W = 3.3;
+const ISLET = 0.8; // Lava dimension: the noise above which a basalt islet breaks the lava (about 0.5% of the open field)
 const NZ = 9; // surface zones in the zone grid (zone 9, the caves, is a masked region, see ground0)
 let _zone = 0, _det = 0, _m2 = 0, _g5 = 0, _tag = 0, _lvl = 0, _fl = 0, _cI = -1, _cD = 99, _ocean = 0;
 
@@ -39,6 +40,16 @@ const CDG = new Float32Array(ZN * ZN);
   }
   for (let k = 0; k < ZN * ZN; k++) CDG[k] = ZG[k] & 16 ? A[k] - ZR / 2 : -(Bd[k] - ZR / 2);
 }
+// v6 Lava field (docs/WORLD_V6.md 4.1): which land cells of other dimensions touch the Lava dimension. They carry the
+// rock rim that keeps the lava sea (level 23) apart from their own sea level (20); the lava side has no rim at all.
+const RIM7 = new Uint8Array(ZN * ZN);
+for (let j = 0; j < ZN; j++) for (let i = 0; i < ZN; i++) {
+  const k = j * ZN + i; if ((ZG[k] & 15) !== 7 || !(ZG[k] & 16)) continue;
+  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+    const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= ZN || jj >= ZN) continue;
+    const q = jj * ZN + ii; if ((ZG[q] & 15) !== 7 && (ZG[q] & 16)) RIM7[q] = 1;
+  }
+}
 // blend weights: the share of each zone in 32 x 32 block cells, read bilinearly between cell centres (about the
 // same 64-block blend band the old one-seed-per-zone layout had)
 const BC = 32, NB = Math.ceil(WORLD / BC), PER = BC / ZR, FR = new Float32Array(NZ * NB * NB), BMASK = new Uint16Array(NB * NB);
@@ -51,6 +62,7 @@ const BC = 32, NB = Math.ceil(WORLD / BC), PER = BC / ZR, FR = new Float32Array(
 }
 const _w = new Float64Array(NZ);
 // crisp zone of a column from the grid (the surface zone; the caves massif is decided in ground0)
+const gridCell = (x, z) => (z < 0 ? 0 : z >= WORLD ? ZN - 1 : (z / ZR) | 0) * ZN + (x < 0 ? 0 : x >= WORLD ? ZN - 1 : (x / ZR) | 0);
 function gridZone(x, z) { const i = x < 0 ? 0 : x >= WORLD ? ZN - 1 : (x / ZR) | 0, j = z < 0 ? 0 : z >= WORLD ? ZN - 1 : (z / ZR) | 0; return ZG[j * ZN + i] & 15; }
 // signed coast distance at a column, bilinear between cell centres
 function coastAt(x, z) {
@@ -111,12 +123,11 @@ function zoneH(i, x, z, k, low, det) {
       if (sp > 0.3) h += k * (sp - 0.3) * 22;
       return lerp(h, terr(h, 3), 0.85);
     }
-    case 7: { // lava: basalt plains, lava lakes and glowing cracks
-      const r = 1 - Math.abs(sn2(x / 55, z / 55, 71));
-      let h = 28 + k * (6 * low + 2 * det + 5 * r * r * r);
-      const lk = sn2(x / 75, z / 75, 72);
-      if (lk < -0.42) h = lerp(h, 19, smooth((-0.42 - lk) / 0.1));
-      if (k > 0.6) { const cr = Math.abs(sn2(x / 34, z / 34, 73)); if (cr < 0.035) h = Math.min(h, lerp(lerp(h, 21.5, (k - 0.6) / 0.4), h, cr / 0.035)); }
+    case 7: { // lava (v6, docs/WORLD_V6.md 4.1): a lava sea over a basalt floor at y 17 to 21 (lava level 23), with rare
+      // basalt islets; the dry land is the causeways (calcColumn), the site islands (initLayout), Mount Cinder (carve)
+      let h = 19 + 1.6 * low + 0.7 * det;
+      const is = sn2(x / 29, z / 29, 74);
+      if (is > ISLET) h = lerp(h, 25.4 + 1.6 * det, smooth((is - ISLET) / 0.05));
       return h;
     }
     default: { // shadow: a jagged island and the throne islet in a dark sea
@@ -138,15 +149,19 @@ function natural(x, z, k) {
   _zone = gridZone(x, z);
   let fx = x / BC - 0.5, fz = z / BC - 0.5; fx = fx < 0 ? 0 : fx > NB - 1.001 ? NB - 1.001 : fx; fz = fz < 0 ? 0 : fz > NB - 1.001 ? NB - 1.001 : fz;
   const i0 = fx | 0, j0 = fz | 0, tx = fx - i0, tz = fz - j0, c = j0 * NB + i0, i1 = i0 + 1 < NB ? 1 : 0, j1 = j0 + 1 < NB ? NB : 0, mask = BMASK[c];
-  let hs = 0, ws = 0;
+  let hs = 0, ws = 0, h7 = 0;
   for (let i = 0; i < NZ; i++) {
     _w[i] = 0; if (!(mask & (1 << i))) continue;
     const o = i * NB * NB + c, w = (FR[o] * (1 - tx) + FR[o + i1] * tx) * (1 - tz) + (FR[o + j1] * (1 - tx) + FR[o + j1 + i1] * tx) * tz;
     if (w <= 0.0001) continue;
-    const w2 = w * w; _w[i] = w2; hs += w2 * zoneH(i, x, z, k, low, det); ws += w2;
+    const w2 = w * w, zh = zoneH(i, x, z, k, low, det); _w[i] = w2; hs += w2 * zh; ws += w2; if (i === 7) h7 = zh;
   }
-  if (!ws) { _w[_zone] = 1; hs = zoneH(_zone, x, z, k, low, det); ws = 1; }
+  if (!ws) { _w[_zone] = 1; hs = zoneH(_zone, x, z, k, low, det); ws = 1; if (_zone === 7) h7 = hs; }
   let h = hs / ws;
+  // the lava sea does not blend with its neighbours: inside it the floor stays under the lava, outside it the land
+  // keeps its own height (a rock rim parts the two, below)
+  const w7 = _w[7];
+  if (w7 > 0 && w7 < ws) h = _zone === 7 ? h7 : (hs - w7 * h7) / (ws - w7);
   // the coast: beaches, basalt cliffs in the Lava dimension, the ocean floor. The Water and Shadow dimensions keep
   // their own seas (their terrain already is sea floor and islands).
   _ocean = 0;
@@ -154,16 +169,13 @@ function natural(x, z, k) {
   if (own < 0.999) {
     const cd = coastAt(x, z) + 3 * sn2(x / 13, z / 13, 17), lava = _zone === 7;
     let hc;
-    if (cd >= 0) hc = lava ? (cd < 10 ? Math.max(h, 25.5 + det) : h) : lerp(SEA + 0.6 + 0.6 * det, h, smooth(cd / 36));
-    else { hc = lerp(lava ? 25.5 : SEA + 0.6, SEA - 2 - Math.min(13, -cd * 0.12), smooth(-cd / (lava ? 3 : 7))); if (own < 0.5) _ocean = 1; }
+    if (cd >= 0) hc = lava ? (cd < 1.2 ? Math.max(h, 25 + 0.6 * det) : h) : lerp(SEA + 0.6 + 0.6 * det, h, smooth(cd / 36)); // lava meets the ocean: a thin basalt cliff
+    else { hc = lerp(lava ? 25 : SEA + 0.6, SEA - 2 - Math.min(13, -cd * 0.12), smooth(-cd / (lava ? 1.6 : 7))); if (own < 0.5) _ocean = 1; }
     h = lerp(hc, h, own);
   }
-  // a rock rim always separates the lava dimension (lava level 23) from its neighbours (sea level 20)
-  const w7 = _w[7];
-  if (w7 > 0 && w7 < ws) {
-    const wr = w7 / ws, b = 4 * wr * (1 - wr);
-    if (b > 0.3) { const rim = 27.5 + 2.5 * det; if (h < rim) h = lerp(h, rim, smooth((b - 0.3) / 0.4)); }
-  }
+  // a rock rim always separates the lava dimension (lava level 23) from its neighbours (sea level 20): the neighbour's
+  // land cells touching the lava sea rise to y 27 or more
+  if (w7 > 0 && _zone !== 7 && RIM7[gridCell(x, z)]) { const rim = 27.5 + 1.5 * det; if (h < rim) h = rim; }
   return h;
 }
 
@@ -321,7 +333,24 @@ function carve(x, z, h, gi) {
       if (tg > h) h = tg;
     }
   }
+  if (_zone === 7 && _tag === TAG_VOLCANO && h > LAVA_LVL + 0.5) h = cinderFlow(x, z, h); // its sea side too: lava runs into the ocean
   return h;
+}
+
+// Mount Cinder (v6, docs/WORLD_V6.md 4.1): lava runs down the flanks in six winding streams and the foot of the mountain
+// is one sheet of lava (a block of lava over the slope). Kept dry: the sites on the mountain and the passage into the
+// Magma Heart. Sets _lvl / _fl for the lava columns and returns the ground under them.
+const MG_DOOR = [426.5 + SP_SHIFT.magma[0], 1165.5 + SP_SHIFT.magma[1]];
+const CINDER_DRY = [[MG_DOOR[0], MG_DOOR[1], 11], [MG_DOOR[0] - 9, MG_DOOR[1], 7]];
+for (const s of SITES) if (s.zone === 7 && Math.hypot(s.x - VOLCANO[0], s.z - VOLCANO[1]) < 90) CINDER_DRY.push([s.x, s.z, s.r + 9]);
+function cinderFlow(x, z, h) {
+  const dx = x - VOLCANO[0], dz = z - VOLCANO[1], d = Math.sqrt(dx * dx + dz * dz);
+  if (d < 15) return h; // the crater rim
+  for (const p of CINDER_DRY) { const ax = x - p[0], az = z - p[1]; if (ax * ax + az * az < p[2] * p[2]) return h; }
+  const a = Math.atan2(dz, dx), band = Math.cos(a * 6 + 1.1 * sn2(d / 16, a * 2.5, 75) + d * 0.035);
+  if (band < 0.15 - 1.4 * smooth((d - 40) / 12)) return h;
+  const top = Math.round(h); _lvl = top; _fl = 1;
+  return top - 1;
 }
 
 function sitePads(x, z, h, gi) {
@@ -400,7 +429,7 @@ export function carveSamples() { return { x: cvX, z: cvZ, f: cvF, p: cvP }; }
     const lv = fluidLevel(_zone);
     if (s.zone === undefined) s.zone = _zone;
     if (h < lv + 2.5 && !s.fixH) {
-      addShape({ t: 'isle', x: s.x, z: s.z, r: s.r + 16, top: lv + 3.6, low: 9 });
+      addShape({ t: 'isle', x: s.x, z: s.z, r: s.r + (_zone === 7 ? 5 : 16), top: lv + 3.6, low: 9 }); // lava: small islands (the dry 5%)
       h = carve(s.x, s.z, ground0(s.x, s.z, k, gi), gi);
     }
     s.h = s.fixH || Math.max(lv + 3, Math.min(s.maxH || 50, Math.round(h)));
@@ -528,11 +557,14 @@ export function calcColumn(x, z, out) {
   }
   let road = 0, deck = 0;
   if (flat) { if (rd < ROAD_W && city !== 3 && city !== 5) road = 1; }
-  else if (rd < 9) {
+  else if (rd < 9 && zone === 7 && fl === 1 && hn < LAVA_LVL + 1.5) { // a basalt causeway across the lava sea (no bridges here)
+    if (rd < KERB_W) { h = rp; if (rd < ROAD_W) road = 1; else tag = TAG_KERB; lvl = 0; }
+  } else if (rd < 9) {
     const bridge = h < rp - 2.5 && (h < hn - 1.5 || h < lvl + 1);
     if (rd < ROAD_W) { if (bridge) { road = 2; deck = Math.round(rp); } else { h = rp; road = 1; } }
     else if (bridge) { if (rd < RAIL_W) { road = 3; deck = Math.round(rp); } }
     else h = lerp(rp, h, smooth((rd - ROAD_W) / (9 - ROAD_W)));
+    if (zone === 7 && rd < KERB_W && lvl > LAVA_LVL) lvl = 0; // no lava stream over a road up Mount Cinder
   }
   // caves: cf/cc = floor and ceiling y of the cavern under this column (0 = solid rock), cw = cave water level
   let cf = 0, cc = 0, cw = 0, ck = 0;
