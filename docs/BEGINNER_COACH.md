@@ -893,3 +893,11 @@ line, no instruction).
   does not model every step's real game state; the Playwright play-through covers that.
 - Button words allowed in lines (questcheck): the on-screen labels ATTACK, POWER, ROLL, HEAL, JUMP, MAP, TALK,
   RITUAL (the use button at the Old Bell), TRAIN, plus the slot names ARMOUR / WEAPON and ULTIMATE.
+- **A lesson whose target is not on screen for 10 s gives way** (snoozed 60 s), so a button hidden on this device can
+  never hold up the lessons after it. On phones the moon dial and the potion count are hidden: E9 speaks without a
+  target and C9 points at the HEAL button instead.
+- **Game master skips** also set Coach Quill to Off on that hero (the skip card says Quill stays quiet; Settings turns
+  him back on). "Skip to chapter 2" adopts the Companion too.
+- **Skills page**: the ▲ mark and the Rank up button now respect the level a rank needs (rank 3 at level 10), so
+  Quill never points at a Rank up that only answers "needs level 10".
+- **G12** (guardian stars) runs from the step after King Gloop, not during the bell step.
