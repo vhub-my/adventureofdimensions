@@ -33,7 +33,7 @@ Design: `docs/BEGINNER_COACH.md`. Lessons: `js/lessons.js`. Coach view: `js/coac
 | `#bSkills` | yes | B10.1, B12.1, E7.2, G12.1, L-talent.1 | Tap Skills. · desktop: Press [K] for Skills. · short: Tap Skills!<br>Spare stars? Talents make you tougher, too.<br>Spend them in Skills! · desktop: Spend them in Skills: press [K]! |
 | `#clock (picked at run time)` | yes | E9.1 | Night: more monsters, more XP! |
 | `#coins + #spText` | yes | B3.1 | Coins buy things. Stars (SP) make skills strong. |
-| `#downText` | yes | E10.1, G9.1 | Oops! You wake up at home with all your things.<br>Don't worry! Gloop goes back to sleep. |
+| `#downText` | yes | E10.1, G9.1 | Oops! You wake up by the fountain with all your things.<br>Don't worry! Gloop goes back to sleep. |
 | `#elemBtn` | yes | L-elem.1 | New element! Tap here to switch. · desktop: New element! Press [Tab]. |
 | `#hotbar [data-ic="dig"]` | yes | F8.1 | Ore! Pick your dig tool. · desktop: Ore! Pick the dig tool [2]. |
 | `#hpBar` | yes | B1.1, B1.2 | This red bar is your health.<br>If it's empty, you fall down! |
@@ -108,7 +108,7 @@ Design: `docs/BEGINNER_COACH.md`. Lessons: `js/lessons.js`. Coach view: `js/coac
 | `npc:wingwright` |  | L-wing2.1, L-wing3.1 | Aeris can make your wings glide!<br>Aeris can make your wings fly! |
 | `ore` |  | F8.2 | Now tap ATTACK on the rock. · desktop: Now click the rock. |
 | `ring` |  | petsyn.1, L-pettrain.1 | Synergy training! Come to the ring.<br>Train together at the ring! |
-| `waystone` |  | G1.1, G13.1, L-travel.1 | A waystone! Touch it to remember it.<br>Tired of walking? Touch it and jump home!<br>Touch a waystone to jump to another! |
+| `waystone` |  | G1.1, G13.1, L-travel.1 | A waystone! Touch it to remember it.<br>Tired of walking? Touch it and jump back to the city!<br>Touch a waystone to jump to another! |
 
 ## Words on buttons used in lesson lines
 
@@ -197,7 +197,7 @@ If a button's label changes, update these lessons' lines.
 | E7 | b | Skills | Quill | spot | trainer→ | 1. `#lvl` → LEVEL UP! You got stars (SP).<br>2. `#bSkills` → Spend them in Skills! · desktop: Spend them in Skills: press [K]! |
 | E8 | b | Bag and gear | Quill | spot | firstHunt | 1. `#bBag` → See what you found: tap Bag. · desktop: See what you found: press [B]. |
 | E9 | b | Later | Quill | nudge | trainer→ | 1. `#clock (picked at run time)` → Night: more monsters, more XP! |
-| E10 | b | Fighting | Quill | spot | wake→ | 1. `#downText` → Oops! You wake up at home with all your things.<br>2. `#bRespawn` → Tap here to get up. · desktop: Click here to get up. |
+| E10 | b | Fighting | Quill | spot | wake→ | 1. `#downText` → Oops! You wake up by the fountain with all your things.<br>2. `#bRespawn` → Tap here to get up. · desktop: Click here to get up. |
 | F1 | b | Shops and smith | Quill | world | shop | 1. `npc:merchant` → Tilly's market. Follow the gold arrow! |
 | F2 | b | Shops and smith | Tilly the Trader | spot | shop | 1. `bag/shop slot holding a potion` → Tap a potion. · desktop: Click a potion.<br>2. `button with text /^Buy ·/` → (worked out at run time)<br>3. `#panel .pn-res .coin` → See? Coins went down, potions went up! |
 | F3 | b | Shops and smith | Tilly the Trader | spot | shop | 1. `button with text /^Sell$/` → I buy things too! Tap Sell. · desktop: I buy things too! Click Sell.<br>2. `bag/shop slot holding a material` → Tap a monster drop. · desktop: Click a monster drop.<br>3. `button with text /^Sell( 1)? · /` → (worked out at run time) |
@@ -218,7 +218,7 @@ If a button's label changes, update these lessons' lines.
 | G10 | b | Skills | Quill | nudge | gloop→ | 1. `#sk1` → A new skill woke up! Tap it to try. · desktop: Press [2] to try it! |
 | G11 | b | Bag and gear | Quill | spot | gloop→ | 1. `#bBag` → Gloop's weapon! Open your Bag. · desktop: Gloop's weapon! Press [B].<br>2. `#panel .best-btn` → Tap ★ Equip best. · desktop: Click ★ Equip best. |
 | G12 | b | Skills | Quill | spot | gloopTold→adopt | 1. `#bSkills` → 3 new stars! Open Skills. · desktop: 3 new stars! Press [K].<br>2. `#panel .lrow .can` → Tap a ▲ skill or talent. · desktop: Click a ▲ skill or talent.<br>3. `button with text /^Rank up/` → Tap Rank up! · desktop: Click Rank up! |
-| G13 | b | Travel | Quill | world | gloopTold→ | 1. `waystone` → Tired of walking? Touch it and jump home! |
+| G13 | b | Travel | Quill | world | gloopTold→ | 1. `waystone` → Tired of walking? Touch it and jump back to the city! |
 | H1 | b | Quests and map | Quill | world | king1 | 1. `npc:king` → Climb the stairs to the top!<br>2. `#bLeaveCastle` → Tap here to leave the castle. · desktop: Click here to leave the castle. |
 | H2 | b | Companion | Quill | spot | adoptDone→ | 1. `(none)` → You did it! You know all the basics!<br>2. `(none)` → Keeper Fen will teach you about your Companion.<br>3. `#quest .q-quill` → I'm in your quest box if you need me! |
 | petgear | fen | Companion | Keeper Fen | spot |  | 1. `#petChip` → Tap your Companion. · desktop: Press [O] for your Companion.<br>2. `#panel .ptabs button[data-tab="gear"]` → Tap Gear. · desktop: Click Gear.<br>3. `button with text /^Put on/ inside #panel .pgear (scrolled into view)` → Tap Put on: the Sprout Collar! · desktop: Click Put on: the Sprout Collar! |

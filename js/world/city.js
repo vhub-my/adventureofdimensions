@@ -2,82 +2,123 @@
 // CityBuilders is mixed into World. Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { HEROES, HERO_ORDER } from '../data.js';
 import { B } from './blocks.js';
-import { ARENA_OUT, ARENA_R, CAMP_NAMES, C_ARENA, C_GATES, C_MOAT0, C_R, C_WALL0, C_WALL1, PORTAL_POS, cityHas, octD } from './layout.js';
+import { ARENA_OUT, ARENA_R, CAMP_NAMES, C_ARENA, C_GATES, C_IN0, C_IN1, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, PORTAL_POS, cityHas, octD } from './layout.js';
+import { buildLots, placeLots } from './city/lots.js';
 import { blobTree, column, fill, hash2 } from './util.js';
 
-// Colour used on the map for a column.
 // ---------------------------------------------------------------- the walled city: column builders
+// Two curtain walls share one builder (wallCol): the inner wall (the old v6 wall, unchanged: it rings the castle square,
+// the old quarters and the Castle Ward) and the outer wall of the four-times-larger city (world version 7).
+// a / b = the folded offsets (a >= b); towers: [a, b, radius, top above ground, cap height]
+const W_IN = { w0: C_IN0, w1: C_IN1, g0: 62, len: 10, gh: 14, wt: 10, gtA: 67.5, gtTop: 17, stair0: 64, towers: [[68, 28.17, 5, 15, 13]] };
+const W_OUT = { w0: C_WALL0, w1: C_WALL1, g0: C_WALL0 - 4, len: C_MOAT0 - C_WALL0 + 4, gh: 16, wt: 12, gtA: 134.5, gtTop: 20, stair0: C_WALL0 - 2,
+  towers: [[134.5, 32.6, 4.6, 16, 12], [134.5, 55.7, 5.5, 18, 14], [114.8, 75.4, 4.6, 16, 12], [95.1, 95.1, 5.5, 18, 14]] };
+// the fairground plaza outside the inner north gate (kept clear and flat for the castle fun fair): offsets from the centre
+export const FAIR = { x0: -30, x1: 29, z0: -127, z1: -79 };
+// points on the octagon of apothem r (octagon distance r), deg clockwise from north (offsets from the centre)
+function octAt(r, deg) { const a = deg * Math.PI / 180, sx = Math.sin(a), sz = -Math.cos(a), k = r / octD(sx, sz); return [sx * k, sz * k]; }
+const octVerts = (r) => Array.from({ length: 16 }, (_, i) => octAt(r, i * 22.5));
+function octRing(r, step) {
+  const v = octVerts(r), out = [];
+  for (let i = 0; i < 16; i++) { const a = v[i], b = v[(i + 1) % 16], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = step / 2; t < L; t += step) out.push([a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L]); }
+  return out;
+}
+const inFair = (dx, dz) => dx >= FAIR.x0 && dx <= FAIR.x1 && dz >= FAIR.z0 && dz <= FAIR.z1;
+// the street plan of the districts between the two walls (offsets from the centre): the inner ring street where the old
+// moat was (od 70..79), four avenues (ap <= 4), the outer ring road (od 98..104), four diagonal lanes, the wall lane
+// (od 124..132) and the fair plaza. Returns the ground block of a street cell, or 0.
+export function streetAt(dx, dz) {
+  const adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz, od = octD(dx, dz), ap = adx < adz ? adx : adz, dg = adx > adz ? adx - adz : adz - adx;
+  if (od < C_IN1 || od >= C_WALL0) return 0;
+  if (od < 79) return od < 71 || od >= 78 ? B.BRICK : B.COBBLE;
+  if (inFair(dx, dz)) return dx === FAIR.x0 || dx === FAIR.x1 || dz === FAIR.z0 || dz === FAIR.z1 ? B.BRICK : (((dx >> 2) + (dz >> 2)) & 1) ? B.COBBLE : B.PATH;
+  if (ap <= 4) return ap === 4 ? B.BRICK : B.COBBLE;
+  if (od >= 98 && od < 104) return od < 99 || od >= 103 ? B.BRICK : B.COBBLE;
+  if (dg <= 2 && od < 124) return dg < 1 ? B.COBBLE : B.PATH;
+  if (od >= 124) return B.PATH;
+  return 0;
+}
 // (dx, dz) = offset from the city centre, (X, Z) = world column, y = first air layer of the city (ground block y - 1)
 function cityCol(set, dx, dz, X, Z, y) {
   const adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz, od = octD(dx, dz);
   if (od >= C_R) return;
-  const G = y - 1, WT = G + 10; // WT: top block of the curtain wall (the wall walk)
+  const G = y - 1;
   const ns = adz >= adx, p = ns ? dx : dz, al = ns ? adz : adx, ap = p < 0 ? -p : p;
+  const a = adx > adz ? adx : adz, b = adx > adz ? adz : adx, sg = (ns ? dz < 0 : dx > 0) ? 1 : -1;
   // ---- paving: castle plaza, ring road, street curbs and the castle square
-  if (od < C_WALL0) {
+  if (od < C_IN0) {
     if (od < 25) set(X, G, Z, ap <= 1 || adx === adz ? B.MARBLE : Math.floor(od) % 6 === 0 ? B.BRICK : B.COBBLE);
     else if (od < 29) set(X, G, Z, od < 26 || od >= 28 ? B.BRICK : B.PATH);
     else if (ap === 3) set(X, G, Z, B.COBBLE);
     if (dx >= -17 && dx <= 17 && dz >= 29 && dz <= 46) set(X, G, Z, dx === -17 || dx === 17 || dz === 46 ? B.BRICK : ((Math.floor((dx + 18) / 3) + Math.floor(dz / 3)) & 1) ? B.COBBLE : B.PATH);
+  } else if (od < C_WALL0) { // the districts: streets, and a few wild flowers on the lawns
+    const id = streetAt(dx, dz);
+    if (id) set(X, G, Z, id); else if (od >= 80 && hash2(X, Z, 163) < 0.012) set(X, y, Z, B.FLOWERS);
   }
-  // ---- gatehouses, towers, curtain wall, wall stairs
-  if (ap <= 6 && al >= 62 && al < C_MOAT0) gateCol(set, X, Z, ap, al, y);
-  else {
-    const gt = Math.hypot(ap - 9.5, al - 67.5);
-    const a = adx > adz ? adx : adz, b = adx > adz ? adz : adx, vt = Math.hypot(a - 68, b - 28.17);
-    if (gt < 4.6) towerCol(set, X, Z, gt, od, y, G + 17, 4.6);
-    else if (vt < 5) towerCol(set, X, Z, vt, od, y, G + 15, 5);
-    else if (od >= C_WALL0 && od < C_WALL1) {
-      for (let yy = y; yy < WT; yy++) set(X, yy, Z, yy === y ? B.COBBLE : hash2(X * 7 + yy, Z, 61) < 0.12 ? B.MOSSY : B.BRICK);
-      set(X, WT, Z, B.COBBLE);
-      const m = ((X + Z) % 16 + 16) % 16;
-      if (od < C_WALL0 + 1 && m % 8 === 0) set(X, y + 3, Z, B.LANTERN); // sconces on the inner face
-      if (od >= C_WALL1 - 1) { if (((X + Z) & 1) === 0) set(X, WT + 1, Z, B.BRICK); if (m === 4) set(X, y + 5, Z, B.LANTERN); }
-    } else {
-      const sg = (ns ? dz < 0 : dx > 0) ? 1 : -1, k = p * sg - 13; // one stair up to the wall walk per wall segment
-      if (al >= 64 && al < C_WALL0 && k >= 1 && k <= 10) { for (let yy = y; yy < G + k; yy++) set(X, yy, Z, B.BRICK); set(X, G + k, Z, B.COBBLE); }
-    }
-  }
-  // ---- machicolations and slate cones on the wall towers (they overhang the tower walls by a block)
-  if (od >= C_WALL0 - 8) {
-    const gt = Math.hypot(ap - 9.5, al - 67.5);
-    const a = adx > adz ? adx : adz, b = adx > adz ? adz : adx, vt = Math.hypot(a - 68, b - 28.17);
-    if (gt < 5.8) towerCap(set, X, Z, gt, G + 17, 4.6, 12);
-    else if (vt < 6.2) towerCap(set, X, Z, vt, G + 15, 5, 13);
-  }
-  // ---- stone bridges over the moat in front of each gate
+  // ---- gatehouses, towers, curtain walls, wall stairs (inner wall, then the outer wall)
+  if (od < 80) wallCol(set, X, Z, od, ap, al, p, sg, a, b, y, W_IN);
+  else if (od >= 120) wallCol(set, X, Z, od, ap, al, p, sg, a, b, y, W_OUT);
+  // ---- stone bridges over the moat in front of each outer gate
   if (ap <= 3 && al >= C_MOAT0) {
-    const t = al - C_MOAT0;
+    const t = al - C_MOAT0, L = C_MOAT1 - C_MOAT0 - 1;
     set(X, G, Z, ap === 3 ? B.BRICK : B.COBBLE);
-    if (t <= 10) {
+    if (t <= L) {
       set(X, G - 1, Z, B.BRICK);
-      if (t <= 2 || t >= 8) for (let yy = 18; yy < G - 1; yy++) set(X, yy, Z, B.BRICK);
-      else if (t === 3 || t === 7) set(X, G - 2, Z, B.BRICK);
+      if (t <= 2 || t >= L - 2) for (let yy = 18; yy < G - 1; yy++) set(X, yy, Z, B.BRICK);
+      else if (t === 3 || t === L - 3) set(X, G - 2, Z, B.BRICK);
       if (ap === 3) {
-        if (t === 0 || t === 10) { column(set, X, y, y + 1, Z, B.BRICK); set(X, y + 2, Z, B.LANTERN); }
+        if (t === 0 || t === L) { column(set, X, y, y + 1, Z, B.BRICK); set(X, y + 2, Z, B.LANTERN); }
         else { set(X, y, Z, B.BRICK); if ((t & 1) === 0) set(X, y + 1, Z, B.BRICK); }
       }
     }
   }
 }
+function wallCol(set, X, Z, od, ap, al, p, sg, a, b, y, W) {
+  const G = y - 1, WT = G + W.wt;
+  if (ap <= 6 && al >= W.g0 && al < W.g0 + W.len) gateCol(set, X, Z, ap, al - W.g0, y, W.len, W.gh);
+  else {
+    const gt = Math.hypot(ap - 9.5, al - W.gtA);
+    let tw = null;
+    if (gt < 4.6) tw = [gt, W.gtTop, 4.6];
+    else for (const t of W.towers) { const d = Math.hypot(a - t[0], b - t[1]); if (d < t[2]) { tw = [d, t[3], t[2]]; break; } }
+    if (tw) towerCol(set, X, Z, tw[0], od, y, G + tw[1], tw[2], W);
+    else if (od >= W.w0 && od < W.w1) {
+      for (let yy = y; yy < WT; yy++) set(X, yy, Z, yy === y ? B.COBBLE : hash2(X * 7 + yy, Z, 61) < 0.12 ? B.MOSSY : B.BRICK);
+      set(X, WT, Z, B.COBBLE);
+      const m = ((X + Z) % 16 + 16) % 16;
+      if (od < W.w0 + 1 && m % 8 === 0) set(X, y + 3, Z, B.LANTERN); // sconces on the inner face
+      if (od >= W.w1 - 1) { if (((X + Z) & 1) === 0) set(X, WT + 1, Z, B.BRICK); if (m === 4) set(X, y + 5, Z, B.LANTERN); }
+    } else {
+      const k = p * sg - 13; // one stair up to the wall walk per wall segment
+      if (al >= W.stair0 && al < W.w0 && k >= 1 && k <= W.wt) { for (let yy = y; yy < G + k; yy++) set(X, yy, Z, B.BRICK); set(X, G + k, Z, B.COBBLE); }
+    }
+  }
+  // ---- machicolations and slate cones on the wall towers (they overhang the tower walls by a block)
+  if (od >= W.w0 - 8) {
+    const gt = Math.hypot(ap - 9.5, al - W.gtA);
+    if (gt < 5.8) towerCap(set, X, Z, gt, G + W.gtTop, 4.6, 12);
+    else for (const t of W.towers) { const d = Math.hypot(a - t[0], b - t[1]); if (d < t[2] + 1.2) { towerCap(set, X, Z, d, G + t[3], t[2], t[4]); break; } }
+  }
+}
 // gatehouse: a stone block over the road with an arched passage, a raised portcullis, banners and lanterns
-function gateCol(set, X, Z, ap, al, y) {
-  const G = y - 1, top = G + 14, face = al === 62 || al === C_MOAT0 - 1, rim = ap === 6 || face;
+// t = 0 .. len - 1 from the inner face to the outer face, gh = height of the top above the ground block
+function gateCol(set, X, Z, ap, t, y, len, gh) {
+  const G = y - 1, top = G + gh, face = t === 0 || t === len - 1, rim = ap === 6 || face;
   for (let yy = y; yy <= top; yy++) {
     let id = yy === y + 6 || yy === top ? B.MARBLE : B.BRICK;
-    if (ap <= 2 && yy <= y + 5 && !(ap === 2 && yy === y + 5)) id = al === C_MOAT0 - 1 && yy >= y + 4 ? B.FENCE : B.AIR;
+    if (ap <= 2 && yy <= y + 5 && !(ap === 2 && yy === y + 5)) id = t === len - 1 && yy >= y + 4 ? B.FENCE : B.AIR;
     else if (face && ap === 4 && yy >= y + 7 && yy <= y + 12) id = yy === y + 7 ? B.WOOL_YELLOW : B.WOOL_RED;
     else if (face && ap === 0 && yy === y + 8) id = B.GOLD;
-    else if (ap === 3 && (al === 64 || al === 69) && yy === y + 3) id = B.LANTERN;
+    else if (ap === 3 && (t === 2 || t === len - 3) && yy === y + 3) id = B.LANTERN;
     set(X, yy, Z, id);
   }
   if (ap <= 2) set(X, G, Z, B.COBBLE);
   // a steep hipped slate roof with a gilded finial; corbels and a marble eave under it
-  const m = Math.min(6.5 - ap, al - 61.5, C_MOAT0 - 0.5 - al), hgt = Math.floor(m * 2);
+  const m = Math.min(6.5 - ap, t + 0.5, len - 0.5 - t), hgt = Math.floor(m * 2);
   if (rim && ((X + Z) & 1) === 0) set(X, top - 1, Z, B.BRICK);
   for (let yy = top + 1; yy <= top + hgt; yy++) set(X, yy, Z, B.SLATE);
   if (m < 1) set(X, top + 1, Z, B.MARBLE);
-  if (ap === 0 && (al === 66 || al === 67)) { set(X, top + hgt + 1, Z, B.GOLD); set(X, top + hgt + 2, Z, B.GOLD); }
+  if (ap === 0 && (t === (len >> 1) - 1 || t === len >> 1)) { set(X, top + hgt + 1, Z, B.GOLD); set(X, top + hgt + 2, Z, B.GOLD); }
 }
 // a hollow conical slate roof: base y0, base radius r0, height h; d = distance from the axis; fin = finial block
 function cone(set, X, Z, d, y0, r0, h, fin) {
@@ -90,15 +131,15 @@ function towerCap(set, X, Z, d, top, R, h) {
   cone(set, X, Z, d, top + 1, R + 1.2, h);
 }
 // round tower: solid core up to the wall walk, a hollow room above it with doors onto the walk, then a roof
-function towerCol(set, X, Z, d, od, y, top, R) {
-  const G = y - 1, WT = G + 10;
+function towerCol(set, X, Z, d, od, y, top, R, W) {
+  const G = y - 1, WT = G + W.wt;
   if (d < R - 1.1) {
     for (let yy = y; yy <= WT; yy++) set(X, yy, Z, B.BRICK);
     set(X, top, Z, B.COBBLE); if (d < 0.8) set(X, top - 1, Z, B.LANTERN);
   } else {
     for (let yy = y; yy <= top; yy++) set(X, yy, Z, yy === WT || yy === top ? B.MARBLE : hash2(X * 5 + yy, Z, 62) < 0.1 ? B.MOSSY : B.BRICK);
-    if (od >= C_WALL0 && od < C_WALL1) for (let yy = WT + 1; yy <= WT + 3; yy++) set(X, yy, Z, B.AIR);
-    else if (od > C_WALL1 && ((X * 3 + Z) & 3) === 0) set(X, WT + 2, Z, B.GLASS);
+    if (od >= W.w0 && od < W.w1) for (let yy = WT + 1; yy <= WT + 3; yy++) set(X, yy, Z, B.AIR);
+    else if (od > W.w1 && ((X * 3 + Z) & 3) === 0) set(X, WT + 2, Z, B.GLASS);
   }
 }
 
@@ -323,15 +364,17 @@ export class CityBuilders {
     for (const p of paths) add(cx + p[0], cz + p[1], cx + p[2], cz + p[3], y, (set, x0, z0, x1, z1) => fill(set, x0, y - 1, z0, x1, y - 1, z1, B.PATH));
     // castle square south of the keep: fountain, market stalls, waystone, bounty board, treasure chest
     const fz = cz + 37;
-    add(cx - 3, fz - 3, cx + 3, fz + 3, y, (set) => {
+    add(cx - 3, fz - 3, cx + 3, fz + 3, y, (set) => { // the three-tier fountain of the Fountain Plaza (same footprint as before)
       for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
         const e = Math.max(Math.abs(i), Math.abs(j)), m = Math.abs(i) + Math.abs(j);
         if (m > 5) continue;
         set(cx + i, y - 1, fz + j, B.MARBLE);
         set(cx + i, y, fz + j, e === 3 || m === 5 ? B.MARBLE : B.WATER);
       }
-      column(set, cx, y, y + 2, fz, B.MARBLE); set(cx, y + 3, fz, B.CRYS_CYAN);
-      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(cx + i, y + 1, fz + j, B.WATER);
+      column(set, cx, y, y + 3, fz, B.MARBLE);
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { set(cx + i, y + 1, fz + j, B.MARBLE); set(cx + i, y + 2, fz + j, B.WATER); }
+      for (const [i, j] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) set(cx + i, y + 1, fz + j, B.WATER);
+      set(cx, y + 4, fz, B.WATER); set(cx, y + 5, fz, B.CRYS_CYAN);
     });
     this.stall(add, cx + 12, cz + 31, y, 'w', B.WOOL_RED);
     this.stall(add, cx + 12, cz + 37, y, 'w', B.WOOL_BLUE);
@@ -480,8 +523,9 @@ export class CityBuilders {
       column(set, cx - 39, y + 1, y + 2, cz - 31, B.LOG); column(set, cx - 37, y + 1, y + 2, cz - 29, B.LOG);
     });
     this.buildGrove(cx, cz, y, add);
-    this.buildHeroRow(cx, cz, y, add);
+    const hall = this.buildHeroesHall(cx, cz, y, add);
     const arena = this.buildPvpArena(cx, cz, y, add);
+    const D = this.buildDistricts(cx, cz, y, add);
     // street lamps and trees
     for (const [lx, lz] of [[22, -10], [10, -22], [-10, -22], [-22, -10], [-22, 10], [-10, 22], [10, 22], [22, 10],
       [3, -32], [-3, -44], [3, -58], [-3, 50], [3, 60], [32, 3], [44, -3], [56, 3], [-32, -3], [-44, 3], [-56, -3], [16, 29], [-16, 29], [16, 46], [-16, 46]]) this.lamp(add, cx + lx, cz + lz, y);
@@ -500,10 +544,13 @@ export class CityBuilders {
     this.spawn = [cx + 0.5, y, cz + 30.5];
     this.city = {
       cx: cx + 0.5, cz: cz + 0.5, x0: cx - C_R + 1, z0: cz - C_R + 1, x1: cx + C_R - 1, z1: cz + C_R - 1,
-      gates: C_GATES.map(([dir, gx, gz]) => ({ dir, x: cx + gx * 67 + 0.5, y, z: cz + gz * 67 + 0.5 })),
+      // gates: the outer gates (the way out of the city); innerGates: the four gates of the inner wall
+      gates: C_GATES.map(([dir, gx, gz]) => ({ dir, x: cx + gx * 134 + 0.5, y, z: cz + gz * 134 + 0.5 })),
+      innerGates: C_GATES.map(([dir, gx, gz]) => ({ dir, x: cx + gx * 67 + 0.5, y, z: cz + gz * 67 + 0.5 })),
       castle: { x: cx + 0.5, z: cz + 0.5, top: y + 52 },
       rooms: { hall: at(0, 0, F[0]), kitchen: at(-8, 8, F[1]), library: at(-6, -6, F[1]), barracks: at(5, -8, F[1]), chambers: at(-8, -8, F[2]), princessRoom: at(-8, 8, F[2]), throne: at(0, -4, F[3]), roof: at(0, 12, y + 28) },
-      petRing: at(-33, -49), grove: at(-42, -36), arena,
+      petRing: at(-33, -49), grove: at(-42, -36), arena, hall,
+      fountain: at(0, 37), ...D,
     };
   }
   inCity(x, z) { return cityHas(x, z); }
@@ -628,70 +675,190 @@ export class CityBuilders {
     const c = (a, b) => { const p = L(a, b); return [p[0] + 0.5, y, p[1] + 0.5]; };
     return { bed: c(2, d - 3), door: c(da, 0), at: c };
   }
-  // Heroes' Row: eight small cottages, one per hero, along a lane south of the castle square (z +53..+55)
-  buildHeroRow(cx, cz, y, add) {
-    this.homes = {};
-    add(cx - 29, cz + 53, cx + 29, cz + 55, y, (set, x0, z0, x1, z1) => fill(set, x0, y - 1, z0, x1, y - 1, z1, B.PATH));
-    for (const [lx, lz] of [[-29, 53], [29, 53], [-19, 53], [19, 53], [-29, 55], [29, 55]]) this.lamp(add, cx + lx, cz + lz, y);
-    const BED = (S, cloth) => { S(1, 4, 0, B.BED); S(1, 3, 0, cloth); };
-    // the Wardrobe mirror: a tall pane of glass set into the left wall, next to the foot of the bed
-    const MIRROR = (S) => { S(0, 2, 1, B.SEAGLASS); S(0, 2, 2, B.SEAGLASS); S(0, 2, 0, B.DARKPLANK); };
-    const banners = (S, cloth) => { S(2, 0, 2, cloth); S(4, 0, 2, cloth); S(3, 0, 2, B.LANTERN); };
-    const T = {
-      leo: { wall: B.COBBLE, post: B.LOG, roof: B.DARKPLANK, eave: B.LOG, floor: B.PLANKS, cloth: B.WOOL_GREEN, inside: (S) => {
-        S(6, 4, 0, B.CRATE); S(6, 4, 1, B.ORE_IRON); S(5, 4, 0, B.CRATE); S(5, 4, 1, B.ORE_COPPER); S(6, 3, 0, B.ORE_GOLD);
-        S(6, 1, 0, B.ANVIL); S(1, 1, 0, B.BARREL); S(1, 1, 1, B.ORE_SILVER);
-        S(3, 5, 1, B.ORE_IRON); S(4, 5, 2, B.ORE_GOLD); S(2, 5, 2, B.ORE_COPPER); // ore seams set into the back wall
-        S(3, 2, 3, B.LANTERN);
-      }, outside: (S) => { S(0, -1, 0, B.CRATE); S(0, -1, 1, B.ORE_IRON); S(7, -1, 0, B.STONE); S(7, -1, 1, B.ORE_COPPER); } },
-      kael: { wall: B.BRICK, post: B.COBBLE, roof: B.ROOF, floor: B.DARKPLANK, cloth: B.WOOL_BLUE, inside: (S) => {
-        S(6, 4, 0, B.FENCE); S(6, 4, 1, B.ANVIL); S(6, 4, 2, B.MARBLE); // armour stand
-        S(6, 2, 0, B.FENCE); S(6, 2, 1, B.FENCE); S(6, 1, 0, B.CRATE);
-        for (const a of [3, 4]) { S(a, 5, 1, B.WOOL_YELLOW); S(a, 5, 2, B.WOOL_BLUE); S(a, 5, 3, B.WOOL_BLUE); } // the knight's banner
-        S(1, 1, 0, B.BARREL); S(3, 2, 3, B.LANTERN);
-      }, outside: (S) => { S(-1, 0, 2, B.WOOL_BLUE); S(-1, 0, 1, B.WOOL_YELLOW); S(8, 0, 2, B.WOOL_BLUE); S(8, 0, 1, B.WOOL_YELLOW); } },
-      rokh: { wall: B.LOG, post: B.DARKPLANK, roof: B.SPRUCE, eave: B.DARKPLANK, floor: B.PLANKS, cloth: B.WOOL_YELLOW, inside: (S, F) => {
-        for (let a = 2; a <= 4; a++) for (let b = 2; b <= 3; b++) F(a, b, (a + b) % 2 ? B.WOOL_WHITE : B.HAY); // pelt rug
-        S(3, 5, 2, B.BONE); S(2, 5, 3, B.BONE); S(4, 5, 3, B.BONE); // antlers over the hearth wall
-        S(6, 4, 0, B.FENCE); S(6, 4, 1, B.DUMMY); S(6, 2, 0, B.BARREL); S(6, 2, 1, B.FENCE); S(6, 1, 0, B.CRATE);
-        S(1, 1, 0, B.HAY); S(1, 1, 1, B.WOOL_WHITE); S(3, 2, 3, B.LANTERN);
-      }, outside: (S) => { S(0, -1, 0, B.FENCE); S(0, -1, 1, B.WOOL_WHITE); S(7, -1, 0, B.HAY); } },
-      ignis: { wall: B.DARKPLANK, post: B.BRICK, roof: B.BASALT, floor: B.COBBLE, cloth: B.WOOL_RED, inside: (S) => {
-        S(6, 4, 0, B.MAGMA); S(5, 4, 0, B.BRICK); S(6, 3, 0, B.BRICK); for (let k = 1; k <= 9; k++) S(6, 4, k, B.BRICK); // forge + chimney
-        S(6, 2, 0, B.ANVIL);
-        S(6, 1, 0, B.BARREL); S(6, 1, 1, B.BARREL); S(5, 1, 0, B.BARREL); S(1, 1, 0, B.BARREL); S(1, 1, 1, B.WOOL_RED); // bomb barrels
-        S(3, 2, 3, B.LANTERN);
-      }, outside: (S) => { S(7, -1, 0, B.BARREL); S(0, -1, 0, B.CRATE); } },
-      luna: { wall: B.WHITELOG, post: B.MARBLE, roof: B.WOOL_BLUE, eave: B.MARBLE, floor: B.MARBLE, cloth: B.WOOL_WHITE, win2: 1, skylight: 1, inside: (S) => {
-        S(6, 4, 0, B.WOOL_WHITE); S(6, 4, 1, B.WOOL_WHITE); S(5, 4, 0, B.WOOL_WHITE); S(6, 3, 0, B.WOOL_WHITE); // a heap of feathers
-        S(6, 1, 0, B.HAY); S(6, 1, 1, B.FLOWERS); S(1, 1, 0, B.CRATE); S(1, 1, 1, B.FLOWERS);
-        S(5, 2, 3, B.LANTERN);
-      }, outside: (S) => { S(0, -1, 0, B.FLOWERS); S(7, -1, 0, B.FLOWERS); } },
-      nerissa: { wall: B.MARBLE, post: B.CORAL_PINK, roof: B.CORAL_PINK, eave: B.CORAL_ORANGE, floor: B.SANDSTONE, cloth: B.WOOL_BLUE, inside: (S, F) => {
-        for (const [a, b] of [[4, 3], [5, 3], [4, 4], [5, 4], [6, 3]]) { S(a, b, -2, B.SAND); F(a, b, B.WATER); } // little pool
-        S(6, 4, 0, B.CORAL_ORANGE); S(6, 4, 1, B.CORAL_PINK); S(6, 1, 0, B.CRYS_CYAN); S(1, 1, 0, B.CRATE);
-        S(3, 2, 3, B.LANTERN);
-      }, outside: (S) => { S(0, -1, 0, B.CORAL_PINK); S(7, -1, 0, B.CORAL_ORANGE); } },
-      zia: { wall: B.PLANKS, post: B.DARKPLANK, roof: B.WOOL_PURPLE, eave: B.DARKPLANK, floor: B.DARKPLANK, cloth: B.WOOL_PURPLE, inside: (S) => {
-        for (let b = 1; b <= 4; b++) for (let k = 0; k <= 2; k++) if (!(b === 1 && k === 0)) S(6, b, k, B.BOOKSHELF);
-        for (const a of [4, 5]) for (let k = 0; k <= 1; k++) S(a, 4, k, B.BOOKSHELF);
-        S(6, 1, 0, B.CRYS_CYAN); S(1, 1, 0, B.CRYS_PINK); S(3, 2, 3, B.CRYS_PURPLE); S(4, 4, 2, B.CRYS_CYAN);
-      }, outside: (S) => { S(0, -1, 0, B.CRYS_PURPLE); S(7, -1, 0, B.CRYS_CYAN); } },
-      yuki: { wall: B.WHITELOG, post: B.DARKPLANK, roof: B.SNOW, eave: B.DARKPLANK, floor: B.HAY, cloth: B.WOOL_RED, inside: (S) => {
-        S(6, 4, 0, B.FENCE); S(6, 4, 1, B.DUMMY); S(6, 2, 0, B.FENCE); S(6, 2, 1, B.FENCE); S(6, 1, 0, B.CRATE);
-        S(1, 1, 0, B.WOOL_WHITE); S(3, 2, 3, B.LANTERN);
-      }, outside: (S, F) => {
-        for (let b = -1; b <= 6; b++) { F(-1, b, B.SNOW); F(8, b, B.SNOW); }
-        S(-1, 5, 0, B.SNOWLEAF); S(8, 5, 0, B.ICE); S(-1, 4, 0, B.SNOW);
-      } },
-    };
-    const lots = [[-28, 47, 's'], [-17, 47, 's'], [10, 47, 's'], [21, 47, 's'], [-26, 56, 'n'], [-15, 56, 'n'], [8, 56, 'n'], [19, 56, 'n']];
-    HERO_ORDER.forEach((k, i) => {
-      const [lx, lz, door] = lots[i], t = T[k], inside = t.inside;
-      t.inside = (S, F) => { BED(S, t.cloth); banners(S, t.cloth); inside(S, F); MIRROR(S); };
-      const h = this.cottage(add, cx + lx, cz + lz, 8, 6, y, door, t);
-      const nm = HEROES[k].name;
-      this.homes[k] = { bed: h.bed, door: h.door, mirror: h.at(1, 2), name: nm + (nm.endsWith('s') ? "' " : "'s ") + 'Cottage', x: h.at(3.5, 2.5)[0], z: h.at(3.5, 2.5)[2] };
+  // Heroes' Hall (east of the avenue between the Fountain Plaza and the inner south gate, where Heroes' Row stood):
+  // the place every hero shares since player homes were retired. A free bunk room, one big mirror wall (the
+  // Wardrobe), a kitchen pot, the storage chest, and a trophy alcove for each kind of hero.
+  buildHeroesHall(cx, cz, y, add) {
+    const x0 = cx + 10, z0 = cz + 48, w = 21, d = 14, x1 = x0 + w - 1, z1 = z0 + d - 1;
+    const TROPHY = { leo: [B.CRATE, B.ORE_GOLD, B.WOOL_GREEN], kael: [B.FENCE, B.ANVIL, B.WOOL_BLUE], rokh: [B.HAY, B.BONE, B.WOOL_YELLOW], ignis: [B.BRICK, B.MAGMA, B.WOOL_RED],
+      luna: [B.HAY, B.WOOL_WHITE, B.WOOL_WHITE], nerissa: [B.CORAL_ORANGE, B.CORAL_PINK, B.WOOL_BLUE], zia: [B.BOOKSHELF, B.CRYS_PURPLE, B.WOOL_PURPLE], yuki: [B.SNOW, B.ICE, B.WOOL_RED] };
+    const AX = [13, 17, 21, 25], alcoves = [];
+    this.house(add, x0, z0, w, d, y, { door: 'w', door2: true, h: 6, wall: B.MARBLE, roof: B.WOOL_BLUE, post: B.BRICK, floor: B.DARKPLANK, chimney: [3, 3], inside: (set) => {
+      for (let x = x0 + 1; x < x1; x++) for (const z of [z0 + 7, z0 + 8]) set(x, y - 1, z, B.WOOL_RED); // carpet from the door to the mirror wall
+      for (const z of [z0 + 1, z1 - 1]) for (const i of [11, 15, 19, 23, 27]) for (let k = 0; k < 3; k++) set(cx + i, y + k, z, B.DARKPLANK); // alcove pillars
+      HERO_ORDER.forEach((k, n) => {
+        const t = TROPHY[k] || [B.CRATE, B.GOLD, B.WOOL_WHITE], north = n < 4, x = cx + AX[n % 4], z = north ? z0 + 1 : z1 - 1, wz = north ? z0 : z1;
+        set(x, y, z, t[0]); set(x, y + 1, z, t[1]); for (let k2 = 2; k2 <= 3; k2++) set(x, y + k2, wz, t[2]); set(x, y + 4, wz, B.LANTERN);
+        alcoves.push({ hero: k, x: x + 0.5, y, z: z + (north ? 1.5 : -0.5) });
+      });
+      for (let j = 4; j <= 9; j++) for (let k = 0; k < 3; k++) set(x1, y + k, z0 + j, B.SEAGLASS); // the mirror wall
+      for (const z of [z0 + 3, z1 - 3]) { set(x1 - 2, y, z, B.BED); set(x1 - 3, y, z, B.WOOL_BLUE); set(x1 - 1, y, z, B.BED); } // bunks
+      set(x0 + 2, y, z0 + 3, B.STASH); set(x0 + 2, y, z1 - 2, B.BRICK); set(x0 + 3, y, z1 - 2, B.BARREL); set(x0 + 2, y + 1, z1 - 2, B.BRICK);
+      for (const i of [5, 11, 16]) set(x0 + i, y + 5, z0 + 7, B.LANTERN);
+    } });
+    add(x0 - 1, z0 + 6, x0 - 1, z0 + 9, y, (set) => { for (const z of [z0 + 6, z0 + 9]) { column(set, x0 - 1, y, y + 2, z, B.BRICK); set(x0 - 1, y + 3, z, B.LANTERN); } });
+    add(x0, z0 + 7, x0, z0 + 8, y, (set) => { set(x0, y + 4, z0 + 7, B.GOLD); set(x0, y + 4, z0 + 8, B.GOLD); });
+    this.stashAt(x0 + 2, y, z0 + 3, 0);
+    return { name: "Heroes' Hall", x0, z0, x1, z1, x: x0 + w / 2, z: z0 + d / 2, door: [x0 - 0.5, y, z0 + 8], bed: [x1 - 2.5, y, z0 + 4.5], bed2: [x1 - 2.5, y, z1 - 3.5],
+      mirror: [x1 - 0.5, y, z0 + 7.5], pot: [x0 + 4.5, y, z1 - 2.5], alcoves };
+  }
+  // a horse-less city carriage at a stop: a cart with a striped canopy, a bench and a lantern post; (x, z) = the cart's
+  // middle, along = 'x' or 'z' (the cart's long side)
+  carriage(add, x, z, y, along) {
+    const ax = along === 'x' ? 1 : 0, az = 1 - ax;
+    add(x - 3, z - 3, x + 3, z + 3, y, (set) => {
+      for (let t = -2; t <= 2; t++) for (let s2 = 0; s2 <= 1; s2++) {
+        const X = x + ax * t + az * s2, Z = z + az * t + ax * s2;
+        if (Math.abs(t) === 2) { set(X, y, Z, B.LOG); continue; } // wheels
+        set(X, y, Z, B.DARKPLANK); if (Math.abs(t) === 1) set(X, y + 1, Z, B.FENCE);
+        set(X, y + 2, Z, (t & 1) ? B.WOOL_YELLOW : B.WOOL_RED);
+      }
+      const bx = x - az * 2, bz = z - ax * 2; set(bx, y, bz, B.PLANKS); set(bx + ax, y, bz + az, B.PLANKS); // bench
+      column(set, x + ax * 3, y, y + 1, z + az * 3, B.LOG); set(x + ax * 3, y + 2, z + az * 3, B.LANTERN);
     });
+  }
+  // everything between the inner and the outer wall: market stalls, carriage stops, the pond and docks, the chicken
+  // yard, workshops, the library, parks, street lamps, the houses of the lot placer and trees; then the townsfolk walks
+  // and the animals' places. Returns the extra tables of world.city.
+  buildDistricts(cx, cz, y, add) {
+    const R = C_WALL0 - 1, N = 2 * R + 1, occ = new Uint8Array(N * N);
+    const mark = (x0, z0, x1, z1, v = 2) => { for (let z = Math.max(-R, z0); z <= Math.min(R, z1); z++) for (let x = Math.max(-R, x0); x <= Math.min(R, x1); x++) occ[(z + R) * N + x + R] = v; };
+    for (let z = -R; z <= R; z++) for (let x = -R; x <= R; x++) { const od = octD(x, z); occ[(z + R) * N + x + R] = od < 80 || od >= 124 ? 2 : streetAt(x, z) ? 1 : 0; }
+    mark(FAIR.x0 - 2, FAIR.z0, FAIR.x1 + 2, FAIR.z1 + 1);
+    const at = (x, z, yy = y) => [cx + x + 0.5, yy, cz + z + 0.5];
+    // ---- Market Row: stalls on both sides of the south avenue
+    const STALLS = [84, 92, 110, 118], CL = [B.WOOL_RED, B.WOOL_BLUE, B.WOOL_YELLOW, B.WOOL_GREEN, B.WOOL_PURPLE];
+    STALLS.forEach((sz, i) => {
+      this.stall(add, cx + 7, cz + sz, y, 'w', CL[i % 5]); this.stall(add, cx - 7, cz + sz, y, 'e', CL[(i + 2) % 5]);
+      mark(4, sz - 3, 10, sz + 3); mark(-10, sz - 3, -4, sz + 3);
+    });
+    // ---- carriage stops: the plaza (south of the fountain) and inside each outer gate
+    const stops = [];
+    const stop = (id, name, sx, sz, cxo, czo, along) => { this.carriage(add, cx + cxo, cz + czo, y, along); stops.push({ id, name, x: cx + sx + 0.5, y, z: cz + sz + 0.5 }); mark(Math.min(cxo, sx) - 4, Math.min(czo, sz) - 4, Math.max(cxo, sx) + 4, Math.max(czo, sz) + 4); };
+    stop('plaza', 'Fountain Plaza', -9, 50, -14, 50, 'x');
+    stop('N', 'North Gate', -35, -118, -39, -118, 'z');
+    stop('S', 'South Gate', -8, 121, -13, 121, 'z');
+    stop('E', 'East Gate', 121, -8, 121, -13, 'x');
+    stop('W', 'West Gate', -121, 8, -121, 13, 'x');
+    // ---- the plaza garden west of the south avenue: flower beds, benches, two trees
+    add(cx - 30, cz + 47, cx - 8, cz + 62, y, (set) => {
+      for (let x = -28; x <= -19; x++) for (let z = 53; z <= 57; z++) if ((x + z) % 3) set(cx + x, y, cz + z, B.FLOWERS); else set(cx + x, y - 1, cz + z, B.PATH);
+      for (const x of [-20, -21, -22]) { set(cx + x, y, cz + 50, B.PLANKS); set(cx + x, y, cz + 60, B.PLANKS); }
+      blobTree(set, cx - 27, y, cz + 50, B.LOG, B.LEAVES, 5, 2); blobTree(set, cx - 12, y, cz + 58, B.LOG, B.LEAVES_GOLD, 5, 2);
+    });
+    // ---- Riverside: the Silver Pond with a fishing dock, west of the west avenue
+    add(cx - 96, cz + 6, cx - 82, cz + 34, y, (set) => {
+      for (let x = -96; x <= -82; x++) for (let z = 6; z <= 34; z++) {
+        const e = (x - -89) / 6.5, f = (z - 20) / 13, r = e * e + f * f;
+        if (r < 1) { set(cx + x, y - 3, cz + z, B.SAND); set(cx + x, y - 2, cz + z, B.WATER); set(cx + x, y - 1, cz + z, B.WATER); }
+        else if (r < 1.3) set(cx + x, y - 1, cz + z, B.SAND);
+      }
+      for (let x = -86; x <= -82; x++) for (const z of [19, 20]) { set(cx + x, y - 1, cz + z, B.PLANKS); }
+      for (const x of [-86, -84]) for (const z of [18, 21]) column(set, cx + x, y - 3, y - 1, cz + z, B.LOG);
+      set(cx - 86, y, cz + 18, B.FENCE); set(cx - 86, y, cz + 21, B.FENCE); set(cx - 86, y + 1, cz + 18, B.LANTERN);
+    });
+    mark(-98, 4, -80, 36);
+    // ---- Grove and Farms: the chicken yard with a coop and hay
+    const CY = { x0: -68, z0: 94, x1: -57, z1: 105 };
+    add(cx + CY.x0, cz + CY.z0, cx + CY.x1, cz + CY.z1, y, (set) => {
+      for (let x = CY.x0; x <= CY.x1; x++) for (let z = CY.z0; z <= CY.z1; z++) {
+        const e = x === CY.x0 || x === CY.x1 || z === CY.z0 || z === CY.z1;
+        if (e) { if (!(z === CY.z0 && (x === -62 || x === -63))) set(cx + x, y, cz + z, (x === CY.x0 || x === CY.x1) && (z === CY.z0 || z === CY.z1) ? B.LOG : B.FENCE); }
+        else if (hash2(x, z, 171) < 0.25) set(cx + x, y - 1, cz + z, B.DIRT);
+      }
+      for (let x = -67; x <= -65; x++) for (let z = 102; z <= 104; z++) { set(cx + x, y - 1, cz + z, B.HAY); if (x !== -66 || z !== 102) for (let k = 0; k < 2; k++) set(cx + x, y + k, cz + z, B.PLANKS); set(cx + x, y + 2, cz + z, B.HAY); }
+      set(cx - 66, y, cz + 102, B.AIR); set(cx - 66, y + 1, cz + 102, B.AIR);
+      set(cx - 59, y, cz + 96, B.HAY); set(cx - 59, y, cz + 97, B.HAY); set(cx - 58, y, cz + 96, B.BARREL);
+    });
+    mark(CY.x0 - 2, CY.z0 - 3, CY.x1 + 2, CY.z1 + 2);
+    // ---- Crafts Quarter: the sawmill yard and the weaver's house; Old Town: the library
+    add(cx + 82, cz - 31, cx + 95, cz - 19, y, (set) => {
+      for (let x = 83; x <= 94; x++) for (let z = -30; z <= -20; z++) set(cx + x, y - 1, cz + z, B.GRAVEL);
+      for (let x = 84; x <= 90; x++) for (let k = 0; k < 2; k++) { set(cx + x, y + k, cz - 29, B.LOG); set(cx + x, y, cz - 27, B.LOG); }
+      fill(set, cx + 87, y, cz - 23, cx + 91, y, cz - 23, B.PLANKS); set(cx + 89, y + 1, cz - 23, B.ANVIL);
+      for (const [x, z] of [[93, -29], [93, -21], [84, -21]]) { set(cx + x, y, cz + z, B.CRATE); set(cx + x, y + 1, cz + z, B.CRATE); }
+      for (const x of [83, 94]) for (const z of [-30, -20]) column(set, cx + x, y, y + 2, cz + z, B.LOG);
+      fill(set, cx + 83, y + 3, cz - 30, cx + 94, y + 3, cz - 26, B.SPRUCE);
+    });
+    mark(80, -33, 97, -17);
+    this.house(add, cx + 83, cz + 12, 10, 9, y, { door: 'w', wall: B.WHITELOG, roof: B.WOOL_PURPLE, post: B.DARKPLANK, inside: (set) => {
+      for (const i of [2, 4, 6]) { set(cx + 83 + i, y, cz + 19, B.WOOL_RED); set(cx + 83 + i + 1, y, cz + 19, i === 4 ? B.WOOL_BLUE : B.WOOL_YELLOW); }
+      set(cx + 91, y, cz + 13, B.CRATE); set(cx + 88, y + 3, cz + 16, B.LANTERN);
+    } });
+    mark(80, 9, 95, 23);
+    const LX = -78, LZ = -56;
+    this.house(add, cx + LX, cz + LZ, 13, 11, y, { door: 'e', h: 6, wall: B.COBBLE, roof: B.SLATE, post: B.DARKPLANK, floor: B.DARKPLANK, chimney: [2, 2], inside: (set) => {
+      for (let i = 1; i <= 11; i++) for (const j of [1, 9]) if (i !== 6) for (let k = 0; k < 3; k++) set(cx + LX + i, y + k, cz + LZ + j, B.BOOKSHELF);
+      for (const i of [4, 8]) { set(cx + LX + i, y, cz + LZ + 5, B.DARKPLANK); set(cx + LX + i, y + 1, cz + LZ + 5, B.CRYS_CYAN); }
+      for (const i of [3, 9]) set(cx + LX + i, y + 5, cz + LZ + 5, B.LANTERN);
+    } });
+    mark(LX - 3, LZ - 3, LX + 15, LZ + 13);
+    // ---- parks: Lantern Green (north-east) and the Market Garden (south-east): a big tree, benches, flowers
+    const parks = [[45, -75], [45, 75], [-45, 75]];
+    for (const [px, pz] of parks) {
+      add(cx + px - 7, cz + pz - 7, cx + px + 7, cz + pz + 7, y, (set) => {
+        for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+          const r = Math.hypot(i, j);
+          if (Math.abs(r - 5) < 0.6) set(cx + px + i, y - 1, cz + pz + j, B.PATH);
+          else if (r > 5.6 && r < 6.6 && hash2(px + i, pz + j, 173) < 0.5) set(cx + px + i, y, cz + pz + j, B.FLOWERS);
+        }
+        for (const [i, j] of [[-5, 0], [5, 0], [0, 5]]) { set(cx + px + i, y, cz + pz + j, B.PLANKS); }
+        blobTree(set, cx + px, y, cz + pz, B.LOG, (px + pz) % 3 ? B.LEAVES : B.LEAVES_GOLD, 7, 3);
+      });
+      mark(px - 8, pz - 8, px + 8, pz + 8);
+    }
+    // ---- street lamps: the inner ring street, the outer ring road, the avenues
+    const lamps = [], lampAt = (x, z) => {
+      const ax = Math.abs(x), az = Math.abs(z);
+      if (inFair(x, z) || Math.min(ax, az) <= 5 && octD(x, z) >= 96 && octD(x, z) <= 106 || Math.abs(ax - az) <= 3 || (occ[(z + R) * N + x + R] === 2 && octD(x, z) >= 80)) return;
+      if (octD(x, z) < 80 && Math.min(ax, az) <= 7) return; // not in the inner gates or on the avenues
+      lamps.push([x, z]);
+    };
+    for (const [r, step] of [[78, 18], [103, 20]]) for (const q of octRing(r, step)) lampAt(Math.round(q[0]), Math.round(q[1]));
+    for (let al = 84; al <= 122; al += 12) for (const [ux, uz] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) for (const s2 of [-5, 5]) {
+      if (al >= 96 && al <= 106) continue;
+      const x = ux * al + (ux ? 0 : s2), z = uz * al + (uz ? 0 : s2);
+      if (uz === 1 && STALLS.some((sz) => Math.abs(sz - z) < 5)) continue;
+      lampAt(x, z);
+    }
+    for (const [x, z] of lamps) { this.lamp(add, cx + x, cz + z, y); mark(x - 1, z - 1, x + 1, z + 1); }
+    // ---- the houses
+    for (let z = -R; z <= R; z++) for (let x = -R; x <= R; x++) { const od = octD(x, z), k = (z + R) * N + x + R; if (occ[k] === 0 && (od < 81 || od > 122)) occ[k] = 2; }
+    const lots = placeLots(occ, R, 76);
+    buildLots(this, add, cx, cz, y, lots);
+    // ---- trees in the gardens that are left
+    let trees = 0;
+    for (let z = -118; z <= 118 && trees < 36; z += 3) for (let x = -118; x <= 118 && trees < 36; x += 3) {
+      const od = octD(x, z); if (od < 84 || od > 120 || hash2(x, z, 181) > 0.09) continue;
+      let ok = true; for (let j = -3; j <= 3 && ok; j++) for (let i = -3; i <= 3; i++) if (occ[(z + j + R) * N + x + i + R] !== 0) { ok = false; break; }
+      if (!ok) continue;
+      mark(x - 3, z - 3, x + 3, z + 3); trees++;
+      add(cx + x - 3, cz + z - 3, cx + x + 3, cz + z + 3, y, (set) => blobTree(set, cx + x, y, cz + z, B.LOG, hash2(x, z, 182) < 0.3 ? B.LEAVES_GOLD : B.LEAVES, 5 + ((x + z) & 1), 2));
+    }
+    // ---- townsfolk walks (js/townsfolk.js): closed loops of [x, z, pause seconds] in world coordinates
+    const W = (pts) => pts.map((q) => [cx + q[0] + 0.5, cz + q[1] + 0.5, q[2] || 0]);
+    const ring = (r, rev) => { const q = octVerts(r); return W(rev ? q.slice().reverse() : q); };
+    const arc = (r, a0, a1) => { const out = []; for (let t = a0; t <= a1 + 1e-6; t += 22.5) out.push(octAt(r, t)); return out; };
+    const quarter = (a0, a1) => { // inner ring a0 -> a1, out along the spoke at a1, outer ring back to a0, in along the spoke at a0
+      const inn = arc(75.5, a0, a1), out = arc(101, a0, a1).reverse(); return W([...inn, ...out]);
+    };
+    const walks = [
+      ring(74.6, false), ring(76.6, true),
+      quarter(90, 180), quarter(180, 270), quarter(45, 90), quarter(270, 315),
+      W([[-4.5, 31, 3], [-4.5, 45], [-1.5, 47], [-1.5, 82], [-1.5, 92, 4], [-1.5, 110, 4], [-1.5, 119], [1.5, 119], [1.5, 110, 4], [1.5, 84, 4], [1.5, 47], [4.5, 45], [4.5, 31, 3]]),
+      W([[-1.5, 28.5, 2], [-1.5, 21, 3], [1.5, 21], [1.5, 28.5]]), // up to the castle door and back
+    ];
+    // ---- animals (js/animals.js): chicken yards, cat perches (y = where the paws are), dog patrol points
+    const pets = {
+      yards: [{ x0: cx + CY.x0 + 1.2, z0: cz + CY.z0 + 1.2, x1: cx + CY.x1 - 0.2, z1: cz + CY.z1 - 0.2, n: 10 }, { x0: cx - 50.8, z0: cz - 23.8, x1: cx - 37.2, z1: cz - 16.2, n: 4 }],
+      cats: [at(-3, 37, y + 1), at(3, 37, y + 1), at(-21, 50, y + 1), at(-21, 60, y + 1), at(45, -70, y + 1), at(40, 75, y + 1), at(-45, 80, y + 1), at(-80, 18), at(-6, 113), at(-15, 45)],
+      dogs: [at(0, 76), at(76, 0), at(-76, 0), at(0, 100), at(100, 0), at(-100, 0), at(-4, 40), at(71, 71)],
+    };
+    // the fair plaza, kept clear and flat for the castle fun fair (js/fair.js): centre, size, ground y
+    const fair = { x: cx + (FAIR.x0 + FAIR.x1 + 1) / 2, z: cz + (FAIR.z0 + FAIR.z1 + 1) / 2, w: FAIR.x1 - FAIR.x0 + 1, d: FAIR.z1 - FAIR.z0 + 1, y, x0: cx + FAIR.x0, z0: cz + FAIR.z0, x1: cx + FAIR.x1 + 1, z1: cz + FAIR.z1 + 1 };
+    const districts = [['Lantern Lanes', 30], ['Crafts Quarter', 90], ['Market Row', 157.5], ['Grove and Farms', 225], ['Riverside', 270], ['Old Town', 315]]
+      .map(([name, deg]) => ({ name, x: cx + Math.sin(deg * Math.PI / 180) * 112, z: cz - Math.cos(deg * Math.PI / 180) * 112 }));
+    districts.push({ name: 'Fairground', x: fair.x, z: fair.z });
+    return { stops, walks, pets, fair, districts, lots: lots.length, ponds: [at(-89, 20)], market: at(0, 100), library: at(LX + 6.5, LZ + 5.5), sawmill: at(88, -25), coop: at(-62, 100) };
   }
 }

@@ -305,15 +305,15 @@ Fallbacks so no child is stuck:
 - **Reward**: small; most lessons give a Quill star sound + tick only. Story steps keep their own rewards.
 - **Fallback**: what happens if it can't happen or the player won't.
 
-### 6.3 Act A — Wake up (home → Elder Rowan, step 0)
+### 6.3 Act A — Wake up (the fountain → Elder Rowan, step 0)
 
 | ID | Trigger | Lines (touch / desk) | Target | Mode | Done when | Fallback |
 |---|---|---|---|---|---|---|
 | A1 hello | fresh hero, after the controls chooser closes | "Hi! I'm Quill, your map. I'll help you!" · "Elder Rowan is waiting. Let's go!" (OK) | none (bubble in the free calm spot, Quill big) | spot (no hole) | OK tapped, or 6 s | — |
 | A2 move | after A1 | T: "Push the stick to walk." · "Push it all the way to run!" / D: "Walk with [W][A][S][D]." · "Hold [Shift] to run!" | `#joy` (touch) / key caps (desk) | nudge, hand = drag | `move` ≥ 4 m; beat 2: `sprint` 1 s | Tap-to-go scheme: "Tap the ground to walk there." (target: none, hand taps the floor) |
 | A3 look | after A2, scheme Classic or desktop | T: "Slide here to look around." / D: "Move the mouse to look around." | right half of screen (a soft oval on x 470..740, y 120..300, hand drags) | nudge | `look` (camera yaw changed ≥ 60° by the player) | Easy / Tap schemes: one line "The camera follows you by itself!" (OK) |
-| A4 jump | hero within 6 m of the home's door step / first fence (`world.city.homeStep` anchor, or any 1-block ledge ahead) | T: "Tap JUMP to hop up!" / D: "Press [Space] to jump!" | `#tJump` / key cap | nudge | `jump` | 30 s without a ledge: teach anyway on flat ground |
-| A5 quest | after A4, hero outside the house | "This box says what to do next." · "Follow the gold arrow!" | `#quest` (beat 1), `#questDir` arrow (beat 2) | spot (calm, city) | OK / 4 s each | — |
+| A4 jump | after A3, calm (the fountain rim right by the spawn is the first ledge to hop) | T: "Tap JUMP to hop up!" / D: "Press [Space] to jump!" | `#tJump` / key cap | nudge | `jump` | 30 s without a ledge: teach anyway on flat ground |
+| A5 quest | after A4 | "This box says what to do next." · "Follow the gold arrow!" | `#quest` (beat 1), `#questDir` arrow (beat 2) | spot (calm, city) | OK / 4 s each | — |
 | A6 minimap | after A5 | "The gold dot on the map is Rowan." | `#mini` | spot | OK / 4 s | — |
 | A7 talk | Elder Rowan within 5 m, `#tUse` visible | T: "Tap TALK to talk to Rowan." / D: "Press [E] to talk." | `#tUse` / key cap | nudge | `talk:elder` | — |
 
@@ -379,7 +379,7 @@ Everything here is nudge or world: the hero is out in the open. Monsters are gen
 | E7 level up | first level-up (from any source), shown when calm | "LEVEL UP! You got a star (SP)." · "Spend it in Skills!" | `#lvl`, then `#bSkills` | spot (calm) | `uiOpen:skills` or OK | in combat: waits until calm |
 | E8 bag check | after 4 kills | "See what you found: tap Bag." | `#bBag` | spot (calm) | `uiOpen:bag` | — |
 | E9 night | first nightfall | label at the moon dial: "Night: more monsters, more XP!" | `#clock` | note + 3 s nudge | — | — |
-| E10 down | the hero is down for the first time | on the downed screen: "Oops! You wake up at home. You keep your things." · "Tap here to get up." | `#bRespawn` | spot (on `#downed`) | `respawn` | — |
+| E10 down | the hero is down for the first time | on the downed screen: "Oops! You wake up by the fountain with all your things." · "Tap here to get up." | `#bRespawn` | spot (on `#downed`) | `respawn` | — |
 
 ### 6.8 Act F — Errands in town: merchant and smith (steps 9–11)
 
@@ -412,7 +412,7 @@ Speakers: Quill to get there, **Tilly** and **Brenna** inside their pages.
 | G10 new skill | skill 1 unlocked (boss done), calm | "A new skill woke up! Tap it to try." / "Press [2] to try it!" | `#sk1` | nudge | `skillUse:1` |
 | G11 boss weapon | `WG:0` in the bag, calm | "Gloop's weapon! Open Bag → ★ Equip best." | `#bBag` → `#panel .best-btn` | spot | `equip:weapon` with the guardian weapon |
 | G12 boss SP | SP ≥ 3, calm | "3 new stars! Rank up a skill or a talent." | `#bSkills` → a `.lrow` with `.can` | spot | `skillRank` or `passiveRank` |
-| G13 travel | Valley waystones awake (boss beaten) and hero > 80 m from the city | "Tired of walking? Touch a waystone and jump home!" | world: nearest awake waystone | world | `travel` |
+| G13 travel | Valley waystones awake (boss beaten) and hero > 80 m from the city | "Tired of walking? Touch it and jump back to the city!" | world: nearest awake waystone | world | `travel` |
 
 ### 6.10 Act H — Graduation and hand-off (steps 15–17)
 
@@ -689,7 +689,7 @@ Target kinds (resolved by coachui.js, never by lessons.js):
 | `js/hints.js` `TravelTips` | **Keep the logic, change the output**: `say()` calls `coach.ev('travelTip', { key, text, anchor })` instead of `toast()`; the coach shows them as world labels (waystone, special place entrance) or drops them (quest direction: the quest box already shows the distance). |
 | stuck toasts in `updateGuide` | **Convert**: at the first stuck time, Quill's face in the quest box hops and a nudge says the first `stuck` line pointing at `#questDir` (or the minimap); the second time, the second line. No toast. |
 | `#bSkipTut`, `skipTraining()` | **Remove** the button; `skipTraining` becomes part of `gmSkipBeginner` (8.1); gamemenu.js "Skip training" item → the two new GM items. |
-| wake-up `say(...)` 4 lines | **Replace** with A1. The cosy-home story line moves into Coach notes ("Your home") and the first time the hero sleeps. |
+| wake-up `say(...)` 4 lines | **Replace** with A1. The cosy-home story line moves into Coach notes and the first night in the Heroes' Hall (World 7: player homes were retired; every hero starts by the Fountain Plaza in Valley City). |
 | Practice banner `'Practice fight!'` | Keep the banner title only; the instruction line moves to B4/B7. |
 | New-skill banner | Keep the celebration banner title; drop its second line ("Tap its button..."); G10/B7 point at the button. |
 | `maybeShowNews` | Only when `P.coach.grad` (or legacy); otherwise keep it queued. |

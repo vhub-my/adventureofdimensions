@@ -892,3 +892,74 @@ Performance, 844 x 390 phone emulation (swiftshader, playwright, two runs each, 
 - Signpost text is a sprite; a few signs on steep exits may stand on a slope.
 - Waystone positions changed, so heroes who remembered a v5 spot will find it moved; the map shows the landmarks to
   help.
+
+## §17 Phase 4 city built (2026-12-12)
+
+World version 7 (`WORLD_VERSION` in `js/world/layout.js`). The castle and the old walled town are untouched; a new
+outer ring of districts, a new outer wall and a wider moat were built around them.
+
+### 17.1 Size
+
+| | before (world 6) | after (world 7) |
+|---|---|---|
+| inner wall (the old town wall, kept as the castle ward wall) | octagon 66..70 | same (`C_IN0`, `C_IN1`) |
+| outer wall | — | octagon 132..137 (`C_WALL0`, `C_WALL1`), 4 gates with 12-wide gatehouses, round towers at the corners and along each side |
+| moat | 70..86 | 140..156 (`C_MOAT0`, `C_MOAT1`), stone bridges with piers at the 4 gates |
+| city edge | ~86 | 160 (`C_R`); city box 318 x 318 |
+| ground inside the walls | 14,435 m² | 57,738 m² (4.00x) |
+| `CITY_RESERVE` | 170 | 200 (re-baked: 73 roads, 0 failed, 10.8 km; every site stays >= 244 from the centre) |
+
+The keep is the same block for block: a hash of every block within 21 of the centre (y -2..60) is equal before and
+after (`7f8f00d7c189e9b7`).
+
+### 17.2 What is in the ring (js/world/city.js `buildDistricts`, js/world/city/lots.js)
+
+- Streets (`streetAt`): an inner ring street just outside the old wall, 4 avenues from the inner gates to the outer
+  gates, an outer ring road (98..104), 4 diagonal lanes and a lane along the wall.
+- 6 named districts with their own house palettes (Lantern Lanes, Crafts Quarter, Market Row, Grove and Farms,
+  Riverside, Old Town) and
+  76 houses placed on a grid by `placeLots` (every door has a path to a street); none can be entered.
+- Market Row stalls on the south avenue, Silver Pond with a dock (west), the chicken yard and coop (south-west), the
+  sawmill yard and weaver (east), the Old Town library (north-west), 3 small parks, up to 36 trees, lamps.
+- The Heroes' Hall (east of the Fountain Plaza, where Heroes' Row stood): bunks (sleep = the old home rest), the
+  Wardrobe mirror wall, a storage chest + stash, the kitchen pot, and a trophy alcove for each of the 8 heroes.
+- The fountain is a three-tier fountain on the same footprint; SPLASH heals fully (30 s cooldown).
+- Carriage: 5 stops (Fountain Plaza and inside each outer gate). RIDE opens a menu; the ride is free and instant.
+- Fairground plaza for the fun fair: a flat paved 60 x 49 square just outside the inner north gate
+  (`FAIR` in city.js: x -30..29, z -127..-79 from the centre; `world.city.fair = { x, z, w, d, y, x0, z0, x1, z1 }`).
+  It sits in the new ring because the old inner ward has no 60 x 50 free space without moving Rowan's hall and the
+  Rift Gate. No lots, trees or walker loops cross it.
+
+### 17.3 Townsfolk and animals
+
+- `js/townsfolk.js`: up to 40 walkers on looping paths (`world.city.walks`), position = pure function of the clock
+  (every player sees them at the same place, no network). One InstancedMesh; at most 24 shown (12 on phones), only
+  within 60 blocks; animation within 30. No raycast, never block doors. HELLO when close (not while fighting).
+- `js/animals.js`: dogs, cats (on perches) and chickens (yard) from `world.city.pets`; at most 12 shown (10 on phones)
+  within 45 blocks, one InstancedMesh. PET shows a heart and plays an existing sound; dogs follow you a little; the
+  "Best Buddy" sticker is for petting 10 different animals (`P.journal.pals`).
+
+### 17.4 Saves
+
+- `P.home === 'home'` becomes `'village'`: everyone wakes / respawns at the fountain (`world.spawn`, unchanged).
+- A world-6 save (`migrateCity`): a hero who was in the Valley wakes at the fountain; one in another dimension at
+  its town waystone (if the story reached it). Placed blocks within 200 of the centre (homes included) are refunded
+  to the block bag with a toast. Nothing outside the city moved.
+- Older saves (world 5) still go through `migrateWorld` as before.
+- Angler Gilly moved to the south bank of the new outer moat; every other NPC stands where it stood (the old town
+  is unchanged). The City map tab shows the new places and district names.
+- `server/gm.php` offline teleport writes `wv: 7`. Realms are split by `wv` (api.php JOIN), so world-6 and world-7
+  clients never share a realm.
+
+### 17.5 Performance (phone 844 x 390, swiftshader, city/perf.cjs, two runs each)
+
+| | before | after |
+|---|---|---|
+| boot to title | 3660 / 3922 ms | 3662 / 3751 ms |
+| download | 4834 KB, 76 files | 4885 KB, 79 files |
+| play / chunks loaded | 1129-1206 / 1262-1475 ms | 970-1116 / 1099-1246 ms |
+| frame median / p95 (12 s run) | 60.3-66.1 / 79.8-83.9 ms | 51.9-58.5 / 65.9-76 ms |
+| draw calls / triangles | 271 / 186,932 | 256 / 185,882 |
+| JS heap | 95-96 MB | 96 MB |
+
+(Software GL: absolute frame times are much slower than an iPhone; compare only before vs after.)

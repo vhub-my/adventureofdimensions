@@ -1,7 +1,7 @@
 // Adventure of Dimensions — things to do when you are not digging or fighting:
 //   Fishing      rods from Angler Gilly at the south bridge of Valley City, a tap-timing reel game, 31 fish (by dimension,
 //                day / night, water / ice / lava), a Fish Book with best sizes, and a Catch of the Day.
-//   Cooking      meals from fish and farm produce at the pot in Baker Suli's bakery or in your own home. Meals heal and
+//   Cooking      meals from fish and farm produce at the pot in Baker Suli's bakery or in the Heroes' Hall kitchen. Meals heal and
 //                give the same timed buffs as brews (rpg.addBuff through main's useItem).
 //   Journal      the Adventurer's Journal: stickers for things you have done all over the game, each with a reward.
 //   Star Hunt    Little Pip hides five lucky stars around Valley City every (real) day; friends hunt the same stars.
@@ -200,6 +200,7 @@ export const STICKERS = [
   stk('pet25', 'home', 'Grown Up Together', 'Raise your Companion to level 25', 'pet_feast', 25, (P) => (P.pet ? P.pet.lvl : 0), plus('L', ['pet_feast'])),
   stk('mount1', 'home', 'Saddle Up', 'Get your first mount', 'mount_strider', 1, (P) => P.mounts.length, 'M'),
   stk('style1', 'home', 'Looking Good', 'Change your look in the Wardrobe', 'acc_glass', 1, (P) => (P.styles && P.styles[P.hero] ? 1 : 0), 'S'),
+  stk('pals10', 'home', 'Best Buddy', 'Pet 10 different animals in Valley City', 'acc_heart', 10, (P) => Object.keys((P.journal && P.journal.pals) || {}).length, plus('M', ['pet_treat*2'])),
   stk('fish1', 'fish', 'First Catch', 'Catch your first fish', 'fish_minnow', 1, (P) => P.fish.total, plus('S', ['bait_worm*5'])),
   stk('fish5', 'fish', 'Fish Spotter', 'Catch 5 different kinds of fish', 'fish_perch', 5, (P) => speciesCount(P), plus('M', ['bait_glow*3'])),
   stk('fish15', 'fish', 'Fish Collector', 'Catch 15 different kinds of fish', 'fish_trout', 15, (P) => speciesCount(P), plus('L', ['bait_glow*5'])),
@@ -235,7 +236,7 @@ export function claimSticker(P, id, c) {
 // ------------------------------------------------------------------ guide and tips
 if (Array.isArray(D.GUIDE)) D.GUIDE.push(
   { title: 'Fishing', body: ['Angler Gilly waits by the moat just outside the south gate of Valley City. Talk to her for your first rod and a jar of worms.', 'Stand by water, face it and use FISH. Wait for the splash, then tap quickly! Tap REEL when the moving marker is inside the green zone: a few good taps land the fish, three misses snap the line.', 'Every dimension has its own fish; some only bite by day, some only at night. In the Frost you fish through the ice, and with the Ember Rod even in lava. Better rods land rarer fish; bait makes fish bite sooner and rare fish more often.', 'Gilly asks for a Catch of the Day and pays well for it. Fishing next to a party member makes fish bite faster.'] },
-  { title: 'Cooking', body: ['Cook at the big pot in Baker Suli\'s bakery or at the pot in your own home. Meals use fish and farm crops.', 'Meals heal you and give a buff: faster running, more attack, less damage taken, more coins or XP. Eat them from your Bag. Every recipe is in the Cookbook in your Journal.'] },
+  { title: 'Cooking', body: ['Cook at the big pot in Baker Suli\'s bakery or at the pot in the Heroes\' Hall kitchen. Meals use fish and farm crops.', 'Meals heal you and give a buff: faster running, more attack, less damage taken, more coins or XP. Eat them from your Bag. Every recipe is in the Cookbook in your Journal.'] },
   { title: 'Journal and Star Hunt', body: ['The Adventurer\'s Journal (Menu, or L on a keyboard) collects stickers for the things you do all over the world: exploring, fighting, farming, fishing, cooking, and playing with friends. Each sticker has a reward: tap Collect!', 'Little Pip hides five lucky stars around Valley City every day. Walk into a star to pick it up; find all five for a Star Jar. Pip gives hints, and friends see the very same stars.'] },
 );
 
@@ -332,7 +333,7 @@ export class Activities {
   build() {
     const H = this.H, w = H.world, c = w.city; fixActs(this.P);
     if (c) { // Angler Gilly stands on the outer bank of the moat, east of the south bridge, looking at the water
-      const s = this.standSpot(Math.floor(c.cx) + 7, Math.floor(c.cz) + 84, 4);
+      const s = this.standSpot(Math.floor(c.cx) + 7, Math.floor(c.z1) - 2, 4);
       if (s) { const n = H.addNpc('angler', 'Angler Gilly', [s[0] + 0.5, s[1], s[2] + 0.5]); n.model.rotation.y = Math.PI; this.npc.angler = n; this.decorAngler(n.pos); }
     }
     const sp = w.npcSpots && w.npcSpots.v5;
@@ -368,14 +369,12 @@ export class Activities {
     g.position.set(x, y, z); g.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); this.H.scene.add(g);
     const p = { x, y, z, where, g, fire, steam, bakery }; this.pots.push(p); return p;
   }
+  // the kitchen pot of the Heroes' Hall in Valley City (it replaced the pots in the heroes' own homes)
   homePot() {
-    const H = this.H, hm = H.world.homes && H.world.homes[this.P.hero], key = hm ? this.P.hero : '';
-    if (key === this.homeKey) return; this.homeKey = key;
-    const old = this.pots.findIndex((p) => p.home); if (old >= 0) { H.scene.remove(this.pots[old].g); this.pots.splice(old, 1); }
-    if (!hm || !hm.bed || !hm.door) return;
-    // halfway between the bed and the door, on the floor of the cottage
-    const s = this.standSpot(Math.floor((hm.bed[0] + hm.door[0]) / 2), Math.floor((hm.bed[2] + hm.door[2]) / 2), 2, hm.bed[1]);
-    if (s) { const p = this.addPot(s[0] + 0.5, s[1], s[2] + 0.5, 'your home', false); p.home = true; p.g.scale.setScalar(0.8); }
+    const H = this.H, h = H.world.city && H.world.city.hall;
+    if (this.homeKey || !h || !h.pot) return; this.homeKey = 'hall';
+    const s = this.standSpot(Math.floor(h.pot[0]), Math.floor(h.pot[2]), 2, h.pot[1]);
+    if (s) { const p = this.addPot(s[0] + 0.5, s[1], s[2] + 0.5, 'the Heroes\' Hall kitchen', false); p.home = true; p.g.scale.setScalar(0.8); }
   }
   // ---------------------------------------------------------------- Star Hunt
   starSpots(day) {
@@ -584,7 +583,7 @@ export class Activities {
     H.openMenu(n.name, [
       { label: 'Cook something', desc: 'Use the big pot: meals from fish and farm crops heal you and give buffs.', btn: 'Cook', cls: 'gold', fn: () => { H.closeModal(); if (pot) this.openPot(pot); } },
       { label: 'Cookbook', desc: `${Object.keys(P.cook.made).length} of ${RECIPES.length} recipes cooked`, btn: 'Read', fn: () => H.openUI('journal', { tab: 'cook' }) },
-      { label: 'Chat', btn: 'Listen', cls: 'alt', fn: () => { H.closeModal(); H.say(n.name, [...(D.VILLAGERS.v5 || []), 'Fish from Angler Gilly\'s moat and carrots from Farmer Tobin\'s field make a lovely stew. There is a pot in your own cottage too!']); } },
+      { label: 'Chat', btn: 'Listen', cls: 'alt', fn: () => { H.closeModal(); H.say(n.name, [...(D.VILLAGERS.v5 || []), 'Fish from Angler Gilly\'s moat and carrots from Farmer Tobin\'s field make a lovely stew. There is a pot in the Heroes\' Hall kitchen too!']); } },
     ], 'Baker Suli\'s bakery: something always smells good here.');
   }
   talkPip(n) {
@@ -840,7 +839,7 @@ export class Activities {
   pCook(main, o) {
     const P = this.P, H = this.H, UI = H.UI;
     const col = el('div', 'col'), sc = el('div', 'scroll'); sc.dataset.sc = 'cook';
-    add(col, add(el('div', 'aj-sum'), el('span', null, `${Object.keys(P.cook.made).length} / ${RECIPES.length} recipes cooked`), el('span', 'note', o.pot ? `Cooking at ${o.where || 'the pot'}.` : 'Cook at the pot in Baker Suli\'s bakery or in your own home.'), o.cooked && el('span', 'note good', o.cooked)), sc);
+    add(col, add(el('div', 'aj-sum'), el('span', null, `${Object.keys(P.cook.made).length} / ${RECIPES.length} recipes cooked`), el('span', 'note', o.pot ? `Cooking at ${o.where || 'the pot'}.` : 'Cook at the pot in Baker Suli\'s bakery or in the Heroes\' Hall kitchen.'), o.cooked && el('span', 'note good', o.cooked)), sc);
     for (const r of RECIPES) {
       const card = el('div', 'card rcp' + (P.cook.made[r.id] ? '' : '')), ok = canCook(P, r), it = D.ITEMS[r.out];
       const info = add(el('div'), el('div', 'nm', it.name + (P.cook.made[r.id] ? ` ✓${P.cook.made[r.id] > 1 ? '×' + P.cook.made[r.id] : ''}` : '')), el('div', 'sub', r.desc || it.desc));

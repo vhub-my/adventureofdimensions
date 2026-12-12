@@ -5,7 +5,8 @@
 
 export const CH = 16, WH = 80, SEA = 20, WORLD = 2000, LAVA_LVL = 23;
 // the world layout version, stored in saves (wv): positions from another version mean nothing on this map
-export const WORLD_VERSION = 6;
+// (6: the 2000 x 2000 continent; 7: Valley City four times larger, docs/WORLD_V6.md section 17)
+export const WORLD_VERSION = 7;
 
 // ---------------------------------------------------------------- v6 placement
 // The content of every dimension (towns, arenas, outposts, dens, shrines, shapes, rivers) was authored on the old
@@ -68,9 +69,9 @@ const SHADOW_A = [...P(8, 1060, 1060), S(8, 100)], SHADOW_B = [...P(8, 1175, 117
 const CAVE_SHIFT = SHIFT(9, 300, 300);
 const SP_SHIFT = { abyss: SHIFT(3, 600, 1232), sky: SHIFT(4, 646, 392), arena: SHIFT(8, 1220, 1220), magma: [VOLCANO[0] - 360, VOLCANO[1] - 1165] };
 
-// the space Valley City needs when it grows to four times its size (docs/WORLD_V6.md 6.1: edge 160): no other site
-// is placed inside it, only countryside (meadows, the Silverrun, roads to the gates)
-export const CITY_RESERVE = 170;
+// the space Valley City takes since it grew to four times its size (docs/WORLD_V6.md 6.1 and 17: octagon edge 160,
+// so its corners reach 173 blocks, plus the flattened apron): no other site is placed inside it, only countryside
+export const CITY_RESERVE = 200;
 
 // Flat build sites. kind decides which structure is stamped there.
 export const SITES = [];
@@ -79,7 +80,7 @@ function site(kind, name, x, z, r, extra = {}) {
   const s = { kind, name, x, z, r, h: -1, bl: 8, ...extra };
   SITES.push(s); SITE_BY[name] = s; return s;
 }
-site('village', 'village', VILLAGE[0], VILLAGE[1], 92, { zone: 0, bl: 14, fixH: 26, onRoad: 1 }); // the walled city (see CITY below)
+site('village', 'village', VILLAGE[0], VILLAGE[1], 176, { zone: 0, bl: 14, fixH: 26, onRoad: 1 }); // the walled city (see CITY below): r covers the octagon's corners
 ZONES.forEach((zn, i) => {
   if (i === 9) return; // the cave hubs are underground rooms, not surface sites
   if (i > 0) zn.campSite = site('camp', 'camp' + i, zn.camp[0], zn.camp[1], TOWN_SITE, { zone: i, onRoad: 1 });
@@ -148,11 +149,14 @@ export function chestIdsV5(x, z) {
 }
 
 // ---- the walled city of Valley (zone 0): an octagonal curtain wall with four gatehouses and bridges over a stepped
-// moat, streets and quarters inside, and the castle keep in the middle. Distances are "octagon distances" from the
-// centre (octD), so every ring of the city is a regular octagon. The village site above flattens the whole area.
+// moat, the districts inside it, the old inner wall around the castle square and the Castle Ward, and the keep in the
+// middle. Distances are "octagon distances" from the centre (octD), so every ring of the city is a regular octagon.
+// The village site above flattens the whole area. Since world version 7 the city is four times larger: the old wall
+// (66 to 70) is the inner wall, its moat became the inner ring street, and the new outer wall stands at 132 to 137.
 const CITY_X = VILLAGE[0], CITY_Z = VILLAGE[1];
-const C_WALL0 = 66, C_WALL1 = 70, C_MOAT0 = 72, C_MOAT1 = 83, C_R = 85; // wall band, moat band, outer edge
-const MOAT_PROF = [25, 24, 23, 22, 21, 21, 21, 22, 23, 24, 25], MOAT_LVL = 23; // terraced banks: you can always climb out
+const C_WALL0 = 132, C_WALL1 = 137, C_MOAT0 = 140, C_MOAT1 = 156, C_R = 160; // outer wall band, moat band, outer edge
+const C_IN0 = 66, C_IN1 = 70, C_IN_GATE = 72; // the inner wall band and the end of its gatehouses
+const MOAT_PROF = [25, 24, 23, 22, 21, 21, 21, 21, 21, 21, 21, 21, 22, 23, 24, 25], MOAT_LVL = 23; // terraced banks: you can always climb out
 const C_GATES = [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]];
 // the Battle Arena gate: the old round arena in the south-west quarter, where the Arena Master stands: centre offset from the city centre, fightable floor radius, outer radius
 const C_ARENA = [-40, 25], ARENA_R = 9, ARENA_OUT = 13;
@@ -258,4 +262,4 @@ const LANDMARKS = [
 ];
 const NCH = Math.ceil(WORLD / 16);
 
-export { ARENAS, ARENA_OUT, ARENA_R, BAYS, BORDER_PEN, CAMP_NAMES, CAVE_SHIFT, CITY_X, CITY_Z, CP, C_ARENA, C_GATES, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, INN_NAMES, ISLES, LANDMARKS, LAND_EXTRA, LAND_R, MOAT_LVL, MOAT_PROF, NCH, POST_NAMES, RIDGES, RIVERS, SEEDS_EXTRA, SEED_W, SHADOW_A, SHADOW_B, SHAPES, SITE_BY, SP_SHIFT, SUMMIT, TAG_CHASM, TAG_GLACIER, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, XF, octD };
+export { ARENAS, ARENA_OUT, ARENA_R, BAYS, BORDER_PEN, CAMP_NAMES, CAVE_SHIFT, CITY_X, CITY_Z, CP, C_ARENA, C_GATES, C_IN0, C_IN1, C_IN_GATE, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, INN_NAMES, ISLES, LANDMARKS, LAND_EXTRA, LAND_R, MOAT_LVL, MOAT_PROF, NCH, POST_NAMES, RIDGES, RIVERS, SEEDS_EXTRA, SEED_W, SHADOW_A, SHADOW_B, SHAPES, SITE_BY, SP_SHIFT, SUMMIT, TAG_CHASM, TAG_GLACIER, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, XF, octD };

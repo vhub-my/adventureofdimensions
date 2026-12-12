@@ -14,6 +14,8 @@ import { initUI } from './ui.js';
 import { Sky } from './sky.js';
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
+import { Townsfolk } from './townsfolk.js';
+import { Animals } from './animals.js';
 import { Activities, STICKERS } from './activities.js';
 import { VERSION, renderNews, maybeShowNews, newsOpen, markNewsSeen } from './news.js';
 import { Horizon } from './horizon.js';
@@ -103,6 +105,8 @@ if (XMAS) {
   if (li) for (let i = 0; i < 22; i++) { const b = document.createElement('i'); b.style.cssText = `--c:${['#ff4b4b', '#ffd75e', '#4cff7a', '#4cc0ff', '#ff7ae0'][i % 5]};--w:${(i % 3) * 0.5}s`; li.append(b); }
 }
 let holiday = null; try { if (XMAS) { holiday = new Holiday(scene, world); holiday.build(); } } catch (e) { console.warn('holiday decor', e); holiday = null; }
+// the people and animals of Valley City (js/townsfolk.js, js/animals.js): one draw call each, only near the hero
+const folk = new Townsfolk({ scene, world, phone: isTouch }), pets = new Animals({ scene, world, phone: isTouch, sfx: (c) => Sfx.play(c) });
 world.viewDist = isTouch ? 4 : 6;
 // fog: out in the open it is only a gentle haze far away, because the far landscape (js/horizon.js) fills in past the
 // loaded blocks; underground it closes in again so caves stay dark and mysterious
@@ -319,6 +323,8 @@ function migrateSave(s) {
 // reached that dimension yet); waystone ids, farm plots, chests, quest and everything else are kept.
 function migrateWorld(s) {
   if ((+s.wv || 5) === WORLD_VERSION) return null;
+  if (P.home === 'home') P.home = 'village'; // player homes were retired (world 7): heroes wake at the fountain
+  if ((+s.wv || 5) === 6) return migrateCity(s);
   let z = WM.zoneV5 ? WM.zoneV5(+s.x || 0, +s.z || 0) : 0;
   if (WM.SP_AR && (+s.y || 0) > 45 && z === 8) z = 0; // the Battle Arena stage (entered from the city)
   const first = quest.findIndex((q) => q.zone === z), known = z !== 0 && first >= 0 && (P.step >= first || (P.ways || []).some((w) => w === 'camp' + z || w === 'post' + z));
@@ -327,6 +333,29 @@ function migrateWorld(s) {
   s.edits = null; s.fog = null;
   if (WM.chestIdsV5) { const old = P.chests || {}; P.chests = {}; for (const c of world.chests) if (WM.chestIdsV5(Math.floor(c.x), Math.floor(c.z)).some((id) => old[id])) P.chests[c.id] = 1; }
   return w ? w.name : 'Valley City';
+}
+// World 6 -> 7: Valley City grew four times larger and Heroes' Row is gone. Out in the dimensions nothing moved;
+// a hero who was in the Valley wakes at the fountain, one in another dimension at its town (owner decision 8).
+// Blocks the hero built inside the city's new ground (homes included) go back into the block bag: nothing is lost.
+function migrateCity(s) {
+  const x = +s.x || 0, zz = +s.z || 0, R = (WM.CITY_RESERVE || 200);
+  let z = world.zoneAt(x, zz);
+  if (world.caveFloor && world.caveFloor(x, zz) > 0 && (+s.y || 99) < world.colH(Math.floor(x), Math.floor(zz)) - 2) z = 9;
+  const first = quest.findIndex((q) => q.zone === z), known = z !== 0 && first >= 0 && (P.step >= first || (P.ways || []).some((w) => w === 'camp' + z || w === 'post' + z));
+  const w = known && (world.waystones.find((q) => q.id === 'camp' + z) || world.waystones.find((q) => q.id === 'post' + z));
+  if (w) { P.pos.set(w.x + 1.5, w.y, w.z + 0.5); P.yaw = 0; } else { const sp = world.spawn; P.pos.set(sp[0], sp[1], sp[2]); P.yaw = Math.PI; }
+  let back = 0;
+  if (s.edits) for (const k in s.edits) {
+    const cx = Math.floor(+k / 4096), cz = +k - cx * 4096, a = s.edits[k], keep = [];
+    for (let i = 0; i < a.length; i += 2) {
+      const bx = cx * 16 + (a[i] & 15), bz = cz * 16 + ((a[i] >> 4) & 15);
+      if (Math.hypot(bx - VILLAGE[0], bz - VILLAGE[1]) > R) { keep.push(a[i], a[i + 1]); continue; }
+      const id = a[i + 1]; if (id > 0 && BLOCKS[id] && !BLOCKS[id].fluid) { P.blocks[id] = (P.blocks[id] || 0) + 1; back++; }
+    }
+    s.edits[k] = keep;
+  }
+  if (back) later(4, () => toast(`${back} block${back > 1 ? 's' : ''} you built in the city ${back > 1 ? 'were' : 'was'} put back in your block bag.`, '#9fe0ff'));
+  return w ? w.name : 'the fountain in Valley City';
 }
 function applySave(s) {
   for (const k of R.PERSIST) if (s[k] !== undefined) P[k] = s[k];
@@ -989,12 +1018,11 @@ function useItem(i) {
   return { ok: true, msg: `Used ${it.name}${weak}.` };
 }
 const wayById = (id) => world.waystones.find((w) => w.id === id) || world.waystones[0];
-// where you wake: your own home in the city, or the last inn you paid to sleep in
+// where you wake: by the fountain in Valley City, or at the last inn you paid to sleep in
 function homeSpot() {
   const m = /^inn(\d+)$/.exec(P.home || ''), t = m && world.towns && world.towns[m[1]];
   if (t && t.bed) return { x: t.bed[0], y: t.bed[1], z: t.bed[2], name: `the inn at ${t.name || ZONE_INFO[m[1]].place}` };
-  const h = world.homes && world.homes[P.hero];
-  if (h && h.bed) return { x: h.bed[0], y: h.bed[1], z: h.bed[2], name: h.name || 'your home' };
+  const sp = world.spawn; if (sp) return { x: sp[0], y: sp[1], z: sp[2], name: 'the fountain in Valley City' };
   const w = world.waystones[0]; return { x: w.x + 1.5, y: w.y, z: w.z + 0.5, name: 'Valley City' };
 }
 const bossBeaten = (z) => (P.bosses[z] || 0) > 0 || shardWon(z);
@@ -1230,7 +1258,7 @@ function downPlayer() {
   show('downed');
 }
 // where a fallen hero wakes: out in a dimension, at that dimension's camp inn (no long walk back from the city);
-// in the Valley, at home or the inn you last paid for
+// in the Valley, by the fountain or at the inn you last paid for
 function respawnSpot() {
   const z = curZone, t = z > 0 && world.towns && world.towns[z];
   if (t && t.bed) return { x: t.bed[0], y: t.bed[1], z: t.bed[2], name: `${t.innName || 'the inn'} at ${t.name}` };
@@ -3993,14 +4021,12 @@ function interactables() {
   for (const e in world.temples || {}) { const t = world.temples[e]; add(t.x, t.y, t.z, 4, 'Touch the altar of the ' + TEMPLE_NAME[e], 'TRIAL', () => touchTemple(t, e)); }
   royalInteract(add);
   ACT.interact(add);
-  const hm = world.homes && world.homes[P.hero]; if (hm && hm.bed) add(hm.bed[0], hm.bed[1], hm.bed[2], 2.6, 'Sleep in your own bed (free)', 'SLEEP', restHome);
-  if (hm && hm.mirror) add(hm.mirror[0], hm.mirror[1], hm.mirror[2], 1.9, 'Wardrobe mirror: change your style', 'STYLE', () => openUI('style'));
+  cityInteract(add, out);
   for (const s of world.restSpots || []) {
     const tz = s.inn !== undefined ? s.inn : townAt(s.x, s.z);
     if (s.post !== undefined) add(s.x, s.y, s.z, 2.4, 'Rest on the bedroll (free, a short nap)', 'REST', () => { heal(P.maxHp * 0.5); toast('A short nap on the bedroll. Half your health is back.', '#ffe9a0'); });
     else if (tz >= 1) add(s.x, s.y, s.z, 2.6, `Rent a bed (${innCost(tz)} coins)`, 'REST', () => openTownInn(tz, NPC_NAMES['inn' + tz] || 'Innkeeper'));
   }
-  if (world.homes) for (const k in world.homes) { if (k === P.hero) continue; const h = world.homes[k]; if (h && h.door) add(h.door[0], h.door[1], h.door[2], 2, h.name || 'A cottage', 'LOOK', () => say(h.name || 'Cottage', [`This is ${HEROES[k].name}'s home. Only ${HEROES[k].name} heroes live here.`])); }
   for (const s of world.stashes || []) add(s.x, s.y, s.z, 2.6, 'Open storage', 'STORE', () => openUI('stash'));
   for (const s of world.boards || []) add(s.x, s.y, s.z, 2.8, 'Read the bounty board', 'BOUNTY', () => openUI('board', { zone: s.zone }));
   (world.farmPlots || []).forEach((p, i) => { const pl = P.farm[i], st = R.cropState(pl); add(p.x + 0.5, p.y, p.z + 0.5, 1.7, !pl ? 'Plant seeds' : st.ready ? 'Harvest ' + st.crop : 'Check the ' + st.crop, !pl ? 'PLANT' : st.ready ? 'HAR\nVEST' : 'CROP', () => usePlot(i)); });
@@ -4117,41 +4143,84 @@ function openTownInn(z, keeper) {
   openMenu(`${keeper} — ${where} Inn`, [
     { label: 'Rent a bed', desc: `Sleep until morning: restores all health, and you will wake here if you fall. ${innCost(z)} coins.`, btn: 'Rest', fn: () => payRest(z, where) },
     { label: 'Storage chest', desc: 'Every inn and camp chest opens the same storage.', btn: 'Open', fn: () => openUI('stash') },
-  ], `You have ${P.coins} coins. Your own bed in Valley City is always free.`);
+  ], `You have ${P.coins} coins. The bunks in the Heroes' Hall in Valley City are always free.`);
 }
-function restHome() { P.home = 'home'; rest(); setMusic('home'); toast('Home sweet home. You will wake here if you fall.', '#ffe9a0'); }
-// ---- the Wardrobe works at home only (the game master may use it anywhere)
+function restHome() { P.home = 'village'; rest(); setMusic('home'); toast('A good sleep in the Heroes\' Hall. If you fall, you wake by the fountain.', '#ffe9a0'); }
+// ---- Valley City (world 7): the Heroes' Hall, the fountain, the city carriage, townsfolk and animals
+let splashT = 0;
+function cityInteract(add, out) {
+  const c = world.city; if (!c) return;
+  const h = c.hall;
+  if (h) {
+    for (const b of [h.bed, h.bed2]) if (b) add(b[0], b[1], b[2], 2.4, 'Sleep in a Heroes\' Hall bunk (free)', 'SLEEP', restHome);
+    if (h.mirror) add(h.mirror[0], h.mirror[1], h.mirror[2], 2.2, 'Wardrobe mirror: change your style', 'STYLE', () => openUI('style'));
+    for (const a of h.alcoves || []) add(a.x, a.y, a.z, 1.6, a.hero === P.hero ? 'Your trophy alcove' : `${HEROES[a.hero].name}'s trophy alcove`, 'LOOK', () => say("Heroes' Hall", [a.hero === P.hero
+      ? `This alcove belongs to every ${HEROES[a.hero].name} hero, and that means you! ${(CHAMP_LINES[a.hero] || [''])[0]}`
+      : `The trophy alcove of the ${HEROES[a.hero].name} heroes. ${(CHAMP_LINES[a.hero] || [''])[1] || ''}`]));
+  }
+  const f = c.fountain; if (f && !fightingNow()) add(f[0], f[1], f[2] + 0.5, 4.4, P.hp < P.maxHp ? 'Splash in the fountain (free heal)' : 'Splash in the fountain', 'SPLASH', splashFountain);
+  for (const st of c.stops || []) add(st.x, st.y, st.z, 2.4, 'Ride the city carriage (free)', 'RIDE', () => openCarriage(st));
+  if (!fightingNow()) {
+    const a = pets.nearest(P.pos.x, P.pos.z, 2.1); if (a && Math.abs(a.y - P.pos.y) < 2.5) out.push({ d: Math.hypot(a.x - P.pos.x, a.z - P.pos.z) + 0.8, label: `Pet ${a.name} the ${a.kind}`, short: 'PET', fn: () => petAnimal(a) });
+    const w = folk.nearest(P.pos.x, P.pos.z, 2.2); if (w) out.push({ d: Math.hypot(w.x - P.pos.x, w.z - P.pos.z) + 1.2, label: `Say hello to ${w.name}`, short: 'HELLO', fn: () => { const g = folk.greet(w, P.pos.x, P.pos.z); toast(`${g.name}, ${g.role}: "${g.line}"`, '#ffe9a0'); sfx.ui && sfx.ui(); } });
+  }
+}
+const fightingNow = () => time - arFightT < 2.5 || foes().some((m) => m.aggro && m.pos.distanceTo(P.pos) < 14);
+function splashFountain() {
+  const f = world.city.fountain; fx.burst(_a.set(f[0], f[1] + 1.5, f[2]), 0x7fd0ff, 18, 4); Sfx.play('use_potion');
+  if (time < splashT) { toast('Splash! The fountain\'s magic needs a moment to come back.', '#9fe0ff'); return; }
+  if (P.hp >= P.maxHp) { toast('Splash! Cool and fresh. (It heals you when you are hurt.)', '#9fe0ff'); return; }
+  splashT = time + 30; heal(P.maxHp); fx.aura(P.model, 'heal', 0x7fd0ff, 1.2); toast('Splash! The fountain heals you fully. (Again in 30 s)', '#7dff8a'); cev('fountain');
+}
+// the free city carriage: pick a stop, a short clip-clop ride, out at the stop
+function openCarriage(from) {
+  const stops = (world.city && world.city.stops) || [];
+  openMenu('City carriage (free)', stops.filter((s) => s !== from).map((s) => ({ label: s.name, desc: `${Math.round(Math.hypot(s.x - P.pos.x, s.z - P.pos.z))} m ${compass(s.x - P.pos.x, s.z - P.pos.z)}`, btn: 'Ride', cls: 'gold', fn: () => rideCarriage(s) })),
+    'The carriage rides between the Fountain Plaza and the four city gates. Free for heroes!');
+}
+function rideCarriage(s) {
+  closeModal(); if (P.down || mode !== 'play') return;
+  flash(); Sfx.play('mount_call'); P.vel.set(0, 0, 0); teleport(s.x + 0.5, s.y + 0.2, s.z + 0.5); P.safeT = Math.max(P.safeT, 1.5);
+  toast(`Clip-clop... here you are: ${s.name}.`, '#ffe9a0'); cev('carriage', { to: s.id }); saveGame();
+}
+function petAnimal(a) {
+  const msg = pets.pet(a, P.pos); if (!P.journal || typeof P.journal !== 'object') return;
+  if (!P.journal.pals || typeof P.journal.pals !== 'object') P.journal.pals = {};
+  const fresh = !P.journal.pals[a.id]; P.journal.pals[a.id] = 1; const n = Object.keys(P.journal.pals).length;
+  toast(msg + (fresh && n <= 10 ? ` (Animal friends: ${n}/10)` : ''), '#ffb0d8'); cev('pet', { kind: a.kind });
+}
+// ---- the Wardrobe works at the mirror wall of the Heroes' Hall (the game master may use it anywhere)
 function atHome() {
-  const h = world.homes && world.homes[P.hero];
-  if (!h || !h.bed) return true;
-  return Math.hypot(P.pos.x - h.x, P.pos.z - h.z) < 4.6 && Math.abs(P.pos.y - h.bed[1]) < 3;
+  const h = world.city && world.city.hall;
+  if (!h || !h.mirror) return true;
+  return P.pos.x > h.x0 - 0.5 && P.pos.x < h.x1 + 1.5 && P.pos.z > h.z0 - 0.5 && P.pos.z < h.z1 + 1.5 && Math.abs(P.pos.y - h.mirror[1]) < 3;
 }
-// null when the Wardrobe can be used here, else { short, lines } telling the way home
+// null when the Wardrobe can be used here, else { short, lines } telling the way to the Heroes' Hall
 function wardrobeAway() {
   if (account.test || atHome()) return null;
-  const h = world.homes && world.homes[P.hero], name = (h && h.name) || 'your cottage';
-  const lines = [`Your Wardrobe and mirror are in ${name} on Heroes' Row, south of the castle square in Valley City.`];
+  const h = world.city && world.city.hall;
+  const lines = ["The Wardrobe mirror is in the Heroes' Hall, next to the Fountain Plaza in Valley City."];
   let short = 'in Valley City';
   const d = h ? Math.hypot(h.x - P.pos.x, h.z - P.pos.z) : 0;
-  if (h && (curZone === 0 || inCity(P.pos.x, P.pos.z)) && d < 260) {
+  if (h && (curZone === 0 || inCity(P.pos.x, P.pos.z)) && d < 400) {
     short = `${Math.round(d)} m ${compass(h.x - P.pos.x, h.z - P.pos.z)}`;
-    lines.push(`It is ${short} of you. Walk inside and look in the mirror by the bed.`);
+    lines.push(`It is ${short} of you. Walk inside and look in the big mirror wall.`);
   } else {
     const city = world.waystones.find((w) => w.id === 'village');
     const near = world.waystones.filter((w) => w.id !== 'village' && P.ways.includes(w.id) && wayOpen(w)).map((w) => ({ w, d: Math.hypot(w.x - P.pos.x, w.z - P.pos.z) })).sort((a, b) => a.d - b.d)[0];
     if (near && city) {
       short = `waystone to ${city.name}`;
-      lines.push(`The quickest way: the waystone ${near.w.name} is ${Math.round(near.d)} m ${compass(near.w.x - P.pos.x, near.w.z - P.pos.z)} of you. Touch it and travel to ${city.name}, then walk to Heroes' Row.`);
+      lines.push(`The quickest way: the waystone ${near.w.name} is ${Math.round(near.d)} m ${compass(near.w.x - P.pos.x, near.w.z - P.pos.z)} of you. Touch it and travel to ${city.name}, then walk to the Heroes' Hall.`);
     } else if (h) {
       short = `${Math.round(d)} m ${compass(h.x - P.pos.x, h.z - P.pos.z)}`;
-      lines.push(`Valley City is ${short} of you. Walk back, then find Heroes' Row.`);
+      lines.push(`Valley City is ${short} of you. Walk back, then find the Heroes' Hall by the fountain.`);
     }
   }
   return { short, lines };
 }
 function openInn() {
   openMenu('Mira the Innkeeper', [
-    { label: 'Rest by the hearth', desc: `Restores all health — ${innCost(0)} coins. (Your own bed at home is free!)`, btn: 'Rest', fn: () => payRest(0, 'Mira\'s inn') },
+    { label: 'Rest by the hearth', desc: `Restores all health — ${innCost(0)} coins. (The bunks in the Heroes' Hall are free!)`, btn: 'Rest', fn: () => payRest(0, 'Mira\'s inn') },
     { label: 'Storage chest', desc: 'Keep spare gear and materials safe. Every camp chest opens the same storage.', btn: 'Open', fn: () => openUI('stash') },
     { label: 'Supplies', desc: 'Potions, food and seeds from Tilly the Trader next door', btn: 'Shop', fn: () => openUI('shop', { zone: 0, npc: 'Village supplies' }) },
   ], `You have ${P.coins} coins.`);
@@ -4224,7 +4293,7 @@ function questGoal(step = P.step) {
       const c = world.city; let best = null, bd = 1e9;
       for (const g of (c && c.gates) || []) { const d = Math.hypot(g.x - P.pos.x, g.z - P.pos.z); if (d < bd) { bd = d; best = g; } }
       if (!best) return null; const ox = Math.sign(Math.round((best.x - c.cx) / 20)), oz = Math.sign(Math.round((best.z - c.cz) / 20));
-      return { x: best.x + ox * 14, y: best.y, z: best.z + oz * 14, label: `the ${{ N: 'north', S: 'south', E: 'east', W: 'west' }[best.dir] || ''} gate`.replace('  ', ' ') };
+      return { x: best.x + ox * 32, y: best.y, z: best.z + oz * 32, label: `the ${{ N: 'north', S: 'south', E: 'east', W: 'west' }[best.dir] || ''} gate`.replace('  ', ' ') };
     }
     if (world.zoneAt(P.pos.x, P.pos.z) === s.zone && townAt(P.pos.x, P.pos.z) < 0) return null; // already in the hunting grounds
     const t = world.towns && world.towns[s.zone], k = world.npcSpots['keeper' + s.zone];
@@ -4504,7 +4573,7 @@ function renderMap() {
   const { cv, w, h, dpr } = mapSize(), g = cv.getContext('2d'), { base, cy } = mapGeom(g, w, h, dpr), k = base * mapView.zoom; // canvas pixels per block
   const ox = w / 2 - mapView.x * k, oz = cy - mapView.z * k, X = (x) => ox + x * k, Z = (z) => oz + z * k;
   if (mapCity) {
-    const home = world.homes && world.homes[P.hero], others2 = [...others.values()].filter((o) => o.pos).map((o) => ({ x: o.pos.x, z: o.pos.z, mate: isMate(o), name: o.name }));
+    const home = null, others2 = [...others.values()].filter((o) => o.pos).map((o) => ({ x: o.pos.x, z: o.pos.z, mate: isMate(o), name: o.name }));
     const r = CITYMAP.draw({ g, w, h, dpr, k, X, Z, me: { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, home, others: others2, quest: questTarget(), worldImg: mapImg });
     drawMapMark(g, X, Z, dpr); return r;
   }
@@ -4639,7 +4708,7 @@ const GMENU = initGameMenu({
   fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
   save: () => { saveGame(); toast('Game saved'); }, quit: () => { saveGame(true); net.stop(); voice.stop(); account.flush().finally(() => location.reload()); },
   whatsNew: { desc: () => `Version ${VERSION}: what changed in every update`, open: () => openUI('news') },
-  wardrobeDesc: () => { const w = wardrobeAway(); return w ? `Visit your home to change your style (${w.short})` : 'Skin, hair, outfit and eye colours'; },
+  wardrobeDesc: () => { const w = wardrobeAway(); return w ? `Visit the Heroes' Hall mirror to change your style (${w.short})` : 'Skin, hair, outfit and eye colours'; },
   controlsDesc: () => `${ctlName()} · auto-aim ${CTL.aim ? 'on' : 'off'}`,
   coachOn: () => (P.coach ? P.coach.on : 'full'), setCoachOn: (v) => { setCoachOn(v); GMENU.refresh && GMENU.refresh(); }, coachSay: () => !!(P.coach && P.coach.say), setCoachSay: (b) => { P.coach.say = b ? 1 : 0; saveGame(); },
   coachCalm: () => !!(P.coach && P.coach.calm), setCoachCalm: (b) => { P.coach.calm = b ? 1 : 0; coachTick(); saveGame(); }, coachGrad: () => !!(P.coach && P.coach.grad), gmSkipBeginner: (k) => gmSkipBeginner(k),
@@ -5069,11 +5138,11 @@ function updateMusic(dt) {
   musicT -= dt; if (musicT > 0) return; musicT = 0.5;
   let want = 'zone' + curZone;
   if (inCity(P.pos.x, P.pos.z)) {
-    const c = world.city, gr = c.grove, hm = world.homes && world.homes[P.hero], ck = c.castle;
+    const c = world.city, gr = c.grove, hm = c.hall, ck = c.castle;
     want = nightF > 0.6 ? 'citynight' : 'city';
     if (ck && Math.abs(P.pos.x - ck.x) < 18 && Math.abs(P.pos.z - ck.z) < 18) want = 'castle';
     if (gr && Math.hypot(P.pos.x - gr[0], P.pos.z - gr[2]) < 16) want = 'grove';
-    if (hm && hm.bed && Math.hypot(P.pos.x - hm.bed[0], P.pos.z - hm.bed[2]) < 6) want = 'home';
+    if (hm && hm.bed && P.pos.x > hm.x0 && P.pos.x < hm.x1 + 1 && P.pos.z > hm.z0 && P.pos.z < hm.z1 + 1) want = 'home';
     if (XMAS && Music.has && Music.has('xmas')) want = 'xmas'; // carols all around the city in December
   } else if (townAt(P.pos.x, P.pos.z) >= 0) want = 'town';
   if (!Music.has || !Music.has(want)) { if (want === 'citynight' || want === 'city' || want === 'home') want = 'castle'; else if (want === 'town') want = 'zone' + curZone; }
@@ -5197,7 +5266,7 @@ function gmFreshHero(s) {
   later(1, () => toast('The game master reset your hero to level 1. A fresh start!', '#c8a8ff'));
 }
 function newGame(k, styles) {
-  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'home', ways: ['village'], chests: {}, step: 0, kc: 0, stepT: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0], arena: { w: 0, l: 0 } });
+  Object.assign(P, R.newState(k), { blocks: {}, slot: 0, home: 'village', ways: ['village'], chests: {}, step: 0, kc: 0, stepT: 0, ended: false, playTime: 0, cds: [0, 0, 0, 0], arena: { w: 0, l: 0 } });
   if (styles) P.styles = styles;
   P.name = account.user || HEROES[k].name;
   lookKey = ''; recalc(); P.hp = P.maxHp; P.yaw = 0; P.pitch = -0.15;
@@ -5869,6 +5938,7 @@ function frame(now) {
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
   bossCamTick(dt); updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
   updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateArGuide(dt); stuckCheck(dt); if (holiday) holiday.update(dt, time, camera.position);
+  if (mode === 'play') { folk.update(dt, P.pos, nightF); pets.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, speed: Math.hypot(P.vel.x, P.vel.z), inCity: inCity(P.pos.x, P.pos.z) }); }
   // block outline
   const sl = slots()[P.slot]; let tb = null;
   if (sl && sl.kind !== 'weapon' && !modal) tb = targetBlock();
@@ -6687,7 +6757,7 @@ window.AOD = { arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeMo
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
+Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap, folk, pets, interactables: () => interactables(), openCarriage: (s) => openCarriage(s), rideCarriage: (s) => rideCarriage(s), petAnimal: (a) => petAnimal(a), splashFountain: () => splashFountain() });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)

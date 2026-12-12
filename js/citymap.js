@@ -6,7 +6,7 @@ const S = 4; // image pixels per block
 const PAD = 3; // blocks of countryside drawn around the city's outer edge
 const TOUCH = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
 const CITY_HINT = (TOUCH ? 'drag to move · pinch' : 'drag to move · scroll') + ' to zoom in for names';
-const CITY_KEY = [['▲', '#ff4060', 'you'], ['⭐', '#ffd75e', 'your home'], ['●', '#ffd75e', 'quest'], ['●', '#40c8ff', 'friends'], ['●', '#40ff90', 'party']];
+const CITY_KEY = [['▲', '#ff4060', 'you'], ['●', '#ffd75e', 'quest'], ['●', '#40c8ff', 'friends'], ['●', '#40ff90', 'party']];
 
 // A map key (also used by the world map in main.js): coloured symbols with their words in a bar along the bottom,
 // wrapped onto a second line when the map is narrow (phones), with the drag / zoom hint at the end if it fits.
@@ -60,7 +60,7 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     const W = x1 - x0 + 1, D = z1 - z0 + 1, top = Math.min(WH - 1, Math.ceil((c.castle.top || WH) + 4));
     const hgt = new Int16Array(W * D), ids = new Uint8Array(W * D), wet = new Uint8Array(W * D);
     for (let cz = z0 >> 4; cz <= z1 >> 4; cz++) for (let cx = x0 >> 4; cx <= x1 >> 4; cx++) {
-      const data = world.chunk(cx, cz).data;
+      const ld = world.chunks && world.chunks.get(cx * 4096 + cz), data = ld ? ld.data : world.genChunk(cx, cz);
       for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
         const x = cx * 16 + lx, z = cz * 16 + lz; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
         const o = (x - x0) + (z - z0) * W; let y = top, id = 0;
@@ -103,7 +103,7 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     add([c.castle.x, c.castle.z], '🏰', 'Castle', 'The Castle', 10, '#ffe07a');
     const ws = (world.waystones || []).find((w) => w.id === 'village');
     add(ws && [ws.x, ws.z], '💎', 'Waystone', 'Waystone', 8, '#8ff0ff');
-    add([c.cx, c.cz + 37], '⛲', 'Fountain', 'Castle Square', 6, '#bfe8ff');
+    add([c.cx, c.cz + 37], '⛲', 'Fountain', 'Fountain Plaza', 6, '#bfe8ff');
     add(npc('merchant0'), '🛒', 'Shop', `Shop (${first('merchant0') || 'Tilly'})`, 7);
     add(npc('inn'), '🛏️', 'Inn', `Inn (${first('inn') || 'Mira'})`, 7);
     add(npc('elder'), '📜', 'Elder', names.elder || 'Elder Rowan', 7);
@@ -117,12 +117,20 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     const plots = (world.farmPlots || []).filter((p) => world.inCity(p.x, p.z));
     if (plots.length) add([plots.reduce((s, p) => s + p.x, 0) / plots.length, plots.reduce((s, p) => s + p.z, 0) / plots.length], '🌾', 'Farm', 'Farm', 4);
     add(world.portal && [world.portal.x, world.portal.z + 3], '🌀', 'Rift Gate', 'Rift Gate', 6, '#d8b8ff');
-    add([c.cx, c.cz + 51], '🏡', "Heroes' Row", "Heroes' Row", 4);
+    add(c.hall && [c.hall.x, c.hall.z], '🛡️', "Heroes' Hall", "Heroes' Hall (beds, mirror, storage)", 7, '#ffe07a');
+    for (const s of c.stops || []) add([s.x, s.z], '🐴', 'Carriage', `Carriage (${s.name})`, 2, '#ffd9a0');
+    add(c.fair && [c.fair.x, c.fair.z], '🎡', 'Fair plaza', 'Fairground plaza', 3, '#ffb0e0');
+    for (const p of c.ponds || []) add([p[0], p[2]], '🎣', 'Pond', 'Silver Pond (fishing)', 2, '#9fe0ff');
+    add(c.coop && [c.coop[0], c.coop[2]], '🐔', 'Chickens', 'Chicken yard', 1);
+    add(c.library && [c.library[0], c.library[2]], '📚', 'Library', 'Old Town library', 2);
+    add(c.market && [c.market[0], c.market[2] - 12], '🧺', 'Market', 'Market Row stalls', 3);
     const GN = { N: 'North Gate', S: 'South Gate', E: 'East Gate', W: 'West Gate' };
     for (const gt of c.gates || []) {
       const dx = Math.sign(c.cx - gt.x), dz = Math.sign(c.cz - gt.z); // labels sit just inside the wall
       add([gt.x + dx * 9, gt.z + dz * 9], '🚪', GN[gt.dir] || 'Gate', GN[gt.dir] || 'Gate', 6, '#ffd9a0');
     }
+    // the districts: just a name, shown when there is room
+    for (const d of c.districts || []) if (d.name !== 'Fairground') L.push({ x: d.x, z: d.z, icon: '', short: d.name, long: d.name, pri: 0, col: '#d8e8c0', text: true });
     return L;
   }
 
@@ -168,11 +176,12 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     const list = places.slice();
     if (s.home) list.push({ x: s.home.x, z: s.home.z, icon: '⭐', short: 'My Home', long: 'My Home', pri: 9, col: '#ffd75e', ring: '#ffd75e' });
     list.sort((a, b) => b.pri - a.pri);
-    for (const p of list) { const x = X(p.x), y = Z(p.z); used.push([x - R, y - R, x + R, y + R]); }
-    for (const p of list.slice().reverse()) badge(X(p.x), Z(p.z), p.icon, p.ring || (p.col === '#fff' ? '#9fb4d8' : p.col));
+    for (const p of list) { if (p.text) continue; const x = X(p.x), y = Z(p.z); used.push([x - R, y - R, x + R, y + R]); }
+    for (const p of list.slice().reverse()) if (!p.text) badge(X(p.x), Z(p.z), p.icon, p.ring || (p.col === '#fff' ? '#9fb4d8' : p.col));
     const spots = (x, y, tw) => [[x, y + R + 9 * dpr], [x + R + 4 * dpr + tw / 2, y], [x - R - 4 * dpr - tw / 2, y], [x, y - R - 9 * dpr]];
     for (const p of list) { // below the icon, else beside it or above it; the short name if the long one fits nowhere
       const x = X(p.x), y = Z(p.z);
+      if (p.text) { pill(x, y, p.short, p.col, 11); continue; }
       for (const t of long && p.long !== p.short ? [p.long, p.short] : [p.short]) {
         g.font = `bold ${Math.round(12 * dpr)}px sans-serif`; const tw = g.measureText(t).width + 10 * dpr;
         if (spots(x, y, tw).some(([a, b]) => pill(a, b, t, p.col))) break;
@@ -237,7 +246,7 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
   }
 
   return {
-    refresh() { if (performance.now() - built > 20000) { img = null; places = null; } }, // when the map opens: rebuild if the picture is old
+    refresh() { if (performance.now() - built > 120000) { img = null; places = null; } }, // when the map opens: rebuild if the picture is old (2 min)
     draw, clamp, fitZoom, mountTabs, keyH: (g, w, dpr) => mapKey(g, w, dpr, CITY_KEY, CITY_HINT).h,
     center() { const c = world.city; return c ? [c.cx, c.cz] : [WORLD / 2, WORLD / 2]; },
   };

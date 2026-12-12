@@ -45,7 +45,7 @@ async function enter(page, user, pass, seed) {
     localStorage.setItem('aod_controls', JSON.stringify({ scheme: 'classic', aim: false, cam: 1, chosen: true }));
     const r = await AOD.G.auth.login(user, pass); if (!r.ok) return r;
     if (seed) localStorage.setItem('aod_save_v2:' + user.toLowerCase(), JSON.stringify({ ...AOD.R.newState(seed.hero), v: 2, name: user, x: seed.x, y: 40, z: seed.z, yaw: 0, hp: 999, blocks: {}, slot: 0,
-      home: 'home', ways: ['village'], qv: 7, fx: {}, chests: {}, step: seed.step, kc: 0, ended: false, playTime: 900, edits: {}, t: Date.now() + 100000,
+      home: 'village', ways: ['village'], qv: 7, fx: {}, chests: {}, step: seed.step, kc: 0, ended: false, playTime: 900, edits: {}, t: Date.now() + 100000,
       level: seed.level, coins: seed.coins, skills: [1, 1, 1, 1], styles: seed.styles || {} }));
     return AOD.G.auth.enter();
   }, [user, pass, seed || null]);
