@@ -1,0 +1,619 @@
+{
+ "clips": {
+  "sword_1": {
+   "pack": "starninjas_sword",
+   "file": "sword.6.ogg",
+   "what": "sword swing",
+   "dur": 0.42,
+   "bytes": 5008
+  },
+  "sword_2": {
+   "pack": "starninjas_sword",
+   "file": "sword.4.ogg",
+   "what": "sword swing",
+   "dur": 0.42,
+   "bytes": 5008
+  },
+  "swish_1": {
+   "pack": "artisticdude_swishes",
+   "file": "swish-3.wav",
+   "what": "quick swish",
+   "dur": 0.118,
+   "bytes": 1874
+  },
+  "swish_2": {
+   "pack": "artisticdude_swishes",
+   "file": "swish-7.wav",
+   "what": "quick swish",
+   "dur": 0.171,
+   "bytes": 2396
+  },
+  "swish_heavy": {
+   "pack": "ogrebane_battle",
+   "file": "swish_3.wav",
+   "what": "heavy swing whoosh",
+   "dur": 0.5,
+   "bytes": 5792
+  },
+  "chop": {
+   "pack": "kenney_rpg",
+   "file": "chop.ogg",
+   "what": "axe chop into wood",
+   "dur": 0.196,
+   "bytes": 2657
+  },
+  "dagger_1": {
+   "pack": "kenney_rpg",
+   "file": "knifeSlice2.ogg",
+   "what": "knife slice",
+   "dur": 0.32,
+   "bytes": 3963
+  },
+  "dagger_2": {
+   "pack": "kenney_rpg",
+   "file": "knifeSlice.ogg",
+   "what": "knife slice",
+   "dur": 0.32,
+   "bytes": 3963
+  },
+  "bow": {
+   "pack": "ogrebane_battle",
+   "file": "Bow.wav",
+   "what": "bow string release",
+   "dur": 0.4,
+   "bytes": 4747
+  },
+  "arrow": {
+   "pack": "vehicle_tinysized",
+   "file": "tin-whistle-whoosh-02.wav",
+   "what": "thin whoosh (arrow flight)",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "staff": {
+   "pack": "rubberduck_rpg80",
+   "file": "spell_01.ogg",
+   "what": "magic cast shimmer",
+   "dur": 0.55,
+   "bytes": 6314
+  },
+  "crystal_1": {
+   "pack": "rubberduck_sfx100v2",
+   "file": "sfx100v2_glass_04.ogg",
+   "what": "glass clink",
+   "dur": 0.22,
+   "bytes": 2919
+  },
+  "crystal_2": {
+   "pack": "rubberduck_sfx100",
+   "file": "glass_01.ogg",
+   "what": "glass clink",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "tink": {
+   "pack": "rubberduck_sfx100v2",
+   "file": "sfx100v2_glass_01.ogg",
+   "what": "clean glass ping, ~2760 Hz (pitched for chimes)",
+   "dur": 0.355,
+   "bytes": 4225
+  },
+  "fuse": {
+   "pack": "vehicle_tinysized",
+   "file": "match-light-01.wav",
+   "what": "match strike fizz",
+   "dur": 0.4,
+   "bytes": 4747
+  },
+  "splash_s": {
+   "pack": "rubberduck_water40",
+   "file": "splash_10.ogg",
+   "what": "small splash",
+   "dur": 0.299,
+   "bytes": 3702
+  },
+  "ice": {
+   "pack": "bart_ice",
+   "file": "ice.wav",
+   "what": "icy crackle",
+   "dur": 0.45,
+   "bytes": 5270
+  },
+  "hit_1": {
+   "pack": "untamedpixels_combat150",
+   "file": "impact_punch_medium_000_48kHz_16bit_0.36s_bd322da3_s02.wav",
+   "what": "punch impact (Kenney Impact Sounds)",
+   "dur": 0.25,
+   "bytes": 3180
+  },
+  "hit_2": {
+   "pack": "untamedpixels_combat150",
+   "file": "impact_punch_medium_002_48kHz_16bit_0.42s_212c5895_s02.wav",
+   "what": "punch impact (Kenney Impact Sounds)",
+   "dur": 0.25,
+   "bytes": 3180
+  },
+  "hit_3": {
+   "pack": "untamedpixels_combat150",
+   "file": "impact_punch_medium_004_48kHz_16bit_0.44s_0fa50bbe_s02.wav",
+   "what": "punch impact (Kenney Impact Sounds)",
+   "dur": 0.25,
+   "bytes": 3180
+  },
+  "hit_heavy_1": {
+   "pack": "untamedpixels_combat150",
+   "file": "impact_punch_heavy_001_48kHz_16bit_0.54s_fb104b0a_s02.wav",
+   "what": "heavy punch (Kenney Impact Sounds)",
+   "dur": 0.32,
+   "bytes": 3963
+  },
+  "hit_heavy_2": {
+   "pack": "untamedpixels_combat150",
+   "file": "impact_punch_heavy_003_48kHz_16bit_0.47s_2546df80_s02.wav",
+   "what": "heavy punch (Kenney Impact Sounds)",
+   "dur": 0.32,
+   "bytes": 3963
+  },
+  "hit_stone_1": {
+   "pack": "rubberduck_rpg80",
+   "file": "stones_04.ogg",
+   "what": "stones knock",
+   "dur": 0.25,
+   "bytes": 3180
+  },
+  "hit_stone_2": {
+   "pack": "themightyglider_rock",
+   "file": "rock_break.ogg",
+   "what": "rock breaking",
+   "dur": 0.35,
+   "bytes": 4225
+  },
+  "hit_armor_1": {
+   "pack": "starninjas_sword",
+   "file": "sword_clash.5.ogg",
+   "what": "sword clash (metal)",
+   "dur": 0.4,
+   "bytes": 4747
+  },
+  "hit_armor_2": {
+   "pack": "starninjas_sword",
+   "file": "sword_clash.8.ogg",
+   "what": "sword clash (metal)",
+   "dur": 0.4,
+   "bytes": 4747
+  },
+  "block_1": {
+   "pack": "starninjas_impact",
+   "file": "impact.2.ogg",
+   "what": "shield block",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "block_2": {
+   "pack": "starninjas_impact",
+   "file": "impact.7.ogg",
+   "what": "shield block",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "thud": {
+   "pack": "rubberduck_bfh75",
+   "file": "bfh1_hit_02.ogg",
+   "what": "dull thud",
+   "dur": 0.35,
+   "bytes": 4225
+  },
+  "pop": {
+   "pack": "rubberduck_sfx100",
+   "file": "plop_01.ogg",
+   "what": "plop / pop",
+   "dur": 0.2,
+   "bytes": 2657
+  },
+  "bubble": {
+   "pack": "rubberduck_water40",
+   "file": "bubble_01.ogg",
+   "what": "bubbles",
+   "dur": 0.4,
+   "bytes": 4747
+  },
+  "fire_1": {
+   "pack": "untamedpixels_combat150",
+   "file": "Fire Spell Impact 3_s06.wav",
+   "what": "fire spell impact (lentikula)",
+   "dur": 0.9,
+   "bytes": 9710
+  },
+  "fire_2": {
+   "pack": "themightyglider_fire",
+   "file": "flame.ogg",
+   "what": "flame burst",
+   "dur": 0.441,
+   "bytes": 5008
+  },
+  "water_1": {
+   "pack": "untamedpixels_combat150",
+   "file": "Water Spell Impact 1_s06.wav",
+   "what": "water spell impact (lentikula)",
+   "dur": 0.9,
+   "bytes": 9710
+  },
+  "water_2": {
+   "pack": "rubberduck_water40",
+   "file": "splash_04.ogg",
+   "what": "splash",
+   "dur": 0.6,
+   "bytes": 6576
+  },
+  "earth_1": {
+   "pack": "untamedpixels_combat150",
+   "file": "Earth Spell Impact 4_s07.wav",
+   "what": "earth spell impact (lentikula)",
+   "dur": 0.9,
+   "bytes": 9710
+  },
+  "earth_2": {
+   "pack": "rubberduck_bfh75",
+   "file": "bfh1_rock_falling_01.ogg",
+   "what": "rocks tumbling",
+   "dur": 0.6,
+   "bytes": 6576
+  },
+  "wind_1": {
+   "pack": "untamedpixels_combat150",
+   "file": "Wind Spell Impact 5_s07.wav",
+   "what": "wind spell impact (lentikula)",
+   "dur": 0.9,
+   "bytes": 9710
+  },
+  "wind_2": {
+   "pack": "rubberduck_sfx100v2",
+   "file": "sfx100v2_air_03.ogg",
+   "what": "air gust",
+   "dur": 0.267,
+   "bytes": 3441
+  },
+  "magic_1": {
+   "pack": "untamedpixels_combat150",
+   "file": "Healing Spell Impact 4_s08.wav",
+   "what": "sparkle (lentikula healing impact)",
+   "dur": 0.7,
+   "bytes": 7621
+  },
+  "heal": {
+   "pack": "untamedpixels_combat150",
+   "file": "Healing Spell Impact 10_s08.wav",
+   "what": "healing shimmer (lentikula)",
+   "dur": 1.1,
+   "bytes": 11800
+  },
+  "buff": {
+   "pack": "untamedpixels_combat150",
+   "file": "Healing Spell Impact 12_s08.wav",
+   "what": "power-up shimmer (lentikula)",
+   "dur": 1,
+   "bytes": 10755
+  },
+  "zap_1": {
+   "pack": "vehicle_tinysized",
+   "file": "paralyzer-discharge-01.wav",
+   "what": "electric discharge",
+   "dur": 0.5,
+   "bytes": 5792
+  },
+  "zap_2": {
+   "pack": "untamedpixels_combat150",
+   "file": "Lightning Spell Impact 4_s06.wav",
+   "what": "lightning spell impact (lentikula)",
+   "dur": 1,
+   "bytes": 10755
+  },
+  "thunder": {
+   "pack": "rubberduck_sfx100v2",
+   "file": "sfx100v2_thunder_01.ogg",
+   "what": "thunder crack",
+   "dur": 1.3,
+   "bytes": 13629
+  },
+  "boom_1": {
+   "pack": "rubberduck_bang25",
+   "file": "bang_03.ogg",
+   "what": "deep boom",
+   "dur": 0.8,
+   "bytes": 8665
+  },
+  "boom_2": {
+   "pack": "rubberduck_bang25",
+   "file": "bang_09.ogg",
+   "what": "bang",
+   "dur": 0.8,
+   "bytes": 8665
+  },
+  "boom_big": {
+   "pack": "rubberduck_bang25",
+   "file": "cannon_02.ogg",
+   "what": "cannon blast",
+   "dur": 1.1,
+   "bytes": 11800
+  },
+  "rumble": {
+   "pack": "untamedpixels_combat150",
+   "file": "Earth Spell Impact 2_s07.wav",
+   "what": "low rumble (lentikula, low-passed)",
+   "dur": 0.9,
+   "bytes": 9710
+  },
+  "riser": {
+   "pack": "rubberduck_sfx100v2",
+   "file": "sfx100v2_air_01.ogg",
+   "what": "air rush, reversed (wind-up riser)",
+   "dur": 0.7,
+   "bytes": 7621
+  },
+  "whirl": {
+   "pack": "rubberduck_sfx100v2",
+   "file": "sfx100v2_air_01.ogg",
+   "what": "long air rush (spins, whirlwinds)",
+   "dur": 1.6,
+   "bytes": 16763
+  },
+  "gong": {
+   "pack": "rubberduck_sfx100",
+   "file": "gong_02.ogg",
+   "what": "low gong",
+   "dur": 1.179,
+   "bytes": 12584
+  },
+  "shimmer": {
+   "pack": "rubberduck_sfx100",
+   "file": "bell_03.ogg",
+   "what": "bright bell shimmer",
+   "dur": 1.1,
+   "bytes": 11800
+  },
+  "roar_1": {
+   "pack": "rubberduck_rpg80",
+   "file": "creature_roar_03.ogg",
+   "what": "creature roar",
+   "dur": 1.1,
+   "bytes": 11800
+  },
+  "roar_2": {
+   "pack": "rubberduck_creature80",
+   "file": "monster_06.ogg",
+   "what": "monster growl",
+   "dur": 0.77,
+   "bytes": 8404
+  },
+  "pew": {
+   "pack": "rubberduck_rpg80",
+   "file": "spell_02.ogg",
+   "what": "small magic shot",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "jump": {
+   "pack": "vehicle_tinysized",
+   "file": "boots-leather-jump-01.wav",
+   "what": "leather boots jump",
+   "dur": 0.25,
+   "bytes": 3180
+  },
+  "cloth_1": {
+   "pack": "kenney_rpg",
+   "file": "cloth1.ogg",
+   "what": "cloth whoosh",
+   "dur": 0.4,
+   "bytes": 4747
+  },
+  "cloth_2": {
+   "pack": "kenney_rpg",
+   "file": "cloth2.ogg",
+   "what": "cloth rustle",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "step": {
+   "pack": "kenney_rpg",
+   "file": "footstep00.ogg",
+   "what": "footstep",
+   "dur": 0.2,
+   "bytes": 2657
+  },
+  "flap": {
+   "pack": "antumdeluge_wings",
+   "file": "wings_flap_large.ogg",
+   "what": "one large wing flap",
+   "dur": 0.55,
+   "bytes": 6314
+  },
+  "dig": {
+   "pack": "rubberduck_sfx100v2",
+   "file": "sfx100v2_stones_02.ogg",
+   "what": "gravel scrape",
+   "dur": 0.15,
+   "bytes": 2135
+  },
+  "place": {
+   "pack": "kenney_rpg",
+   "file": "bookPlace1.ogg",
+   "what": "wooden thunk",
+   "dur": 0.2,
+   "bytes": 2657
+  },
+  "coin_1": {
+   "pack": "starninjas_coins",
+   "file": "coin.2.ogg",
+   "what": "coin",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "coin_2": {
+   "pack": "starninjas_coins",
+   "file": "coin.9.ogg",
+   "what": "coin",
+   "dur": 0.3,
+   "bytes": 3702
+  },
+  "gem": {
+   "pack": "rubberduck_rpg80",
+   "file": "item_gem_01.ogg",
+   "what": "gem / item pickup",
+   "dur": 0.22,
+   "bytes": 2919
+  },
+  "click": {
+   "pack": "kenney_interface",
+   "file": "select_001.ogg",
+   "what": "UI click",
+   "dur": 0.04,
+   "bytes": 1090
+  },
+  "error": {
+   "pack": "kenney_interface",
+   "file": "error_004.ogg",
+   "what": "UI error",
+   "dur": 0.104,
+   "bytes": 1612
+  },
+  "latch": {
+   "pack": "kenney_rpg",
+   "file": "metalLatch.ogg",
+   "what": "metal latch (equip)",
+   "dur": 0.2,
+   "bytes": 2657
+  },
+  "heart": {
+   "pack": "untamedpixels_combat150",
+   "file": "impact_punch_heavy_002_48kHz_16bit_0.46s_565485a1_s02.wav",
+   "what": "heartbeat (low-passed heavy punch)",
+   "dur": 0.2,
+   "bytes": 2657
+  }
+ },
+ "credit": "Recorded sound effects: CC0 1.0 packs from OpenGameArt.org by Kenney, lentikula (via untamedpixels), rubberduck, StarNinjas, artisticdude, Ogrebane, Vehicle, Bart Kelsey, AntumDeluge, themightyglider. See docs/CREDITS.md.",
+ "packs": {
+  "kenney_rpg": {
+   "title": "50 RPG sound effects (RPG Audio)",
+   "author": "Kenney (kenney.nl)",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/50-rpg-sound-effects"
+  },
+  "kenney_interface": {
+   "title": "Interface Sounds",
+   "author": "Kenney (kenney.nl)",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/interface-sounds"
+  },
+  "untamedpixels_combat150": {
+   "title": "150 Combat Sound Effects",
+   "author": "untamedpixels (compilation; sounds by Kenney \"Impact Sounds\" and lentikula \"Basic / Druid / Healing Spell Impacts\", all CC0)",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/150-combat-sound-effects"
+  },
+  "rubberduck_rpg80": {
+   "title": "80 CC0 RPG SFX",
+   "author": "rubberduck",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/80-cc0-rpg-sfx"
+  },
+  "rubberduck_creature80": {
+   "title": "80 CC0 creature SFX",
+   "author": "rubberduck",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/80-cc0-creature-sfx"
+  },
+  "rubberduck_sfx100": {
+   "title": "100 CC0 SFX",
+   "author": "rubberduck",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/100-cc0-sfx"
+  },
+  "rubberduck_sfx100v2": {
+   "title": "100 CC0 SFX #2",
+   "author": "rubberduck",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/100-cc0-sfx-2"
+  },
+  "rubberduck_bfh75": {
+   "title": "75 CC0 breaking / falling / hit SFX",
+   "author": "rubberduck",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"
+  },
+  "rubberduck_water40": {
+   "title": "40 CC0 water / splash / slime SFX",
+   "author": "rubberduck",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx"
+  },
+  "rubberduck_bang25": {
+   "title": "25 CC0 bang / firework SFX",
+   "author": "rubberduck",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/25-cc0-bang-firework-sfx"
+  },
+  "starninjas_sword": {
+   "title": "20 Sword Sound Effects (Attacks and Clashes)",
+   "author": "StarNinjas",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes"
+  },
+  "starninjas_impact": {
+   "title": "10 Impact / Shield Blocks",
+   "author": "StarNinjas",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/10-impactshield-blocks"
+  },
+  "starninjas_coins": {
+   "title": "12 Coin Sound Effects",
+   "author": "StarNinjas",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/12-coin-sound-effects"
+  },
+  "artisticdude_swishes": {
+   "title": "Swishes Sound Pack",
+   "author": "artisticdude",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/swishes-sound-pack"
+  },
+  "ogrebane_battle": {
+   "title": "Battle Sound Effects (multi-licensed; used under its CC0 option)",
+   "author": "Ogrebane",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/battle-sound-effects"
+  },
+  "vehicle_tinysized": {
+   "title": "Fantasy Sound Effects (Tinysized SFX)",
+   "author": "Vehicle (Jan Schupke)",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx"
+  },
+  "bart_ice": {
+   "title": "Ice spells",
+   "author": "Bart Kelsey",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/ice-spells"
+  },
+  "antumdeluge_wings": {
+   "title": "Large Wings Flap",
+   "author": "AntumDeluge (from \"fast simple chop 5\" by dave.des, CC0)",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/large-wings-flap"
+  },
+  "themightyglider_fire": {
+   "title": "Catching fire",
+   "author": "themightyglider",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/catching-fire"
+  },
+  "themightyglider_rock": {
+   "title": "Breaking rock",
+   "author": "themightyglider",
+   "licence": "CC0 1.0",
+   "url": "https://opengameart.org/content/breaking-rock"
+  }
+ },
+ "kbps": 80,
+ "sr": 44100
+}
