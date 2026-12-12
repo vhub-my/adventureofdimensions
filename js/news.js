@@ -3,6 +3,18 @@
 
 export const CHANGELOG = [
   {
+    v: '2.12', date: '12 Dec 2026', title: 'Big City, Fun Fair, Sea and Fire',
+    items: [
+      'Barron City is four times bigger! New streets, a market, parks, a pond, and townsfolk, dogs, cats and chickens walking around. Tap PET to say hi to an animal. Everyone now wakes up at the fountain.',
+      'Your home is now the Heroes\' Hall: sleep in the bunks, change your style at the mirror and see your trophies. Ride the free city carriage between the gates.',
+      'The Castle Fair is open, just north of the castle! Ride the Starwheel and the carousel, play five booth games for Fair Tickets (up to 30 a day) and swap them for prizes at the Prize Booth. Try the new emotes with your friends.',
+      'The Dimension of Water is now a deep sunken sea. Drink a Bubble Brew before you dive, and follow the bubble trails to the air domes and bells. Captain Marlo gives you three, and the Bubble Tap gives one free brew every day.',
+      'The Dimension of Lava is almost all lava now. Walk the stone causeways and watch the ground: when a red ring appears, move away before the rock lands!',
+      'The forest has taller trees with more space between them, the caves are wider, and monsters stop chasing you when you run far away.',
+      'The camera sits a bit further back so you can see more. Change it in Menu > Settings > Camera (Near, Normal or Far).',
+    ],
+  },
+  {
     v: '2.11', date: '12 Dec 2026', title: 'A bigger world',
     items: [
       'The world has grown! The land is much bigger now, with real coastlines instead of square edges.',
