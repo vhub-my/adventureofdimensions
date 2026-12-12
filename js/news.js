@@ -3,6 +3,15 @@
 
 export const CHANGELOG = [
   {
+    v: '2.11', date: '12 Dec 2026', title: 'A bigger world',
+    items: [
+      'The world has grown! The land is much bigger now, with real coastlines instead of square edges.',
+      'Barron City now sits in the middle of the Valley, with farms, a windmill and lantern roads all around it. Signposts at the crossroads point the way.',
+      'Look out for big landmarks far away, and watch for the name of each new place when you walk in. Zoom in on the World map to see every landmark\'s name.',
+      'If you were out exploring, your hero wakes up in the nearest town of that dimension.',
+    ],
+  },
+  {
     v: '2.10', date: '12 Dec 2026', title: 'Real sound effects',
     items: [
       'Swords swish, arrows twang, fire crackles and water splashes: the sound effects are real recordings now.',
