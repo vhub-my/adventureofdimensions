@@ -1063,7 +1063,7 @@ The Castle Fair: a fairground on the city's fair plaza north of the castle (the 
   city's fair plaza `world.city.fair` (60 x 49, just outside the inner north gate): `buildFairground(this, cx, cz, y, add,
   plaza)` takes the plaza as its 6th argument, or reads `world.city.fair` if that is already set when it runs. Without a
   plaza it falls back to `FAIR_OFF = [17, -48]` from the keep centre (inside the old ward). `fairAnchor(world)` follows the
-  same order. The layout is a 26 x 28 block rectangle (`FAIR_RECT`), wheel at the north end, booths towards the gate.
+  same order. The layout fills the whole plaza (`FAIR_RECT`, 58 x 47 inside its brick edge): the Starwheel on its fenced lawn at the north end (paths round it to the outer north gate), a promenade from a "Castle Fair" arch at the inner gate up to the wheel's gate, the carousel west of it and the Fishing Pond east, the booths (Hoop Toss, Star Gallery, Prize Booth, Slime Derby, Bell Striker) in one row across the south half with their counters facing the gate, six benches, lanterns, lawns with trees.
   `city.js` has one import line and one call line, after its own buildings, so the fair clears its rectangle. It fills
   `world.fair` (wheel, carousel, booth stands, benches, signs, bell) and `world.npcSpots.fairkeeper`. Voxels only: paving,
   fences, booths, the bell pole, lanterns.

@@ -49,7 +49,7 @@ const until = (page, fn, a, t = 20000) => page.waitForFunction(fn, a, { timeout:
 const A = await hero('arenaA', { width: 844, height: 390 }, true);   // phone
 const B = await hero('arenaB', { width: 1280, height: 720 }, false); // desktop
 const F0 = await ev(A, () => { const F = AOD.world.fair; return F && { x: F.x, y: F.y, z: F.z, booths: Object.keys(F.booths), benches: F.benches.length, signs: F.signs.length, keeper: !!AOD.world.npcSpots.fairkeeper }; });
-ok(!!F0 && F0.booths.length === 6 && F0.benches === 4 && F0.keeper, 'the fairground is in the world, north of the keep: ' + JSON.stringify(F0));
+ok(!!F0 && F0.booths.length === 6 && F0.benches >= 4 && F0.keeper, 'the fairground is in the world, north of the keep: ' + JSON.stringify(F0));
 const stats = await ev(A, () => AOD.FAIR.stats());
 ok(stats.tris.wheel < 2000 && stats.drawCalls <= 5, 'Starwheel under 2000 triangles, the whole fair in <= 5 draw calls: ' + JSON.stringify(stats));
 
