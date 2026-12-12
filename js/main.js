@@ -183,7 +183,7 @@ function setMusic(id, opts) { if (!AC || musicWant === id) return; musicWant = i
 // ------------------------------------------------------------ game state
 let mode = 'boot'; // boot | title | cut | select | play
 let modal = null;  // null | 'dialog' | 'menu' | 'map' | 'ui' | 'fish' (activities.js)
-let time = 0, curZone = 0, zoneHold = 0;
+let time = 0, curZone = 0, zoneHold = 0; const zoneLast = [0, 0];
 const quest = applyHints(D.buildQuest(), world); // every step gets .hint, .where and two .stuck hints (js/hints.js)
 let stuckLvl = 0; // 0, or 1..2 once the hero has spent a long time on the current step (see updateGuide)
 const net = new Net(), account = new Account(), voice = new Voice(net);
@@ -1241,6 +1241,7 @@ function respawn() {
 onTap('bRespawn', respawn);
 function teleport(x, y, z) {
   dismount(); P.pos.set(x, y, z); P.vel.set(0, 0, 0); sceneT = performance.now();
+  zoneHold = 9; // a jump, not a walk over a border: the zone (banner, music, tips) changes at once
   world.update(x, z, 40);
   let g = world.groundBelow(x, Math.min(WH - 2, y + 3), z);
   while (boxHits(x, g, z, P.hw, P.h) && g < WH - 3) g++;
@@ -4976,6 +4977,8 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   // the zone changes only after the hero has stood in the new one for a moment, so a walk along a border or a
   // wiggly coast does not flicker the banner and the music back and forth
   const zr = world.zoneAt(x, z);
+  if (Math.abs(x - zoneLast[0]) + Math.abs(z - zoneLast[1]) > 8) zoneHold = 9; // teleported, respawned, travelled: no wait
+  zoneLast[0] = x; zoneLast[1] = z;
   if (zr === curZone || curZone < 0) zoneHold = 0; else zoneHold += dt;
   const zn = curZone < 0 || zoneHold > 0.8 || mode !== 'play' ? zr : curZone;
   if (zn !== curZone) { curZone = zn; zoneHold = 0; if (mode === 'play' && !arenaOn()) banner(ZONE_INFO[zn].name, ZONE_INFO[zn].tag + (zn > 0 ? ` · monsters level ${D.zoneLevel(zn)}+` : '')); }

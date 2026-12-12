@@ -24,7 +24,7 @@ async function boot(save) {
   if (!r || !r.ok) throw new Error('auth ' + JSON.stringify(r));
   if (save) await page.evaluate((s) => {
     const st = AOD.R.newState('leo');
-    const o = { ...st, v: 2, hero: 'leo', name: 'gamemaster', x: 640, y: 40, z: 700, yaw: 0, hp: 999, blocks: {}, slot: 0, home: 'home', ways: ['village'], qv: 7, fx: {}, chests: {}, step: 0, kc: 0, ended: false, playTime: 10, edits: {}, t: Date.now() + 100000, ...s };
+    const o = { ...st, v: 2, hero: 'leo', name: 'gamemaster', x: 1000, y: 40, z: 1060, yaw: 0, wv: 6, hp: 999, blocks: {}, slot: 0, home: 'home', ways: ['village'], qv: 7, fx: {}, chests: {}, step: 0, kc: 0, ended: false, playTime: 10, edits: {}, t: Date.now() + 100000, ...s };
     o.skills = [1, 1, 1, 1].map((v, i) => (i <= (o.step > 12 ? 3 : 0) ? 1 : 0));
     localStorage.setItem('aod_save_v2:gamemaster', JSON.stringify(o));
   }, save);
@@ -37,7 +37,7 @@ const closeDlg = () => ev(() => { document.querySelectorAll('#newsPop').forEach(
 const idx = (f) => ev(f);
 
 // ---- 1. a fresh hero: step 0 shows a hint, the arrow and points at Elder Rowan
-await boot({ step: 0, x: 640, y: 30, z: 700 });
+await boot({ step: 0, x: 1000, y: 30, z: 1060 });
 await closeDlg();
 await sleep(800);
 let st = await ev(() => ({ dir: document.getElementById('questDir').textContent, hint: document.getElementById('questHint').textContent, g: AOD.questWay(), elder: AOD.world.npcSpots.elder }));
@@ -67,7 +67,7 @@ ok(await ev(() => AOD.mode === 'cut'), 'the ending plays after the jewel');
 
 // ---- 3. the meadow hunt: inside the city the arrow leads to a gate, outside there is no marker
 const hunt = await idx(() => AOD.quest.findIndex((q) => q.id === 'firstHunt'));
-await boot({ step: hunt, x: 640, y: 30, z: 700 }); await closeDlg(); await sleep(500);
+await boot({ step: hunt, x: 1000, y: 30, z: 1060 }); await closeDlg(); await sleep(500);
 st = await ev(() => AOD.questWay());
 ok(st && /gate/.test(st.label), 'hunt in the city → ' + (st && st.label));
 await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 30); }); await sleep(600);
@@ -76,7 +76,7 @@ ok(!st, 'hunt outside the walls → no marker');
 
 // ---- 4. the caves: from Highpass Lodge the arrow leads to a cave mouth, inside to Lampwright Ossie
 const cave = await idx(() => AOD.quest.findIndex((q) => q.type === 'talk' && q.npc === 'keeper9'));
-await boot({ step: cave, x: 640, y: 40, z: 470, level: 50 }); await closeDlg(); await sleep(500);
+await boot({ step: cave, x: 1000, y: 40, z: 604, level: 50 }); await closeDlg(); await sleep(500);
 st = await ev(() => ({ w: AOD.questWay(), m: AOD.world.caveMouths }));
 ok(st.w && /cave mouth/.test(st.w.label), 'caves from the mountains → ' + (st.w && st.w.label) + ` (${Math.round(st.w.x)},${Math.round(st.w.z)})`);
 await ev(() => { const k = AOD.world.npcSpots.keeper9; AOD.teleport(k[0] + 3, k[1], k[2] + 3); }); await sleep(800);
@@ -100,7 +100,7 @@ await ev(() => { const a = AOD.arenaOf(3), n = a.nodes[0]; AOD.teleport(n.x + 2,
 await ev(() => AOD.useNode(3, 0)); await sleep(800);
 st = await ev(() => ({ wave: AOD.rit[3] && AOD.rit[3].wave, mobs: AOD.mobs.filter((m) => m.ritual === 3).length }));
 ok(st.wave === 1 && st.mobs > 0, `ritual started: wave ${st.wave}, ${st.mobs} monsters`);
-await ev(() => { AOD.teleport(640, 30, 700); }); // run home: the wave monsters are left behind
+await ev(() => { AOD.teleport(1000, 30, 1060); }); // run home: the wave monsters are left behind
 { const t0 = Date.now(); try { await wait(() => AOD.rit[3].wave === 0, null, 90000); } catch (e) { /* reported below */ } console.log('     reset after', (Date.now() - t0) / 1000, 's real', JSON.stringify(await ev(() => AOD.rit[3]))); }
 st = await ev(() => ({ wave: AOD.rit[3] && AOD.rit[3].wave, mobs: AOD.mobs.filter((m) => m.ritual === 3).length }));
 ok(st.wave === 0, `ritual put back after leaving: wave ${st.wave}, ${st.mobs} monsters left`);
@@ -122,7 +122,7 @@ ok(st.step === b3 && st.t >= 200, `relog: step ${st.step}, stepT ${Math.round(st
 // ---- 8. travel tips: a dimension far above your level, a potion-only place
 // (travel tips now go to Quill's bubble: record every tip the coach is given)
 const tipsSeen = () => { if (!window.__tipHook) { window.__tipHook = 1; window.__tips = []; const E = AOD.coachEng, o = E.ev.bind(E); E.ev = (n, d, t) => { if (n === 'travelTip' && d && d.text) window.__tips.push(d.text); return o(n, d, t); }; } return window.__tips.splice(0); };
-await boot({ step: 16, level: 3, x: 640, y: 30, z: 700 }); await closeDlg();
+await boot({ step: 16, level: 3, x: 1000, y: 30, z: 1060 }); await closeDlg();
 await ev(() => { const t = AOD.world.towns[5]; AOD.teleport(t.x + 40, 40, t.z + 40); });
 { const seen = []; for (let i = 0; i < 30 && !seen.some((x) => /level 58\+/.test(x)); i++) { await sleep(1000); seen.push(...await ev(tipsSeen)); } st = [...new Set(seen)]; }
 ok(st.some((x) => /level 58\+/.test(x)), 'warning for the Frost at level 3: ' + st.join(' / ').slice(0, 160));
@@ -157,7 +157,7 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
     return { id: v && v.id, mode: v && v.mode, bub: !!br, hole: vis(document.querySelector('#coachLayer .c-hole')), holes: document.querySelectorAll('#coachLayer .c-hole').length, over, dot: !!document.querySelector('#quest .q-quill.has'), collapsed: !!(v && v.collapsed), tip: !!document.getElementById('tipCard') };
   });
   // a hero waking up: Quill speaks, out of the way of the HP bar and the stick; no tip card
-  await boot({ step: 0, x: 640, y: 30, z: 700 }); await closeDlg();
+  await boot({ step: 0, x: 1000, y: 30, z: 1060 }); await closeDlg();
   let c = null; for (let i = 0; i < 40 && !(c && c.bub); i++) { await sleep(500); c = await coach(); }
   ok(c.bub && !c.over.length && !c.tip, 'step 0: Quill\'s bubble shows, not over HP bar / stick, no #tipCard: ' + JSON.stringify(c));
   // ignore it: the bubble collapses, a dot on Quill's face in the quest box; tapping the face brings it back
@@ -166,19 +166,19 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
   if (col) { await page.locator('#quest .q-quill').tap(); await sleep(800); c = await coach(); ok(c.id && !c.collapsed, 'tap Quill\'s face: the lesson comes back: ' + JSON.stringify(c)); }
   // combat: a monster next to a hero at 40% HP gives only a small nudge, never a spotlight
   const hunt = await idx(() => AOD.quest.findIndex((q) => q.id === 'firstHunt'));
-  await boot({ step: hunt, x: 640, y: 30, z: 700 }); await closeDlg();
+  await boot({ step: hunt, x: 1000, y: 30, z: 1060 }); await closeDlg();
   await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 30); }); await sleep(1500);
   await ev(() => { const P = AOD.P; P.hp = Math.round(P.maxHp * 0.4); P.potions = 3; AOD.R.addItem && AOD.R.addItem(P, 'potion_s', 3); const m = AOD.makeMob(0, 0, P.pos.x + 2, P.pos.y, P.pos.z + 2); m.aggro = true; });
   let spot = false, seen = []; for (let i = 0; i < 16; i++) { await sleep(500); c = await coach(); if (c.hole) spot = true; if (c.id) seen.push(c.id + ':' + c.mode); }
   ok(!spot, 'in a fight Quill never dims the screen (no spotlight): ' + [...new Set(seen)].join(' '));
   // a boss fight: the bubble never covers the boss bar
   const gl = await idx(() => AOD.quest.findIndex((q) => q.id === 'gloop'));
-  await boot({ step: gl, level: 6, x: 640, y: 30, z: 700 }); await closeDlg();
+  await boot({ step: gl, level: 6, x: 1000, y: 30, z: 1060 }); await closeDlg();
   await ev(() => { AOD.P.hp = AOD.P.maxHp = 99999; AOD.summonBoss(0); }); let overB = [], shown = 0;
   for (let i = 0; i < 24; i++) { await sleep(500); c = await coach(); if (c.bub) shown++; if (c.over.includes('bossbar')) overB.push(c.id); }
   ok(!overB.length, `boss fight: bubble never over the boss bar (${shown} polls with a bubble) ` + overB.join(' '));
   // Quill Off: nothing shows; Coach notes still list the lessons
-  await boot({ step: 0, x: 640, y: 30, z: 700 }); await closeDlg();
+  await boot({ step: 0, x: 1000, y: 30, z: 1060 }); await closeDlg();
   await ev(() => { AOD.P.coach.on = 'off'; AOD.coachTick(); });
   let any = false; for (let i = 0; i < 20; i++) { await sleep(500); c = await coach(); if (c.bub || c.id) any = true; }
   ok(!any, 'Coach Quill Off: no coach view for 10 s');
@@ -187,14 +187,14 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
   ok(rows > 10, 'Coach notes still list lessons with Quill off: ' + rows);
   await ev(() => AOD.UI.close());
   // game master: skip to chapter 2
-  await boot({ step: 0, x: 640, y: 30, z: 700 }); await closeDlg();
+  await boot({ step: 0, x: 1000, y: 30, z: 1060 }); await closeDlg();
   const before = await ev(() => ({ lv: AOD.P.level, coins: AOD.P.coins }));
   await ev(() => AOD.gmSkipBeginner('map1')); await sleep(800);
   st = await ev(() => ({ step: AOD.P.step, want: AOD.stepIdx('adopt') + 1, pet: !!AOD.P.pet, grad: AOD.P.coach.grad, gm: AOD.P.coach.gm, lv: AOD.P.level, coins: AOD.P.coins, card: !!document.getElementById('catchPop') }));
   ok(st.step === st.want && st.pet && st.grad === 1 && st.gm === 1 && st.lv > before.lv && st.coins > before.coins && st.card, 'GM "Skip to chapter 2": ' + JSON.stringify(st));
   await ev(() => { const d = document.getElementById('catchPop'); if (d) d.remove(); });
   // game master: skip coaching only (story unchanged)
-  await boot({ step: 3, x: 640, y: 30, z: 700 }); await closeDlg();
+  await boot({ step: 3, x: 1000, y: 30, z: 1060 }); await closeDlg();
   await ev(() => AOD.gmSkipBeginner('lessons')); await sleep(600);
   st = await ev(() => ({ step: AOD.P.step, grad: AOD.P.coach.grad, gm: AOD.P.coach.gm }));
   ok(st.step === 3 && st.grad === 1 && st.gm === 1, 'GM "Skip coaching": story step kept, coaching done: ' + JSON.stringify(st));
