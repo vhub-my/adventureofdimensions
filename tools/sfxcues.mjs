@@ -33,6 +33,9 @@ const WEAPON = {
   zia: [L('crystal_1', 0, 0.8), L('crystal_2', 0.035, 0.6, { r: 1.15 }), L('swish_1', 0, 0.4, { r: 1.2 })],
   ignis: [L('swish_1', 0, 0.8, { r: 0.8 }), L('fuse', 0.02, 0.55)],
 };
+const ULT = [L('riser', 0, 0.8, { r: 0.7, rise: 1.8, fin: 0.4, cut: 0.5 }), L('boom_big', 0.45), L('{e}_3', 0.45, 0.9), L('{e}_2', 0.55, 0.6),
+  L('gong', 0.47, 0.5), L('shimmer', 0.5, 0.6), L('boom_low', 0.45, 0.45), L('{e}_tail', 0.6, 0.4, { cut: 2.4, fout: 1.2 })];
+const ULT_END = [L('boom_big', D(1), 0.5), L('{e}_3', D(1), 0.55), L('shimmer', D(1, 0.05), 0.45, { cut: 1.6, fout: 0.8 }), L('{e}_tail', D(1, 0.1), 0.4, { cut: 1.8, fout: 1.0 })];
 const TIER = L('shimmer', 0.03, 0.4, { cut: 0.6, fout: 0.3, if: 'tier2' });
 const weapon = (h) => [...WEAPON[h], TIER];
 
@@ -49,7 +52,7 @@ export const CUES = {
   crit: { by: ['mat'], v: { '*': V(-16.8, [L(['hit_1', 'hit_2', 'hit_3']), L(['hit_heavy_1', 'hit_heavy_2'], 0, 0.8), L('tink', 0.01, 0.3, { r: N(2349) })]),
     armor: V(-16.8, [L(['hit_armor_1', 'hit_armor_2'], 0, 0.8), L(['hit_heavy_1', 'hit_heavy_2'], 0, 0.8), L('tink', 0.01, 0.3, { r: N(2349) })]),
     stone: V(-16.8, [L(['hit_stone_1', 'hit_stone_2']), L(['hit_heavy_1', 'hit_heavy_2'], 0, 0.8), L('tink', 0.01, 0.3, { r: N(2349) })]) } },
-  weak: { v: { '*': V(-11, [L(['hit_1', 'hit_2', 'hit_3']), L('tink', 0.03, 0.35, { r: N(1568) }), L('tink', 0.09, 0.35, { r: N(2349) })]) } },
+  weak: { v: { '*': V(-11, [L(['hit_1', 'hit_2', 'hit_3']), L('tink', 0.03, 0.35, { r: N(1568) }), L('tink', 0.09, 0.35, { r: N(2349) }), L('shimmer', 0.05, 0.3, { cut: 0.8, fout: 0.4 })]) } },
   resist: { v: { '*': V(-19.7, [L('thud', 0, 0.9, { r: 0.9 })]) } },
   block: { v: { '*': V(-9.7, [L(['block_1', 'block_2'], 0, 0.9)]) } },
   // the monster pops in a burst of cubes and a ring (~0.8 s): pop + bubbles + two pings, a sparkle tail; big ones add a deep boom
@@ -76,10 +79,12 @@ export const CUES = {
     nova: V(-11.5, [L('{e}_1'), L('boom_1', 0, 0.7), L('swish_heavy', 0, 0.4, { r: 0.7 }), L('{e}_tail', 0.1, 0.45, { cut: 1.4, fout: 0.7 }), L('debris_1', 0.2, 0.3)]),
     // volleys: the throw / release, the projectiles' flight (impacts play their own hit / boom sounds when they land)
     'volley.leo': V(-15.2, [L('swish_heavy', 0, 0.8, { r: 0.8 }), L('whoosh_long', 0.05, 0.55, { r: 0.7, cut: 0.75, fout: 0.3 }), L('earth_2', 0, 0.35)]),
-    'volley.rokh': V(-15.2, [L('bow', 0, 0.9), L('bow', 0.04, 0.5, { r: 1.08 }), L('arrow', 0.02, 0.45, { rep: 4, every: 0.035 }), L('{e}_2', 0.02, 0.35)]),
+    'volley.rokh': V(-15.2, [L('bow', 0, 0.9), L('bow', 0.04, 0.5, { r: 1.08 }), L('arrow', 0.02, 0.45, { rep: 4, every: 0.035 }), L('{e}_2', 0.02, 0.35),
+      L('whoosh_long', 0.03, 0.4, { r: 1.3, cut: 0.6, fout: 0.3 }), L('{e}_1', 0.05, 0.3, { cut: 0.9, fout: 0.5 })]),
     'volley.ignis': V(-15.2, [L('swish_1', 0, 0.8, { r: 0.8 }), L('fuse', 0, 0.6), L('fuse', 0.1, 0.4, { r: 1.2 }), L('whoosh_long', 0.03, 0.4, { r: 1.1, cut: 0.65, fout: 0.3 })]),
-    'volley.luna': V(-15.2, [L('staff', 0, 0.85), L('magic_1', 0, 0.45, { cut: 0.8, fout: 0.4 }), L('pew', 0.02, 0.3, { rep: 5, every: 0.03 }), L('{e}_2', 0, 0.35)]),
-    'volley.yuki': V(-15.2, [L('dagger_1', 0, 0.8), L('dagger_2', 0.04, 0.7), L(['swish_1', 'swish_2'], 0.02, 0.4, { rep: 3, every: 0.03 }), L('ice_2', 0.05, 0.4, { cut: 1.0, fout: 0.5 })]),
+    'volley.luna': V(-15.2, [L('staff', 0, 0.85), L('magic_1', 0, 0.45, { cut: 1.1, fout: 0.5 }), L('pew', 0.02, 0.3, { rep: 5, every: 0.03 }), L('{e}_2', 0, 0.35),
+      L('shimmer', 0.1, 0.35, { cut: 1.3, fout: 0.7 })]),
+    'volley.yuki': V(-15.2, [L('dagger_1', 0, 0.8), L('dagger_2', 0.04, 0.7), L(['swish_1', 'swish_2'], 0.02, 0.4, { rep: 3, every: 0.03 }), L('ice_2', 0.05, 0.4, { cut: 1.3, fout: 0.6 })]),
     volley: V(-15.2, [L(['sword_1', 'sword_2'], 0, 0.8), L('{e}_2', 0.02, 0.7), L('swish_2', 0, 0.4)]),
     // layered beam: body ~0.5 s, end glow ~0.55 s, sparks and element puffs to ~0.9 s
     'beam.zia': V(-14.6, [L('crystal_1', 0, 0.6), L('{e}_1', 0, 0.85), L('magic_1', 0, 0.5, { r: 0.8 }), L('whirl', 0, 0.35, { r: 1.3, cut: 0.6, fout: 0.3 }), L('shimmer', 0.05, 0.35, { cut: 0.9, fout: 0.5 })]),
@@ -88,9 +93,9 @@ export const CUES = {
     dash: V(-15.3, [L('swish_heavy', 0, 0.8, { r: 1.1 }), L('cloth_1', 0, 0.6), L('whoosh_long', 0, 0.45, { r: 1.2, cut: 0.5, fout: 0.25 }), L(['swish_1', 'swish_2'], 0.03, 0.45, { rep: 3, every: 0.05 }),
       L('{e}_2', 0.1, 0.5), L('hit_heavy_1', 0.12, 0.35), L('{e}_1', 0.12, 0.3, { cut: 0.9, fout: 0.4 })]),
     // flash ~1 s (glow, rings, pillar); the aura itself lasts the buff (5-12 s) and stays quiet
-    buff: V(-14.3, [L('buff', 0, 0.9), ...arp([2094, 2638, 3136, 4186], 0, 0.07, 0.25), L('{e}_2', 0, 0.35), L('shimmer', 0.3, 0.3, { cut: 1.4, fout: 0.8 })]),
+    buff: V(-14.3, [L('buff', 0, 0.9), ...arp([2094, 2638, 3136, 4186], 0, 0.07, 0.25), L('{e}_2', 0, 0.35), L('shimmer', 0.3, 0.35, { cut: 1.5, fout: 0.8 })]),
     // healing helix 1.4 s, "+" motes to ~2.4 s
-    heal: V(-2.2, [L('heal', 0, 0.9), L('cure', 0.05, 0.55), L('shimmer', 0.1, 0.4), L('heal', 0.6, 0.3, { r: 1.12, cut: 1.4, fout: 0.8 })]),
+    heal: V(-2.2, [L('heal', 0, 0.9), L('cure', 0.05, 0.55), L('shimmer', 0.1, 0.45), L('heal', 0.6, 0.45, { r: 1.12, cut: 1.7, fout: 0.9 }), L('shimmer', 1.0, 0.4, { r: 1.1, cut: 1.3, fout: 0.8 })]),
     // whirling blades for dur; the wind loop and the element texture run the whole time, a last whoosh as they fade
     spin: V(-9.8, [L('wind_tail', 0, 0.9, { loop: D(1), pulse: 0.13, r: 1.1, fin: 0.08 }), L('whirl', 0, 0.35, { cut: 0.8, fout: 0.4 }), L('{e}_2', 0, 0.5),
       L('{e}_tail', 0.05, 0.4, { loop: D(1), fin: 0.2 }), L('swish_heavy', D(1, -0.2), 0.4)]),
@@ -98,10 +103,16 @@ export const CUES = {
     chain: V(-18.6, [L('zap_1', 0, 0.8), L('zap_1', 0.06, 0.4, { rep: 4, every: 0.065, r: 1.2, cut: 0.2, fout: 0.08 }), L('zap_2', 0, 0.6, { cut: 1.2, fout: 0.6 }), L('{e}_2', 0, 0.3)]),
     '*': V(-13, [L('{e}_1')]),
   } },
-  // ultimate: the charge ring closes in 0.42 s (air rush rising), then the sky pillar, dome and lingering particles (~2.5 s);
-  // meteor ultimates also play 'impact' at every strike
-  ult: { v: { '*': V(-7, [L('riser', 0, 0.8, { r: 0.7, rise: 1.8, fin: 0.4, cut: 0.5 }), L('boom_big', 0.45), L('{e}_3', 0.45, 0.9), L('{e}_2', 0.55, 0.6),
-    L('gong', 0.47, 0.5), L('shimmer', 0.5, 0.6), L('boom_low', 0.45, 0.45), L('{e}_tail', 0.6, 0.4, { cut: 2.0, fout: 1.0 })]) } },
+  // ultimate: the charge ring closes in 0.42 s (air rush rising), then the sky pillar, dome and lingering particles (~2.5 s).
+  // Meteor ultimates (Leo, Rokh, Ignis, Luna, Nerissa) also play 'impact' at every strike and end with a second flourish
+  // (fx _ult) when the last strike lands, at dur = min(2.4, 0.9 + 0.07 n); Yuki's blade storm lasts its spin dur.
+  // Needs hero and dur in the call (integration: sfx.ult(e) -> Sfx.play('ult', { elem, hero, dur })); without them: '*'.
+  ult: { by: ['hero'], dur: [1.6, 0.3, 4.5, 1], v: {
+    '*': V(-7, ULT),
+    ...Object.fromEntries(['leo', 'rokh', 'ignis', 'luna', 'nerissa'].map((h) => [h, V(-7, [...ULT, ...ULT_END])])),
+    yuki: V(-7, [...ULT, L('wind_tail', 0.4, 0.7, { loop: D(1, -0.3), pulse: 0.12, r: 1.15, fin: 0.2 }), L(['dagger_1', 'dagger_2'], 0.5, 0.45, { rep: 10, every: 0.32 }),
+      L('ice_2', D(1, -0.4), 0.4, { cut: 1.0, fout: 0.5 }), L('swish_heavy', D(1, -0.1), 0.5)]),
+  } },
   // one meteor / rock / star landing (ring 0.45 s, scorch 1.3 s, debris ~1 s)
   impact: { v: { '*': V(-11.4, [L(['boom_1', 'boom_2'], 0, 0.6), L('{e}_2', 0, 0.7), L('debris_1', 0.08, 0.4), L('{e}_1', 0.02, 0.35, { cut: 1.0, fout: 0.5 })]) } },
   // explosion (dome 0.45, ring 0.5, scorch 1.4, debris ~0.9 s)
@@ -128,7 +139,7 @@ export const CUES = {
   // bossArrive: cracks and dust for 1.25 s, then pillar + shock ring (~2.3 s in all); also rituals, the arena, the rift
   boss: { v: { '*': V(-10.8, [L('gong', 0, 0.9), L('boom_1', 0, 0.6, { r: 0.7 }), L('earth_tail', 0, 0.55, { cut: 2.2, fin: 0.3, fout: 0.8 }), L('boom_low', 1.25, 0.55)]) } },
   // phase change: implosion 0.55 s, then pillar + dome + crown (~2 s)
-  roar: { v: { '*': V(-9.9, [L(['roar_1', 'roar_2'], 0, 0.85), L('boom_low', 0.5, 0.4), L('earth_tail', 0.3, 0.35, { cut: 1.5, fout: 0.8 })]) } },
+  roar: { v: { '*': V(-9.9, [L(['roar_1', 'roar_2'], 0, 0.85), L('boom_low', 0.55, 0.4), L('boom_big', 0.55, 0.35), L('earth_tail', 0.3, 0.35, { cut: 2.1, fout: 0.9 })]) } },
   // the wind-up circle under a boss fills for dur (0.7-1.6 s): rising air + a growing rumble
   warn: { dur: [1, 0.3, 2.5, 1], v: { '*': V(-4.2, [L('whirl', 0, 0.7, { loop: D(1), r: 0.6, rise: 2, fin: D(0.8) }), L('earth_tail', 0, 0.35, { loop: D(1), lp: 900, fin: D(0.9) })]) } },
   // shock ring 0.5, crater 1.2, debris ~1.1 s
@@ -187,7 +198,7 @@ export const CUES = {
   loot: { by: ['kind'], v: {
     coin: V(-10, [L(['coin_1', 'coin_2'], 0, 0.9), L(['coin_1', 'coin_2'], 0.06, 0.55, { r: 1.12 })]),
     item: V(-12, [L('gem', 0, 0.7, { r: 0.9 }), L('pouch', 0.05, 0.4)]),
-    rare: V(-12, [L('gem', 0, 0.8), ...arp([2094, 2638, 3136, 3951], 0.03, 0.05, 0.3), L('magic_1', 0.05, 0.4, { cut: 1.0, fout: 0.5 }), L('shimmer', 0.1, 0.4, { cut: 1.4, fout: 0.7 })]),
+    rare: V(-12, [L('gem', 0, 0.8), ...arp([2094, 2638, 3136, 3951], 0.03, 0.05, 0.3), L('magic_1', 0.05, 0.4, { cut: 1.0, fout: 0.5 }), L('shimmer', 0.1, 0.5, { cut: 1.8, fout: 0.8 })]),
     '*': V(-12, [L('gem', 0, 0.8)]) } },
   harvest: { v: { '*': V(-12, [L('twigs', 0, 0.8), L('soil', 0.05, 0.6), L('pop', 0.15, 0.6), L('coin_1', 0.22, 0.45)]) } },
   plant: { v: { '*': V(-12, [L('soil', 0, 0.9), L('place', 0.1, 0.4, { r: 0.8 })]) } },
@@ -208,3 +219,29 @@ export const CUES = {
   travel: { v: { '*': V(-12, [L('teleport', 0, 0.9), L('whoosh_long', 0.05, 0.4)]) } },
   mount_call: { v: { '*': V(-14, [L('arrow', 0, 0.7, { r: 0.85 }), L('trot', 0.15, 0.8), L('jump', 0.1, 0.5)]) } },
 };
+
+// Level trims (dB) per 'cue:variant', measured so that New is as loud as Now (or as the sound it replaces, for items):
+// sfxcompare.html CMP.calibrate() renders both offline (loudest 400 ms, ~K-weighted) and tools/... writes this table.
+// They override the db written in the variants above.
+const LEVELS = {
+  'bag_open:*': -15.3, 'block:*': -9.9, 'boom:*': -9.0, 'boss:*': -10.1, 'buy:*': -10.5, 'chargeFull:*': -9.8, 'chargeHalf:*': -7.7,
+  'chest_open:*': -16.9, 'coin:*': -9.5, 'cook:*': -4.4, 'craft:*': -21.8, 'crit:*': -17.3, 'crit:armor': -15.2, 'dig:*': -31.5,
+  'djump:*': -12.6, 'elem:earth': -9.9, 'elem:fire': -8.6, 'elem:water': -7.4, 'elem:wind': -7.7, 'enhance:*': -25.3, 'equip:*': -13.3,
+  'equip_item:armor': -21.3, 'equip_item:charm': -13.2, 'equip_item:off': -18.8, 'equip_item:pet': -17.3, 'equip_item:store': -18,
+  'equip_item:weapon': -15.5, 'error:*': -9.8, 'finisher:*': -13.4, 'fish:bite': -1.8, 'fish:cast': -18.7, 'fish:catch': -5.8,
+  'fish:reel': 0.3, 'flap:*': -23.7, 'harvest:*': -12.5, 'hit:*': -19.8, 'hit:armor': -16.3, 'hit:stone': -18.7, 'hurt:*': -19.3,
+  'impact:*': -13.9, 'journal:*': -4.3, 'jump:*': -21, 'kill:*': -7.2, 'level:*': -8.6, 'loot:coin': -20.3, 'loot:item': -14,
+  'loot:rare': -3.4, 'lowhp:*': -13.1, 'mount_call:*': -23.4, 'pew:*': -23.3, 'pickup:*': -19.4, 'place:*': -22.8, 'plant:*': -16.9,
+  'power:false': -11.1, 'power:true': -9.4, 'proc:*': -12.9, 'quest_done:*': -11.4, 'resist:*': -20.3, 'roar:*': -10.5, 'roll:*': -19.2,
+  'sell:*': -11.2, 'shoot:ignis': -14.8, 'shoot:luna': -20.1, 'shoot:rokh': -16.8, 'shoot:zia': -17.0, 'skill:beam': -16.5,
+  'skill:beam.zia': -16.1, 'skill:buff': -13.4, 'skill:chain': -17.0, 'skill:dash': -18.5, 'skill:heal': -3.5, 'skill:nova': -12.2,
+  'skill:spin': -16.6, 'skill:volley.ignis': -9.7, 'skill:volley.leo': -17.1, 'skill:volley.luna': -19.5, 'skill:volley.rokh': -14.5,
+  'skill:volley.yuki': -13.3, 'slam:*': -8.2, 'stash_open:*': -16.6, 'sticker:*': -18.3, 'strike:*': -11.2, 'swing:kael': -19.7,
+  'swing:leo': -24.6, 'swing:nerissa': -15.1, 'swing:yuki': -23.6, 'travel:*': -7.9, 'ui:*': -8.2, 'ult:*': -6.3, 'ult:ignis': -6.8,
+  'ult:leo': -6.5, 'ult:luna': -6.9, 'ult:nerissa': -7.4, 'ult:rokh': -6.0, 'ult:yuki': -7.9, 'use_antidote:*': -12.7,
+  'use_brew:breath': -6.4, 'use_brew:fly': -5.5, 'use_brew:heat': -5.6, 'use_brew:phoenix': -3.0, 'use_elixir:*': -14.5,
+  'use_flask:*': -10.6, 'use_food:*': -11.4, 'use_food:stew': -12.9, 'use_mount:*': 0.4, 'use_potion:*': -14.1, 'use_scroll:*': -17.2,
+  'use_treat:*': -17.3, 'use_treat:pet_feast': -18.2, 'warn:*': -6.9, 'waystone_wake:*': -7.3, 'weak:*': -10.9, 'whiff:*': -12.7,
+  'whiff:leo': -17.8, 'whiff:yuki': -11.1, 'whirl:*': -19.6,
+};
+for (const [k, db] of Object.entries(LEVELS)) { const i = k.indexOf(':'), c = CUES[k.slice(0, i)], v = c && c.v[k.slice(i + 1)]; if (v) v.db = db; }

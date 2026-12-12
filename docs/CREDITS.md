@@ -41,8 +41,24 @@ no attribution is required, we credit them with thanks.
 - **Vehicle**: "Fantasy Sound Effects (Tinysized SFX)"
 - **Bart Kelsey**: "Ice spells"
 - **AntumDeluge**: "Large Wings Flap" (from "fast simple chop 5" by dave.des, CC0)
-- **themightyglider**: "Catching fire", "Breaking rock"
+- **themightyglider**: "Catching fire", "Breaking rock", "Hammer on anvil" <https://opengameart.org/content/hammer-on-anvil>
+- **artisticdude**: "RPG Sound Pack" <https://opengameart.org/content/rpg-sound-pack>
+- **Someoneman**: "Cure Magic" <https://opengameart.org/content/cure-magic>
+- **PWL**: "Bell dings / chimes" <https://opengameart.org/content/bell-dingschimes>
+- **Ogrebane**: "Teleport spell" <https://opengameart.org/content/teleport-spell>
+- **AntumDeluge**: "Fire crackling" <https://opengameart.org/content/fire-crackling>
+- **mieki256**: "Earthquake and open sesame" <https://opengameart.org/content/earthquake-and-open-sesame>
+- **BMacZero**: "Bubble sound effects" <https://opengameart.org/content/bubble-sound-effects>
+- **SketchMan3**: "Wind whoosh loop" <https://opengameart.org/content/wind-whoosh-loop>
+- **pyranostudios**: "Air whoosh" <https://opengameart.org/content/air-whoosh>
+- **EZduzziteh**: "Horse trotting" <https://opengameart.org/content/horse-trotting>
+- **StarNinjas**: "7 Eating Crunches" <https://opengameart.org/content/7-eating-crunches>
+- **Oiboo**: "Open chest SFX" <https://opengameart.org/content/open-chest-sfx>
+- **qubodup**: "Liquid / bottle / drink set" (CC0 Sounds Library) <https://opengameart.org/content/liquid-bottle-drink-set>
+- **Kenney** "Sci-fi Sounds" (two explosions) and more files of the packs above, taken from the "150 Combat Sound Effects"
+  compilation
 
 Changes made for this game: short excerpts cut at the onset, faded, some pitched, filtered or reversed, levelled, mixed to
-mono and re-encoded as 80 kbit/s mp3. The exact source file of every clip is listed in `assets/sfx/manifest.json` and in
+mono and re-encoded as mp3 (80 kbit/s; the long 2-3 s tails 64 kbit/s), then laid out in time as layered cues
+(`tools/sfxcues.mjs`). The exact source file of every clip is listed in `assets/sfx/manifest.json` and in
 the table of `docs/SFX_SAMPLES.md`.

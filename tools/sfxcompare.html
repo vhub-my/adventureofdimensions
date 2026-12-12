@@ -439,7 +439,7 @@ const SKILLS = [
   ['leo', 'Quake Smash', 'earth', 'nova', 'nova r 5.75: rings to ~0.9 s, debris to ~1.3 s', (W, S) => nova(W, S, 'earth', 5.75)],
   ['leo', 'Boulder Toss', 'earth', 'volley', '2 boulders (speed 20, up 4, gravity 16: ~0.74 s flight) burst (r 3.7) where they land', (W, S) => volley(W, S, 'earth', 2, 0.16, 20, 'bomb', { T: 0.74, g: 16, rad: 3.7 })],
   ['leo', 'Whirling Pick', 'earth', 'spin', 'spin 3.25 s, r 3.5, hits every 0.33 s', (W, S) => spin(W, S, 'earth', 3.25, 3.5), 3.25],
-  ['leo', 'Earthshatter', 'earth', 'ult', 'ULT: 10 boulders over 1.6 s around Leo (sfx.impact each) + nova r 8', (W, S) => { meteor(W, S, 'earth', 10, 4, 9, [0, 0, 3], { ult: true }); nova(W, S, 'earth', 8, { ult: true }); }],
+  ['leo', 'Earthshatter', 'earth', 'ult', 'ULT: 10 boulders over 1.6 s around Leo (sfx.impact each) + nova r 8', (W, S) => { meteor(W, S, 'earth', 10, 4, 9, [0, 0, 3], { ult: true }); nova(W, S, 'earth', 8, { ult: true }); }, 1.6],
   ['kael', 'Shield Bash', 'earth', 'dash', 'dash 6.5 m: streak, slashes, landing ring (~0.6-0.9 s)', (W, S) => dash(W, S, 'earth', 6.5)],
   ['kael', 'Iron Guard', 'earth', 'buff', 'buff 6.5 s, party ring r 9 (flash ~1 s, the aura stays 6.5 s)', (W, S) => buff(W, 'earth', 6.5, 9)],
   ['kael', 'Blade Cyclone', 'earth', 'spin', 'spin 3.25 s, r 3.6', (W, S) => spin(W, S, 'earth', 3.25, 3.6), 3.25],
@@ -447,19 +447,19 @@ const SKILLS = [
   ['rokh', 'Arrow Storm', 'fire', 'volley', '9 arrows (speed 46) in a fan', (W, S) => volley(W, S, 'fire', 9, 0.08, 46, 'arrow')],
   ['rokh', 'Blast Arrow', 'fire', 'volley', 'one arrow (speed 40) that explodes (r 3.75)', (W, S) => volley(W, S, 'fire', 1, 0.12, 40, 'arrow', { rad: 3.75 })],
   ["rokh", "Hunter's Focus", 'fire', 'buff', 'self buff 8 s', (W, S) => buff(W, 'fire', 8, 0)],
-  ['rokh', 'Rain of Arrows', 'fire', 'ult', 'ULT: 23 arrows over 2.4 s (sfx.impact each)', (W, S) => meteor(W, S, 'fire', 23, 2.3, 8, [0, 0, -2], { ult: true })],
+  ['rokh', 'Rain of Arrows', 'fire', 'ult', 'ULT: 23 arrows over 2.4 s (sfx.impact each)', (W, S) => meteor(W, S, 'fire', 23, 2.3, 8, [0, 0, -2], { ult: true }), 2.4],
   ['ignis', 'Inferno', 'fire', 'nova', 'nova r 6.75', (W, S) => nova(W, S, 'fire', 6.75)],
   ['ignis', 'Cluster Bombs', 'fire', 'volley', '5 bombs (speed 16, gravity 18: ~0.7 s flight), each explodes (r 3)', (W, S) => volley(W, S, 'fire', 5, 0.2, 16, 'bomb', { T: 0.7, g: 18, rad: 3 })],
   ['ignis', 'Blazing Aura', 'fire', 'spin', 'fire spin 5 s, r 3.8', (W, S) => spin(W, S, 'fire', 5, 3.8), 5],
-  ['ignis', 'Meteor Strike', 'fire', 'ult', 'ULT: 3 meteors over 1.1 s (sfx.impact each)', (W, S) => meteor(W, S, 'fire', 3, 5.75, 4, [0, 0, -2], { ult: true })],
+  ['ignis', 'Meteor Strike', 'fire', 'ult', 'ULT: 3 meteors over 1.1 s (sfx.impact each)', (W, S) => meteor(W, S, 'fire', 3, 5.75, 4, [0, 0, -2], { ult: true }), 1.11],
   ['luna', 'Starburst', 'wind', 'volley', '14 bolts (speed 24) in a ring', (W, S) => volley(W, S, 'wind', 14, 'ring', 24, 'bolt')],
   ['luna', 'Healing Light', 'wind', 'heal', 'heal r 10: helix 1.4 s, "+" motes to ~2.4 s', (W, S) => heal(W, 'wind', 10)],
   ['luna', 'Gale Wings', 'wind', 'dash', 'dash 9 m + speed buff 5.5 s', (W, S) => { dash(W, S, 'wind', 9); buff(W, 'wind', 5.5, 0); }],
-  ['luna', 'Starfall', 'wind', 'ult', 'ULT: 12 stars over 1.74 s', (W, S) => meteor(W, S, 'wind', 12, 3.5, 8, [0, 0, -2], { ult: true })],
+  ['luna', 'Starfall', 'wind', 'ult', 'ULT: 12 stars over 1.74 s', (W, S) => meteor(W, S, 'wind', 12, 3.5, 8, [0, 0, -2], { ult: true }), 1.74],
   ['nerissa', 'Healing Tide', 'water', 'heal', 'heal r 10', (W, S) => heal(W, 'water', 10)],
   ['nerissa', 'Tidal Lance', 'water', 'beam', 'beam 20 m wide 1.9: body ~0.5 s, glow and sparks to ~0.9 s', (W, S) => { W.skill('beam', { elem: 'water', rank: 3, pos: MUZ, dir: [0, -0.04, -1], len: 20, w: 1.9 }); FOES.forEach((f, k) => { if (Math.abs(f[0]) < 1.6) W.hit(S, k, 'water', { power: 1.5 }); }); }],
   ['nerissa', 'Whirlpool', 'water', 'spin', 'water spin 3.25 s, r 4.2', (W, S) => spin(W, S, 'water', 3.25, 4.2), 3.25],
-  ["nerissa", "Leviathan's Call", 'water', 'ult', 'ULT: 10 geysers over 1.6 s + heal r 14', (W, S) => { meteor(W, S, 'water', 10, 4, 9, [0, 0, 3], { ult: true }); heal(W, 'water', 14); }],
+  ["nerissa", "Leviathan's Call", 'water', 'ult', 'ULT: 10 geysers over 1.6 s + heal r 14', (W, S) => { meteor(W, S, 'water', 10, 4, 9, [0, 0, 3], { ult: true }); heal(W, 'water', 14); }, 1.6],
   ['zia', 'Prism Ray', 'wind', 'beam', 'beam 31 m, w 1.35', (W, S) => { W.skill('beam', { elem: 'wind', rank: 3, pos: MUZ, dir: [0, -0.04, -1], len: 31, w: 1.35 }); W.hit(S, 0, 'wind', { power: 1.5 }); }],
   ['zia', 'Chain Spark', 'wind', 'chain', 'lightning hops from foe to foe 0.06 s apart', (W, S) => { W.skill('chain', { elem: 'wind', rank: 3, pts: [MUZ, foeC(0), foeC(1), foeC(2)] }); for (let k = 0; k < 3; k++) W.later(k * 0.06, () => W.hit(S, k, 'wind', { snd: k === 0 })); }],
   ['zia', 'Crystal Barrier', 'wind', 'buff', 'buff 6.5 s, party r 6', (W, S) => buff(W, 'wind', 6.5, 6)],
@@ -467,11 +467,11 @@ const SKILLS = [
   ['yuki', 'Blink Dash', 'water', 'dash', 'dash 10 m', (W, S) => dash(W, S, 'water', 10)],
   ['yuki', 'Frost Fan', 'water', 'volley', '7 ice knives (speed 34)', (W, S) => volley(W, S, 'water', 7, 0.11, 34, 'shard')],
   ["yuki", "Winter's Edge", 'water', 'buff', 'self buff 8 s', (W, S) => buff(W, 'water', 8, 0)],
-  ['yuki', 'Thousand Cuts', 'water', 'ult', 'ULT: blade storm 3.75 s r 5.25 + guard 4 s', (W, S) => { spin(W, S, 'water', 3.75, 5.25); buff(W, 'water', 4, 0); }],
+  ['yuki', 'Thousand Cuts', 'water', 'ult', 'ULT: blade storm 3.75 s r 5.25 + guard 4 s', (W, S) => { spin(W, S, 'water', 3.75, 5.25); buff(W, 'water', 4, 0); }, 3.75],
 ];
 for (const [h, name, e, kind, where, fxRun, dur] of SKILLS) {
-  E('skills', H[h].split(' ')[0] + ': ' + name, (kind === 'ult' ? '' : `sfx.skill (${kind}${dur ? ', dur ' + dur : ''}, ${e}) `) + '· ' + where, (W, S) => {
-    if (kind === 'ult') S('ult', { elem: e }); else sk(h, e, kind, dur)(S);
+  E('skills', H[h].split(' ')[0] + ': ' + name, (kind === 'ult' ? `sfx.ult (${e}; New also needs hero${dur ? ' and dur ' + dur : ''}) ` : `sfx.skill (${kind}${dur ? ', dur ' + dur : ''}, ${e}) `) + '· ' + where, (W, S) => {
+    if (kind === 'ult') S('ult', { elem: e, hero: h, ...(dur ? { dur } : {}) }); else sk(h, e, kind, dur)(S);
     castOf(W, e, kind === 'ult'); fxRun(W, S);
   });
 }
@@ -657,7 +657,12 @@ async function renderLog(log, side, extra = 3.5) {
   let s = null, bus = null, music = false;
   for (const x of [...log].sort((a, b) => a.t - b.t)) {
     clock.t = x.t;
-    if (x.n.startsWith('music:')) { if (!music) { music = true; Music.init(px); Music.setEnabled(true); } Music.stinger(x.n.slice(6)); continue; }
+    if (x.n.startsWith('music:')) {
+      if (!music) { music = true; Music.init(px); Music.setEnabled(true); }
+      // Music.stinger skips a repeat of the same stinger within its gap (by currentTime): every offline render starts at
+      // 0, so a throw-away call far in the past first resets that memory (it fails harmlessly), then the real call
+      clock.t = -1000; Music.stinger(x.n.slice(6)); clock.t = x.t; Music.stinger(x.n.slice(6)); continue;
+    }
     if (side === 'old') { if (!s) { s = makeSfx(); s.init(px); s.setLevel(2); } s.play(x.n, { ...x.o, vary: 0 }); }
     else { if (!bus) bus = mkChain(oc, oc.destination); playCue(x.n, { ...x.o, vary: 0 }, x.t, bus, oc); }
   }
@@ -778,8 +783,10 @@ window.CMP = {
     }
     const out = [];
     for (const s of seen.values()) {
-      const ref = s.ref.filter((r) => !(s.n === 'bag_open' || s.n === 'stash_open') || true);
-      const o = analyse(await renderLog(ref, 'old')), n = analyse(await renderLog([{ t: 0, n: s.n, o: s.o }], 'new'));
+      const ref = s.ref;
+      let po = 0, pn = 0; const K = 3; // average of three renders (random clip picks, generated noise)
+      for (let i = 0; i < K; i++) { po += 10 ** (analyse(await renderLog(ref, 'old')).db / 10) / K; pn += 10 ** (analyse(await renderLog([{ t: 0, n: s.n, o: s.o }], 'new')).db / 10) / K; }
+      const o = { db: +(10 * Math.log10(po)).toFixed(1) }, n = { db: +(10 * Math.log10(pn)).toFixed(1) };
       out.push({ key: s.k, now: o.db, new: n.db, diff: +(n.db - o.db).toFixed(1), db: layersOf(s.n, s.o).db });
     }
     return out;

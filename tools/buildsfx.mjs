@@ -125,7 +125,6 @@ export const CLIPS = {
   boom_1: ['rubberduck_bang25', 'x/bang_03.ogg', { len: 1.05, fade: 0.5 }, 'deep boom'],
   boom_2: ['rubberduck_bang25', 'x/bang_09.ogg', { len: 1.1, fade: 0.5, db: -1 }, 'bang'],
   boom_big: ['rubberduck_bang25', 'x/cannon_02.ogg', { len: 1.7, fade: 0.8, kbps: 64 }, 'cannon blast'],
-  rumble: ['untamedpixels_combat150', SPL + 'Earth Spell Impact 2_s07.wav', { len: 0.9, fade: 0.4, lp: 1800 }, 'low rumble (low-passed)'],
   riser: ['rubberduck_sfx100v2', 'x/sfx100v2_air_01.ogg', { len: 1.2, rev: true, fade: 0.02, db: -6 }, 'air rush, reversed (wind-up riser)'],
   whirl: ['rubberduck_sfx100v2', 'x/sfx100v2_air_01.ogg', { at: 0.1, len: 1.6, fade: 0.4, db: -7 }, 'long air rush (spins, whirlwinds)'],
   gong: ['rubberduck_sfx100', 'x/gong_02.ogg', { len: 1.2, fade: 0.6, db: -3 }, 'low gong'],
@@ -164,7 +163,6 @@ export const CLIPS = {
   debris_1: ['rubberduck_bfh75', 'x/bfh1_rock_falling_03.ogg', { len: 0.85, fade: 0.3, db: -3 }, 'rocks and debris falling'],
   debris_2: ['rubberduck_bfh75', 'x/bfh1_falling_01.ogg', { len: 1.05, fade: 0.4, db: -3 }, 'rubble settling'],
   whoosh_long: ['pyrano_whoosh', 'whoosh2_0.wav', { len: 0.8, fade: 0.3, db: -4 }, 'long air whoosh (wind-ups, dashes, throws)'],
-  suck: ['untamedpixels_combat150', SPL + 'Healing Spell Impact 10_s08.wav', { len: 0.6, rev: true, fade: 0.02, db: -5 }, 'magic inhale (reversed sparkle: charge-ups)'],
   // ---- items and actions
   cure: ['someoneman_cure', 'x/Cure1.wav', { len: 1.6, fade: 0.8, db: -5, kbps: 64 }, 'healing chime (potions, food)'],
   bell_quest: ['pwl_bells', 'bell_ding3.wav', { len: 1.7, fade: 0.9, db: -7, kbps: 64 }, 'bright bell ding (quest complete, rewards)'],
