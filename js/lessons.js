@@ -183,7 +183,7 @@ export const LESSONS = [
     beats: [
       { target: (c) => (c.touch ? '#tPot' : '#pots'), hand: 'tap', key: 'Q', ev: 'potionUse', keep: true, lookIf: (c) => c.hp >= 0.95, look: 4,
         line: (c) => (c.hp < 0.95 ? T('Hurt? Tap HEAL to drink a potion.', 'Hurt? Press [Q].', 'The pink HEAL button!', 'HEAL!') : T('When you\'re hurt, tap HEAL.', 'When you\'re hurt, press [Q].')) },
-      look('#pots', T('This number = potions left.'), 3),
+      look((c) => (c.touch ? '#tPot' : '#pots'), T('This number = potions left.'), 3),
     ] },
   { id: 'C10', ch: 'b', group: 'gear', topic: 'quick', speaker: 'quill', from: 'smith', to: 'king1', mode: 'spot', prio: 4,
     when: (c) => calm(c) && c.has('twoUsables') && !c.ui && !c.map && c.safe, note: 'Pin a favourite potion to a quick slot for one-tap use.',
@@ -247,7 +247,7 @@ export const LESSONS = [
     beats: [{ target: '#bBag', hand: 'tap', key: 'B', done: (c) => c.ui === 'bag', keep: true, line: T('See what you found: tap Bag.', 'See what you found: press [B].') }] },
   { id: 'E9', ch: 'b', group: 'later', topic: 'night', speaker: 'quill', from: 'trainer', mode: 'nudge', prio: 4,
     when: (c) => c.night && calm(c) && !c.ui && !c.map, note: 'At night more monsters come out, and they give more XP.',
-    beats: [{ target: '#clock', look: 3, keep: true, line: T('Night: more monsters, more XP!') }] },
+    beats: [{ target: (c) => (c.touch ? null : '#clock'), look: 3, keep: true, line: T('Night: more monsters, more XP!') }] }, // the moon dial is hidden on phones
   { id: 'E10', ch: 'b', group: 'fight', topic: 'down', speaker: 'quill', from: 'wake', mode: 'spot', prio: 1, down: true,
     when: (c) => c.down && !c.boss, note: 'If you fall, you wake up at home (or your inn) and keep your things.',
     beats: [look('#downText', T('Oops! You wake up at home with all your things.'), 4), { target: '#bRespawn', hand: 'tap', ev: 'respawn', keep: true, done: (c) => !c.down, line: T('Tap here to get up.', 'Click here to get up.') }] },
@@ -338,7 +338,7 @@ export const LESSONS = [
     when: (c) => c.has('guardianWeaponInBag') && calm(c) && !c.map, done: (c) => c.has('guardianWeaponWorn'), note: 'Guardians drop great weapons. Bag, then ★ Equip best.',
     beats: [{ target: '#bBag', hand: 'tap', key: 'B', done: (c) => c.ui === 'bag', line: T('Gloop\'s weapon! Open your Bag.', 'Gloop\'s weapon! Press [B].') },
       { target: '#panel .best-btn', hand: 'tap', done: (c) => c.has('guardianWeaponWorn'), line: T('Tap ★ Equip best.', 'Click ★ Equip best.') }] },
-  { id: 'G12', ch: 'b', group: 'skills', topic: 'bossSp', speaker: 'quill', from: 'gloop', to: 'adopt', mode: 'spot', prio: 3,
+  { id: 'G12', ch: 'b', group: 'skills', topic: 'bossSp', speaker: 'quill', from: 'gloopTold', to: 'adopt', mode: 'spot', prio: 3,
     when: (c) => c.sp >= 3 && calm(c) && !c.map && (!c.ui || c.ui === 'skills'), done: (c) => c.past('gloop') && c.sp < 3, note: 'Guardians give 3 stars (SP). Rank up a skill or a talent.',
     beats: [{ target: '#bSkills', hand: 'tap', key: 'K', done: (c) => c.ui === 'skills', line: T('3 new stars! Open Skills.', '3 new stars! Press [K].') },
       { target: '#panel .lrow .can', hand: 'tap', tap: true, keep: true, line: T('Tap a ▲ skill or talent.', 'Click a ▲ skill or talent.') },
@@ -550,7 +550,7 @@ export class CoachEngine {
     if (this.cur && this.cur.step === key && !this.cur.to) this.drop();
   }
   drop() { this.cur = null; this.bi = -1; this.view = null; }
-  beatStart(now, next) { this.beatT = now; this.visT = 0; this.escal = false; this.collapsed = false; this.ignored = 0; this.pos0 = null; if (next) this.bi = -1; }
+  beatStart(now, next) { this.beatT = now; this.visT = 0; this.hidT = 0; this.escal = false; this.collapsed = false; this.ignored = 0; this.pos0 = null; if (next) this.bi = -1; }
   // ---- player answers
   notNow(now = Date.now()) {
     const L = this.cur; if (!L) return;
@@ -656,7 +656,9 @@ export class CoachEngine {
     if (L.ch === 'later' && !this.shownT) { const n = S.seen[L.id] || 0; if (n >= (c.expert ? 2 : 5)) { this.finish(L, false); return { view: null, fresh, dot: !!S.dot }; } }
     if (!this.shownT) { this.shownT = now; S.seen[L.id] = Math.min(99, (S.seen[L.id] || 0) + 1); }
     // escalation and collapse (docs 5.3), timed by how long the beat has been on screen
-    if (c.coachVis !== false) this.visT += dt; // only while it is really on screen
+    if (c.coachVis !== false) { this.visT += dt; this.hidT = 0; } else this.hidT = (this.hidT || 0) + dt; // only while it is really on screen
+    // its button is not on screen for long (hidden on this device, another panel...): let the next lesson have a turn
+    if (this.hidT > 10000 && !L.combat && !L.boss) { this.hidT = 0; this.snooze[L.id] = now + 60000; this.drop(); return { view: null, fresh, dot: !!S.dot }; }
     if (!this.pos0 && c.pos) this.pos0 = { x: c.pos.x, z: c.pos.z };
     const walked = this.pos0 && c.pos ? Math.hypot(c.pos.x - this.pos0.x, c.pos.z - this.pos0.z) : 0;
     const lookS = resolve(b.look, c), lookOn = lookS && (!b.lookIf || b.lookIf(c));

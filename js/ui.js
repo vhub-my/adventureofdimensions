@@ -621,7 +621,7 @@ export function initUI(G) {
       const r = P.skills[i], row = el('div', 'lrow' + (r ? '' : ' locked') + (st.skill.t === 's' && st.skill.k === i ? ' sel' : '')); row.dataset.elem = P.elem; row.dataset.sk = i;
       const tag = el('span', 'tag', s.ult ? 'ULT' : String(i + 1)); if (s.ult && r) { tag.style.color = 'var(--gold)'; tag.style.borderColor = 'var(--gold)'; }
       add(row, tag, svgEl(IC.skillIcon(P.hero, i), 'skic' + (s.ult ? ' ult' : '')), add(el('div', 'mid'), el('b', null, s.name), r ? pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec) : el('span', 'sub', 'Locked')));
-      if (r && r < D.MAX_RANK && D.rankCost(r) <= P.sp) row.append(el('span', 'can', '▲'));
+      if (r && r < D.MAX_RANK && D.rankCost(r) <= P.sp && P.level >= D.rankLevel(r)) row.append(el('span', 'can', '▲'));
       row.addEventListener('click', () => { st.skill = { t: 's', k: i }; G.sfx('ui'); render(); });
       sc2.append(row);
     });
@@ -637,7 +637,7 @@ export function initUI(G) {
     add(c2, sc2);
     // detail column
     const c3 = el('div', 'col'), sc3 = el('div', 'scroll'), card = el('div', 'card'), acts = el('div', 'acts'); sc3.dataset.sc = 'skd';
-    const upBtn = (cost, fn) => { const b = btn(`Rank up · ${cost} SP`, 'gold', fn); if (P.sp < cost) { b.disabled = true; acts.append(el('div', 'note bad', `You need ${cost} SP (you have ${P.sp}). Level up, beat guardians and finish bounties to earn more.`)); } acts.append(b); };
+    const upBtn = (cost, fn, lv = 0) => { const b = btn(`Rank up · ${cost} SP`, 'gold', fn); if (P.level < lv) { b.disabled = true; acts.append(el('div', 'note bad', `The next rank needs level ${lv}.`)); } else if (P.sp < cost) { b.disabled = true; acts.append(el('div', 'note bad', `You need ${cost} SP (you have ${P.sp}). Level up, beat guardians and finish bounties to earn more.`)); } acts.append(b); };
     if (st.skill.t === 's') {
       const i = st.skill.k, s = h.skills[i], r = P.skills[i]; card.dataset.elem = P.elem;
       const nm = el('div', 'nm', s.name); nm.style.color = s.ult ? 'var(--gold)' : ec;
@@ -646,7 +646,7 @@ export function initUI(G) {
       else {
         const pp = pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec, st.pop === 's' + i); pp.classList.add('big');
         add(card, pp, el('div', 'sec', `Rank ${r} of ${D.MAX_RANK}`), ...rpg.skillLines(P.hero, i, r).map((t) => el('div', 'stl', t)));
-        if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), ...rpg.skillLines(P.hero, i, r + 1).map((t) => el('div', 'stl up', '▲ ' + t))); upBtn(D.rankCost(r), () => { const res = rpg.skillUp(P, i); if (res.ok) st.pop = 's' + i; finish(res, 'skill', 'level'); if (res.ok) cev('skillRank', { i }); }); }
+        if (r < D.MAX_RANK) { add(card, el('div', 'sec', 'Next rank'), ...rpg.skillLines(P.hero, i, r + 1).map((t) => el('div', 'stl up', '▲ ' + t))); upBtn(D.rankCost(r), () => { const res = rpg.skillUp(P, i); if (res.ok) st.pop = 's' + i; finish(res, 'skill', 'level'); if (res.ok) cev('skillRank', { i }); }, D.rankLevel(r)); }
         else card.append(el('div', 'note good', 'Highest rank. Magnificent!'));
         card.append(el('div', 'note', `Takes on your active element: ${D.elemInfo(P.elem).name}.`));
       }
