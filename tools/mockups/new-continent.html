@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Halcyra, the Far Continent: expansion mockup</title>
+<meta name="claude:search" content="Interactive mockup for a new continent expansion of a kids' blocky action RPG: a voyage gate with coin, gear score and net worth meters and tips, a clickable world map of six regions, a heroic guardian card and weekly goal cards.">
+<style>
+:root{color-scheme:dark;--bg:#0e1430;--panel:#18214a;--panel2:#202b5c;--line:#3a4688;--gold:#ffd75e;--ink:#f3f5ff;--dim:#aab3dc;--ok:#6fe08a;--teal:#5ff0d0;--warn:#ff9a6a;--myth:#5ff0d0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+header,section>.txt,footer{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding-top:14px}
+h1{font-size:clamp(24px,4vw,40px);line-height:1.05;margin:0 0 6px;font-weight:900}
+h2{font-size:clamp(20px,2.6vw,28px);line-height:1.1;margin:26px 0 4px;font-weight:900}
+p{margin:0 0 10px;color:var(--dim);max-width:78ch}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #9fd8ff;outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.seg button{background:var(--panel);border:2px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--gold);color:#2a1d00;border-color:#000}
+/* ---------- phone-landscape stage */
+.stage{position:relative;container-type:inline-size;width:100%;max-width:1240px;margin:0 auto;aspect-ratio:844/390;overflow:hidden;border-block:3px solid #000;user-select:none;-webkit-user-select:none}
+@media(min-width:1272px){.stage{border:3px solid #000;border-radius:14px}}
+.fs{font-size:max(10px,1.55cqw)}
+/* ---------- 1. gate */
+#gate{background:linear-gradient(#5aa6d8 0,#9fd4ee 38%,#1c5a8a 39%,#0f3560 100%)}
+#gate .sun{position:absolute;right:8%;top:6%;width:9cqw;height:9cqw;border-radius:50%;background:radial-gradient(#fff6c0,#ffd75e 60%,transparent 72%)}
+#gate .ship{position:absolute;right:4%;top:14%;width:26cqw;animation:bob 3s ease-in-out infinite}
+#gate .ship.sail{animation:sail 2.4s ease-in forwards}
+@keyframes bob{50%{transform:translateY(-.6cqw) rotate(-1deg)}}
+@keyframes sail{0%{transform:none}30%{transform:translateY(-1cqw)}100%{transform:translate(-80cqw,-9cqw) scale(.5);opacity:.2}}
+.pier{position:absolute;left:0;right:0;bottom:0;height:12%;background:repeating-linear-gradient(90deg,#8a5a34 0 3cqw,#6e4628 3cqw 3.3cqw);border-top:3px solid #000}
+.pass{position:absolute;left:1.5%;top:3%;bottom:15%;width:33%;background:#f1e3c0;color:#3a2a14;border:3px solid #000;border-radius:1.4cqw;padding:1cqw 1.2cqw;display:flex;flex-direction:column;gap:.5cqw;box-shadow:0 .5cqw 0 #0006}
+.pass h3{margin:0;font-size:max(12px,1.9cqw);line-height:1.1;font-weight:900}
+.pass .who{display:flex;gap:.8cqw;align-items:center;font-size:max(9px,1.25cqw);line-height:1.25}
+.pass .who svg{width:5.2cqw;flex:none}
+.stamps{display:grid;grid-template-columns:1fr 1fr;gap:.6cqw;margin-top:auto}
+.stamp{border:2px dashed #8a6a3a;border-radius:1cqw;padding:.4cqw;text-align:center;font-size:max(8px,1.1cqw);line-height:1.15;font-weight:800;position:relative;min-height:5.2cqw;display:grid;place-items:center}
+.stamp b{display:block;font-size:max(10px,1.7cqw)}
+.stamp.on{border:2px solid #b02a1a;color:#b02a1a;background:#ffe8c8;transform:rotate(-3deg)}
+.stamp.on::after{content:"✓";position:absolute;right:.4cqw;top:.1cqw;font-size:max(10px,1.6cqw)}
+.stamp.pop{animation:stampin .45s}
+@keyframes stampin{0%{transform:scale(2) rotate(-12deg);opacity:0}100%{transform:rotate(-3deg)}}
+.meters{position:absolute;left:36%;right:1.5%;top:2%;bottom:13.5%;display:grid;grid-template-rows:repeat(3,1fr);gap:.8cqw}
+.m{background:rgba(14,20,50,.92);border:2px solid #000;border-radius:1.2cqw;padding:.45cqw 1cqw;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto 1fr;column-gap:1cqw;row-gap:.25cqw;overflow:hidden}
+.m .lab{font-weight:900;font-size:max(11px,1.6cqw);line-height:1.1;display:flex;gap:.5cqw;align-items:center}
+.m .val{font-weight:900;font-size:max(11px,1.6cqw);text-align:right;white-space:nowrap}
+.m .val small{color:var(--dim);font-weight:700}
+.m .bar{grid-column:1/-1;height:max(8px,1.3cqw);border:2px solid #000;border-radius:99px;background:#2a2f55;overflow:hidden;position:relative}
+.m .bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#ffb34a,var(--gold));transition:width .5s}
+.m.done .bar i{background:linear-gradient(90deg,#3cc46a,var(--ok))}
+.m .bar s{position:absolute;inset:0;display:grid;place-items:center;text-decoration:none;font-size:max(7px,.95cqw);font-weight:900;color:#000;line-height:1}
+.tips{grid-column:1/-1;display:flex;gap:.6cqw;overflow-x:auto;scrollbar-width:none;align-items:stretch}
+.tips::-webkit-scrollbar{display:none}
+.tip{flex:1 0 30%;background:var(--panel2);border:1px solid var(--line);border-radius:.8cqw;padding:.25cqw .6cqw;font-size:max(8px,1.05cqw);line-height:1.2;color:#dfe5ff;overflow:hidden}
+.tip em{font-style:normal;color:var(--gold);font-weight:800}
+.tip button{display:inline-block;vertical-align:middle;margin-left:.4cqw;background:#2f8a4a;border:2px solid #000;border-radius:99px;padding:0 .8cqw;font-size:max(8px,1.02cqw);font-weight:800;min-height:max(18px,2.3cqw);line-height:1}
+.tip button.show{background:#3a5ab8}
+.m.done .tips{display:none}
+.m .donemsg{display:none;grid-column:1/-1;color:var(--ok);font-weight:800;font-size:max(9px,1.2cqw)}
+.m.done .donemsg{display:block}
+#sail{position:absolute;right:1.5%;bottom:2%;height:10%;min-height:28px;padding:0 2cqw;border:3px solid #000;border-radius:99px;background:#5a5a6a;color:#ccc;font-weight:900;font-size:max(11px,1.6cqw)}
+#sail.ready{background:linear-gradient(#ffe68a,#ffb84a);color:#2a1800;animation:glow 1.2s infinite alternate}
+@keyframes glow{to{box-shadow:0 0 0 3px #fff6c0,0 0 18px #ffd75e}}
+.toast{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:#000c;border:2px solid var(--gold);color:#fff;padding:.6cqw 1.4cqw;border-radius:99px;font-weight:900;font-size:max(11px,1.7cqw);opacity:0;pointer-events:none;white-space:nowrap;z-index:5}
+.toast.go{animation:tst 1.8s}
+@keyframes tst{10%,75%{opacity:1}100%{opacity:0}}
+.coinlbl{position:absolute;left:36%;bottom:2.6%;font-size:max(9px,1.2cqw);color:#fff;font-weight:800;text-shadow:0 1px 0 #000}
+/* ---------- 2. map */
+#map{background:#0b3a66}
+#map svg.world{position:absolute;inset:0;width:100%;height:100%}
+.rg{cursor:pointer}
+.rg path{stroke:#000;stroke-width:3;transition:filter .2s}
+.rg:hover path,.rg:focus path{filter:brightness(1.25)}
+.rg:focus{outline:none}
+.rg.sel path{stroke:#fff;stroke-width:5}
+.lbl{font:900 14px system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:4px;pointer-events:none}
+.sub{font:800 11px system-ui,sans-serif;fill:#fff6c0;paint-order:stroke;stroke:#000;stroke-width:3.5px;pointer-events:none}
+.ph{font:800 10px system-ui,sans-serif;fill:#9fe8ff;paint-order:stroke;stroke:#000;stroke-width:3px;pointer-events:none}
+#info{position:absolute;right:1.2%;top:3%;bottom:3%;width:31%;background:rgba(10,14,36,.94);border:2px solid #000;border-radius:1.2cqw;padding:.8cqw 1.1cqw;font-size:max(9px,1.25cqw);line-height:1.3;overflow:auto}
+#info h3{margin:0 0 .2cqw;font-size:max(12px,1.9cqw);line-height:1.1}
+#info .tag{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:0 .7cqw;margin:0 .3cqw .3cqw 0;font-weight:800;font-size:max(8px,1.05cqw)}
+#info .tag.g{background:#5a4a10;border-color:var(--gold);color:var(--gold)}
+#info dl{margin:.4cqw 0 0;display:grid;grid-template-columns:auto 1fr;gap:.15cqw .8cqw}
+#info dt{color:var(--dim);font-weight:700}
+#info dd{margin:0;font-weight:700}
+#info .boss{color:#ff9aa8}
+.legend{position:absolute;left:1.2%;bottom:3%;background:rgba(10,14,36,.88);border:2px solid #000;border-radius:1cqw;padding:.3cqw .8cqw;font-size:max(8px,1.05cqw);line-height:1.35}
+/* ---------- 3. cards */
+#cards{background:radial-gradient(ellipse at 30% 20%,#2a2060,#0e1230 70%)}
+.card{position:absolute;top:3%;bottom:3%;background:linear-gradient(#1d2552,#141a3c);border:3px solid #000;border-radius:1.4cqw;padding:.9cqw 1.2cqw;font-size:max(9px,1.2cqw);line-height:1.28;display:flex;flex-direction:column;gap:.4cqw;overflow:hidden}
+#hero{left:1.2%;width:52%}
+#week{right:1.2%;width:44.4%}
+.card h3{margin:0;font-size:max(12px,1.9cqw);line-height:1.05;font-weight:900}
+.card .kick{font-size:max(8px,1.05cqw);font-weight:900;letter-spacing:.08em;color:var(--teal);text-transform:uppercase}
+.hrow{display:flex;gap:1cqw}
+.port{flex:none;width:12cqw;height:12cqw;border:2px solid #000;border-radius:1cqw;background:radial-gradient(circle at 50% 30%,#5a6a9a,#1a2040);position:relative;overflow:hidden}
+.port svg{position:absolute;inset:0;width:100%;height:100%}
+.chips{display:flex;flex-wrap:wrap;gap:.4cqw;align-content:flex-start}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:0 .7cqw;font-weight:800;font-size:max(8px,1.08cqw);white-space:nowrap}
+.chip.r{border-color:#ff7a6a;color:#ffc0b0}
+.chip.g{border-color:var(--gold);color:var(--gold)}
+.move{background:#2a1a3a;border:2px solid #b44cff;border-radius:1cqw;padding:.4cqw .7cqw;display:flex;gap:.8cqw;align-items:center}
+.move .tele{flex:none;width:8cqw;height:8cqw;position:relative}
+.move .tele svg{width:100%;height:100%}
+.move b{color:#e0b8ff}
+.loot{display:grid;grid-template-columns:repeat(2,1fr);gap:.3cqw .8cqw}
+.loot div{display:flex;justify-content:space-between;gap:.5cqw;border-bottom:1px dotted #3a4688}
+.loot .myth{color:var(--myth);font-weight:800}
+.loot .leg{color:#ffb347;font-weight:800}
+.hfoot{margin-top:auto;display:flex;align-items:center;gap:.8cqw;flex-wrap:wrap}
+.btn{background:linear-gradient(#ffe68a,#ffb84a);color:#2a1800;border:2px solid #000;border-radius:99px;padding:.2cqw 1.4cqw;font-weight:900;font-size:max(10px,1.35cqw);min-height:max(26px,3.4cqw)}
+.btn.alt{background:var(--panel2);color:var(--ink)}
+.party{display:flex;gap:.3cqw;align-items:center;font-weight:800}
+.party button{width:max(24px,3cqw);height:max(24px,3cqw);border-radius:50%;border:2px solid #000;background:var(--panel2);font-weight:900;font-size:max(9px,1.2cqw)}
+.party button[aria-pressed=true]{background:var(--gold);color:#000}
+.goal{display:grid;grid-template-columns:auto 1fr auto;gap:.1cqw .7cqw;align-items:center;background:#1a2250;border:1px solid var(--line);border-radius:.9cqw;padding:.3cqw .6cqw}
+.goal .ic{grid-row:span 2;font-size:max(14px,2.2cqw)}
+.goal .gb{grid-column:2/4;height:max(7px,1cqw);border:2px solid #000;border-radius:99px;background:#2a2f55;overflow:hidden;position:relative}
+.goal .gb i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#3cc46a,var(--ok));transition:width .4s}
+.goal small{color:var(--gold);font-weight:800;white-space:nowrap}
+.goal.done{border-color:var(--ok)}
+.beacon{display:flex;gap:1cqw;align-items:stretch;background:#141c44;border:2px solid #000;border-radius:1cqw;padding:.4cqw .7cqw}
+.beacon svg{flex:none;width:6cqw}
+.bt{flex:1;display:flex;flex-direction:column;gap:.2cqw}
+.tiers{position:relative;height:max(10px,1.5cqw);border:2px solid #000;border-radius:99px;background:#2a2f55;overflow:hidden}
+.tiers i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#ffb34a,#fff6c0);transition:width .5s}
+.tiers b{position:absolute;top:0;bottom:0;width:2px;background:#000}
+.trow{display:flex;justify-content:space-between;font-size:max(7px,.95cqw);color:var(--dim);font-weight:700}
+.trow span.on{color:var(--gold)}
+/* ---------- notes */
+.notes{max-width:1240px;margin:10px auto 0;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45;color:#dfe5ff}
+.note b{color:var(--gold)}
+code{background:#0006;padding:0 4px;border-radius:4px;font-size:.92em}
+footer{padding:22px 16px 30px;color:var(--dim);font-size:13px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Halcyra, the Far Continent</h1>
+  <p>Mockup for <code>docs/EXPANSION_CONTINENT.md</code>, built for an iPhone in landscape (844 × 390) and also working on a computer. It shows three screens: the Voyage Charter gate, the continent map, and the heroic guardian and weekly goal cards. All the numbers come from the design (gear score, net worth, Might, drop rates).</p>
+</header>
+
+<section>
+  <div class="txt">
+    <h2>1 · The Voyage Charter (Port Coral pier)</h2>
+    <p>Four stamps and three meters. Every tip is worked out from the hero's own save. Tap <b>Do it</b> to see a meter move. Enhancing costs coins, but net worth does not drop, because the coins spent at the smith count in the gear's value.</p>
+    <div class="seg" role="group" aria-label="Example hero">
+      <button data-prof="kid" aria-pressed="true">Kid at the story's end</button>
+      <button data-prof="typ" aria-pressed="false">Typical at the story's end</button>
+      <button data-prof="adult" aria-pressed="false">Adult, 1 h after the cap</button>
+    </div>
+  </div>
+  <div class="stage fs" id="gate" aria-label="Voyage Charter screen">
+    <div class="sun"></div>
+    <svg class="ship" id="ship" viewBox="0 0 260 150" aria-hidden="true">
+      <path d="M40 100 L220 100 L200 128 L60 128 Z" fill="#7a4a2a" stroke="#000" stroke-width="4"/>
+      <rect x="60" y="104" width="140" height="6" fill="#ffd75e"/>
+      <rect x="126" y="20" width="8" height="82" fill="#5a3a20" stroke="#000" stroke-width="3"/>
+      <path d="M134 26 L190 60 L134 92 Z" fill="#f6f0dc" stroke="#000" stroke-width="3"/>
+      <path d="M126 30 L84 70 L126 90 Z" fill="#e8e0c8" stroke="#000" stroke-width="3"/>
+      <path d="M60 100 Q20 70 8 86 Q30 92 40 104 Z" fill="#bfe8ff" stroke="#000" stroke-width="3"/>
+      <path d="M200 100 Q244 66 254 82 Q232 90 220 104 Z" fill="#bfe8ff" stroke="#000" stroke-width="3"/>
+      <circle cx="130" cy="16" r="6" fill="#ffd75e" stroke="#000" stroke-width="3"/>
+      <text x="130" y="122" text-anchor="middle" font-size="11" font-weight="900" fill="#ffe8b0" font-family="system-ui">DAWNSTRIDER</text>
+    </svg>
+    <div class="pier"></div>
+    <div class="pass">
+      <h3>Voyage Charter · Halcyra</h3>
+      <div class="who">
+        <svg viewBox="0 0 40 44" aria-hidden="true"><rect x="8" y="16" width="24" height="26" rx="3" fill="#2a5a8a" stroke="#000" stroke-width="2"/><rect x="11" y="3" width="18" height="16" rx="2" fill="#e8b890" stroke="#000" stroke-width="2"/><rect x="9" y="1" width="22" height="6" fill="#1a2a4a" stroke="#000" stroke-width="2"/><rect x="15" y="10" width="3" height="3" fill="#000"/><rect x="23" y="10" width="3" height="3" fill="#000"/><rect x="14" y="22" width="12" height="3" fill="#ffd75e"/></svg>
+        <span><b>Harbourmaster Odalys:</b> "Collect all four stamps and the Dawnstrider is yours to sail. A charter is a promise you can look after yourself out there."</span>
+      </div>
+      <div class="stamps" id="stamps"></div>
+    </div>
+    <div class="meters" id="meters"></div>
+    <div class="coinlbl" id="coinlbl"></div>
+    <button id="sail" disabled>Sign &amp; Sail · 20,000</button>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+</section>
+
+<section>
+  <div class="txt">
+    <h2>2 · The continent map</h2>
+    <p>Six regions plus the harbour. Every monster is level 100. <b>Might</b> multiplies their health and damage, the way the Battle Arena does, and each region shows a recommended Gear Score. Tap a region (or Tab to it and press Enter).</p>
+  </div>
+  <div class="stage" id="map" aria-label="Map of Halcyra">
+    <svg class="world" viewBox="0 0 844 390" role="group" aria-label="Regions">
+      <defs>
+        <pattern id="waves" width="28" height="14" patternUnits="userSpaceOnUse"><path d="M0 10 Q7 4 14 10 T28 10" fill="none" stroke="#2a6aa0" stroke-width="2"/></pattern>
+        <radialGradient id="glowc"><stop offset="0" stop-color="#fff6c0"/><stop offset="1" stop-color="#fff6c0" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="844" height="390" fill="url(#waves)"/>
+      <g transform="translate(-48,6) scale(.95)">
+      <path d="M560 300 C600 320 620 350 600 384" fill="none" stroke="#fff6c0" stroke-width="3" stroke-dasharray="8 8" opacity=".8"/>
+      <text x="596" y="380" text-anchor="end" class="sub">⛵ to Port Coral</text>
+      <path d="M90 60 Q160 18 290 30 Q420 14 520 40 Q590 70 590 140 Q600 220 560 290 Q480 360 330 352 Q190 360 120 310 Q60 260 70 180 Q60 110 90 60 Z" fill="#2c5a3a" stroke="#000" stroke-width="4"/>
+      <g id="regions"></g>
+      <circle cx="560" cy="300" r="26" fill="url(#glowc)"/>
+      </g>
+    </svg>
+    <div class="legend">⚔ guardian · ☠ mini boss · <span style="color:#9fe8ff">Phase</span> = build phase</div>
+    <div id="info" aria-live="polite"></div>
+  </div>
+</section>
+
+<section>
+  <div class="txt">
+    <h2>3 · Hall of Echoes and the Beacon Board</h2>
+    <p>On the left, a heroic rematch card: a stronger guardian with one new move and the best gear drops. Change the party size to see its health scale (+60% per extra hero). On the right, the three weekly personal goals and the goal the whole server shares.</p>
+  </div>
+  <div class="stage" id="cards">
+    <article class="card" id="hero" aria-label="Heroic guardian card">
+      <div class="kick">Hall of Echoes · Heroic mirror 5 of 10</div>
+      <div class="hrow">
+        <div class="port"><svg viewBox="0 0 100 100" aria-hidden="true">
+          <rect x="22" y="40" width="56" height="46" rx="4" fill="#7a7a8a" stroke="#000" stroke-width="3"/>
+          <rect x="30" y="14" width="40" height="30" rx="4" fill="#8a8a9a" stroke="#000" stroke-width="3"/>
+          <rect x="38" y="24" width="8" height="6" fill="#ff8a30"/><rect x="54" y="24" width="8" height="6" fill="#ff8a30"/>
+          <rect x="8" y="44" width="16" height="34" rx="3" fill="#6a6a7a" stroke="#000" stroke-width="3"/>
+          <rect x="76" y="44" width="16" height="34" rx="3" fill="#6a6a7a" stroke="#000" stroke-width="3"/>
+          <path d="M40 56 L50 66 L60 56" stroke="#ff8a30" stroke-width="4" fill="none"/>
+          <path d="M30 14 L24 2 L38 10 Z M70 14 L76 2 L62 10 Z" fill="#5ff0d0" stroke="#000" stroke-width="2"/>
+          <rect x="0" y="0" width="100" height="100" fill="#5ff0d0" opacity=".12"/>
+        </svg></div>
+        <div style="display:flex;flex-direction:column;gap:.35cqw">
+          <h3>Heroic Granitus, the Stone Colossus</h3>
+          <div class="chips">
+            <span class="chip r">Might ×6</span><span class="chip">Lv 100</span><span class="chip g">Rec. GS 1,350</span><span class="chip" id="hpchip">HP ×6.0</span><span class="chip">Earth · weak to Wind</span>
+          </div>
+          <div class="chips"><span class="chip" id="wkchip">Weekly chest: ready ✓</span><span class="chip">Rest 2.5 min between wins</span></div>
+        </div>
+      </div>
+      <div class="move">
+        <div class="tele"><svg viewBox="0 0 80 80" aria-hidden="true">
+          <circle cx="40" cy="40" r="36" fill="#ff3a3a33" stroke="#ff5a5a" stroke-width="2"><animate attributeName="r" values="8;36;36" dur="2.4s" repeatCount="indefinite"/></circle>
+          <path d="M30 60 L30 46 Q40 36 50 46 L50 60 Z" fill="#9ab0c8" stroke="#000" stroke-width="2"/>
+          <circle cx="40" cy="54" r="5" fill="#6fe08a"/>
+        </svg></div>
+        <div><b>New move · Mountainfall.</b> The ground glows red all over the arena, then a huge blast hits. The only safe spot is under the stone arch that rises from the floor: run there (green dot). <span style="color:var(--dim)">Built from the existing <code>nova</code> and the Arena's <code>safezone</code>.</span></div>
+      </div>
+      <div class="loot" aria-label="Rewards">
+        <div><span class="myth">Granitus's Crownforged weapon</span><span>25% weekly · 4%</span></div>
+        <div><span class="myth">Granite Heart Collar (Companion)</span><span>20% weekly</span></div>
+        <div><span class="leg">Granitus Horns (helmet look)</span><span>10% weekly</span></div>
+        <div><span>Echo Shards</span><span>20 weekly · 3</span></div>
+        <div><span>Renown</span><span>300 weekly · 40</span></div>
+        <div><span>Bad-luck bonus</span><span id="pity">+0% weapon</span></div>
+      </div>
+      <div class="hfoot">
+        <div class="party" role="group" aria-label="Party size">Party
+          <button aria-pressed="true" data-n="1">1</button><button aria-pressed="false" data-n="2">2</button><button aria-pressed="false" data-n="3">3</button><button aria-pressed="false" data-n="4">4</button><button aria-pressed="false" data-n="5">5</button>
+        </div>
+        <button class="btn" id="fight">Step into the mirror</button>
+      </div>
+    </article>
+    <article class="card" id="week" aria-label="Weekly goals card">
+      <div class="kick">Beacon Board · week 50 · resets Monday</div>
+      <h3>Your weekly goals</h3>
+      <div id="goals" style="display:flex;flex-direction:column;gap:.35cqw"></div>
+      <div class="chips"><span class="chip g" id="wchest">All 3 done: Weekly Chest 🔒</span><button class="chip" id="reroll" style="cursor:pointer">↻ Re-roll one (1 free)</button></div>
+      <div class="beacon">
+        <svg viewBox="0 0 40 70" aria-hidden="true"><path d="M12 66 L16 24 L24 24 L28 66 Z" fill="#e8e0d0" stroke="#000" stroke-width="2"/><rect x="14" y="14" width="12" height="10" fill="#3a2a14" stroke="#000" stroke-width="2"/><circle id="lamp" cx="20" cy="19" r="4" fill="#ffd75e"/><path d="M12 12 L20 4 L28 12 Z" fill="#b02a1a" stroke="#000" stroke-width="2"/><rect x="15" y="36" width="10" height="4" fill="#b02a1a"/><rect x="15" y="50" width="10" height="4" fill="#b02a1a"/></svg>
+        <div class="bt">
+          <b>Light the Great Beacon <span style="color:var(--dim);font-weight:700">· the whole server</span></b>
+          <div class="tiers"><i id="bfill"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b></div>
+          <div class="trow"><span id="t25">25% 5 shards</span><span id="t50">50% +10% coins</span><span id="t75">75% fireworks</span><span id="t100">100% pet hat</span></div>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3cqw .6cqw;align-items:center"><span id="btxt"></span><button class="chip" id="donate" style="cursor:pointer">Donate 1,000 coins = 1 spark</button></div>
+        </div>
+      </div>
+    </article>
+    <div class="toast" id="toast2" role="status" aria-live="polite"></div>
+  </div>
+</section>
+
+<div class="notes">
+  <div class="note"><b>Gear Score.</b> Item power = level + 6 × rarity + 4 × enhancement. The weapon and armour count twice. Companion gear counts its companion level × 2. +1 on the weapon or armour = +8 GS.</div>
+  <div class="note"><b>Net worth.</b> Coins + gear at full price + smith coins spent + wing upgrades paid + mounts + rods + Companion (150 per level) + materials and potions at sell price + medals × 100. Buying gear never lowers it, and no loop can raise it.</div>
+  <div class="note"><b>Checked once.</b> The stamps are checked when the charter is signed. After that, sailing is free both ways and spending coins never locks a hero out.</div>
+  <div class="note"><b>Cap stays 100.</b> At the cap, XP fills <b>Renown</b> (20 levels: unlocks, titles, cosmetics, no combat stats). Ascension star levels come in a later phase.</div>
+</div>
+<footer>Original designs for this game only. Names are working names. Nothing here is built yet.</footer>
+
+<script>
+(() => {
+'use strict';
+// ---------------- item table (subset of js/data.js: lvl, rarity, price; pet gear: plvl)
+const IT = {
+  w9: { n: 'Star Pickaxe', lvl: 86, r: 3, p: 2554, enh: true, ore: 'Void Ore' }, w9g: { n: "Malgrath's Pickaxe", lvl: 86, r: 4, p: 4086, enh: true, ore: 'Void Ore' },
+  a9: { n: 'Star Mail', lvl: 86, r: 3, p: 2129, enh: true, ore: 'Void Ore' },
+  fury: { n: 'Band of Fury', lvl: 70, r: 3, p: 1300 }, heart: { n: 'Heart of the Storm', lvl: 70, r: 4, p: 4000 },
+  wings2: { n: 'Zephyr Wings', lvl: 50, r: 3, p: 3200, paid: 3200 }, wings3: { n: 'Aurora Wings', lvl: 70, r: 3, p: 12000, paid: 10700 }, wings4: { n: 'Celestial Wings', lvl: 90, r: 4, p: 26000, paid: 24700 },
+  hfrost: { n: 'Frostfang Helm', lvl: 56, r: 2, p: 2200 }, hmagma: { n: 'Magmaward Helm', lvl: 74, r: 3, p: 6500, where: 'Cinder Outpost' },
+  mseer: { n: "Seer's Visor", lvl: 44, r: 2, p: 1500 }, mstar: { n: 'Starseer Mask', lvl: 80, r: 3, p: 7000, where: 'Rift Landing' },
+  bfrost: { n: 'Frostgrip Boots', lvl: 54, r: 2, p: 2000 }, bember: { n: 'Emberwalk Boots', lvl: 76, r: 3, p: 6000, where: 'Cinder Outpost' },
+  pc2: { n: "Hunter's Collar", pl: 18, r: 2, p: 900 }, pc3: { n: 'Thunderfang Collar', pl: 28, r: 3, p: 3000, medals: 40 },
+  pv2: { n: 'Stoneplate Vest', pl: 18, r: 2, p: 950 }, pv3: { n: 'Guardian Vest', pl: 28, r: 3, p: 3200, medals: 40 },
+  pm2: { n: 'Swiftheart Charm', pl: 18, r: 2, p: 1000 }, pm3: { n: 'Starbond Charm', pl: 28, r: 3, p: 3400, medals: 40 },
+};
+const W = { weapon: 2, armor: 2, accessory: 1, wings: 1, helmet: 1, mask: 1, boots: 1, collar: 1, vest: 1, charm: 1 };
+const SLOTN = { weapon: 'weapon', armor: 'armour', accessory: 'charm', wings: 'wings', helmet: 'helmet', mask: 'mask', boots: 'boots', collar: 'Companion collar', vest: 'Companion vest', charm: 'Companion charm' };
+const UPG = { helmet: 'hmagma', mask: 'mstar', boots: 'bember', collar: 'pc3', vest: 'pv3', charm: 'pm3' };
+const enhCost = (lv) => Math.round(25 * (lv + 1) * (1 + 9 * 0.6)); // tier 9 (rpg.enhCost)
+const enhSpent = (e) => { let n = 0; for (let l = 0; l < e; l++) n += enhCost(l); return n; };
+const ip = (id, e) => { const it = IT[id]; return (it.pl ? 2 * it.pl : it.lvl) + 6 * it.r + 4 * e; };
+const PROF = {
+  kid: { coins: 41000, other: 30500, eq: { weapon: ['w9', 4], armor: ['a9', 3], accessory: ['fury', 0], wings: ['wings2', 0], helmet: ['hfrost', 0], mask: ['mseer', 0], boots: ['bfrost', 0], collar: ['pc2', 1], vest: ['pv2', 1], charm: ['pm2', 0] } },
+  typ: { coins: 53000, other: 26000, eq: { weapon: ['w9', 6], armor: ['a9', 6], accessory: ['fury', 0], wings: ['wings3', 0], helmet: ['hmagma', 0], mask: ['mstar', 0], boots: ['bember', 0], collar: ['pc3', 2], vest: ['pv3', 2], charm: ['pm3', 2] } },
+  adult: { coins: 88000, other: 34000, eq: { weapon: ['w9g', 8], armor: ['a9', 8], accessory: ['heart', 0], wings: ['wings4', 0], helmet: ['hmagma', 0], mask: ['mstar', 0], boots: ['bember', 0], collar: ['pc3', 5], vest: ['pv3', 5], charm: ['pm3', 5] } },
+};
+const REQ = { coins: 60000, gs: 1200, nw: 150000 };
+let S = null, signed = false;
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const gs = () => Object.entries(S.eq).reduce((n, [s, [id, e]]) => n + W[s] * ip(id, e), 0);
+const gearVal = () => Object.values(S.eq).reduce((n, [id, e]) => { const it = IT[id]; return n + (it.paid != null ? it.paid : it.p) + (it.enh ? enhSpent(e) : 0); }, 0);
+// other = mounts 8,060 + Companion 150 x level + rods + materials at sell price + medals
+const nw = () => S.coins + gearVal() + S.other;
+const $ = (q) => document.querySelector(q);
+function toast(t, el = '#toast') { const d = $(el); d.textContent = t; d.classList.remove('go'); void d.offsetWidth; d.classList.add('go'); }
+
+function gsTips() {
+  const out = [];
+  for (const s of ['weapon', 'armor']) {
+    const [id, e] = S.eq[s]; if (e >= 10) continue; const c = enhCost(e);
+    out.push({ gain: 8, txt: `Brenna can make your <em>${SLOTN[s]} +${e + 1}</em> for ${fmt(c)} coins and ${1 + (e >> 1)} Void Ore: <em>+8 GS</em>.`, act: 'Do it', fn: () => { if (S.coins < c) return toast('Not enough coins'); S.coins -= c; S.eq[s][1]++; toast(`${IT[id].n} +${e + 1}! +8 GS`); } });
+  }
+  for (const [s, up] of Object.entries(UPG)) {
+    const [id] = S.eq[s]; const g = ip(up, 0) - ip(id, S.eq[s][1]); if (g <= 0) continue; const u = IT[up];
+    out.push({ gain: g, txt: u.medals ? `<em>${u.n}</em> (${u.medals} Arena Medals at Keeper Fen) on your Companion: <em>+${g} GS</em>.` : `A <em>${u.n}</em> (${u.where}, ${fmt(u.p)}) in your ${SLOTN[s]} slot: <em>+${g} GS</em>.`,
+      act: u.medals ? 'Show me' : 'Do it', show: !!u.medals, fn: () => { if (u.medals) return toast('Marker set: the Battle Arena'); if (S.coins < u.p) return toast('Not enough coins'); S.coins -= u.p; S.other += IT[id].p + (IT[id].enh ? enhSpent(S.eq[s][1]) : 0); /* the old piece stays in the Bag at full value */ S.eq[s] = [up, 0]; toast(`Equipped ${u.n}! +${g} GS`); } });
+  }
+  return out.sort((a, b) => b.gain - a.gain).slice(0, 3);
+}
+const NW_TIPS = [
+  { txt: 'Beat a guardian again (2.5 min rest): about <em>2,600 coins</em> each at level 100.', act: 'Do it', fn: () => { S.coins += 2600; S.other += 300; toast('Guardian rematch: +2,600 coins'); } },
+  { txt: 'Titans drop rare materials worth <em>1,000+</em>, and they count at sell price.', act: 'Show me', show: true, fn: () => toast('Marker set: the Magma Heart') },
+  { txt: 'Enhancing counts in full: <em>a +1 never lowers your net worth</em>.', act: 'Show me', show: true, fn: () => toast('Marker set: Brenna the Smith') },
+];
+const COIN_TIPS = [
+  { txt: 'Shadow monsters pay about <em>76 coins</em> each.', act: 'Do it', fn: () => { S.coins += 1520; toast('20 monsters: +1,520 coins'); } },
+  { txt: 'Daily bounties, the Storm Rift chest and Catch of the Day all pay coins.', act: 'Show me', show: true, fn: () => toast('Marker set: the bounty board') },
+  { txt: 'Sell spare <em>materials</em> (not gear) at any merchant.', act: 'Do it', fn: () => { const v = Math.min(3000, S.other - 9000); if (v <= 0) return toast('Nothing spare to sell'); S.coins += v; S.other -= v; toast(`Sold materials: +${fmt(v)} coins`); } },
+];
+
+let prevOn = null;
+function render(first) {
+  const g = gs(), w = nw(), story = true;
+  const on = [story, S.coins >= REQ.coins, g >= REQ.gs, w >= REQ.nw];
+  const names = [['Story Hero', 'Malgrath beaten · Lv 100'], ['Coins', `${fmt(S.coins)} / 60,000`], ['Gear Score', `${fmt(g)} / 1,200`], ['Net Worth', `${fmt(w)} / 150,000`]];
+  $('#stamps').innerHTML = names.map(([a, b], i) => `<div class="stamp ${on[i] ? 'on' : ''} ${prevOn && on[i] && !prevOn[i] ? 'pop' : ''}"><div><b>${a}</b>${b}</div></div>`).join('');
+  if (prevOn && on.some((v, i) => v && !prevOn[i])) toast('New stamp on your charter!');
+  prevOn = on;
+  const meters = [
+    { k: 'coins', ic: '🪙', name: 'Coins', v: S.coins, t: REQ.coins, tips: COIN_TIPS, done: 'Enough coins. The charter costs 20,000 of them, once.' },
+    { k: 'gs', ic: '🛡️', name: 'Gear Score', v: g, t: REQ.gs, tips: gsTips(), done: 'Your gear is ready for Halcyra.' },
+    { k: 'nw', ic: '💎', name: 'Net Worth', v: w, t: REQ.nw, tips: NW_TIPS, done: 'Everything you own adds up. Well done!' },
+  ];
+  const box = $('#meters'); box.innerHTML = '';
+  for (const m of meters) {
+    const pct = Math.min(100, m.v / m.t * 100), d = document.createElement('div');
+    d.className = 'm' + (m.v >= m.t ? ' done' : '');
+    d.innerHTML = `<div class="lab"><span aria-hidden="true">${m.ic}</span>${m.name}</div><div class="val">${fmt(m.v)} <small>/ ${fmt(m.t)}</small></div>
+      <div class="bar" role="progressbar" aria-label="${m.name}" aria-valuemin="0" aria-valuemax="${m.t}" aria-valuenow="${Math.round(m.v)}"><i style="width:${pct}%"></i><s>${m.v >= m.t ? 'DONE ✓' : fmt(m.t - m.v) + ' more to go · ' + Math.floor(pct) + '%'}</s></div>
+      <div class="donemsg">✓ ${m.done}</div><div class="tips"></div>`;
+    const tl = d.querySelector('.tips');
+    m.tips.forEach((t) => { const e = document.createElement('div'); e.className = 'tip'; e.innerHTML = `<span>${t.txt}</span> `; const b = document.createElement('button'); b.textContent = t.act; if (t.show) b.className = 'show'; b.onclick = () => { t.fn(); render(); }; e.append(b); tl.append(e); });
+    box.append(d);
+  }
+  const ready = on.every(Boolean) && !signed, sb = $('#sail');
+  sb.disabled = !ready; sb.classList.toggle('ready', ready);
+  sb.textContent = signed ? 'Sailing to Halcyra…' : ready ? 'Sign & Sail · 20,000 ⛵' : `Sign & Sail · ${on.filter(Boolean).length} of 4 stamps`;
+  $('#coinlbl').textContent = `Bag: ${fmt(S.coins)} coins`;
+}
+function setProf(k) { S = structuredClone(PROF[k]); signed = false; prevOn = null; $('#ship').classList.remove('sail'); document.querySelectorAll('[data-prof]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.prof === k)); render(true); }
+document.querySelectorAll('[data-prof]').forEach((b) => (b.onclick = () => setProf(b.dataset.prof)));
+$('#sail').onclick = () => { if (signed) return; S.coins -= 20000; signed = true; render(); toast('Charter signed! Anchors up!'); $('#ship').classList.add('sail'); };
+setProf('kid');
+
+// ---------------- map
+const REG = [
+  { id: 'wharf', name: 'Lanternwharf', sub: 'Harbour · safe', echo: '—', town: 'Lanternwharf (the Beacon)', keeper: 'Lamplighter Cosima', might: 'safe', gs: '—', minis: [], boss: '—', phase: 1, col: '#c89a5a', d: 'M520 250 Q575 230 585 270 Q585 310 548 318 Q505 312 505 285 Z', lx: 548, ly: 278,
+    extra: 'Inn, Echoforged shop, Echo Smith, Hall of Echoes (heroic mirrors), Beacon Board, Harbour Cottage plots, the Dawnstrider.' },
+  { id: 'meadow', name: 'Echo Meadows', sub: 'Might I · GS 1,200', echo: 'Valley + Woods', town: 'Thistledown', keeper: 'Shepherd Oriel', might: 'I (×1.5)', gs: '1,200', minis: ['Mirrorhog', 'Queen Thimble'], boss: 'Bramblecrown, the Echo Treant', phase: 1, col: '#5aa85a', d: 'M380 130 Q470 100 520 150 Q545 210 505 250 Q450 270 395 240 Q355 190 380 130 Z', lx: 452, ly: 186,
+    extra: 'Glass bells you bounce on. Thistledown is Valley Village with its plaza mirrored.' },
+  { id: 'coast', name: 'Mirror Coast', sub: 'Might II · GS 1,300', echo: 'Water + Sand', town: 'Saltglass Cove', keeper: 'Diver Maelis', might: 'II (×2)', gs: '1,300', minis: ['Captain Hollowsail', 'Glimmerclaw'], boss: 'Mawdeep, the Crown-Touched', phase: 2, col: '#3aa0c8', d: 'M250 270 Q330 245 395 240 Q450 270 505 285 Q500 330 420 345 Q320 352 250 330 Z', lx: 378, ly: 300,
+    extra: 'Tide pools hang in the air: swim up into them. Mawdeep waits in the Drowned Crown Trench (water breathing).' },
+  { id: 'spire', name: 'Thunderspire', sub: 'Might III · GS 1,400', echo: 'Mountains + Frost', town: "Gale's End", keeper: 'Stormwatcher Brann', might: 'III (×2.5)', gs: '1,400', minis: ['Rimehorn', 'Skyreaver'], boss: 'Stormcrown, the Crown-Touched', phase: 2, col: '#b8c8e0', d: 'M250 40 Q380 22 500 45 Q540 90 520 150 Q470 100 380 130 Q320 110 260 120 Q230 80 250 40 Z', lx: 386, ly: 76,
+    extra: 'Wind vents blow sideways along the cliffs. Fight on the top of the Spire (wings or a Cloudwalk Draught).' },
+  { id: 'ember', name: 'Emberdeep', sub: 'Might IV · GS 1,450', echo: 'Lava + Caves', town: 'Slagfoot', keeper: 'Smelter Kova', might: 'IV (×3)', gs: '1,450', minis: ['Gorrak the Furnace Beetle', 'Ashveil Matron'], boss: 'Pyrrhus, the Crown-Touched', phase: 3, col: '#d0582a', d: 'M90 220 Q160 200 250 230 Q250 270 250 330 Q180 350 120 305 Q80 265 90 220 Z', lx: 172, ly: 272,
+    extra: 'Lava that runs uphill and deep tunnels. The Crown Forge needs a heat shield.' },
+  { id: 'prism', name: 'Prismfall Wastes', sub: 'Might IV · GS 1,500', echo: 'Crystal', town: 'Lenswatch', keeper: 'Lensmaker Ysolde', might: 'IV (×3.5)', gs: '1,500', minis: ['Splinter', 'Twinlight'], boss: 'Aurelion, the Mirror Stag', phase: 3, col: '#a87ae0', d: 'M95 70 Q160 30 250 40 Q230 80 260 120 Q240 170 250 230 Q160 200 90 220 Q66 150 95 70 Z', lx: 168, ly: 132,
+    extra: 'Warp prisms swap partners every 30 seconds. Aurelion splits into reflections.' },
+  { id: 'crown', name: 'The Shattered Crown', sub: 'Might V · GS 1,550', echo: 'Shadow', town: 'Last Light Camp', keeper: 'Warden Sol', might: 'V (×4)', gs: '1,550', minis: ['The Hollow Herald', 'Nullgaze'], boss: 'Gloamcrown, the Shattered King', phase: 3, col: '#5a3a8a', d: 'M260 120 Q320 110 380 130 Q355 190 395 240 Q330 245 250 230 Q240 170 260 120 Z', lx: 312, ly: 182,
+    extra: 'Floating islands joined by bridges of light that form as each Crown Anchor breaks. The finale.' },
+];
+const g = $('#regions');
+REG.forEach((r) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  el.setAttribute('class', 'rg'); el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${r.name}, ${r.sub}`);
+  el.innerHTML = `<path d="${r.d}" fill="${r.col}"/>` +
+    `<text x="${r.lx}" y="${r.ly}" text-anchor="middle" class="lbl">${r.name}</text>` +
+    `<text x="${r.lx}" y="${r.ly + 15}" text-anchor="middle" class="sub">${r.sub}</text>` +
+    (r.minis.length ? `<text x="${r.lx}" y="${r.ly + 29}" text-anchor="middle" class="sub">⚔ ${r.boss.split(',')[0]} · ☠ 2</text>` : '') +
+    `<text x="${r.lx}" y="${r.ly - 16}" text-anchor="middle" class="ph">Phase ${r.phase}</text>`;
+  const pick = () => { document.querySelectorAll('.rg').forEach((x) => x.classList.remove('sel')); el.classList.add('sel'); showReg(r); };
+  el.addEventListener('click', pick); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  g.append(el); if (r.id === 'meadow') setTimeout(pick, 0);
+});
+function showReg(r) {
+  $('#info').innerHTML = `<h3>${r.name}</h3><span class="tag">Phase ${r.phase}</span><span class="tag">Lv 100</span><span class="tag">Might ${r.might}</span>${r.gs !== '—' ? `<span class="tag g">Rec. GS ${r.gs}</span>` : ''}
+    <dl><dt>Echo of</dt><dd>${r.echo}</dd><dt>Town</dt><dd>${r.town}</dd><dt>Keeper</dt><dd>${r.keeper}</dd>
+    ${r.minis.length ? `<dt>Mini bosses</dt><dd>☠ ${r.minis.join(' · ')}</dd><dt>Guardian</dt><dd class="boss">⚔ ${r.boss}</dd>` : ''}</dl>
+    <p style="margin:.5cqw 0 0;color:#dfe5ff;font-size:inherit">${r.extra}</p>`;
+}
+
+// ---------------- heroic card
+let party = 1, weeklyDone = false, pity = 0;
+document.querySelectorAll('.party button').forEach((b) => (b.onclick = () => { party = +b.dataset.n; document.querySelectorAll('.party button').forEach((x) => x.setAttribute('aria-pressed', x === b)); $('#hpchip').textContent = `HP ×${(6 * (1 + 0.6 * (party - 1))).toFixed(1)}`; }));
+$('#fight').onclick = () => {
+  if (!weeklyDone) {
+    weeklyDone = true; const hit = Math.random() < 0.25 + pity;
+    if (hit) { toast2(`Weekly chest: Crownforged weapon! +20 shards`); pity = 0; } else { pity += 0.05; toast2('Weekly chest: 20 Echo Shards, 300 Renown'); }
+    $('#wkchip').textContent = 'Weekly chest: claimed (Monday)'; $('#pity').textContent = `+${Math.round(pity * 100)}% weapon`;
+    bumpGoal(0, 1); addSparks(50);
+  } else { toast2('Win! 3 Echo Shards, 40 Renown (rest 2.5 min)'); bumpGoal(0, 1); addSparks(50); }
+};
+function toast2(t) { toast(t, '#toast2'); }
+
+// ---------------- weekly goals and beacon
+const POOL = [
+  { ic: '⚔', t: 'Defeat 3 heroic guardians', n: 3 }, { ic: '🐟', t: 'Catch 5 Halcyra fish', n: 5 }, { ic: '🌀', t: 'Close a Storm Rift on Halcyra (party)', n: 1 },
+  { ic: '☠', t: 'Beat 4 Halcyra mini bosses', n: 4 }, { ic: '🎁', t: 'Open 8 Echo chests', n: 8 }, { ic: '🤝', t: 'Revive friends 3 times', n: 3 },
+];
+let goals = [{ ...POOL[0], have: 1 }, { ...POOL[1], have: 3 }, { ...POOL[2], have: 0 }], rerolled = false;
+function renderGoals() {
+  $('#goals').innerHTML = '';
+  goals.forEach((q, i) => {
+    const d = document.createElement('button'); d.className = 'goal' + (q.have >= q.n ? ' done' : ''); d.style.textAlign = 'left'; d.style.font = 'inherit';
+    d.setAttribute('aria-label', `${q.t}: ${q.have} of ${q.n}. Tap to add progress`);
+    d.innerHTML = `<span class="ic" aria-hidden="true">${q.ic}</span><span>${q.t}</span><small>${q.have >= q.n ? '✓ 6 shards' : q.have + ' / ' + q.n}</small><div class="gb"><i style="width:${Math.min(100, q.have / q.n * 100)}%"></i></div>`;
+    d.onclick = () => bumpGoal(i, 1); $('#goals').append(d);
+  });
+  const all = goals.every((q) => q.have >= q.n);
+  $('#wchest').textContent = all ? 'All 3 done: Weekly Chest ready! 🎁' : `All 3 done: Weekly Chest 🔒 (${goals.filter((q) => q.have >= q.n).length}/3)`;
+}
+function bumpGoal(i, n) { const q = goals[i]; if (q.have >= q.n) return; q.have = Math.min(q.n, q.have + n); if (q.have >= q.n) toast2(`Goal done: ${q.t}! +6 Echo Shards, +150 Renown`); renderGoals(); }
+$('#reroll').onclick = () => { if (rerolled) return toast2('No free re-roll left this week'); const i = goals.findIndex((q) => q.have < q.n); if (i < 0) return; const used = goals.map((q) => q.t); const nq = POOL.find((p) => !used.includes(p.t)); goals[i] = { ...nq, have: 0 }; rerolled = true; $('#reroll').textContent = '↻ Re-roll (used)'; renderGoals(); };
+let total = 61340, mine = 37, donated = 0; const target = 120000;
+function addSparks(n) { const add = Math.min(n, 1500 - mine); mine += add; total += add; renderBeacon(); }
+function renderBeacon() {
+  const p = Math.min(1, total / target);
+  $('#bfill').style.width = (p * 100) + '%';
+  ['t25', 't50', 't75', 't100'].forEach((id, i) => $('#' + id).classList.toggle('on', p >= (i + 1) / 4));
+  $('#btxt').innerHTML = `<b>${fmt(total)}</b> / ${fmt(target)} sparks · <span style="color:var(--gold)">You added ${mine}!</span>`;
+  $('#lamp').setAttribute('r', 3 + p * 5);
+}
+$('#donate').onclick = () => { if (donated >= 10) return toast2('Daily donation limit reached (10)'); donated++; addSparks(1); toast2(`Thank you! 1 spark (${donated}/10 today)`); };
+renderGoals(); renderBeacon();
+})();
+</script>
+</body>
+</html>
