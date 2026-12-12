@@ -700,3 +700,21 @@ lessons that mention home, the city layout or positions are updated by the tutor
 - **Eruption fairness on slow phones**: strikes are wall-clock based; a frame stall could hide a warning. Damage only
   applies if the warning ring was on screen at least 1.5 s on this client.
 - **Save edits lost** once (the land heals daily anyway; tell players in the news).
+
+## Owner decisions (2026-12-12)
+
+These override the numbers above where they differ.
+
+1. **World size 2000 x 2000** (not 1600). The Valley dimension must be much larger: today the walled city dominates it so
+   it reads as "just a walled city". Give the Valley real countryside (meadows, farms, river, woods edge, hills, Slime
+   Hollow) around the 4x city, and grow the walkable land, not just the ocean.
+2. **Lava 95%:** towns, site islands and causeways count as the dry 5%.
+3. **Rescue bubble:** at most once every **3 minutes** per hero. The oxygen counter becomes a **line/bar** instead of
+   dots, and moves to a spot no other HUD covers (it is blocked today; pick a clear place, e.g. under the HP/Synergy
+   block or centred above the hero, and check 844x390 / 667x375 / desktop).
+4. **Teleport scroll:** reaches any waystone, including untouched ones, **once the player has spoken to the NPC who
+   unlocks that waystone** in the story.
+5. **Fair Tickets:** separate currency, daily cap 30. Yes.
+6. **Free city carriage:** yes.
+7. **Trophy alcove in Heroes' Hall** replaces homes: yes.
+8. **Old saves wake at the town of the dimension they were standing in when they quit** (by their saved position).
