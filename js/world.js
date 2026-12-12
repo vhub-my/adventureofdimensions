@@ -449,7 +449,7 @@ export const ZONES = [
   { id: 'frost', c: [660, 130], camp: [672, 208], altar: [744, 124], outpost: [400, 130], elem: 'water' },
   { id: 'crystal', c: [1010, 330], camp: [960, 392], altar: [1090, 280], outpost: [1180, 430], elem: 'wind' },
   { id: 'lava', c: [260, 1080], camp: [304, 1012], altar: [196, 1132], outpost: [100, 1000], elem: 'fire' },
-  { id: 'shadow', c: [1090, 1090], camp: [1056, 1056], altar: [1175, 1175], outpost: null, elem: 'none' },
+  { id: 'shadow', c: [1090, 1090], camp: [1056, 1056], altar: [1175, 1175], outpost: [1190, 990], elem: 'none' },
   // zone 9 is underground: a rock massif between Mountains, Sand and Frost (see CAVE below)
   { id: 'caves', c: [300, 300], camp: [356, 304], altar: [290, 294], outpost: [232, 318], elem: 'earth' },
 ];
