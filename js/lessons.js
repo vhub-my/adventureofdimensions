@@ -485,12 +485,12 @@ for (const k in FACTS) {
 export const LESSON_BY_ID = Object.fromEntries(LESSONS.map((L) => [L.id, L]));
 
 // ---------------------------------------------------------------------------------------------------- state
-export function newCoach() { return { v: 1, on: 'full', say: 0, calm: 0, done: {}, skip: {}, seen: {}, did: {}, grad: 0, gm: 0, legacy: 0, dot: 0 }; }
+export function newCoach() { return { v: 1, on: 'full', say: 0, calm: 0, done: {}, skip: {}, seen: {}, did: {}, grad: 0, gm: 0, legacy: 0, dot: 0, medalTold: 0 }; }
 export function fixCoach(s) {
   const d = newCoach(); if (!s || typeof s !== 'object' || Array.isArray(s)) return d;
   const o = { ...d };
   o.on = ['full', 'quick', 'off'].includes(s.on) ? s.on : 'full';
-  for (const k of ['say', 'calm', 'grad', 'gm', 'legacy', 'dot']) o[k] = s[k] ? 1 : 0;
+  for (const k of ['say', 'calm', 'grad', 'gm', 'legacy', 'dot', 'medalTold']) o[k] = s[k] ? 1 : 0;
   for (const k of ['done', 'skip', 'seen']) { o[k] = {}; if (s[k] && typeof s[k] === 'object') for (const id in s[k]) if (LESSON_BY_ID[id]) o[k][id] = k === 'seen' ? Math.min(99, +s[k][id] | 0) : 1; }
   o.did = {}; if (s.did && typeof s.did === 'object') { let n = 0; for (const k in s.did) if (n++ < 300 && typeof k === 'string' && k.length < 40) o.did[k] = 1; }
   return o;

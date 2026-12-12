@@ -4782,7 +4782,7 @@ function gmSkipBeginner(kind) {
   if (!account.test || mode !== 'play') return;
   closeModal(); if (UI.isOpen()) UI.close(); coachSync();
   const lv = P.level, sp = P.sp, co = P.coins, from = P.step;
-  coachEng.skipAll('beginner', 'gm'); P.coach.gm = 1;
+  coachEng.skipAll('beginner', 'gm'); P.coach.gm = 1; P.coach.on = 'off'; P.coach.medalTold = 1; // quiet from now on (Settings → Coach Quill turns it back on)
   if (kind === 'map1') {
     const end = stepIdx('adopt');
     for (const m of mobs.slice()) if (m.practice) removeMob(m); practice = null;
