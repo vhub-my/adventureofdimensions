@@ -178,7 +178,11 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     list.sort((a, b) => b.pri - a.pri);
     for (const p of list) { if (p.text) continue; const x = X(p.x), y = Z(p.z); used.push([x - R, y - R, x + R, y + R]); }
     // keep names off the quest pin and the you-arrow (drawn on top later): the pin covered a Carriage name on a phone
-    for (const [q, r] of [[s.quest, 16], [s.me && [s.me.x, s.me.z], 17]]) if (q) { const x = X(q[0]), y = Z(q[1]); used.push([x - r * dpr, y - r * dpr, x + r * dpr, y + r * dpr]); }
+    const kh0 = key.h, m0 = 26 * dpr, ex = (x, y) => { // where onEdge (below) will put a mark that is out of the view
+      if (x >= m0 && y >= m0 && x <= w - m0 && y <= h - m0 - kh0) return [x, y];
+      const cx = w / 2, cy = (h - kh0) / 2, dx = x - cx, dy = y - cy, f = Math.min((cx - m0) / Math.abs(dx || 1e-6), (cy - m0) / Math.abs(dy || 1e-6)); return [cx + dx * f, cy + dy * f];
+    };
+    for (const [q, r] of [[s.quest, 16], [s.me && [s.me.x, s.me.z], 17]]) if (q) { const [x, y] = ex(X(q[0]), Z(q[1])); used.push([x - r * dpr, y - r * dpr, x + r * dpr, y + r * dpr]); }
     for (const p of list.slice().reverse()) if (!p.text) badge(X(p.x), Z(p.z), p.icon, p.ring || (p.col === '#fff' ? '#9fb4d8' : p.col));
     const spots = (x, y, tw) => [[x, y + R + 9 * dpr], [x + R + 4 * dpr + tw / 2, y], [x - R - 4 * dpr - tw / 2, y], [x, y - R - 9 * dpr]];
     for (const p of list) { // below the icon, else beside it or above it; the short name if the long one fits nowhere

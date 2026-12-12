@@ -1274,7 +1274,8 @@ export function initUI(G) {
     setIc($('tAct'), IC.WEAPON_ICONS.kael);
     const watch = (id, fnc, o) => { const e = $(id); if (!e || !window.MutationObserver) return; fnc(e); new MutationObserver(() => fnc(e)).observe(e, o || { childList: true, characterData: true, subtree: true }); };
     watch('tPot', (e) => { const m = /(\d+)/.exec(e.textContent || ''); const n = m ? m[1] : ''; if (e.dataset.n !== n) e.dataset.n = n; e.classList.toggle('empty', n === '0'); });
-    watch('tUse', (e) => { const t = (e.textContent || '').replace(/\s+/g, ''); if (e.dataset.l === t) return; e.dataset.l = t; setIc(e, t === 'TALK' ? IC.CONTROL_ICONS.talk : IC.CONTROL_ICONS.interact); });
+    // the label under the hand: 'WAY\nSTONE' -> WAYSTONE, 'HOP OFF' keeps its space
+    watch('tUse', (e) => { const t = (e.textContent || '').replace(/\n/g, '').trim(); if (e.dataset.l === t) return; e.dataset.l = t; setIc(e, t === 'TALK' ? IC.CONTROL_ICONS.talk : IC.CONTROL_ICONS.interact); });
     watch('elemBtn', (e) => { const k = e.dataset.elem || 'none'; if (e.dataset.ice !== k) { e.dataset.ice = k; setIc(e, IC.elemIcon(k)); } }, { attributes: true, attributeFilter: ['data-elem'] });
   }
 
