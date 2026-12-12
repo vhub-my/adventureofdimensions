@@ -34,7 +34,7 @@ export const EVENTS = [
   'levelUp', 'potionUse', 'quickPin', 'uiOpen', 'uiClose', 'uiSelect', 'equip', 'shopBuy', 'shopSell', 'smithEnhance',
   'mapOpen', 'menuOpen', 'stickerClaim', 'step', 'waystoneTouch', 'travel',
   'down', 'respawn', 'bossCall', 'bossSpawn', 'bossSplit', 'bossDown', 'miniDown', 'elemSwitch', 'ride', 'night',
-  'leaveCastle', 'petEquip', 'petSp', 'synFull', 'synOn', 'synSkill', 'fact', 'travelTip', 'stuck', 'coachTap',
+  'leaveCastle', 'petEquip', 'petSp', 'synFull', 'synOn', 'synSkill', 'fact', 'travelTip', 'stuck', 'hale', 'coachTap',
 ];
 
 // 6.11: every topic and the lessons that teach it (questcheck: each must be taught by a chapter-1 lesson)
@@ -90,12 +90,12 @@ export const LESSONS = [
   { id: 'A4', ch: 'b', group: 'move', topic: 'jump', speaker: 'quill', step: 'wake', to: 'firstHunt', after: ['A3'], mode: 'nudge', prio: 3,
     when: (c) => calm(c) && !c.map && !c.ui, note: 'JUMP (or Space) hops up one block.',
     beats: [{ target: (c) => (c.touch ? '#tJump' : null), hand: 'tap', key: 'Space', ev: 'jump', keep: true, line: T('Tap JUMP to hop up!', 'Press [Space] to jump!', 'The blue JUMP button, bottom right!', 'JUMP!') }] },
-  { id: 'A5', ch: 'b', group: 'quest', topic: 'quest', speaker: 'quill', step: 'wake', after: ['A4'], mode: 'spot', prio: 3,
-    when: (c) => c.at('wake') && calm(c) && !c.ui && !c.map, note: 'The quest box always says what to do next. The gold arrow shows the way.',
+  { id: 'A5', ch: 'b', group: 'quest', topic: 'quest', speaker: 'quill', from: 'wake', to: 'practice', after: ['A1'], mode: 'spot', prio: 3,
+    when: (c) => calm(c) && !c.ui && !c.map && !c.yard, note: 'The quest box always says what to do next. The gold arrow shows the way.',
     beats: [look('#quest', T('This box says what to do next.')), look('#questDir', T('Follow the gold arrow!'))] },
-  { id: 'A6', ch: 'b', group: 'hud', topic: 'minimap', speaker: 'quill', step: 'wake', after: ['A5'], mode: 'spot', prio: 3,
-    when: (c) => c.at('wake') && calm(c) && !c.ui && !c.map, note: 'The round minimap shows the way. A gold dot marks where to go.',
-    beats: [look('#mini', T('The gold dot on the map is Rowan.'))] },
+  { id: 'A6', ch: 'b', group: 'hud', topic: 'minimap', speaker: 'quill', from: 'wake', to: 'practice', after: ['A5'], mode: 'spot', prio: 3,
+    when: (c) => calm(c) && !c.ui && !c.map && !c.yard, note: 'The round minimap shows the way. A gold dot marks where to go.',
+    beats: [look('#mini', T('The gold dot on the map shows where to go.'))] },
   { id: 'A7', ch: 'b', group: 'quest', topic: 'talk', speaker: 'quill', step: 'wake', mode: 'nudge', prio: 3,
     when: (c) => c.at('wake') && c.near.npc === 'elder' && calm(c), note: 'Walk up to people and tap TALK (or press E).',
     beats: [{ target: (c) => (c.touch ? '#tUse' : '#prompt'), hand: 'tap', key: 'E', ev: 'talk', keep: true, line: T('Tap TALK to talk to Rowan.', 'Press [E] to talk.', 'The gold TALK button, by your thumb!', 'TALK!') }] },
@@ -439,6 +439,8 @@ LESSONS.push(
     when: (c) => !!c.dyn.tip && calm(c) && !c.ui && !c.map, beats: [{ target: '#quest', look: 7, line: (c) => T(c.dyn.tip || '') }] },
   { id: 'stuck', ch: 'tip', group: 'quest', speaker: 'quill', mode: 'nudge', prio: 3, repeat: true, note: 'Stuck? Quill gives a hint about the quest after a while.',
     when: (c) => !!c.dyn.stuck && calm(c) && !c.ui && !c.map, beats: [{ target: '#quest', look: 9, line: (c) => T(c.dyn.stuck || '') }] },
+  { id: 'hale', ch: 'tip', group: 'fight', speaker: 'hale', mode: 'nudge', prio: 2, repeat: true, combat: true, note: 'Trainer Hale cheers you on in the training yard.',
+    when: (c) => !!c.dyn.hale && c.practice, beats: [{ target: (c) => (c.touch ? '#sk0' : null), hand: 'tap', key: '1', look: 5, ev: 'skillUse', line: (c) => T(c.dyn.hale || '') }] },
 );
 
 // facts: the old tip cards, now a short label at the moment it happens (docs 7.1). key -> [anchor, line, note]
@@ -524,7 +526,7 @@ export class CoachEngine {
   ev(name, data = {}, now = Date.now()) {
     const S = this.S;
     if (name === 'fact') { if (data.key && !S.did['fact:' + data.key]) S.did['fact:' + data.key] = 1; return; }
-    if (name === 'travelTip' || name === 'stuck') { const k = name === 'stuck' ? 'stuck' : 'tip'; if (data.text) { this.dyn[k] = data.text; this.dynT[k] = now; if (this.cur && this.cur.id === k) { this.drop(); this.flags = Object.fromEntries(Object.entries(this.flags).filter(([f]) => !f.startsWith(k + ':'))); } } return; }
+    if (name === 'travelTip' || name === 'stuck' || name === 'hale') { const k = name === 'travelTip' ? 'tip' : name; if (data.text) { this.dyn[k] = data.text; this.dynT[k] = now; if (this.cur && this.cur.id === k) { this.drop(); this.flags = Object.fromEntries(Object.entries(this.flags).filter(([f]) => !f.startsWith(k + ':'))); } } return; }
     if (!S.did[name]) S.did[name] = 1;
     this.counts[name] = (this.counts[name] || 0) + (data.m !== undefined ? +data.m || 0 : data.deg !== undefined ? +data.deg || 0 : 1);
     if (name === 'step' && data.prev) this.stepPassed(data.prev);
@@ -578,7 +580,7 @@ export class CoachEngine {
     if ((this.snooze[L.id] || 0) > now) return false;
     if (L.ch === 'b' && S.grad && L.id !== 'H2') return false;
     if (L.ch === 'later' && !(S.grad || c.past('adopt'))) return false;
-    if (L.after && L.after.some((a) => !S.done[a])) return false;
+    if (L.after && L.after.some((a) => !S.done[a] && !S.skip[a])) return false;
     if (!this.inSpan(L, c)) return false;
     if (this.replayId === L.id) return true;
     try { return !!L.when(c); } catch (e) { return false; }
@@ -661,9 +663,11 @@ export class CoachEngine {
     if (lookOn && this.visT >= lookS * 1000) { this.passBeat(now); return { view: null, fresh, dot: !!S.dot }; }
     if (!this.escal && (this.visT > ESCALATE || this.ignored >= 2)) this.escal = true;
     if (!this.collapsed && mode !== 'world' && !lookOn && (this.visT > COLLAPSE || this.ignored >= 4 || (walked > 12 && mode === 'spot'))) {
-      this.collapsed = true; S.dot = 1;
+      this.collapsed = true; S.dot = 1; this.colT = now;
       if (L.ch === 'later' || L.ch === 'fact') { this.snooze[L.id] = now + 240000; this.drop(); return { view: null, fresh, dot: true }; }
     }
+    // an optional lesson left collapsed for long is put aside (Coach notes: skipped, Show me brings it back) so the next can come
+    if (this.collapsed && !L.required && L.ch === 'b' && mode !== 'world' && now - (this.colT || now) > COLLAPSE) { S.skip[L.id] = 1; this.drop(); return { view: null, fresh, dot: true }; }
     const target = resolve(b.target, c);
     const v = {
       id: L.id, beat: bi, of: L.beats.length, speaker: L.speaker || 'quill', mode, world: b.world || null,

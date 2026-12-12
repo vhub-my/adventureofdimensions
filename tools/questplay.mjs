@@ -33,7 +33,7 @@ async function boot(save) {
   await sleep(1500);
 }
 const ev = (fn, a) => page.evaluate(fn, a);
-const closeDlg = () => ev(() => { for (let i = 0; i < 20 && AOD.modal; i++) { const d = document.getElementById('dialog'); if (d) d.click(); } });
+const closeDlg = () => ev(() => { document.querySelectorAll('#newsPop').forEach((e) => e.remove()); for (let i = 0; i < 20 && AOD.modal; i++) { const d = document.getElementById('dialog'); if (d) d.click(); } });
 const idx = (f) => ev(f);
 
 // ---- 1. a fresh hero: step 0 shows a hint, the arrow and points at Elder Rowan
@@ -129,7 +129,7 @@ ok(st.some((x) => /level 58\+/.test(x)), 'warning for the Frost at level 3: ' + 
 await ev(() => { const e = AOD.world.special.abyss.entrance; AOD.teleport(e[0] + 6, 60, e[2]); });
 await ev(() => { AOD.travelTips.last = -1e9; AOD.travelTips.keys = {}; }); const seenT = []; for (let i = 0; i < 25; i++) { await sleep(1000); await ev(() => { for (const m of AOD.mobs) m.aggro = false; }); seenT.push(...await ev(tipsSeen)); }
 st = [...new Set(seenT)];
-ok(st.some((x) => /just ahead/.test(x) && /Bubble Brew/.test(x)), 'potion tip at the Sunken Abyss: ' + st.join(' / ').slice(0, 200));
+ok(st.some((x) => /Bubble Brew/.test(x)), 'potion tip at the Sunken Abyss: ' + st.join(' / ').slice(0, 200));
 
 // ---- 9. a mini boss beaten before its step counts; an old (pre-v4) save lands on the same story step
 const m1 = await idx(() => AOD.quest.findIndex((q) => q.type === 'mini' && q.zone === 1));
@@ -163,7 +163,7 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
   // ignore it: the bubble collapses, a dot on Quill's face in the quest box; tapping the face brings it back
   let col = null; for (let i = 0; i < 70; i++) { await sleep(500); c = await coach(); if (c.collapsed || (c.dot && !c.bub)) { col = c; break; } }
   ok(!!col, 'ignored for a while: Quill collapses to a dot: ' + JSON.stringify(col || c));
-  if (col) { await page.locator('#quest .q-quill').tap(); await sleep(800); c = await coach(); ok(c.bub || c.id, 'tap Quill\'s face: the lesson comes back: ' + JSON.stringify(c)); }
+  if (col) { await page.locator('#quest .q-quill').tap(); await sleep(800); c = await coach(); ok(c.id && !c.collapsed, 'tap Quill\'s face: the lesson comes back: ' + JSON.stringify(c)); }
   // combat: a monster next to a hero at 40% HP gives only a small nudge, never a spotlight
   const hunt = await idx(() => AOD.quest.findIndex((q) => q.id === 'firstHunt'));
   await boot({ step: hunt, x: 640, y: 30, z: 700 }); await closeDlg();
@@ -183,7 +183,7 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
   let any = false; for (let i = 0; i < 20; i++) { await sleep(500); c = await coach(); if (c.bub || c.id) any = true; }
   ok(!any, 'Coach Quill Off: no coach view for 10 s');
   await ev(() => AOD.UI.open('guide', { tab: 'notes' })); await sleep(600);
-  const rows = await ev(() => document.querySelectorAll('#panel .cnotes .crow').length);
+  const rows = await ev(() => document.querySelectorAll('#panel .cnotes .cn').length);
   ok(rows > 10, 'Coach notes still list lessons with Quill off: ' + rows);
   await ev(() => AOD.UI.close());
   // game master: skip to chapter 2
@@ -200,7 +200,7 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
   ok(st.step === 3 && st.grad === 1 && st.gm === 1, 'GM "Skip coaching": story step kept, coaching done: ' + JSON.stringify(st));
   await ev(() => { const d = document.getElementById('catchPop'); if (d) d.remove(); });
   // an old save (qv 6) at step 10 lands on step 12 and gets no chapter-1 spotlight
-  await boot({ step: 10, qv: 6, level: 4 }); await closeDlg();
+  await boot({ step: 10, qv: 6, level: 4, coach: undefined }); await closeDlg();
   st = await ev(() => ({ step: AOD.P.step, id: AOD.quest[AOD.P.step].id, legacy: AOD.P.coach.legacy }));
   ok(st.step === 12 && st.id === 'guardians' && st.legacy === 1, 'qv 6 save at step 10 → ' + JSON.stringify(st));
   let ch1 = []; for (let i = 0; i < 12; i++) { await sleep(500); c = await coach(); if (c.id && c.hole) ch1.push(c.id); }

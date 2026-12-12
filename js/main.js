@@ -5879,7 +5879,8 @@ function adoptPet() {
   const r = R.adoptPet(P); if (!r.ok) return;
   stinger('hatch'); buildPet(); recalc();
   later(0.4, () => { banner('A Companion has chosen you!', `${P.pet.name} the ${petDef().name}`); if (pet) { fx.pillar(pet.pos.x, pet.pos.y, pet.pos.z, 1.4, 0x9fe0ff, 24); fx.levelUp(pet.pos); } });
-  toast(`Open the Companion page to see what ${P.pet.name} can do`, '#9fe0ff'); UI.badges(); saveGame();
+  if (!P.coach || P.coach.on === 'off') toast(`Open the Companion page to see what ${P.pet.name} can do`, '#9fe0ff'); // else Quill and Keeper Fen show it
+  UI.badges(); saveGame();
 }
 function petFindTarget() {
   if (training) { let best = null, bd = 1e9; for (const o of training.orbs) if (!o.hit) { const d = o.mesh.position.distanceTo(pet.pos); if (d < bd) { bd = d; best = o; } } return best; }
@@ -6020,7 +6021,7 @@ function practiceKill(m) {
   practice.n++;
   const s = quest[P.step], q = s && s.type === 'practice';
   if (q && m.skillHit) { P.kc++; floatText(_a.set(m.pos.x, m.pos.y + 1.5, m.pos.z), `${P.kc}/${s.n}`, '#9fe0ff', true); sfx.coin(); }
-  else if (q) toast(isTouch ? 'Good hit! Now finish one with your skill button.' : 'Good hit! Now finish one with your skill (press 1).', '#9fe0ff');
+  else if (q) cev('hale', { text: isTouch ? 'Good hit! Now finish one with your skill.' : 'Good hit! Finish one with your skill: press [1].' });
   else floatText(_a.set(m.pos.x, m.pos.y + 1.5, m.pos.z), `${practice.n}/3`, '#9fe0ff', true);
   if (q && P.kc >= s.n) { endPractice(); const n = npcs.find((x) => x.key === 'trainer'); say(n ? n.name : 'Trainer Hale', s.lines || ['Well done!'], () => advance()); return; }
   if (practice.spawned < practiceTotal()) later(1.2, practiceSpawn);

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Item Catalogue viewer</title>
+<script type="importmap">{ "imports": { "three": "../js/vendor/three.module.min.js" } }</script>
+<style>#cvToast { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 60; background: rgba(10,13,28,.94); border: 2px solid #c8922a; border-radius: 10px; padding: 6px 14px; color: #ffe9a0; font: 700 13px system-ui, sans-serif; max-width: 90vw; display: none; }
+#cvAgain { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; }</style>
+</head><body>
+<div id="panel" class="hidden"></div>
+<div id="cvToast"></div>
+<button id="cvAgain" type="button" class="gold">Open the Item Catalogue</button>
+<script type="module">
+// Dev tool: the Item Catalogue (js/catalogui.js) without the game, with a sample hero.
+//   ?hero=kael (default leo)  &lvl=34  &plain=1 (draw with openCatalog instead of the game's ui.js panel)
+// The game's own CSS is taken from index.html, and the game's ui.js draws the panel frame and the pixel icons (with
+// js/activities.js' fish sprites), exactly as the game would after the wiring in the catalogue report. If that fails,
+// openCatalog draws its own frame.
+import * as D from '../js/data.js';
+import * as R from '../js/rpg.js';
+import { renderCatalog, openCatalog } from '../js/catalogui.js';
+import { buildCatalog, npcName, zoneName, placeOf } from '../js/catalog.js';
+
+const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+
+// the game's stylesheet (the first <style> of index.html)
+{ const html = await (await fetch('../index.html')).text(), m = /<style>([\s\S]*?)<\/style>/.exec(html);
+  if (m) { const s = document.createElement('style'); s.textContent = m[1]; document.head.prepend(s); } }
+
+// a sample hero with a few things in the bag
+const hero = D.HEROES[q.get('hero')] ? q.get('hero') : 'leo';
+const P = R.newState(hero); P.name = 'Sample'; P.level = +(q.get('lvl') || 34); P.coins = 1234;
+for (const [id, n] of [['potion_m', 4], ['ore_copper', 6], ['ore_iron', 3], ['m_scale', 5], ['might_2', 1], ['seed_wheat', 8], ['pet_treat', 3], [`w_${hero}_3`, 1], ['acc_vigor', 1], ['fish_perch', 2]]) R.addItem(P, id, n);
+P.equip.armor = { id: `a_2_${D.HEROES[hero].gear}`, enh: 1 }; P.equip.boots = { id: 'boots_spring', enh: 0 };
+P.mounts = ['strider']; P.mount = 'strider';
+P.fish = { rod: 2, caught: { fish_minnow: 3, fish_perch: 5, fish_carp: 1 }, best: {}, total: 9, daily: null, dailyDone: 0 };
+P.cook = { made: { grill: 2 }, total: 2 };
+P.pet = { kind: D.HERO_PET[hero], lvl: 12, gear: { collar: { id: 'pc_sprout', enh: 0 }, vest: null, charm: null } };
+
+let toastT = 0;
+function toast(msg) { const t = $('cvToast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, 2600); }
+const onShowMap = (m, e) => toast(`Map: ${placeOf(m.zone) || zoneName(m.zone)} (${zoneName(m.zone)})${m.npc ? ' · ' + npcName(m.npc) : m.place ? ' · ' + m.place : ''} — for ${e.name}`);
+
+// the game's ui.js + activities.js (pixel icons, fish sprites, the panel frame)
+let UI = null;
+if (!q.get('plain')) {
+  try {
+    const [{ initUI }, { Activities }] = await Promise.all([import('../js/ui.js'), import('../js/activities.js')]);
+    const noop = () => {};
+    const G = { P, isTouch, sfx: noop, changed: noop, toast: (m) => toast(m), zone: () => 0, progress: () => 3, cev: noop, onClose: () => { $('cvAgain').style.display = ''; } };
+    UI = initUI(G);
+    try { new Activities({ P, UI, isTouch, toast: noop, sfx: noop, changed: noop, openUI: (n, o) => UI.open(n, o) }); } catch (err) { console.warn('fish sprites not loaded', err); }
+    UI.addPanel('catalog', (body) => renderCatalog(body, { P, icon: (id) => UI.icon(id), onShowMap, sfx: noop }), () => ['Item Catalogue', 'where to find everything']);
+  } catch (err) { console.warn('ui.js could not start here; using openCatalog', err); UI = null; }
+}
+function open() {
+  $('cvAgain').style.display = 'none';
+  if (UI) { UI.open('catalog'); return; }
+  const host = $('panel'); host.classList.remove('hidden');
+  openCatalog(host, { P, onShowMap, onClose: () => { host.classList.add('hidden'); host.textContent = ''; $('cvAgain').style.display = ''; } });
+}
+$('cvAgain').addEventListener('click', open);
+open();
+window.catalog = buildCatalog(); // for poking at in the console
+</script>
+</body></html>
