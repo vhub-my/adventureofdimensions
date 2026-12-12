@@ -3,6 +3,14 @@
 
 export const CHANGELOG = [
   {
+    v: '2.9', date: '12 Dec 2026', title: 'Item Catalogue',
+    items: [
+      'New: Item Catalogue in the Menu (key I on a computer). See every item in the game and exactly where to find it: which shop and person sells it, which monsters and bosses drop it, and which map to go to.',
+      'Search by name or place, pick one map to see what you can find there, and look for the green tick on things you already have.',
+      'Scout Vex now waits at a new outpost in the Dimension of Shadow, so the hunt for Oculon can finally begin.',
+    ],
+  },
+  {
     v: '2.8', date: '12 Dec 2026', title: 'Quill, your coach',
     items: [
       'New heroes now meet Quill, a little coach who walks you down the Beginner\'s Road. Quill points right at the button or the monster you need, says one short thing, and waits for you to try it.',

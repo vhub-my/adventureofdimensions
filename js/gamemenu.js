@@ -72,6 +72,7 @@ export function initGameMenu(H) {
       ] },
       { id: 'adv', title: 'Adventure', items: [
         ...act,
+        { id: 'catalog', icon: 'book', label: 'Item Catalogue', desc: 'Every item, and where to find it: shops, monsters, maps', key: 'I', fn: () => H.openUI('catalog') },
         { id: 'book', icon: 'book', label: 'Monster Book', desc: 'Monsters you have met and their weak spots', key: 'N', fn: () => H.openUI('book') },
         { id: 'guide', icon: 'guide', label: 'Guide', desc: 'How to play: levels, elements, gear, travel', key: 'G', fn: () => H.openUI('guide') },
       ] },

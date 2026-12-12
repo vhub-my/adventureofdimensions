@@ -33,6 +33,7 @@ import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 import * as PS from './petsyn.js';
 import { PetAura } from './petaura.js';
 import { formModel, FORM_INFO } from './petforms.js';
+import { renderCatalog } from './catalogui.js';
 import * as IC from './icons.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
@@ -466,7 +467,7 @@ window.addEventListener('keydown', (e) => {
   if (mode === 'cut') { if (e.code === 'Space' || e.code === 'Enter') cutNext(true); return; }
   if (mode !== 'play') return;
   if (modal === 'dialog') { if (['Space', 'Enter', 'KeyE'].includes(e.code)) dialogNext(); e.preventDefault(); return; }
-  if (modal === 'ui') { if (e.code === 'Escape' || (e.code === 'KeyB' && UI.current === 'bag') || (e.code === 'KeyK' && UI.current === 'skills') || (e.code === 'KeyJ' && UI.current === 'quests') || (e.code === 'KeyG' && UI.current === 'guide') || (e.code === 'KeyN' && UI.current === 'book') || (e.code === 'KeyO' && UI.current === 'pet')) UI.close(); return; }
+  if (modal === 'ui') { if (e.code === 'Escape' || (e.code === 'KeyB' && UI.current === 'bag') || (e.code === 'KeyK' && UI.current === 'skills') || (e.code === 'KeyJ' && UI.current === 'quests') || (e.code === 'KeyG' && UI.current === 'guide') || (e.code === 'KeyN' && UI.current === 'book') || (e.code === 'KeyO' && UI.current === 'pet') || (e.code === 'KeyI' && UI.current === 'catalog')) UI.close(); return; }
   if (modal === 'ctl') { if (e.code === 'Enter' || e.code === 'Escape') { const b = $('ctlGo'); if (b) b.click(); } return; }
   if (modal === 'menu' && GMENU.key(e)) return; // the game menu: arrows, Enter, tile keys, B K J M
   if (modal === 'menu' && menuBack && e.code === 'Backspace') { e.preventDefault(); showGameMenu(); return; }
@@ -482,7 +483,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyC': case 'ControlLeft': case 'ControlRight': doRoll(); break;
     case 'KeyH': toggleMount(); break;
     case 'KeyT': synTap(); break; case 'KeyY': synSkill(1); break; case 'KeyU': synSkill(2); break;
-    case 'KeyB': openUI('bag'); break; case 'KeyK': openUI('skills'); break; case 'KeyJ': openUI('quests'); break; case 'KeyG': openUI('guide'); break; case 'KeyN': openUI('book'); break; case 'KeyO': openUI('pet'); break;
+    case 'KeyB': openUI('bag'); break; case 'KeyK': openUI('skills'); break; case 'KeyJ': openUI('quests'); break; case 'KeyG': openUI('guide'); break; case 'KeyN': openUI('book'); break; case 'KeyO': openUI('pet'); break; case 'KeyI': openUI('catalog'); break;
     case 'KeyM': openMap(); break;
     case 'Enter': case 'NumpadEnter': e.preventDefault(); exitLock(); UI.chatOpen(); break;
     case 'KeyV': P.fp = !P.fp; break;
@@ -5157,6 +5158,8 @@ const GMT = initGMTools({ UI, D, rpg: R, P: () => P, blocks: GM_BLOCKS, openUI, 
   blockIcon(id) { const c = document.createElement('canvas'); c.width = c.height = 16; const [u, v] = blockIconUV(id); c.getContext('2d').drawImage(tileCanvas(), u, v, 16, 16, 0, 0, 16, 16); return c; } });
 // fishing, cooking, the Journal and the Star Hunt (js/activities.js)
 UI.addPanel('news', (body) => renderNews(body), () => ['What\'s new', `Version ${VERSION}`]);
+UI.addPanel('catalog', (body) => renderCatalog(body, { P, icon: (id) => UI.icon(id), sfx: (n) => (sfx[n] ? sfx[n]() : sfx.ui && sfx.ui()),
+  onShowMap: () => { UI.close(); later(0.05, () => openMap()); } }), () => ['Item Catalogue', 'where to find everything']);
 { const vt = document.getElementById('verTag'); if (vt) vt.textContent = `Version ${VERSION}`; }
 const ACT = new Activities({
   P, world, scene, fx, UI, isTouch, toast, say, openMenu, closeModal, openUI, nameSprite, addNpc, npcs, floatText, gainXp, dismount,
