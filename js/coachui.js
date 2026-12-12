@@ -247,11 +247,10 @@ export class CoachUI {
       // centred above the thing, but never over the hero frame, the quest box, the minimap or the top buttons: slide sideways off them
       const ww = this.world.offsetWidth, wh = this.world.offsetHeight;
       let x = Math.max(ww / 2 + 6, Math.min(W - ww / 2 - 6, p.x)), y = Math.max(wh + 4, p.y - 6);
-      for (const id of WORLD_AVOID) {
-        const e = document.getElementById(id); if (!e || !vis(e)) continue;
-        const r = e.getBoundingClientRect(); if (x + ww / 2 < r.left || x - ww / 2 > r.right || y < r.top || y - wh > r.bottom) continue;
-        x = r.left + r.width / 2 < W / 2 ? r.right + ww / 2 + 6 : r.left - ww / 2 - 6;
-      }
+      const avoid = WORLD_AVOID.map((id) => document.getElementById(id)).filter((e) => e && vis(e)).map((e) => e.getBoundingClientRect());
+      const over = () => avoid.find((r) => !(x + ww / 2 < r.left || x - ww / 2 > r.right || y < r.top || y - wh > r.bottom));
+      for (let k = 0, r; k < 6 && (r = over()); k++) x = r.left + r.width / 2 < W / 2 ? r.right + ww / 2 + 6 : r.left - ww / 2 - 6;
+      if (over() || x - ww / 2 < 0 || x + ww / 2 > W) { x = Math.max(ww / 2 + 6, Math.min(W - ww / 2 - 6, p.x)); for (let k = 0, r; k < 4 && (r = over()); k++) y = r.bottom + wh + 6; }
       this.world.style.left = Math.round(x) + 'px'; this.world.style.top = Math.round(y) + 'px';
       this.lastBox = { x: p.x - 20, y: p.y - 30, w: 40, h: 30 }; this.shown = true; return;
     }
