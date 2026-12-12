@@ -283,7 +283,11 @@ export class CoachUI {
     // the bubble
     const b = this.bub; b.style.display = 'block'; b.style.maxWidth = (v.small ? 220 : !this.o.touch && W >= 1000 ? 360 : 270) + 'px';
     let p = this.spotFor(tr, el, v);
-    if (p.cost >= 1e6 && v.short && v.short !== v.text) { const keep = this.txt.innerHTML; this.txt.innerHTML = withKeys(v.short); p = this.spotFor(tr, el, v); if (p.cost >= 1e6) this.txt.innerHTML = keep; }
+    // no good spot: try the short line (keeping the OK button); if that is no better, the long line goes back and is placed again
+    if (p.cost >= 1e6 && v.short && v.short !== v.text) {
+      const keep = this.txt.innerHTML; this.txt.innerHTML = withKeys(v.short) + (v.ok ? '<br><button class="ok" type="button">OK!</button>' : ''); const q = this.spotFor(tr, el, v);
+      if (q.cost < p.cost) p = q; else { this.txt.innerHTML = keep; p = this.spotFor(tr, el, v); }
+    }
     // move only when it really moved (no jitter)
     const lx = +b.dataset.x || -999, ly = +b.dataset.y || -999;
     if (Math.abs(lx - p.x) > 8 || Math.abs(ly - p.y) > 8 || b.dataset.side !== p.side) { b.style.left = Math.round(p.x) + 'px'; b.style.top = Math.round(p.y) + 'px'; b.dataset.x = p.x; b.dataset.y = p.y; b.dataset.side = p.side; }
@@ -312,6 +316,7 @@ export class CoachUI {
       if (boss) { add('bossbar', 1e6); add('bossCall', 1e6); }
       for (const id of COMBAT_BTNS) add(id, combat ? 1e6 : 20);
       for (const id of SOFT) add(id, 20);
+      add('toasts', 200); // notes draw above the coach: keep the bubble out from under them
       if (combat) ko.push([{ x: W / 2 - 80, y: H * 0.46, w: 160, h: H * 0.3 }, 1e6]); // the hero during a fight
     }
     const clampP = (c) => { c.x = Math.max(L0, Math.min(R0 - bw, c.x)); c.y = Math.max(T0, Math.min(B0 - bh, c.y)); return c; };
@@ -332,6 +337,15 @@ export class CoachUI {
     // stay on the same side while it is still good (no jumping about)
     const was = this.side && this.sideOf === el ? cands.find((c) => c.side === this.side) : null;
     if (was && was.cost <= best.cost + 800 && was.cost < 1e6) best = was;
+    // all four sides cover something that must stay clear (a fight round a corner button): the nearest clear spot anywhere
+    if (best.cost >= 1e6) {
+      let far = null; const hx = tr.x + tr.w / 2, hy = tr.y + tr.h / 2;
+      for (let y = T0; y <= B0 - bh; y += 12) for (let x = L0; x <= R0 - bw; x += 12) {
+        const k = cost({ x, y }); if (k >= 1e6) continue;
+        const d = k + Math.hypot(x + bw / 2 - hx, y + bh / 2 - hy) * 4; if (!far || d < far.d) far = { x, y, d, cost: k };
+      }
+      if (far) best = { x: far.x, y: far.y, cost: far.cost, side: far.y + bh <= tr.y ? 'above' : far.y >= tr.y + tr.h ? 'below' : far.x + bw <= tr.x ? 'left' : far.x >= tr.x + tr.w ? 'right' : 'none' };
+    }
     this.side = best.side; this.sideOf = el;
     return best;
   }

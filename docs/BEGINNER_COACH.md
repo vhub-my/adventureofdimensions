@@ -920,3 +920,8 @@ line, no instruction).
   - "Skip to chapter 2" clears the level-up / quest toasts and banner it causes (the card lists them).
   - Tap targets: the bubble's OK has a 44 px tap area, the game master card's buttons are 44 px high.
   - Menu board on a 667 px phone: tiles drop their icon so words are not split ("Wardrob/e").
+  - When all four sides of a target are blocked (ATTACK in the corner during a fight), the bubble takes the nearest
+    clear spot anywhere instead of running off the screen; it also keeps out from under toasts. Falling back to the
+    short line keeps the OK button.
+  - World labels slide off the hero frame, quest box, minimap and top buttons instead of covering them.
+  - While a card is up (What's new, a skip / catch-up card, the game master's start card) toasts are hidden.
