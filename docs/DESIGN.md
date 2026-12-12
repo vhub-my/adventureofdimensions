@@ -377,7 +377,7 @@ HUD / static DOM ids that `main.js` drives (all inside `#hud` unless noted):
   (new roll button), `tPot`, `tMount` (new, hidden when the hero has no mount) and `tUse` on the right side; on
   desktop the skill bar sits at the bottom centre next to the hotbar.
 - `bMusic` (title screen music toggle), `cutBar` (thin progress bar on the cutscene; main sets its width %),
-  `tipCard` (owned by UI.tip), `panel` (root element for UI panels, direct child of body).
+  `coachLayer` (made by `js/coachui.js`: Quill the coach, see docs/BEGINNER_COACH.md), `panel` (root element for UI panels, direct child of body).
 - Hero frame (December 2026 redesign): `#stats` holds `#heroFrame` = `#portrait` (`data-elem`, `.pw > #portraitImg`
   from `makePortraits`, `#lvl` = the number only, drawn as a gold shield) + `#heroMain` (`#pName`, `#pTitle`, `#hpBar` with
   `#hpLag` behind `#hpFill`, `#xpBar`, `#shards` gems with class `on` and `--c`). `#statRow` has chips `#coins`, `#spText`,

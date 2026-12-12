@@ -14,7 +14,8 @@ Where the code is:
 - `js/rpg.js`: equip / unequip / enhance pet gear, rank up, reset; Bond bonus in `calcStats`; ranks in `petAbilities`.
 - `js/ui.js`: Companion page tabs (About / Gear / Skills / Aura / Synergy), "Put on" for pet gear in the Bag, the smith's
   Companion gear card.
-- `js/tour.js`: gold-arrow chains `petgear`, `petsp`, `petsyn` for Keeper Fen's lessons.
+- `js/lessons.js`: Keeper Fen's lessons `petgear`, `petsp`, `petsyn` (shown by Quill the coach, `js/coachui.js`;
+  each runs while its side quest is open and finishes once `side(id) !== 1`).
 
 What changed from the draft while building:
 

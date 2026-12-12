@@ -6039,6 +6039,8 @@ function updatePractice(dt = 0) {
   if (!P.down && !modal) { practice.ramT = (practice.ramT ?? 5) - dt; if (practice.ramT <= 0) { practice.ramT = 6;
     const m = mobs.find((o) => o.practice && !o.dead && o.hp > 0);
     if (m) hazard({ s: 'c', x: P.pos.x, y: P.pos.y, z: P.pos.z, r: 2.2, w: 1.5, d: Math.max(1, Math.round(P.maxHp * 0.04)), e: 'none', ff: 'slam', c: 0xff4a3a }, false); } }
+  // Trainer Hale keeps a beginner on their feet: practice never knocks a hero out (they may be reading Quill)
+  if (!P.down && P.hp < P.maxHp * 0.4) { P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.1 * dt); if (!practice.healSaid) { practice.healSaid = true; floatText(P.pos, 'Hale patches you up', '#7dff8a'); } }
   for (const m of mobs) if (m.practice) { // stay inside the yard fence
     const dx = m.pos.x - c[0], dz = m.pos.z - c[2];
     if (Math.abs(dx) > 7.5) m.pos.x = c[0] + Math.sign(dx) * 7.5;

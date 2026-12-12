@@ -1,6 +1,7 @@
 # Beginner coaching: Quill and the Beginner's Road (map 1)
 
-Status: **design, not built yet**. Interactive mockup: `tools/mockups/beginner-coach.html` (open it in a browser; it
+Status: **built** (December 2026, version 2.8): `js/lessons.js` (lessons + engine), `js/coachui.js` (the view), wired in
+`js/main.js`; checked by `tools/questcheck.mjs` section 6. Build notes and deviations are in section 15. Interactive mockup: `tools/mockups/beginner-coach.html` (open it in a browser; it
 replays the coach on a 844x390 phone HUD replica, with touch/desktop, combat, boss bar, reduced motion, "ignore it" and
 the Coach notes page).
 
