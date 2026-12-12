@@ -28,7 +28,7 @@ const BOOTHS = {
 export const WHEEL = { at: [0, -16], hub: 14 };  // hub height above the ground; the wheel turns in the x-y plane
 export const CAROUSEL = { at: [-16, -3], r: 4.8 };
 // [i, j, yaw the sitter faces]: yaw 0 = north, PI / 2 = west, -PI / 2 = east, PI = south
-const BENCHES = [[-6, 18, -Math.PI / 2], [6, 18, Math.PI / 2], [-8, -3, Math.PI / 2], [16, 3, 0], [-6, -9, 0], [6, -9, 0]];
+const BENCHES = [[-6, 18, -Math.PI / 2], [6, 18, Math.PI / 2], [-7, -3, Math.PI / 2], [16, 3, 0], [-6, -9, 0], [6, -9, 0]];
 
 // the fair's anchor for a world (after buildStructures): { x, y, z } on the ground north of the keep
 // a plaza { x, z, y, ... } from the city -> its centre block (the fair's anchor)
@@ -59,7 +59,7 @@ export function buildFairground(w, cx, cz, y, add, plaza) {
     }
     // flower beds on the lawns, two little trees on each side of the wheel
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (lawn(i, j) && (i * 5 + j * 3) % 7 === 0 && Math.abs(i) !== 17) S(i, 0, j, B.FLOWERS);
-    for (const [ti, tj] of [[-24, -18], [24, -18], [-21, 20], [21, 20]]) {
+    for (const [ti, tj] of [[-24, -18], [24, -18], [-26, 19], [26, 19]]) {
       for (let k = 0; k < 3; k++) S(ti, k, tj, B.LOG);
       for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) { S(ti + a, 3, tj + c, B.LEAVES); if (!a || !c) S(ti + a, 4, tj + c, B.LEAVES); }
     }
@@ -81,7 +81,7 @@ export function buildFairground(w, cx, cz, y, add, plaza) {
     S(-20, 1, 10, B.WOOL_YELLOW); S(-18, 1, 10, B.WOOL_BLUE); S(-19, 1, 10, B.FENCE);
     booth(-11, 8, -5, 12, 's', B.WOOL_BLUE);            // Star Gallery: deep, the balloons float inside it
     booth(5, 9, 11, 12, 's', B.WOOL_YELLOW);            // Prize Booth: shelves of prizes
-    for (let i = 6; i <= 10; i++) S(i, 1, 10, [B.WOOL_RED, B.WOOL_GREEN, B.WOOL_PURPLE, B.WOOL_BLUE, B.WOOL_YELLOW][(i + 2) % 5]);
+    for (let i = 6; i <= 10; i++) S(i, 1, 9, [B.WOOL_RED, B.WOOL_GREEN, B.WOOL_PURPLE, B.WOOL_BLUE, B.WOOL_YELLOW][(i + 2) % 5]);
     S(6, 0, 11, B.CRATE); S(10, 0, 11, B.BARREL);
     booth(17, 9, 21, 12, 's', B.WOOL_PURPLE);           // Slime Derby: three coloured lanes behind the counter
     for (let i = 18; i <= 20; i++) for (let j = 10; j <= 11; j++) S(i, -1, j, [B.WOOL_GREEN, B.WOOL_BLUE, B.WOOL_YELLOW][i - 18]);
@@ -116,6 +116,6 @@ export function buildFairground(w, cx, cz, y, add, plaza) {
       ['Slime Derby', ax + 19.5, y + 3.5, az + 13, 0, 1, 4.6], ['Fishing Pond', ax + 21, y + 3.5, az - 3, -1, 0, 5.4], ['Bell Striker', ax + 25.5, y + 2.6, az + 11, 0, 1, 2.6],
       ['Starwheel', ax + 0.5, y + 2.6, az - 12.5, 0, 1, 6], ['Castle Fair', ax + 0.5, y + 5.5, az + 23, 0, 1, 8.4]],
   };
-  w.npcSpots.fairkeeper = [ax + 8.5, y, az + 10.5];
+  w.npcSpots.fairkeeper = [ax + 8.5, y, az + 11.4]; // just behind the counter: TALK reaches her from the booth front
   return w.fair;
 }

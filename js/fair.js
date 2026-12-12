@@ -255,7 +255,7 @@ body.touch #fairGame .fg-main, body.touch #fairGame .fg-stop { min-height: 50px;
 body.touch #fairGame.world { width: min(330px, 44vw); }
 #emoteWheel[hidden], #emoteBtn[hidden] { display: none !important; }
 #emoteWheel { position: fixed; inset: 0; z-index: 26; display: grid; place-items: center; background: rgba(6,8,20,.35); pointer-events: auto; }
-#emoteWheel .ew-ring { position: relative; width: min(300px, 78vmin); height: min(300px, 78vmin); border-radius: 50%; background: radial-gradient(circle, rgba(20,24,48,.92) 30%, rgba(20,24,48,.75)); border: 3px solid var(--line); box-shadow: 0 6px 30px rgba(0,0,0,.5); }
+#emoteWheel .ew-ring { position: relative; width: min(300px, 66vmin); height: min(300px, 66vmin); border-radius: 50%; background: radial-gradient(circle, rgba(20,24,48,.92) 30%, rgba(20,24,48,.75)); border: 3px solid var(--line); box-shadow: 0 6px 30px rgba(0,0,0,.5); }
 #emoteWheel .ew-b { position: absolute; width: 22%; height: 22%; margin: -11% 0 0 -11%; border-radius: 50%; display: grid; place-items: center; padding: 0; font-size: min(26px, 7vmin); line-height: 1; border: 3px solid var(--line); background: linear-gradient(#3a4680, #232a55); }
 #emoteWheel .ew-b small { position: absolute; bottom: -16px; font-size: 10px; font-weight: 900; color: #fff; text-shadow: 0 1px 0 #000; white-space: nowrap; }
 #emoteWheel .ew-mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: 900; color: var(--gold); font-size: 13px; text-align: center; }
@@ -395,7 +395,7 @@ export class Fair {
   // ---------------------------------------------------------------- interactions (main's interactables)
   interact(add) {
     const F = this.F, P = this.P; if (!F || !this.near(40)) return;
-    if (this.ride) { add(P.pos.x, P.pos.y, P.pos.z, 5, this.ride.k === 'w' ? 'Step off the Starwheel' : this.ride.k === 'c' ? 'Hop off the carousel' : 'Stand up', 'OFF', () => this.stepOff()); return; }
+    if (this.ride) { add(P.pos.x, P.pos.y, P.pos.z, 5, this.ride.k === 'w' ? 'Step off the Starwheel' : this.ride.k === 'c' ? 'Hop off the carousel' : 'Stand up', this.ride.k === 'b' ? 'STAND' : 'HOP\nOFF', () => this.stepOff()); return; }
     const g = F.wheel.gate; add(g.x + 0.5, F.y, g.z + 1.2, 3.2, 'Ride the Starwheel (free)', 'RIDE', () => this.board('w'));
     const C = F.carC; add(C.x, F.y, C.z, F.carousel.r + 2.2, 'Ride the carousel (free)', 'RIDE', () => this.board('c'));
     for (const id in F.booths) { if (id === 'prize') continue; const b = F.booths[id], G = FD.GAME_BY_ID[id]; if (G) add(b.x, b.y, b.z, 2.4, `Play ${G.name}`, 'PLAY', () => this.startGame(id)); }

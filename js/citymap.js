@@ -119,7 +119,7 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     add(world.portal && [world.portal.x, world.portal.z + 3], '🌀', 'Rift Gate', 'Rift Gate', 6, '#d8b8ff');
     add(c.hall && [c.hall.x, c.hall.z], '🛡️', "Heroes' Hall", "Heroes' Hall (beds, mirror, storage)", 7, '#ffe07a');
     for (const s of c.stops || []) add([s.x, s.z], '🐴', 'Carriage', `Carriage (${s.name})`, 2, '#ffd9a0');
-    add(c.fair && [c.fair.x, c.fair.z], '🎡', 'Fair plaza', 'Fairground plaza', 3, '#ffb0e0');
+    add(c.fair && [c.fair.x, c.fair.z], '🎡', 'Castle Fair', 'Castle Fair (rides, booth games, prizes)', 3, '#ffb0e0');
     for (const p of c.ponds || []) add([p[0], p[2]], '🎣', 'Pond', 'Silver Pond (fishing)', 2, '#9fe0ff');
     add(c.coop && [c.coop[0], c.coop[2]], '🐔', 'Chickens', 'Chicken yard', 1);
     add(c.library && [c.library[0], c.library[2]], '📚', 'Library', 'Old Town library', 2);

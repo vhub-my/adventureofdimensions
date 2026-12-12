@@ -260,10 +260,11 @@ const AR_STYLES = ['arrow', 'ring', 'off'], AR_NAMES = { arrow: 'Arrow', ring: '
 function setArStyle(s) { arGuide.setStyle(s); store.set('aod_ar', arGuide.style); }
 function updateArGuide(dt) {
   if (mode !== 'play') { arGuide.update(dt, P.pos, null, () => 0); arGuide.updateMates([], P.pos, innerWidth, innerHeight); return; }
-  // the guide steps aside while you fight (a monster hunting you or one you hit lately) and comes back 2.5 s after
+  // the guide steps aside while you fight (a monster hunting you or one you hit lately) and comes back 2.5 s after;
+  // it also hides during a fair booth game (it stood in the Star Gallery's balloons) and on a fair ride
   if (mobs.some((m) => !m.dead && m.hp > 0 && ((m.aggro && m.pos.distanceTo(P.pos) < 16) || (time - (m.hitT || -99) < 4 && m.pos.distanceTo(P.pos) < 22))) || document.body.classList.contains('boss-on')) arFightT = time;
   const fighting = time - arFightT < 2.5;
-  const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down ? (lessonGoal() || questWay(h ? h.q : P.step)) : null;
+  const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down && modal !== 'fair' && !FAIR.ride ? (lessonGoal() || questWay(h ? h.q : P.step)) : null;
   arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z), P.vel);
   const list = [];
   if (store.get('aod_armates') !== '0') for (const o of others.values()) if (isMate(o) && o.pos) list.push({ id: o.pid, name: o.name, pos: o.pos, img: portraits[o.hero] || '', down: o.down });
@@ -4068,7 +4069,11 @@ function updateNpcs() {
   for (const n of npcs) {
     if (n.champ) n.model.visible = !used.has(n.key);
     else if (n.key === 'princess' || n.key === 'princessCell') n.model.visible = !npcHidden(n.key);
-    const nd = Math.hypot(n.pos.x - P.pos.x, n.pos.z - P.pos.z); n.tag.visible = nd < 26; // name tags show through walls, so only nearby ones are drawn
+    const nd = Math.hypot(n.pos.x - P.pos.x, n.pos.z - P.pos.z);
+    // name tags show through walls, so only nearby ones are drawn; and not one right at the camera (it filled the screen
+    // when the camera backed into a townsfolk, e.g. arriving by carriage)
+    const cq = (camera.position.x - n.pos.x) ** 2 + (camera.position.y - n.pos.y - 2.35) ** 2 + (camera.position.z - n.pos.z) ** 2;
+    n.tag.visible = nd < 26 && cq > 9; if (n.mark) n.mark.visible = cq > 9;
     if (nd > 60) continue;
     if (n.fixY) { const g = world.groundBelow(n.pos.x, Math.min(WH - 2, n.pos.y + 6), n.pos.z); if (g > 0) { n.pos.y = g; n.fixY = false; } }
     const k = npcMark(n);
@@ -4114,6 +4119,10 @@ function interactables() {
   const p = world.portal; if (p) add(p.x, p.y, p.z, 3.6, 'Enter the Rift Gate', 'RIFT', usePortal);
   if (jewel && jewel.visible) { const d = near(jewel.position.x, jewel.position.y - 2, jewel.position.z, 4.5); if (d >= 0) out.push({ d: -1, label: 'Claim the Jewel of Dimension', short: 'JEWEL', fn: claimJewel }); }
   out.sort((a, b) => a.d - b.d);
+  // a townsfolk or an animal walking past (HELLO / PET) never takes the button away from what it already shows
+  // (TALK, PLAY, RIDE, SLEEP, ...) while that is still in reach: the kid's next tap does what the button said
+  const prev = curInteract;
+  if (out[0] && out[0].mov && prev && !prev.mov) { const keep = out.find((o) => !o.mov && o.label === prev.label); if (keep) return keep; }
   return out[0] || null;
 }
 let curInteract = null;
@@ -4243,8 +4252,8 @@ function cityInteract(add, out) {
   const f = c.fountain; if (f && !fightingNow()) add(f[0], f[1], f[2] + 0.5, 4.4, P.hp < P.maxHp ? 'Splash in the fountain (free heal)' : 'Splash in the fountain', 'SPLASH', splashFountain);
   for (const st of c.stops || []) add(st.x, st.y, st.z, 2.4, 'Ride the city carriage (free)', 'RIDE', () => openCarriage(st));
   if (!fightingNow()) {
-    const a = pets.nearest(P.pos.x, P.pos.z, 2.1); if (a && Math.abs(a.y - P.pos.y) < 2.5) out.push({ d: Math.hypot(a.x - P.pos.x, a.z - P.pos.z) + 0.8, label: `Pet ${a.name} the ${a.kind}`, short: 'PET', fn: () => petAnimal(a) });
-    const w = folk.nearest(P.pos.x, P.pos.z, 2.2); if (w) out.push({ d: Math.hypot(w.x - P.pos.x, w.z - P.pos.z) + 1.2, label: `Say hello to ${w.name}`, short: 'HELLO', fn: () => { const g = folk.greet(w, P.pos.x, P.pos.z); toast(`${g.name}, ${g.role}: "${g.line}"`, '#ffe9a0'); sfx.ui && sfx.ui(); } });
+    const a = pets.nearest(P.pos.x, P.pos.z, 2.1); if (a && Math.abs(a.y - P.pos.y) < 2.5) out.push({ mov: 1, d: Math.hypot(a.x - P.pos.x, a.z - P.pos.z) + 0.8, label: `Pet ${a.name} the ${a.kind}`, short: 'PET', fn: () => petAnimal(a) });
+    const w = folk.nearest(P.pos.x, P.pos.z, 2.2); if (w) out.push({ mov: 1, d: Math.hypot(w.x - P.pos.x, w.z - P.pos.z) + 1.2, label: `Say hello to ${w.name}`, short: 'HELLO', fn: () => { const g = folk.greet(w, P.pos.x, P.pos.z); toast(`${g.name}, ${g.role}: "${g.line}"`, '#ffe9a0'); sfx.ui && sfx.ui(); } });
   }
 }
 const fightingNow = () => time - arFightT < 2.5 || foes().some((m) => m.aggro && m.pos.distanceTo(P.pos) < 14);
@@ -6348,7 +6357,7 @@ function updatePet(dt) {
   pet.pos.y += (ty - pet.pos.y) * Math.min(1, dt * (pet.fly ? 4 : 12));
   pet.model.rotation.y = pet.yaw;
   if (MD.animatePet) MD.animatePet(pet.model, pet.t, pet.moving, pet.act, { time });
-  pet.tag.visible = Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) < 18;
+  pet.tag.visible = Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) < 18 && camera.position.distanceToSquared(pet.pos) > 6;
   // fight
   if (training && tgt && tgt.orb) { if (tgt.mesh.position.distanceTo(pet.pos) < 1.3 + (pet.fly ? 1 : 0)) { pet.act = 1; trainingHit(tgt); } return; }
   if (P.down || modal) return;

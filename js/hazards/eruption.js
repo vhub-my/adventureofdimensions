@@ -96,7 +96,16 @@ export class Eruptions {
       const im = new THREE.InstancedMesh(geo, m, MAXN); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.count = 0; im.visible = false; im.frustumCulled = false; im.renderOrder = order; ctx.scene.add(im); return im;
     };
-    this.ring = inst(flat(new THREE.RingGeometry(0.86, 1, 40)), mat({ color: 0xff2a1a, opacity: 0.95 }), 3);
+    // the ring: a red band between a dark outer edge and a yellow inner edge, so it reads on bright lava and dark rock
+    // alike (one geometry with vertex colours: still one draw call)
+    const bands = [[0.99, 1.13, 0x1a0602], [0.86, 0.99, 0xff2a1a], [0.78, 0.86, 0xffe14a]].map(([a, b, col]) => {
+      const g = flat(new THREE.RingGeometry(a, b, 40)).toNonIndexed(), c = new THREE.Color(col), n = g.attributes.position.count, arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return g;
+    });
+    const rg = new THREE.BufferGeometry();
+    for (const k of ['position', 'color']) rg.setAttribute(k, new THREE.BufferAttribute(new Float32Array(bands.reduce((a, g) => a.concat(Array.from(g.attributes[k].array)), [])), 3));
+    this.ring = inst(rg, mat({ vertexColors: true, opacity: 0.95 }), 3);
     this.fill = inst(flat(new THREE.CircleGeometry(1, 32)), mat({ color: 0xff3a1a, opacity: 0.42 }), 2);
     this.shadow = inst(flat(new THREE.CircleGeometry(1, 24)), mat({ color: 0x000000, opacity: 0.38 }), 1);
     this.mark = inst(flat(new THREE.CircleGeometry(1, 20)), mat({ color: 0xffffff, opacity: 0.85 }), 1);
