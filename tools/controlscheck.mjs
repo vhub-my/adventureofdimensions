@@ -70,7 +70,7 @@ ok(!st.pick && st.modal !== 'ctl' && st.scheme === 'easy', 'returning player: no
 
 // go outside the city walls, clear monsters
 async function outside() {
-  await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 30); AOD.P.yaw = 0; AOD.P.slot = 0; AOD.P.hp = AOD.P.maxHp = 9999; AOD.P.safeT = 999; });
+  await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 42); AOD.P.yaw = 0; AOD.P.slot = 0; AOD.P.hp = AOD.P.maxHp = 9999; AOD.P.safeT = 999; });
   await sleep(1200);
   await ev(() => { for (const m of AOD.mobs.slice()) window.AODB.removeMob(m); });
 }

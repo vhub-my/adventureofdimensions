@@ -249,8 +249,8 @@ export const LESSONS = [
     when: (c) => c.night && calm(c) && !c.ui && !c.map, note: 'At night more monsters come out, and they give more XP.',
     beats: [{ target: (c) => (c.touch ? null : '#clock'), look: 3, keep: true, line: T('Night: more monsters, more XP!') }] }, // the moon dial is hidden on phones
   { id: 'E10', ch: 'b', group: 'fight', topic: 'down', speaker: 'quill', from: 'wake', mode: 'spot', prio: 1, down: true,
-    when: (c) => c.down && !c.boss, note: 'If you fall, you wake up at home (or your inn) and keep your things.',
-    beats: [look('#downText', T('Oops! You wake up at home with all your things.'), 4), { target: '#bRespawn', hand: 'tap', ev: 'respawn', keep: true, done: (c) => !c.down, line: T('Tap here to get up.', 'Click here to get up.') }] },
+    when: (c) => c.down && !c.boss, note: 'If you fall, you wake up by the city fountain (or at your inn) and keep your things.',
+    beats: [look('#downText', T('Oops! You wake up by the fountain with all your things.'), 4), { target: '#bRespawn', hand: 'tap', ev: 'respawn', keep: true, done: (c) => !c.down, line: T('Tap here to get up.', 'Click here to get up.') }] },
 
   // ---------------------------------------------------------------- Act F: errands in town (steps 9-11)
   { id: 'F1', ch: 'b', group: 'shop', topic: 'goShop', speaker: 'quill', step: 'shop', mode: 'world', prio: 4, required: true,
@@ -345,7 +345,7 @@ export const LESSONS = [
       { target: { btn: /^Rank up/ }, hand: 'tap', ev: ['skillRank', 'passiveRank'], keep: true, line: T('Tap Rank up!', 'Click Rank up!') }] },
   { id: 'G13', ch: 'b', group: 'travel', topic: 'travel', speaker: 'quill', from: 'gloopTold', mode: 'world', prio: 4,
     when: (c) => calm(c) && c.cityDist > 80 && !!c.near.waystone && c.near.waystone.touched, note: 'Touch a waystone to jump to any other awake waystone you have touched.',
-    beats: [{ world: 'waystone', ev: 'travel', keep: true, line: T('Tired of walking? Touch it and jump home!') }] },
+    beats: [{ world: 'waystone', ev: 'travel', keep: true, line: T('Tired of walking? Touch it and jump back to the city!') }] },
 
   // ---------------------------------------------------------------- Act H: graduation and hand-off (steps 15-17)
   { id: 'H1', ch: 'b', group: 'quest', topic: 'castle', speaker: 'quill', step: 'king1', mode: 'world', prio: 3,

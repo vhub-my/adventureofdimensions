@@ -295,7 +295,7 @@ function aod_gm(string $a, array $in, PDO $db): void
                         $info = 'to ' . round($x) . ', ' . round($z) . (is_string($in['place'] ?? null) ? ' (' . aod_clean_text($in['place'], 40) . ')' : '');
                     }
                     $out['now'] = aod_realm_push(aod_pid($id), ['t' => 'gmtp', 'x' => $x, 'y' => $y, 'z' => $z, 'by' => $s['name']], aod_pid((int)$s['id'])) ? 1 : 0;
-                    if (!$out['now'] && !aod_gm_edit_save($db, $id, function (array $sv) use ($x, $y, $z) { if (($sv['wv'] ?? 0) !== 6) { unset($sv['edits'], $sv['fog']); $sv['wv'] = 6; } $sv['x'] = $x; $sv['y'] = $y; $sv['z'] = $z; return $sv; })) aod_out(['err' => 'nosave']);
+                    if (!$out['now'] && !aod_gm_edit_save($db, $id, function (array $sv) use ($x, $y, $z) { if (($sv['wv'] ?? 0) !== 7) { unset($sv['edits'], $sv['fog']); $sv['wv'] = 7; } $sv['x'] = $x; $sv['y'] = $y; $sv['z'] = $z; return $sv; })) aod_out(['err' => 'nosave']);
                     if (!$out['now']) $info .= ' (next time they play)';
                     break;
                 }

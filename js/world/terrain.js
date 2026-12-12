@@ -2,7 +2,7 @@
 // calcColumn(), the one function that describes every column of the world. Also the per-zone road / bridge
 // materials genChunk uses. Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { ARENA_OUT, ARENA_R, CITY_X, CITY_Z, CP, ZONE_C5, C_ARENA, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, LAVA_LVL, MOAT_LVL, MOAT_PROF, RIDGES, SEA, SHADOW_A, SHADOW_B, SHAPES, SITES, SITE_BY, TAG_GLACIER, TAG_STRATA, WH, WORLD, octD } from './layout.js';
+import { ARENA_OUT, ARENA_R, CITY_X, CITY_Z, CP, ZONE_C5, C_ARENA, C_IN0, C_IN1, C_IN_GATE, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, LAVA_LVL, MOAT_LVL, MOAT_PROF, RIDGES, SEA, SHADOW_A, SHADOW_B, SHAPES, SITES, SITE_BY, TAG_GLACIER, TAG_STRATA, WH, WORLD, octD } from './layout.js';
 import { lerp, smooth, sn, sn2 } from './util.js';
 import { CAVE, CC, CF, CGD, CGW, CGX, CGZ, CK, CK_MOUTH, CK_TRENCH, CWL, buildCaveGrid, caveE } from './caves.js';
 import { BAKE, ROAD_VIA, ZONES_RLE } from './baked.js';
@@ -511,7 +511,7 @@ export function calcColumn(x, z, out) {
       if (d <= s.r) { flat = 1; site = s; zone = s.zone; h = s.h; out.sd = d; }
     }
   }
-  // the walled city: 1 ground, 2 wall/gatehouse, 3 moat, 4 castle, 5 bridge over the moat
+  // the walled city: 1 ground, 2 wall/gatehouse (outer and inner wall), 3 moat, 4 castle, 5 bridge over the moat
   let city = 0;
   { const dx = qx - CITY_X, dz = qz - CITY_Z;
     if (dx > -C_R && dx < C_R && dz > -C_R && dz < C_R) {
@@ -519,7 +519,8 @@ export function calcColumn(x, z, out) {
       if (od < C_R) {
         const adx = dx < 0 ? -dx : dx, adz = dz < 0 ? -dz : dz, ap = adx < adz ? adx : adz;
         if (od >= C_MOAT0 && od < C_MOAT1) { city = ap <= 3 ? 5 : 3; h = MOAT_PROF[Math.floor(od) - C_MOAT0]; lvl = MOAT_LVL; fl = 0; }
-        else if ((od >= C_WALL0 && od < C_WALL1) || (ap <= 6 && od >= 62 && od < C_MOAT0)) city = ap <= 2 ? 1 : 2;
+        else if ((od >= C_WALL0 && od < C_WALL1) || (ap <= 6 && od >= C_WALL0 - 4 && od < C_MOAT0)) city = ap <= 2 ? 1 : 2; // outer wall, gatehouses
+        else if ((od >= C_IN0 && od < C_IN1) || (ap <= 6 && od >= C_IN0 - 4 && od < C_IN_GATE)) city = ap <= 2 ? 1 : 2; // inner wall
         else if ((adx <= 16 && adz <= 16) || Math.hypot(adx - 16, adz - 16) < 4.6) city = 4;
         else { const ad = Math.hypot(dx - C_ARENA[0], dz - C_ARENA[1]); city = ad < ARENA_R + 0.5 ? 6 : ad < ARENA_OUT + 0.5 ? 7 : 1; } // 6/7: arena floor / stands
       }

@@ -218,7 +218,7 @@ export class Holiday {
       for (const [x, z, f] of [[-19, 24, 0.6], [19, 24, -0.6], [-14, 44, 2.3]]) this.snowman(a, M[0] + x, gy(M[0] + x, M[1] + z), M[1] + z, f);
     }
 
-    // ---- the south avenue (castle square -> Heroes' Row -> south gate): candy canes and strings across the street
+    // ---- the south avenue (castle square -> Heroes' Hall -> inner south gate): candy canes and strings across the street
     {
       const a = this.area('avenue');
       for (const z of [48, 51, 57]) { this.candyCane(a, M[0] - 4, gy(M[0] - 4, M[1] + z), M[1] + z, 0); this.candyCane(a, M[0] + 4, gy(M[0] + 4, M[1] + z), M[1] + z, PI); }
@@ -226,18 +226,13 @@ export class Holiday {
       for (const z of [49.5, 58.5]) k = this.lightString(a, [M[0] - 8.5, Y + 3.98, M[1] + z], [M[0] + 8.5, Y + 3.98, M[1] + z], 0.8, k, { size: 0.22 });
     }
 
-    // ---- Heroes' Row: a wreath on every door and lights under every front eave
-    if (w.homes) {
-      const a = this.area('heroes');
-      let k = 0;
-      for (const h of Object.values(w.homes)) {
-        if (!h || !h.door) continue;
-        const [dx, , dz] = h.door, n = dz > h.z ? 1 : -1;
-        this.wreath(a, dx, Y + 2.5, dz + n * 0.57, 0, n, 0.46);
-        const ez = dz + n * 1.47, hooks = [];
-        for (let x = h.x - 4.9; x <= h.x + 4.95; x += 1.65) hooks.push([x, Y + 3.96, ez]);
-        k = this.scallops(a, hooks, 0.28, k, { size: 0.18, spacing: 0.5 });
-      }
+    // ---- the Heroes' Hall (where Heroes' Row stood): a big wreath over its double door, lights along its front wall
+    const hall = c.hall;
+    if (hall && hall.door) {
+      const a = this.area('heroes'), dx = hall.x0 - 0.57, dz = hall.door[2];
+      this.wreath(a, dx, Y + 3.1, dz, -1, 0, 0.62);
+      const hooks = []; for (let z = hall.z0 + 0.5; z <= hall.z1 + 0.55; z += 1.65) hooks.push([hall.x0 - 0.6, Y + 5.96, z]);
+      this.scallops(a, hooks, 0.3, 0, { size: 0.18, spacing: 0.5 });
     }
 
     // ---- the four gates: wreaths on both faces, scalloped lights over the arches and along the wall tops beside them

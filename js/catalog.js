@@ -257,7 +257,7 @@ export function buildCatalog() {
   const ingName = (t) => { const m = /^fish:(\d)$/.exec(t); return m ? ['any fish', 'an uncommon fish or better', 'a rare fish or better', 'a legendary fish'][+m[1]] : (ITEMS[t] || {}).name || t; };
   for (const r of ACT.RECIPES) {
     const ing = r.ing.map(([t, n]) => (/^fish:/.test(t) ? (n > 1 ? `${n} × ${ingName(t)}` : ingName(t)) : `${n} ${ingName(t)}`));
-    add(r.out, { kind: 'cook', group: 'make', zone: 0, npc: 'v5', chance: null, rule: 'cookPots', text: `Cook it from ${list(ing)} (Baker Suli's pot, or the pot in your home)`, map: { zone: 0, npc: 'v5' } });
+    add(r.out, { kind: 'cook', group: 'make', zone: 0, npc: 'v5', chance: null, rule: 'cookPots', text: `Cook it from ${list(ing)} (Baker Suli's pot, or the pot in the Heroes' Hall kitchen)`, map: { zone: 0, npc: 'v5' } });
     for (const [t] of r.ing) { const m = /^fish:(\d)$/.exec(t); if (m) { for (const f of ACT.FISH) if (f.rarity >= +m[1]) use(f.id, `Cooking: ${r.name}`); } else use(t, `Cooking: ${r.name}`); }
   }
   for (const id in ITEMS) { const it = ITEMS[id]; if (it.type === 'seed' && it.gives) {

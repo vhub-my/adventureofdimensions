@@ -24,7 +24,7 @@ async function boot(save) {
   if (!r || !r.ok) throw new Error('auth ' + JSON.stringify(r));
   if (save) await page.evaluate((s) => {
     const st = AOD.R.newState('leo');
-    const o = { ...st, v: 2, hero: 'leo', name: 'gamemaster', x: 1000, y: 40, z: 1060, yaw: 0, wv: 6, hp: 999, blocks: {}, slot: 0, home: 'home', ways: ['village'], qv: 7, fx: {}, chests: {}, step: 0, kc: 0, ended: false, playTime: 10, edits: {}, t: Date.now() + 100000, ...s };
+    const o = { ...st, v: 2, hero: 'leo', name: 'gamemaster', x: 1000, y: 40, z: 1060, yaw: 0, wv: 7, hp: 999, blocks: {}, slot: 0, home: 'village', ways: ['village'], qv: 7, fx: {}, chests: {}, step: 0, kc: 0, ended: false, playTime: 10, edits: {}, t: Date.now() + 100000, ...s };
     o.skills = [1, 1, 1, 1].map((v, i) => (i <= (o.step > 12 ? 3 : 0) ? 1 : 0));
     localStorage.setItem('aod_save_v2:gamemaster', JSON.stringify(o));
   }, save);
@@ -70,7 +70,7 @@ const hunt = await idx(() => AOD.quest.findIndex((q) => q.id === 'firstHunt'));
 await boot({ step: hunt, x: 1000, y: 30, z: 1060 }); await closeDlg(); await sleep(500);
 st = await ev(() => AOD.questWay());
 ok(st && /gate/.test(st.label), 'hunt in the city → ' + (st && st.label));
-await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 30); }); await sleep(600);
+await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 42); }); await sleep(600);
 st = await ev(() => AOD.questWay());
 ok(!st, 'hunt outside the walls → no marker');
 
@@ -167,7 +167,7 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
   // combat: a monster next to a hero at 40% HP gives only a small nudge, never a spotlight
   const hunt = await idx(() => AOD.quest.findIndex((q) => q.id === 'firstHunt'));
   await boot({ step: hunt, x: 1000, y: 30, z: 1060 }); await closeDlg();
-  await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 30); }); await sleep(1500);
+  await ev(() => { const g = AOD.world.city.gates[0]; AOD.teleport(g.x, g.y + 2, g.z - 42); }); await sleep(1500);
   await ev(() => { const P = AOD.P; P.hp = Math.round(P.maxHp * 0.4); P.potions = 3; AOD.R.addItem && AOD.R.addItem(P, 'potion_s', 3); const m = AOD.makeMob(0, 0, P.pos.x + 2, P.pos.y, P.pos.z + 2); m.aggro = true; });
   let spot = false, seen = []; for (let i = 0; i < 16; i++) { await sleep(500); c = await coach(); if (c.hole) spot = true; if (c.id) seen.push(c.id + ':' + c.mode); }
   ok(!spot, 'in a fight Quill never dims the screen (no spotlight): ' + [...new Set(seen)].join(' '));
