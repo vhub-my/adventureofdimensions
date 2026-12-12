@@ -29,7 +29,7 @@ import { CoachEngine, newCoach, LESSON_BY_ID } from './lessons.js';
 import { CoachUI } from './coachui.js';
 import * as AR from './arena.js';
 import './arenabeasts.js'; import './arenatech.js'; import './arenamyth.js'; // the arena bosses' own models (register with models.js)
-import { createCityMap } from './citymap.js';
+import { createCityMap, mapKey } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 import * as PS from './petsyn.js';
 import { PetAura } from './petaura.js';
@@ -4360,12 +4360,23 @@ function drawShards() {
 // ------------------------------------------------------------ map
 const MAPN = WORLD / 4; // one map pixel per 4 blocks
 const mapImg = document.createElement('canvas'); mapImg.width = mapImg.height = MAPN;
-const mapCtx = mapImg.getContext('2d'); let mapRow = 0; const mapData = mapCtx.createImageData(MAPN, 1);
-function mapStep(rows) {
-  const o = {};
-  for (let r = 0; r < rows && mapRow < MAPN; r++, mapRow++) {
-    for (let x = 0; x < MAPN; x++) { calcColumn(x * 4 + 2, mapRow * 4 + 2, o); const c = mapColor(o); mapData.data.set([c[0], c[1], c[2], 255], x * 4); }
-    mapCtx.putImageData(mapData, 0, mapRow);
+const mapCtx = mapImg.getContext('2d'); let mapRow = 0, mapRough = 0; const mapData = mapCtx.createImageData(MAPN, 1);
+// The map image is built a little every frame. A rough pass first (one sample per 16 x 16 blocks, a quarter of the cost
+// of 31 full rows) so the whole map can be read within seconds, then the full rows replace it from the top. `ms`:
+// the time this frame may spend (small while playing, much more while the map itself is open).
+const MAP_ROUGH = 4, MAPR = MAPN / MAP_ROUGH; let mapRedrawT = 0;
+function mapStep(ms) {
+  const o = {}, t0 = performance.now();
+  while (mapRough < MAPR) {
+    const z = mapRough * MAP_ROUGH * 4 + MAP_ROUGH * 2;
+    for (let i = 0; i < MAPR; i++) { calcColumn(i * MAP_ROUGH * 4 + MAP_ROUGH * 2, z, o); const c = mapColor(o); mapCtx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; mapCtx.fillRect(i * MAP_ROUGH, mapRough * MAP_ROUGH, MAP_ROUGH, MAP_ROUGH); }
+    mapRough++; if (performance.now() - t0 > ms) return;
+  }
+  while (mapRow < MAPN) {
+    const d = mapData.data;
+    for (let x = 0; x < MAPN; x++) { calcColumn(x * 4 + 2, mapRow * 4 + 2, o); const c = mapColor(o), j = x * 4; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; }
+    mapCtx.putImageData(mapData, 0, mapRow); mapRow++;
+    if (performance.now() - t0 > ms) return;
   }
 }
 function drawMini() {
@@ -4475,8 +4486,8 @@ function mapClamp() { if (mapCity) return CITYMAP.clamp(mapView); mapView.zoom =
 function renderMap() {
   if (modal !== 'map') return;
   mapClamp();
-  const { cv, w, h, dpr } = mapSize(), g = cv.getContext('2d'), base = Math.min(w, h) / WORLD, k = base * mapView.zoom; // canvas pixels per block
-  const ox = w / 2 - mapView.x * k, oz = h / 2 - mapView.z * k, X = (x) => ox + x * k, Z = (z) => oz + z * k;
+  const { cv, w, h, dpr } = mapSize(), g = cv.getContext('2d'), { base, cy } = mapGeom(g, w, h, dpr), k = base * mapView.zoom; // canvas pixels per block
+  const ox = w / 2 - mapView.x * k, oz = cy - mapView.z * k, X = (x) => ox + x * k, Z = (z) => oz + z * k;
   if (mapCity) {
     const home = world.homes && world.homes[P.hero], others2 = [...others.values()].filter((o) => o.pos).map((o) => ({ x: o.pos.x, z: o.pos.z, mate: isMate(o), name: o.name }));
     const r = CITYMAP.draw({ g, w, h, dpr, k, X, Z, me: { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, home, others: others2, quest: questTarget(), worldImg: mapImg });
@@ -4486,46 +4497,88 @@ function renderMap() {
   g.imageSmoothingEnabled = false; g.drawImage(mapImg, X(0), Z(0), WORLD * k, WORLD * k);
   g.imageSmoothingEnabled = true; g.drawImage(fogCanvas(), X(0), Z(0), WORLD * k, WORLD * k);
   const fs = (n) => `bold ${Math.round(n * dpr)}px sans-serif`;
-  g.textAlign = 'center'; g.lineJoin = 'round';
+  // The legend sits in a bar at the bottom (wrapped to two lines on a phone); markers are drawn at once and keep
+  // their box; the text labels are placed after them, most important first, each in the first free spot around its
+  // marker (above, below, right, left), kept inside the map, never on top of another label or marker, one per name.
+  const legend = mapKey(g, w, dpr, MAP_KEY, MAP_HINT), top0 = mapPick ? 26 * dpr : 0, bot0 = h - legend.h;
+  const marks = [], boxes = [], labels = []; // boxes of the markers, of the placed labels
+  const over = (list, r) => { for (const b of list) if (r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1]) return true; return false; };
+  const reserve = (px, py, rw, rh) => marks.push([px - rw / 2, py - rh / 2, px + rw / 2, py + rh / 2]);
   const seen = (x, z) => fogKnown(x, z);
-  const label = (x, z, t, c, f = fs(14)) => { g.font = f; g.lineWidth = 3 * dpr; g.strokeStyle = '#000'; g.strokeText(t, X(x), Z(z)); g.fillStyle = c; g.fillText(t, X(x), Z(z)); };
-  const shape = (x, z, c, pts) => { g.fillStyle = c; g.strokeStyle = '#000'; g.lineWidth = 1.5 * dpr; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(x) + p[0] * dpr, Z(z) + p[1] * dpr) : g.moveTo(X(x) + p[0] * dpr, Z(z) + p[1] * dpr))); g.closePath(); g.fill(); g.stroke(); };
-  ZONES.forEach((zn, i) => { if (seen(zn.c[0], zn.c[1]) || i === 0) label(zn.c[0], zn.c[1] - 44, ZONE_INFO[i].name.replace('Dimension of ', '').toUpperCase(), '#fff', fs(14)); });
+  const glyph = (x, z, t, c, n = 13) => { const px = X(x), py = Z(z); g.font = fs(n); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * dpr; g.strokeStyle = '#000'; g.strokeText(t, px, py); g.fillStyle = c; g.fillText(t, px, py); reserve(px, py, n * dpr, n * dpr); };
+  const shape = (x, z, c, pts) => { g.fillStyle = c; g.strokeStyle = '#000'; g.lineWidth = 1.5 * dpr; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(x) + p[0] * dpr, Z(z) + p[1] * dpr) : g.moveTo(X(x) + p[0] * dpr, Z(z) + p[1] * dpr))); g.closePath(); g.fill(); g.stroke(); reserve(X(x), Z(z), 14 * dpr, 14 * dpr); };
+  // a text label: pr = priority (lower first), n = font size, gap = css px from the marker, force = always drawn (zone names, the city)
+  const want = (x, z, text, c, pr, n = 12, o = {}) => labels.push({ x, z, text, c, pr, n, gap: o.gap ?? 8, free: !!o.free, force: !!o.force, alpha: o.alpha || 1 });
+  g.lineJoin = 'round';
   for (let z = 0; z < ZONE_INFO.length; z++) { const a = arenaOf(z); if (a && seen(a.x, a.z)) shape(a.x, a.z, P.bosses[z] ? '#8a60a0' : '#c040ff', [[0, -8], [7, 6], [-7, 6]]); }
-  (world.rifts || []).forEach((r) => { if (r && seen(r.x, r.z)) label(r.x, r.z + 5 / k, '⚡', '#b48cff'); });
-  for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v && seen(v.x, v.z)) label(v.x, v.z + 5 / k, '◈', P.vaults[z] ? '#888' : '#ffd75e', fs(13)); }
-  for (const e in world.temples || {}) { const t = world.temples[e]; if (!seen(t.x, t.z)) continue; shape(t.x, t.z, elemCss(e), [[0, -7], [7, 0], [0, 7], [-7, 0]]); if (P.trials.includes(e)) label(t.x, t.z + 2.5 / k, '✓', '#000', fs(10)); }
-  for (let z = 0; z < ZONE_INFO.length; z++) lairList(z).forEach((l, i) => { if (seen(l.x, l.z) || questTargetIs(l.x, l.z)) label(l.x, l.z + 2 / k, '✖', P.minis[z + '-' + i] ? '#a08080' : '#ff5040', fs(13)); });
-  const cell = world.npcSpots && world.npcSpots.princessCell; if (cell && P.side.royal4 && !P.side.royal4.f) label(cell[0], cell[2] + 2 / k, '♛', '#ffb0ff', fs(15));
-  if (world.city) label(world.city.cx, world.city.cz + 2 / k, '♜ Valley City', '#ffd75e', fs(14));
-  // potion-only places: the way in (well, launch ledge, lava passage), once explored
-  for (const [key, ic, col] of [['abyss', '🫧', '#7ad0ff'], ['sky', '☁', '#e8f6ff'], ['magma', '🔥', '#ff8a3c']]) {
+  (world.rifts || []).forEach((r) => { if (r && seen(r.x, r.z)) glyph(r.x, r.z, '⚡', '#b48cff'); });
+  for (const z in world.vaults || {}) { const v = world.vaults[z]; if (v && seen(v.x, v.z)) glyph(v.x, v.z, '◈', P.vaults[z] ? '#888' : '#ffd75e'); }
+  for (const e in world.temples || {}) { const t = world.temples[e]; if (!seen(t.x, t.z)) continue; shape(t.x, t.z, elemCss(e), [[0, -7], [7, 0], [0, 7], [-7, 0]]); if (P.trials.includes(e)) glyph(t.x, t.z, '✓', '#000', 10); }
+  for (let z = 0; z < ZONE_INFO.length; z++) lairList(z).forEach((l, i) => { if (seen(l.x, l.z) || questTargetIs(l.x, l.z)) glyph(l.x, l.z, '✖', P.minis[z + '-' + i] ? '#a08080' : '#ff5040'); });
+  const cell = world.npcSpots && world.npcSpots.princessCell; if (cell && P.side.royal4 && !P.side.royal4.f) glyph(cell[0], cell[2], '♛', '#ffb0ff', 15);
+  for (const [key, ic, col] of [['abyss', '🫧', '#7ad0ff'], ['sky', '☁', '#e8f6ff'], ['magma', '🔥', '#ff8a3c']]) { // potion-only places: the way in (well, launch ledge, lava passage), once explored
     const a = world.special && world.special[key]; if (!a) continue; const e = key === 'sky' ? a.launch : a.entrance; if (!e || !seen(e[0], e[2])) continue;
-    label(e[0], e[2] + 2 / k, ic, col, fs(14)); if (mapView.zoom > 1.2) label(e[0], e[2] - 8 / k, a.name, col, fs(11));
+    glyph(e[0], e[2], ic, col, 14); if (mapView.zoom > 1.2) want(e[0], e[2], a.name, col, 5, 11);
   }
-  for (const l of world.landmarks || []) if (seen(l.x, l.z) && !(world.city && Math.hypot(l.x - world.city.cx, l.z - world.city.cz) < 60)) { label(l.x, l.z + 4 / k, '✦', '#d8f0c0', fs(13)); if (mapView.zoom > 5) label(l.x, l.z + 18 * dpr / k, l.name, '#d8f0c0', fs(11)); } // the far landmarks of world v6
-  for (const zz in world.towns || {}) { const t = world.towns[zz]; if (t && seen(t.x, t.z)) label(t.x, t.z - 10 / k, '⌂ ' + (t.name || 'Town'), '#ffe9a0', fs(12)); }
-  for (const w of world.waystones) {
-    if (!seen(w.x, w.z)) continue;
-    const on = wayOpen(w), big = !w.id.startsWith('post'), s = big ? 4 : 3;
-    shape(w.x, w.z, on ? '#40e0ff' : '#666', [[-s, -s], [s, -s], [s, s], [-s, s]]);
-    if (on && mapView.zoom > 1.6) label(w.x, w.z - 8 / k, w.name, '#e8f8ff', fs(11));
+  const inCityRing = (x, z) => world.city && Math.hypot(x - world.city.cx, z - world.city.cz) < 60;
+  for (const l of world.landmarks || []) if (seen(l.x, l.z) && !inCityRing(l.x, l.z)) { glyph(l.x, l.z, '✦', '#d8f0c0'); if (mapView.zoom > 5) want(l.x, l.z, l.name, '#d8f0c0', 4, 11); } // the far landmarks of world v6
+  for (const zz in world.towns || {}) { const t = world.towns[zz]; if (t && seen(t.x, t.z)) want(t.x, t.z, '⌂ ' + (t.name || 'Town'), '#ffe9a0', 2, 12, { gap: 9 }); }
+  for (const ws of world.waystones) {
+    if (!seen(ws.x, ws.z)) continue;
+    const on = wayOpen(ws), s = ws.id.startsWith('post') ? 3 : 4;
+    shape(ws.x, ws.z, on ? '#40e0ff' : '#666', [[-s, -s], [s, -s], [s, s], [-s, s]]);
+    if (on && mapView.zoom > 1.6 && !inCityRing(ws.x, ws.z)) want(ws.x, ws.z, ws.name, '#e8f8ff', 6, 11);
   }
-  const t = questTarget(); if (t) { g.fillStyle = '#ffd75e'; g.strokeStyle = '#000'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X(t[0]), Z(t[1]), 8 * dpr, 0, 7); g.fill(); g.stroke(); label(t[0], t[1] + 4.5 * dpr / k, '!', '#000', fs(13)); }
-  for (const o of others.values()) { g.fillStyle = isMate(o) ? '#40ff90' : '#40c8ff'; g.strokeStyle = '#000'; g.beginPath(); g.arc(X(o.pos.x), Z(o.pos.z), 5 * dpr, 0, 7); g.fill(); g.stroke(); }
+  if (world.city) want(world.city.cx, world.city.cz, '♜ Valley City', '#ffd75e', 0, 14, { gap: 0, free: true, force: true });
+  ZONES.forEach((zn, i) => { if (seen(zn.c[0], zn.c[1]) || i === 0) want(zn.c[0], zn.c[1] - 44, ZONE_INFO[i].name.replace('Dimension of ', '').toUpperCase(), '#fff', 1, 14, { gap: 0, free: true, force: true, alpha: 0.92 }); });
+  // reserve the spots drawn on top afterwards: the quest marker, other heroes, the catalogue's ring, the hero's arrow
+  const t = questTarget(); if (t) reserve(X(t[0]), Z(t[1]), 20 * dpr, 20 * dpr);
+  for (const o of others.values()) reserve(X(o.pos.x), Z(o.pos.z), 12 * dpr, 12 * dpr);
+  if (mapMark) { const r = (mapMark.big ? 34 : 17) * dpr; reserve(X(mapMark.x), Z(mapMark.z), r * 2 + 8 * dpr, r * 2 + 8 * dpr); }
+  reserve(X(P.pos.x), Z(P.pos.z), 22 * dpr, 22 * dpr); const meBox = marks[marks.length - 1];
+  labels.sort((a, b) => a.pr - b.pr);
+  const used = new Set(), pad = 3 * dpr;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const L of labels) {
+    const key = L.text.replace(/^[^A-Za-z]+/, '').toLowerCase(); if (used.has(key)) continue; // "⌂ Dune Rest" and the waystone "Dune Rest": once
+    const ax = X(L.x), ay = Z(L.z); if (ax < 0 || ax > w || ay < top0 || ay > bot0) continue; // its place is off the view
+    g.font = fs(L.n); const tw = g.measureText(L.text).width + 4 * dpr, th = L.n * dpr * 1.2, gp = L.gap * dpr;
+    const cands = L.free ? [[0, 0], [0, -th], [0, th]] : [[0, -(gp + th / 2)], [0, gp + th / 2], [gp + tw / 2, 0], [-(gp + tw / 2), 0]];
+    let pick = null, first = null;
+    // a free spot first; a town or a zone may then cover other markers (never a label or the hero's arrow)
+    for (const strict of L.pr <= 2 ? [true, false] : [true]) {
+      for (const [dx, dy] of cands) {
+        const cx = clamp(ax + dx, tw / 2 + pad, w - tw / 2 - pad), cy = clamp(ay + dy, top0 + th / 2 + pad, bot0 - th / 2 - pad), r = [cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2];
+        if (!first) first = [cx, cy, r];
+        if (!over(boxes, r) && !over(strict ? marks : [meBox], r)) { pick = [cx, cy, r]; break; }
+      }
+      if (pick) break;
+    }
+    if (!pick && L.force) pick = first; if (!pick) continue;
+    used.add(key); boxes.push(pick[2]);
+    g.globalAlpha = L.alpha; g.lineWidth = 3 * dpr; g.strokeStyle = '#000'; g.strokeText(L.text, pick[0], pick[1]); g.fillStyle = L.c; g.fillText(L.text, pick[0], pick[1]); g.globalAlpha = 1;
+  }
+  g.textBaseline = 'alphabetic';
+  if (t) { g.fillStyle = '#ffd75e'; g.strokeStyle = '#000'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X(t[0]), Z(t[1]), 8 * dpr, 0, 7); g.fill(); g.stroke(); g.font = fs(13); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText('!', X(t[0]), Z(t[1]) + 0.5 * dpr); g.textBaseline = 'alphabetic'; }
+  for (const o of others.values()) { g.fillStyle = isMate(o) ? '#40ff90' : '#40c8ff'; g.strokeStyle = '#000'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X(o.pos.x), Z(o.pos.z), 5 * dpr, 0, 7); g.fill(); g.stroke(); }
   drawMapMark(g, X, Z, dpr);
   g.save(); g.translate(X(P.pos.x), Z(P.pos.z)); g.rotate(-P.yaw); g.scale(dpr, dpr); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
-  g.textAlign = 'left'; g.font = fs(11); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - 20 * dpr, w, 20 * dpr); g.fillStyle = '#fff';
-  g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  ✦ landmark  🫧☁🔥 potion places  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
+  legend.draw(h);
+  if (mapRow < MAPN) { g.font = fs(12); g.textAlign = 'right'; g.textBaseline = 'top'; g.lineWidth = 3 * dpr; g.strokeStyle = '#000'; const s = `Drawing the map… ${Math.round(mapRow / MAPN * 100)}%`; g.strokeText(s, w - 8 * dpr, top0 + 6 * dpr); g.fillStyle = '#ffe9a0'; g.fillText(s, w - 8 * dpr, top0 + 6 * dpr); g.textBaseline = 'alphabetic'; }
   if (mapPick) { // game master pick mode: a gold bar on top says what a tap does
     g.fillStyle = 'rgba(90,50,10,.85)'; g.fillRect(0, 0, w, 26 * dpr); g.fillStyle = '#ffe07a'; g.font = fs(13); g.textAlign = 'center';
     g.fillText('GAME MASTER: ' + mapPick.text, w / 2, 18 * dpr);
   }
 }
+// the world map's key (drawn by mapKey of js/citymap.js) and the drag / zoom hint
+const MAP_KEY = [['■', '#40e0ff', 'waystone'], ['▲', '#c040ff', 'guardian'], ['◆', '#9fe0ff', 'temple'], ['✖', '#ff5040', 'mini boss'], ['⌂', '#ffe9a0', 'town'], ['✦', '#d8f0c0', 'landmark'], ['⚡', '#b48cff', 'rift'], ['◈', '#ffd75e', 'vault'], ['🫧☁🔥', '#fff', 'potion places'], ['●', '#ffd75e', 'quest']];
+const MAP_HINT = isTouch ? 'drag to move · pinch to zoom' : 'drag to move · scroll to zoom';
+// the map's geometry: the world (or the city) fits the part of the canvas above the key
+function mapGeom(g, w, h, dpr) { const kh = mapCity ? CITYMAP.keyH(g, w, dpr) : mapKey(g, w, dpr, MAP_KEY, MAP_HINT).h, hu = h - kh; return { base: Math.min(w, hu) / WORLD, cy: hu / 2 }; }
 const questTargetIs = (x, z) => { const t = questTarget(); return !!t && Math.hypot(t[0] - x, t[1] - z) < 8; };
 function mapZoomBy(f, cx, cy) {
-  const { cv, w, h } = mapSize(), r = cv.getBoundingClientRect(), base = Math.min(w, h) / WORLD;
-  if (cx !== undefined) { const px = (cx - r.left) * (w / r.width), pz = (cy - r.top) * (h / r.height), k0 = base * mapView.zoom, wx = mapView.x + (px - w / 2) / k0, wz = mapView.z + (pz - h / 2) / k0; mapView.zoom *= f; mapClamp(); const k1 = base * mapView.zoom; mapView.x = wx - (px - w / 2) / k1; mapView.z = wz - (pz - h / 2) / k1; }
+  const { cv, w, h, dpr } = mapSize(), r = cv.getBoundingClientRect(), { base, cy: my } = mapGeom(cv.getContext('2d'), w, h, dpr);
+  if (cx !== undefined) { const px = (cx - r.left) * (w / r.width), pz = (cy - r.top) * (h / r.height), k0 = base * mapView.zoom, wx = mapView.x + (px - w / 2) / k0, wz = mapView.z + (pz - my) / k0; mapView.zoom *= f; mapClamp(); const k1 = base * mapView.zoom; mapView.x = wx - (px - w / 2) / k1; mapView.z = wz - (pz - my) / k1; }
   else mapView.zoom *= f;
   renderMap();
 }
@@ -4537,8 +4590,8 @@ function mapZoomBy(f, cx, cy) {
   const end = (e) => {
     mapView.ptrs.delete(e.pointerId); mapView.pinch = 0;
     if (e.type === 'pointerup' && tap && tap.id === e.pointerId && mapPick && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
-      const { w, h } = mapSize(), r = cv.getBoundingClientRect(), k = Math.min(w, h) / WORLD * mapView.zoom;
-      const wx = mapView.x + ((e.clientX - r.left) * (w / r.width) - w / 2) / k, wz = mapView.z + ((e.clientY - r.top) * (h / r.height) - h / 2) / k;
+      const { w, h, dpr } = mapSize(), r = cv.getBoundingClientRect(), { base, cy } = mapGeom(cv.getContext('2d'), w, h, dpr), k = base * mapView.zoom;
+      const wx = mapView.x + ((e.clientX - r.left) * (w / r.width) - w / 2) / k, wz = mapView.z + ((e.clientY - r.top) * (h / r.height) - cy) / k;
       const pk = mapPick; if (wx >= 1 && wz >= 1 && wx < WORLD - 1 && wz < WORLD - 1) { sfx.ui(); pk.fn(wx, wz); }
     }
     tap = null;
@@ -4546,7 +4599,7 @@ function mapZoomBy(f, cx, cy) {
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('pointermove', (e) => {
     const p = mapView.ptrs.get(e.pointerId); if (!p) return;
-    const { w, h } = mapSize(), r = cv.getBoundingClientRect(), k = Math.min(w, h) / WORLD * mapView.zoom * (r.width / w);
+    const { w, h, dpr } = mapSize(), r = cv.getBoundingClientRect(), k = mapGeom(cv.getContext('2d'), w, h, dpr).base * mapView.zoom * (r.width / w);
     if (mapView.ptrs.size === 1) { mapView.x -= (e.clientX - p.x) / k; mapView.z -= (e.clientY - p.y) / k; p.x = e.clientX; p.y = e.clientY; renderMap(); return; }
     p.x = e.clientX; p.y = e.clientY;
     const [a, b] = [...mapView.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -5742,7 +5795,10 @@ async function reconnect() {
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.033, (now - last) / 1000); last = now; time += dt;
-  if (mapRow < MAPN) mapStep(mode === 'play' ? 2 : 8);
+  if (mapRow < MAPN) { // while the map is open it gets most of the frame and redraws as the image fills in
+    const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 2.5 : 8);
+    if (open && (mapRedrawT -= dt) <= 0) { mapRedrawT = 0.25; renderMap(); }
+  }
   updateTimers(dt); if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
 
   if (mode === 'boot' || mode === 'title' || mode === 'select' || mode === 'cut') {
@@ -6619,5 +6675,5 @@ Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coach
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
-Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView } });
+Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView, get mapBuilding() { return mapRow < MAPN; }, renderMap, openMapAt, get mapMark() { return mapMark; } } });
 Object.assign(window.AOD, { feel: FEEL, punch }); Object.defineProperty(window.AOD, 'time', { get: () => time }); // test hooks: combat feel (melee contact timing, hit-stop)

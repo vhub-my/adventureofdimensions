@@ -4,6 +4,32 @@
 // clamps the view to the city and draws everything for one frame.
 const S = 4; // image pixels per block
 const PAD = 3; // blocks of countryside drawn around the city's outer edge
+const TOUCH = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
+const CITY_HINT = (TOUCH ? 'drag to move · pinch' : 'drag to move · scroll') + ' to zoom in for names';
+const CITY_KEY = [['▲', '#ff4060', 'you'], ['⭐', '#ffd75e', 'your home'], ['●', '#ffd75e', 'quest'], ['●', '#40c8ff', 'friends'], ['●', '#40ff90', 'party']];
+
+// A map key (also used by the world map in main.js): coloured symbols with their words in a bar along the bottom,
+// wrapped onto a second line when the map is narrow (phones), with the drag / zoom hint at the end if it fits.
+// keys: [[symbol, colour, words]]. Returns { h: bar height in canvas px, draw(canvasHeight) }.
+export function mapKey(g, w, dpr, keys, hint) {
+  const font = `bold ${Math.round(12 * dpr)}px sans-serif`, gap = 12 * dpr, sp = 4 * dpr, lh = 17 * dpr, x0 = 8 * dpr, items = [];
+  g.font = font; let x = x0, line = 0;
+  for (const [ic, c, t] of keys) {
+    const iw = g.measureText(ic).width, iw2 = iw + sp + g.measureText(t).width;
+    if (x > x0 && x + iw2 > w - x0) { line++; x = x0; }
+    items.push({ ic, c, t, x, iw, line }); x += iw2 + gap;
+  }
+  let hintAt = null;
+  if (hint) { const hw = g.measureText(hint).width; if (x + hw <= w - x0) hintAt = [w - x0 - hw, line]; else if (line < 1 && hw <= w - 2 * x0) hintAt = [x0, ++line]; }
+  const H = (line + 1) * lh + 6 * dpr;
+  return { h: H, draw(h) {
+    g.fillStyle = 'rgba(8,10,20,.9)'; g.fillRect(0, h - H, w, H); g.font = font; g.textAlign = 'left'; g.textBaseline = 'middle';
+    const y = (l) => h - H + 3 * dpr + lh * (l + 0.5);
+    for (const it of items) { g.fillStyle = it.c; g.fillText(it.ic, it.x, y(it.line)); g.fillStyle = '#fff'; g.fillText(it.t, it.x + it.iw + sp, y(it.line)); }
+    if (hintAt) { g.fillStyle = '#b8c4d8'; g.fillText(hint, hintAt[0], y(hintAt[1])); }
+    g.textBaseline = 'alphabetic';
+  } };
+}
 
 export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names = {} }) {
   let img = null, box = null, places = null, built = -1e9;
@@ -152,9 +178,10 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
       }
     }
     // the quest goal, other players and you; a goal or a hero outside the view sits on the edge with an arrow
-    const m = 26 * dpr, cx = w / 2, cy = (h - 20 * dpr) / 2;
+    const key = mapKey(g, w, dpr, CITY_KEY, CITY_HINT), kh = key.h;
+    const m = 26 * dpr, cx = w / 2, cy = (h - kh) / 2;
     const onEdge = (x, y, col) => {
-      if (x >= m && y >= m && x <= w - m && y <= h - m - 20 * dpr) return [x, y, false];
+      if (x >= m && y >= m && x <= w - m && y <= h - m - kh) return [x, y, false];
       const dx = x - cx, dy = y - cy, f = Math.min((cx - m) / Math.abs(dx || 1e-6), (cy - m) / Math.abs(dy || 1e-6));
       x = cx + dx * f; y = cy + dy * f;
       g.save(); g.translate(x, y); g.rotate(Math.atan2(dy, dx)); g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 2 * dpr;
@@ -177,17 +204,17 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
     g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.fill();
     g.fillStyle = '#ff4060'; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fill(); g.stroke();
     g.restore();
-    if (away || !long || css < 6) { // "You" tag so kids find themselves at once
-      const y = my < 50 * dpr ? my + 30 * dpr : my - 24 * dpr; g.font = `bold ${Math.round(12 * dpr)}px sans-serif`;
-      g.lineWidth = 3 * dpr; g.strokeStyle = '#000'; g.strokeText('You', mx, y); g.fillStyle = '#ff8098'; g.fillText('You', mx, y);
+    if (away || !long || css < 6) { // "You" tag so kids find themselves at once, where it covers no name
+      g.font = `bold ${Math.round(12 * dpr)}px sans-serif`; const tw = g.measureText('You').width / 2 + 3 * dpr, th = 9 * dpr;
+      const at = [[mx, my - 24 * dpr], [mx, my + 30 * dpr], [mx + 22 * dpr + tw, my], [mx - 22 * dpr - tw, my]].filter(([x, y]) => y > th + 2 * dpr && y < h - kh - th);
+      const [tx, ty] = at.find(([x, y]) => !hit([x - tw, y - th, x + tw, y + th])) || at[0] || [mx, my + 30 * dpr];
+      g.lineWidth = 3 * dpr; g.strokeStyle = '#000'; g.strokeText('You', tx, ty); g.fillStyle = '#ff8098'; g.fillText('You', tx, ty);
     }
     // compass and legend
     { const x = w - 22 * dpr, y = 22 * dpr; g.fillStyle = 'rgba(8,10,24,.7)'; g.beginPath(); g.arc(x, y, 15 * dpr, 0, 7); g.fill();
       g.fillStyle = '#ff6b6b'; g.beginPath(); g.moveTo(x, y - 12 * dpr); g.lineTo(x + 5 * dpr, y); g.lineTo(x - 5 * dpr, y); g.closePath(); g.fill();
       g.font = `bold ${Math.round(10 * dpr)}px sans-serif`; g.fillStyle = '#fff'; g.fillText('N', x, y + 6 * dpr); }
-    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `bold ${Math.round(11 * dpr)}px sans-serif`;
-    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, h - 20 * dpr, w, 20 * dpr); g.fillStyle = '#fff';
-    g.fillText('▲ you  ⭐ your home  ● quest  ● friends (green = party) — drag to move, pinch or scroll to zoom in for names', 8 * dpr, h - 6 * dpr);
+    key.draw(h); g.textAlign = 'left';
   }
 
   // City / World tabs at the top of the map's side column (built here so index.html needs no new markup)
@@ -211,7 +238,7 @@ export function createCityMap({ world, B, BLOCKS, WH, WORLD, tileCanvas, names =
 
   return {
     refresh() { if (performance.now() - built > 20000) { img = null; places = null; } }, // when the map opens: rebuild if the picture is old
-    draw, clamp, fitZoom, mountTabs,
+    draw, clamp, fitZoom, mountTabs, keyH: (g, w, dpr) => mapKey(g, w, dpr, CITY_KEY, CITY_HINT).h,
     center() { const c = world.city; return c ? [c.cx, c.cz] : [WORLD / 2, WORLD / 2]; },
   };
 }
