@@ -3943,8 +3943,10 @@ function dialogNext() {
   const d = dlg.done; dlg = null; modal = null; show('dialog', false); P.safeT = 1; if (d) d();
 }
 function exitLock() { if (locked) document.exitPointerLock(); keys.clear(); input.act = false; input.pow = false; }
+let mapStepPend = null;
 function closeModal() {
   if (modal === 'ui') { UI.close(); return; }
+  if (modal === 'map' && mapStepPend) { const s = mapStepPend; mapStepPend = null; later(0.3, () => { if (quest[P.step] === s) advance(); }); }
   if (modal === 'dialog') { dlg = null; show('dialog', false); }
   show('menu', false); show('mapview', false); modal = null; P.safeT = Math.max(P.safeT, 0.5); mapPick = null;
   menuBack = false; $('menu').classList.remove('gm'); show('gameMenu', false);
@@ -4345,7 +4347,8 @@ function openMap(pick) {
   if (mode !== 'play' || modal || P.down) return;
   mapPick = pick || null;
   modal = 'map'; exitLock(); show('mapview'); if (!pick) cev('mapOpen');
-  { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'map') later(0.3, () => { if (quest[P.step] === s) advance(); }); }
+  { const s = quest[P.step]; if (s && s.type === 'do' && s.what === 'map') { // with Quill on, the step ends when the map is closed (after his tour of the tabs)
+    if (P.coach && P.coach.on !== 'off' && !P.coach.grad) mapStepPend = s; else later(0.3, () => { if (quest[P.step] === s) advance(); }); } }
   CITYMAP.refresh(); mapShowCity(!pick && world.inCity(P.pos.x, P.pos.z));
 }
 // ---- the detailed city map (js/citymap.js): a City / World tab pair; City is the default while you are inside the walls
@@ -4784,6 +4787,7 @@ function gmSkipBeginner(kind) {
     const end = stepIdx('adopt');
     for (const m of mobs.slice()) if (m.practice) removeMob(m); practice = null;
     while (P.step <= end) advance(true);
+    if (!P.pet) adoptPet(); // Keeper Fen's Companion comes with the skip
     P.minis['0-0'] = Math.max(1, P.minis['0-0'] || 0); P.bosses[0] = Math.max(1, P.bosses[0] || 0); // the Valley's waystones wake
     if (!P.ways.includes('village')) P.ways.push('village');
     R.equipBest(P); recalc();

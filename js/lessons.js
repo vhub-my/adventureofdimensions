@@ -268,7 +268,7 @@ export const LESSONS = [
     beats: [
       { target: { btn: /^Sell$/ }, hand: 'tap', done: (c) => c.view().shop === 'sell' || c.cnt('shopSell') > 0, skip: (c) => !c.has('materialInBag') && !c.cnt('shopSell'), line: T('I buy things too! Tap Sell.', 'I buy things too! Click Sell.') },
       { target: { cell: 'material' }, hand: 'tap', done: (c) => sel(c, 'material') || c.cnt('shopSell') > 0, skip: (c) => !c.has('materialInBag') && !c.cnt('shopSell'), line: T('Tap a monster drop.', 'Click a monster drop.') },
-      { target: { btn: /^Sell/ }, hand: 'tap', ev: 'shopSell', keep: true, lookIf: (c) => !c.has('materialInBag'), look: 4,
+      { target: { btn: /^Sell( 1)? · / }, hand: 'tap', ev: 'shopSell', keep: true, lookIf: (c) => !c.has('materialInBag'), look: 4,
         line: (c) => (c.has('materialInBag') || c.cnt('shopSell') ? T('Tap Sell.', 'Click Sell.') : T('Bring me monster drops, I\'ll buy them!')) },
     ] },
   { id: 'F4', ch: 'b', group: 'shop', topic: 'charm', speaker: 'tilly', step: 'shop', from: 'firstHunt', to: 'guardians', after: ['F3'], mode: 'spot', prio: 3,
@@ -339,9 +339,9 @@ export const LESSONS = [
     beats: [{ target: '#bBag', hand: 'tap', key: 'B', done: (c) => c.ui === 'bag', line: T('Gloop\'s weapon! Open your Bag.', 'Gloop\'s weapon! Press [B].') },
       { target: '#panel .best-btn', hand: 'tap', done: (c) => c.has('guardianWeaponWorn'), line: T('Tap ★ Equip best.', 'Click ★ Equip best.') }] },
   { id: 'G12', ch: 'b', group: 'skills', topic: 'bossSp', speaker: 'quill', from: 'gloop', to: 'adopt', mode: 'spot', prio: 3,
-    when: (c) => c.sp >= 3 && calm(c) && !c.map && (!c.ui || c.ui === 'skills'), note: 'Guardians give 3 stars (SP). Rank up a skill or a talent.',
+    when: (c) => c.sp >= 3 && calm(c) && !c.map && (!c.ui || c.ui === 'skills'), done: (c) => c.past('gloop') && c.sp < 3, note: 'Guardians give 3 stars (SP). Rank up a skill or a talent.',
     beats: [{ target: '#bSkills', hand: 'tap', key: 'K', done: (c) => c.ui === 'skills', line: T('3 new stars! Open Skills.', '3 new stars! Press [K].') },
-      { target: '#panel .lrow .can', hand: 'tap', tap: true, keep: true, done: (c) => c.cnt('skillRank') + c.cnt('passiveRank') > 0, line: T('Tap a ▲ skill or talent.', 'Click a ▲ skill or talent.') },
+      { target: '#panel .lrow .can', hand: 'tap', tap: true, keep: true, line: T('Tap a ▲ skill or talent.', 'Click a ▲ skill or talent.') },
       { target: { btn: /^Rank up/ }, hand: 'tap', ev: ['skillRank', 'passiveRank'], keep: true, line: T('Tap Rank up!', 'Click Rank up!') }] },
   { id: 'G13', ch: 'b', group: 'travel', topic: 'travel', speaker: 'quill', from: 'gloopTold', mode: 'world', prio: 4,
     when: (c) => calm(c) && c.cityDist > 80 && !!c.near.waystone && c.near.waystone.touched, note: 'Touch a waystone to jump to any other awake waystone you have touched.',
@@ -560,7 +560,7 @@ export class CoachEngine {
     if (!L.required) this.drop(); else this.S.dot = 1;
   }
   ok(now = Date.now()) { const L = this.cur; if (!L) return; const b = L.beats[this.bi]; if (b && b.ok) this.passBeat(now); }
-  expand(now = Date.now()) { for (const k in this.snooze) delete this.snooze[k]; this.collapsed = false; this.escal = true; this.beatT = now; this.ignored = 0; this.pos0 = null; this.S.dot = 0; }
+  expand(now = Date.now()) { for (const k in this.snooze) delete this.snooze[k]; this.collapsed = false; this.escal = true; this.beatT = now; this.visT = 0; this.ignored = 0; this.pos0 = null; this.S.dot = 0; }
   tapped(n = 1) { this.ignored += n; }
   replay(id) { const L = LESSON_BY_ID[id]; if (!L) return false; delete this.S.done[id]; delete this.S.skip[id]; this.xs[id] = 0; delete this.snooze[id]; for (const k in this.flags) if (k.startsWith(id + ':')) delete this.flags[k]; this.replayId = id; this.drop(); return true; }
   replayBeginner() { for (const L of LESSONS) if (L.ch === 'b' && L.id !== 'H2') { delete this.S.done[L.id]; delete this.S.skip[L.id]; } this.flags = {}; this.drop(); }
