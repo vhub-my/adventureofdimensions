@@ -175,6 +175,20 @@ export function wingPair(look, tier, elemCol = 0xffffff) {
   return { L, R, motes, tier, ry: 0.38, rz: 0, rx: 0, last: 0 };
 }
 
+// fade one pair (k 0..1) without touching other heroes who wear the same cached material: the first call gives this
+// pair its own copy of the material (same shared time uniform); sc folds the pair smaller. main.js fades and shrinks
+// my own hero's wings when the camera is close behind them, so even the biggest pair never fills the view.
+export function wingFade(w, k, sc = 1) {
+  if (!w.fade) {
+    const m0 = w.R.children[0].material, m = m0.clone();
+    w.fade = { value: m0.uniforms.uOp.value }; w.op0 = w.fade.value;
+    m.uniforms = { ...m0.uniforms, uOp: w.fade };
+    w.L.children[0].material = m; w.R.children[0].material = m;
+  }
+  w.fade.value = w.op0 * k;
+  w.L.scale.setScalar(sc); w.R.scale.setScalar(sc); if (w.motes) w.motes.scale.setScalar(sc);
+}
+
 // flap. st = { air: 0/1, fly: 0/1, glide: 0/1, beat: 0..1 (1 = a double jump just now) } or null (standing in a menu)
 export function wingAnim(w, now, moving, st, mounted) {
   const dt = Math.min(0.1, Math.max(0, now - (w.last || now))); w.last = now;

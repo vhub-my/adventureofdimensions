@@ -34,6 +34,7 @@ import { createCityMap, mapKey } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 import * as PS from './petsyn.js';
 import { PetAura } from './petaura.js';
+import { wingFade } from './wings.js';
 import { formModel, FORM_INFO } from './petforms.js';
 import { renderCatalog } from './catalogui.js';
 import * as IC from './icons.js';
@@ -773,7 +774,7 @@ function screenTap(cx, cy) {
   for (const m of foes()) {
     if (!(m.hp > 0) || (m.stealth > 0.5 && !gear('seer'))) continue;
     _a.set(m.pos.x, m.pos.y + m.h * 0.5, m.pos.z);
-    if (_a.distanceTo(camera.position) > 60) continue;
+    if (_a.distanceTo(camera.position) > 60 + Math.max(0, cam.d - 4.6)) continue; // the same reach from the hero, whatever the camera distance
     _a.project(camera); if (_a.z > 1 || _a.z < -1) continue;
     const d = Math.hypot(r.left + (_a.x + 1) / 2 * r.width - cx, r.top + (1 - _a.y) / 2 * r.height - cy);
     if (d < bd) { bd = d; best = m; }
@@ -783,7 +784,7 @@ function screenTap(cx, cy) {
     tapFightM = best; aim.m = best; aim.hold = 1.6; tapGoal = null; sfx.ui(); return;
   }
   _ray.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
-  const hit = world.raycast(camera.position.x, camera.position.y, camera.position.z, _ray.x, _ray.y, _ray.z, 60);
+  const hit = world.raycast(camera.position.x, camera.position.y, camera.position.z, _ray.x, _ray.y, _ray.z, 60 + Math.max(0, cam.d - 4.6));
   if (!hit) return;
   const x = hit.x + hit.nx + 0.5, z = hit.z + hit.nz + 0.5, y = hit.ny === 1 ? hit.y + 1 : hit.y;
   if (Math.hypot(x - P.pos.x, z - P.pos.z) < 1) return;
@@ -818,28 +819,64 @@ function askControls(next) {
 // ------------------------------------------------------------ camera & aiming
 const camT = new V3(), fwd = new V3(), _a = new V3(), _b = new V3(), _c = new V3();
 let camClose = false; // the camera is squeezed against the hero: hide the model so it does not fill the screen
+// Camera distance (Menu > Settings > Camera, kept per device in aod_camdist). Near is the old close camera (4.6 m
+// behind the hero's head); Normal (7 m, the default) and Far (9.5 m) pull back and a little up, so the hero is smaller
+// and more of the world ahead shows. Riding and wing flight pull back a bit more (in proportion). The wall pull-in
+// snaps in at once (never look through a wall) and eases back out, so pillars, tree trunks, cave tunnels and the
+// city's narrow streets do not pump the camera in and out. With a wall, bush or house right behind, the camera first
+// tries a higher line over it (up to 3 m more, eased) before it squeezes in close. The usual lift above the aim line
+// is small (at most ~0.6 m), so the Classic crosshair still points true. First person (P.fp) and the boss camera
+// (bossFrame) are unchanged; my own wing aura fades and folds smaller when the camera is close (end of updateCamera).
+const CAM_DISTS = { near: 4.6, normal: 7, far: 9.5 }, CAM_NAMES = { near: 'Near', normal: 'Normal', far: 'Far' }, CAM_ORDER = ['near', 'normal', 'far'];
+let camSet = CAM_DISTS[store.get('aod_camdist')] ? store.get('aod_camdist') : 'normal';
+function setCamDist(k) { camSet = CAM_DISTS[k] ? k : 'normal'; store.set('aod_camdist', camSet); }
+const cam = { d: 0, t: 0, ex: 0 }; // the eased camera distance now (0 = not placed yet) and the extra rise over a wall
+const camLift = (d) => Math.max(0, d - 4.6) * 0.12;
 function updateCamera() {
   const cp = Math.cos(P.pitch), vy = viewYaw(); yawSeen = P.yaw;
   fwd.set(-Math.sin(vy) * cp, Math.sin(P.pitch), -Math.cos(vy) * cp);
   const rx = Math.cos(vy), rz = -Math.sin(vy), up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0;
-  if (P.fp) { camT.set(P.pos.x, P.pos.y + 1.62 + up, P.pos.z); camera.position.copy(camT); _cl.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10); }
+  const dt = clamp(time - cam.t, 0, 0.1); cam.t = time;
+  if (P.fp) { cam.d = 0; camT.set(P.pos.x, P.pos.y + 1.62 + up, P.pos.z); camera.position.copy(camT); _cl.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10); }
   else {
     camT.set(P.pos.x, P.pos.y + 1.75 + up, P.pos.z);
     let off = 0.55;
     if (world.solid(Math.floor(camT.x + rx * 0.8), Math.floor(camT.y), Math.floor(camT.z + rz * 0.8))) off = 0;
     camT.x += rx * off; camT.z += rz * off;
-    const want = P.riding ? 5.6 : 4.6; let dist = want;
-    for (let d = 0.3; d <= want; d += 0.2) {
-      if (world.solid(Math.floor(camT.x - fwd.x * d), Math.floor(camT.y - fwd.y * d), Math.floor(camT.z - fwd.z * d))) { dist = Math.max(0.2, d - 0.3); break; }
+    const base = CAM_DISTS[camSet], extra = P.riding ? 1 : camSet !== 'near' && WING.fly && !P.onGround ? 1.2 : 0;
+    const want = base + extra * base / 4.6;
+    // how far back the camera can go on the line that rises ex metres more at full distance
+    const probe = (ex) => {
+      for (let d = 0.3; d <= want; d += 0.2) if (world.solid(Math.floor(camT.x - fwd.x * d), Math.floor(camT.y - fwd.y * d + camLift(d) + ex * d / want), Math.floor(camT.z - fwd.z * d))) return Math.max(0.2, d - 0.3);
+      return want;
+    };
+    // is the line from the hero's middle to the camera clear (a bush or a fence between the camera and the hero)?
+    const midClear = (ex) => {
+      for (let d = 0.6; d <= want; d += 0.3) if (world.solid(Math.floor(camT.x - fwd.x * d), Math.floor(camT.y - 1.3 * (1 - d / want) - fwd.y * d + camLift(d) + ex * d / want), Math.floor(camT.z - fwd.z * d))) return false;
+      return true;
+    };
+    // a wall, fence, bush or house right behind: look over it from a little higher (eased) rather than squeeze in close
+    const score = (d, ex) => d - (midClear(ex) ? 0 : 2) - ex * 0.1;
+    let best = probe(0), ex = 0;
+    if (best < want - 0.5 || !midClear(0)) {
+      let bs = score(best, 0);
+      for (const e of [1.5, 3]) { const d = probe(e), sc = score(d, e); if (sc > bs + 0.5) { bs = sc; best = d; ex = e; } }
     }
-    camera.position.set(camT.x - fwd.x * dist, camT.y - fwd.y * dist, camT.z - fwd.z * dist);
-    camClose = dist < 1.25;
+    cam.ex = (cam.ex || 0) + (ex - (cam.ex || 0)) * Math.min(1, dt * 3);
+    const dist = cam.ex > 0.02 ? probe(cam.ex) : best; // what is clear on the line the camera is on now
+    cam.d = !(cam.d > 0) || dist < cam.d ? dist : cam.d + (dist - cam.d) * Math.min(1, dt * 2.5);
+    camera.position.set(camT.x - fwd.x * cam.d, camT.y - fwd.y * cam.d + camLift(cam.d) + cam.ex * cam.d / want, camT.z - fwd.z * cam.d);
+    camClose = cam.d < 1.25;
     _cl.set(camT.x + fwd.x * 10, camT.y + fwd.y * 10, camT.z + fwd.z * 10);
     if (bossCam.k > 0.01 && bossCam.f) { bossFrame(bossCam.f, rx, rz, up); camera.position.lerp(_cb, bossCam.k); _cl.lerp(_clb, bossCam.k); camClose = camera.position.distanceTo(camT) < 1.25; }
   }
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.25; camera.position.y += rand(-1, 1) * shake * 0.25; }
   if (punch.t > 0) { const k = punch.a * (punch.t / punch.d) ** 2; camera.position.x += punch.x * k; camera.position.y -= k * 0.35; camera.position.z += punch.z * k; } // hit punch along the blow
   camera.lookAt(_cl);
+  // my own wing aura: fade it when the camera is close behind it (Near, or pulled in by a wall), so even the biggest
+  // pair never fills the view (fainter and folded smaller); full size and strength from about 6.7 m back
+  const gw = P.model && P.model.userData.parts && P.model.userData.parts.gw;
+  if (gw) { const k = P.fp ? 1 : clamp((camera.position.distanceTo(camT) - 2.2) / 4.5, 0, 1); wingFade(gw, Math.max(0.2, k), 0.6 + 0.4 * k); }
 }
 let shake = 0;
 // Boss camera: in a boss fight the camera pulls back by the boss's size and stays above the hero's head, looking a little
@@ -4652,6 +4689,7 @@ const GMENU = initGameMenu({
   openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), openControls: () => openControls(),
   musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n],
   arStyle: () => arGuide.style, arStyleName: (s) => AR_NAMES[s] || 'Off', setArStyle: (s) => setArStyle(s), nextArStyle: () => AR_STYLES[(AR_STYLES.indexOf(arGuide.style) + 1) % AR_STYLES.length],
+  camDist: () => camSet, camDistName: (k) => CAM_NAMES[k], setCamDist: (k) => setCamDist(k), nextCamDist: () => CAM_ORDER[(CAM_ORDER.indexOf(camSet) + 1) % CAM_ORDER.length],
   arMates: () => store.get('aod_armates') !== '0', setArMates: (on) => store.set('aod_armates', on ? '1' : '0'), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
   fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
   save: () => { saveGame(); toast('Game saved'); }, quit: () => { saveGame(true); net.stop(); voice.stop(); account.flush().finally(() => location.reload()); },
@@ -6707,6 +6745,7 @@ G.openControls = openControls;
 Object.assign(window.AOD, { MA, gameTime: () => time }); // the leash test (tools/leashcheck.mjs)
 Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
+Object.defineProperty(window.AOD, 'cam', { get: () => ({ set: camSet, d: cam.d, want: CAM_DISTS[camSet], wingFly: WING.fly }) }); AOD.setCamDist = setCamDist; AOD.wingTakeOff = () => wingTakeOff(); // test hooks: camera distance, wing flight
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
 Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView, get mapBuilding() { return mapRow < MAPN; }, renderMap, openMapAt, get mapMark() { return mapMark; } } });
