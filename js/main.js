@@ -4632,7 +4632,7 @@ function lessonGoal() {
 const inSafePlace = () => world.inCity(P.pos.x, P.pos.z) || townAt(P.pos.x, P.pos.z, 4) >= 0;
 // the first hunt outside the walls: gentle monsters that always drop something, while Quill teaches the fight
 const huntOn = () => { const s = quest[P.step]; return !!s && s.id === 'firstHunt' && !!P.coach && P.coach.on !== 'off' && !P.coach.grad; };
-const huntLessons = () => !huntOn() || (coachDid('hit') && coachDid('lootPick')) || (P.stepT || 0) > 240;
+const huntLessons = () => !huntOn() || (coachDid('hit') && coachDid('lootPick')) || (P.stepT || 0) > 150;
 // ---- what the coach needs to know about the world around the hero
 const coachNear = { mob: null, loot: null, way: null, mini: null, boss: null, ore: null };
 function nearestMob(f, r) { let best = null, bd = r; for (const m of mobs) { if (m.dead || m.hp <= 0 || !f(m)) continue; const d = Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z); if (d < bd) { bd = d; best = m; } } return best; }
@@ -4736,7 +4736,7 @@ function coachTick() {
   const S = P.coach, now = Date.now(), r = coachEng.tick(coachCtx(), now);
   coachUI.setOpts({ calm: S.calm, say: S.say, off: S.on === 'off' });
   coachUI.render(r.view);
-  coachUI.setDot(!!r.dot && !r.view);
+  coachUI.setDot(!!r.dot && (!r.view || r.view.collapsed));
   if (r.fresh.length) { coachUI.celebrate(); sfx.coin(); }
   if (S.grad && !S.medalTold && P.journal && !P.journal.got.coach) { S.medalTold = 1; later(4, () => { if (P.journal && !P.journal.got.coach) cev('fact', { key: 'journal' }); }); }
 }

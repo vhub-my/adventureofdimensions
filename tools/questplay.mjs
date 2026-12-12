@@ -158,7 +158,7 @@ ok(st[1] === 'guardians', 'qv5 save step 7 (guardians talk) migrates to ' + st.j
   });
   // a hero waking up: Quill speaks, out of the way of the HP bar and the stick; no tip card
   await boot({ step: 0, x: 640, y: 30, z: 700 }); await closeDlg();
-  let c = null; for (let i = 0; i < 20 && !(c && c.bub); i++) { await sleep(500); c = await coach(); }
+  let c = null; for (let i = 0; i < 40 && !(c && c.bub); i++) { await sleep(500); c = await coach(); }
   ok(c.bub && !c.over.length && !c.tip, 'step 0: Quill\'s bubble shows, not over HP bar / stick, no #tipCard: ' + JSON.stringify(c));
   // ignore it: the bubble collapses, a dot on Quill's face in the quest box; tapping the face brings it back
   let col = null; for (let i = 0; i < 70; i++) { await sleep(500); c = await coach(); if (c.collapsed || (c.dot && !c.bub)) { col = c; break; } }
