@@ -54,7 +54,7 @@ const CAMP_NAMES = ['Valley Village', 'Fernhollow Camp', 'Dune Rest', 'Port Cora
 const INN_NAMES = ['', 'The Mossy Mug', 'The Oasis Lamp', 'The Salty Gull', 'The Cliffside Hearth', 'The Snug Snowdrop', 'The Glimmer Rest', 'The Ember Kettle', 'The Last Light', 'The Glowcap Inn'];
 // towns: the palisade ring sits at TOWN_R around each camp centre; the camp site (TOWN_SITE) keeps the whole town flat
 const TOWN_R = 27, TOWN_SITE = 30;
-const POST_NAMES = ['', 'Mossgate', 'Sunwell Oasis', 'Driftwood Isle', "Eagle's Perch", 'Glacier Watch', 'Echo Terrace', 'Ashfall Ridge', '', 'Mushroom Grotto'];
+const POST_NAMES = ['', 'Mossgate', 'Sunwell Oasis', 'Driftwood Bell', "Eagle's Perch", 'Glacier Watch', 'Echo Terrace', 'Ashfall Ridge', '', 'Mushroom Grotto'];
 // boss arenas: [name, ritual kind, site radius, clear fighting radius]
 const ARENAS = [
   ['Slime Hollow', 'touch', 18, 15], ['Heart Grove', 'break', 21, 15], ['Sunken Colosseum', 'light', 22, 14], ['Shipwreck Cove', 'waves', 20, 16],
@@ -138,6 +138,15 @@ export const SHRINES = SHRINES5.map((s) => [...P(s[2], s[0], s[1]), s[2]]);
 SHRINES.forEach((s, i) => site('shrine', 'shrine' + i, s[0], s[1], 4, { zone: s[2] }));
 // v6 Lava field: the sites of the lava sea are islands with short shores (the dry 5%, docs/WORLD_V6.md 4.1)
 for (const s of SITES) if (s.zone === 7 && s.kind !== 'altar' && s.kind !== 'node') s.bl = 4;
+// ---- the Sunken Sea (zone 3, docs/WORLD_V6.md 3.2 and 19): the whole dimension lies under deep water except Port Coral
+// (its atoll and the lighthouse rock). Every other zone 3 site stands on the sea floor (sea: 1, no island under it);
+// the guardian arena, the outpost and the temple stand inside big air domes (dome: radius). js/world/sea.js builds
+// the domes, the small air bells and the bubble trails that replace the old zone 3 roads (SEA_TRAILS below).
+const SEA_DOME_R = 22;
+for (const s of SITES) if ((s.zone === 3 || s.name === 'J3') && s.kind !== 'camp' && s.kind !== 'lighthouse') {
+  s.sea = 1;
+  if (s.kind === 'altar' || s.kind === 'post' || s.kind === 'temple') s.dome = SEA_DOME_R;
+}
 // where each site stood on the v5 map (new sites such as the farms have none)
 for (const s of SITES) if (s.kind !== 'farm') s.v5 = s.kind === 'village' ? [640, 680] : s.zone === undefined ? null : P5(s.xf ?? s.zone, s.x, s.z);
 for (const n of ['J1', 'J2', 'J3', 'J4', 'J7']) SITE_BY[n].v5 = P5(+n[1], SITE_BY[n].x, SITE_BY[n].z);
@@ -198,6 +207,11 @@ V3_SITES.forEach((v) => {
 // treasure shrines (shrine40 sits on the flank of Mount Cinder: its causeway is the way up the volcano). Appended last
 // so the index (and so the wander seed) of every other road stays the same.
 EDGES.push(['altar7', 'w', 'shrine36', 0], ['altar7', 's', 'shrine37', 0], ['lair7b', 's', 'shrine38', 0], ['rift7', 's', 'shrine39', 0], ['camp7', 's', 'shrine40', 0]);
+// the Sunken Sea has no roads: an edge between two sea sites (or from Port Coral out to one) becomes a bubble trail
+// (glowing buoys on the surface, blue lantern posts on the floor, air bells along it: js/world/sea.js). Only the
+// causeway from Valley City to Port Coral stays a road.
+const SEA_TRAILS = [];
+for (let i = EDGES.length - 1; i >= 0; i--) { const e = EDGES[i]; if (SITE_BY[e[0]].sea || SITE_BY[e[2]].sea) SEA_TRAILS.unshift(EDGES.splice(i, 1)[0]); }
 
 // Explicit terrain shapes. peak/mesa/isle raise the land, basin digs a lake (optionally above sea level), ridge raises a
 // mountain spine along a polyline (and is a zone border, see RIDGES).
@@ -268,4 +282,5 @@ const LANDMARKS = [
 ];
 const NCH = Math.ceil(WORLD / 16);
 
+export { SEA_DOME_R, SEA_TRAILS };
 export { ARENAS, ARENA_OUT, ARENA_R, BAYS, BORDER_PEN, CAMP_NAMES, CAVE_SHIFT, CITY_X, CITY_Z, CP, C_ARENA, C_GATES, C_IN0, C_IN1, C_IN_GATE, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, INN_NAMES, ISLES, LANDMARKS, LAND_EXTRA, LAND_R, MOAT_LVL, MOAT_PROF, NCH, POST_NAMES, RIDGES, RIVERS, SEEDS_EXTRA, SEED_W, SHADOW_A, SHADOW_B, SHAPES, SITE_BY, SP_SHIFT, SUMMIT, TAG_CHASM, TAG_GLACIER, TAG_KERB, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, XF, octD };

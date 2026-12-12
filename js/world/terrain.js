@@ -96,13 +96,13 @@ function zoneH(i, x, z, k, low, det) {
       if (m > 0) { const f = smooth(m / 0.09); h += k * f * (10 + 3 * low); _m2 = f * k; }
       return h;
     }
-    case 3: { // water: open sea, islands, reefs and sandbars
-      let h = 11.5 + 4.5 * low + 1.8 * det;
-      const isl = sn2(x / 56, z / 56, 5);
-      if (isl > 0.26) h += Math.min(16, (isl - 0.26) * 55);
+    case 3: { // the Sunken Sea: a deep floor (y 4 to 15) of sand flats, reef ridges and deep hollows; only Port Coral is dry
+      let h = 8.6 + 3.2 * low + 1.2 * det;
       const rf = sn2(x / 21, z / 21, 51);
-      if (rf > 0.4) h = Math.max(h, Math.min(21.4, 13 + (rf - 0.4) * 34));
-      return h;
+      if (rf > 0.3) h = Math.max(h, Math.min(14.6, 9.5 + (rf - 0.3) * 24)); // reef ridges
+      const dp = sn2(x / 64, z / 64, 5);
+      if (dp < -0.35) h -= Math.min(3.5, (-0.35 - dp) * 12); // deep hollows
+      return h < 4.4 ? 4.4 : h > 14.6 ? 14.6 : h;
     }
     case 4: { // mountains: ridges, crags, cliffs
       const r = 1 - Math.abs(sn2(x / 100, z / 100, 6)), crag = sn2(x / 38, z / 38, 61);
@@ -425,6 +425,12 @@ export function carveSamples() { return { x: cvX, z: cvZ, f: cvF, p: cvP }; }
   for (const s of SITES) {
     if (s.noflat) { s.h = SEA; continue; }
     const k = s.onRoad ? KMIN : 1, gi = gidx(s.x, s.z);
+    if (s.sea) { // the Sunken Sea (layout.js): on the sea floor, no island; a dome site sits in a hollow so its dome stays under water
+      const hf = carve(s.x, s.z, ground0(s.x, s.z, 1, gi), gi);
+      if (s.zone === undefined) s.zone = _zone;
+      s.h = s.dome ? 3 : Math.max(5, Math.min(12, Math.round(hf))); s.natZone = _zone;
+      continue;
+    }
     let h = carve(s.x, s.z, ground0(s.x, s.z, k, gi), gi);
     const lv = fluidLevel(_zone);
     if (s.zone === undefined) s.zone = _zone;

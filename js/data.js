@@ -380,7 +380,7 @@ item('scroll_home', { type: 'consumable', name: 'Waystone Scroll', price: 40, ra
 item('carrot', { type: 'consumable', name: 'Carrot', price: 6, use: { heal: 0.15 }, desc: 'Crunchy. Restores 15% health.' });
 item('pumpkin', { type: 'consumable', name: 'Pumpkin Pie', price: 18, use: { heal: 0.3, buff: { regen: 0.02, dur: 30 } }, desc: 'Restores 30% health and mends you for a while.' });
 // survival potions for the special areas: timed effects (main.js: effects)
-item('potion_breath', { type: 'consumable', name: 'Bubble Brew', price: 45, rarity: 1, use: { effect: 'breath', dur: 120 }, desc: 'Breathe underwater for 2 minutes. Sold at Port Coral. (Diving Goggles let you breathe underwater for good.)' });
+item('potion_breath', { type: 'consumable', name: 'Bubble Brew', price: 30, rarity: 1, use: { effect: 'breath', dur: 120 }, desc: 'Breathe underwater for 2 minutes: you need it to cross the Sunken Sea. Sold at Port Coral and the Driftwood Bell kiosk; the Bubble Tap on Port Coral\'s dock gives one free a day. (Diving Goggles let you breathe underwater for good.)' });
 item('potion_fly', { type: 'consumable', name: 'Cloudwalk Draught', price: 70, rarity: 1, use: { effect: 'fly', dur: 60 }, desc: 'Fly for 1 minute: hold JUMP to rise, DOWN to sink. You float gently down when it ends. Sold at Highpass Lodge. (Aurora Wings, from the Wingwright at level 70, fly without it.)' });
 item('potion_heat', { type: 'consumable', name: 'Ember Ward Tonic', price: 55, rarity: 1, use: { effect: 'heat', dur: 120 }, desc: 'Shrug off volcano heat and wade through lava for 2 minutes; falling volcano rocks hurt half as much and do not burn. Sold at Cinder Outpost. (A Magmaward Helm is a heat shield for good.)' });
 // ---- brews: timed potions in five grades (ids family_1 .. family_5). Each shows an aura on the hero while it works.
@@ -525,22 +525,22 @@ export const ZONE_INFO = [
     done: ['The dunes are quieter already. Take this, you have earned it.', 'Light the four Sun Braziers around the Colosseum and Sandscourge will rise from the sand. Watch his charge — roll aside at the last moment.', 'The Temple of Fire stands out in the dunes, if you seek its trial.'],
   },
   { // 3
-    name: 'Dimension of Water', place: 'Port Coral', keeper: 'Captain Marlo', sky: [0.42, 0.74, 0.95], light: 1, elem: 'water', tag: 'Islands, bridges and the endless sea',
+    name: 'Dimension of Water', place: 'Port Coral', keeper: 'Captain Marlo', sky: [0.42, 0.74, 0.95], light: 1, elem: 'water', tag: 'The Sunken Sea: deep water, air domes and bubble trails',
     shard: 'Tide Shard', shardColor: '#3cc8ff',
     mobs: [
-      { name: 'Reef Crab', model: 'crab', color: 0xd9573c, elem: 'water', drop: 'm_shell', atk: 'bite', armor: true, hp: 1.2 },
-      { name: 'Stinger Jelly', model: 'jelly', color: 0xd8a0ff, elem: 'water', immune: ['water'], drop: 'm_pearl', fly: 'float', atk: 'slam', hit: 'freeze' },
-      { name: 'Drowned Sailor', model: 'sailor', color: 0x3a7a80, elem: 'water', drop: 'm_brine', atk: 'charge' },
-      { name: 'Tide Serpent', model: 'seaserpent', color: 0x2a8ac8, elem: 'water', drop: 'm_scale', night: true, atk: 'beam' },
+      { name: 'Reef Crab', model: 'crab', color: 0xd9573c, elem: 'water', drop: 'm_shell', atk: 'bite', armor: true, hp: 1.2, floorWalk: true },
+      { name: 'Stinger Jelly', model: 'jelly', color: 0xd8a0ff, elem: 'water', immune: ['water'], drop: 'm_pearl', swim: true, atk: 'bite', hit: 'freeze' },
+      { name: 'Drowned Sailor', model: 'sailor', color: 0x3a7a80, elem: 'water', drop: 'm_brine', atk: 'charge', floorWalk: true },
+      { name: 'Tide Serpent', model: 'seaserpent', color: 0x2a8ac8, elem: 'water', drop: 'm_scale', night: true, atk: 'beam', swim: true },
     ],
     minis: [
       { name: "The Kraken's Claw", model: 'tentacle', color: 0x7a2a5a, accent: 0xff8ad8, elem: 'water', still: true, moves: ['slam', 'lob', 'slam', 'pull'], lair: 'a churning tide pool' },
-      { name: 'Bosun Barnacle', model: 'sailor', color: 0x2a5a60, accent: 0xffd060, elem: 'water', moves: ['spin', 'lob', 'summon', 'charge'], summon: [2], lair: 'a beached wreck' },
+      { name: 'Bosun Barnacle', model: 'sailor', color: 0x2a5a60, accent: 0xffd060, elem: 'water', moves: ['spin', 'lob', 'summon', 'charge'], summon: [2], lair: 'a sunken wreck' },
     ],
     boss: { name: 'Captain Brine, the Drowned Tyrant', model: 'captain', color: 0x2c6a78, accent: 0x9be8d8, elem: 'water', moves: ['lob', 'charge', 'summon', 'pull', 'lob'], volley: 3, summon: [2],
       arena: { name: 'Shipwreck Cove', ritual: 'waves', node: "Ship's Bell", text: "Ring the Ship's Bell in Shipwreck Cove and beat back his crew" } },
-    hello: ['Ahoy! You crossed the long bridge on foot? Braver than my whole crew.', 'My old captain, Brine, went down with his ship — and came back wrong. His wreck lies in Shipwreck Cove.', 'Everything here is Water. Earth soaks it right up; Fire just fizzles.', 'Sink a few of his sea-spawn, then we talk.'],
-    done: ['Ha! A true sailor. Here, take this.', "Ring the ship's bell in the Cove and his drowned crew will come first — beat them back and Brine himself will rise.", 'He throws cursed water and drags you in with his chain. Keep moving. The Temple of Water sits on its own island — worth the trip.'],
+    hello: ['Ahoy! Welcome to Port Coral, the only dry land in the Sunken Sea.', 'Out past the lagoon the swell pulls you under, so you cannot breathe at the surface. Drink a Bubble Brew before you dive: it lasts two minutes. Take these three!', 'Follow the bubble trails: red buoys up top, blue lanterns on the sea floor. They lead to air bells and the big glass domes, where you can breathe again. The Bubble Tap on the dock gives one free brew a day.', 'My old captain, Brine, went down with his ship and came back wrong. Sink a few of his sea-spawn, then we talk.'],
+    done: ['Ha! A true sailor. Here, take this.', "Brine's wreck lies in Shipwreck Cove, under a great glass dome. Ring the ship's bell there and his drowned crew will come first — beat them back and Brine himself will rise.", 'He throws cursed water and drags you in with his chain. Keep moving. The Temple of Water sits under its own dome too. And if you ever run out of air, a rescue bubble will carry you to safety, but only once every three minutes!'],
   },
   { // 4
     name: 'Dimension of Mountains', place: 'Highpass Lodge', keeper: 'Climber Bjorn', sky: [0.6, 0.76, 0.92], light: 0.98, elem: 'wind', tag: 'High peaks where the Wind never rests',
@@ -732,7 +732,7 @@ export function buildQuest() {
   const unlockAt = { 1: 2, 4: 3 };
   for (ch = 1; ch < 9; ch++) {
     const z = STORY[ch], zi = ZONE_INFO[z], keeper = 'keeper' + z, mini = zi.minis[0], boss = zi.boss;
-    add({ type: 'talk', npc: keeper, zone: z, text: `Travel to ${zi.place} in the ${zi.name} and speak with ${zi.keeper}`, xp: part(z, 0.3), lines: zi.hello });
+    add({ type: 'talk', npc: keeper, zone: z, text: `Travel to ${zi.place} in the ${zi.name} and speak with ${zi.keeper}`, xp: part(z, 0.3), lines: zi.hello, ...(z === 3 ? { items: ['potion_breath*3'] } : {}) }); // Marlo's three Bubble Brews for the Sunken Sea
     add({ type: 'kill', zone: z, n: 6, text: `Defeat monsters in the ${zi.name}`, xp: part(z, 0.4) });
     add({ type: 'talk', npc: keeper, zone: z, text: `Return to ${zi.keeper} at ${zi.place}`, xp: part(z, 0.6), coins: 30 + ch * 40, sp: 1, items: ['W:' + ch, 'HEAL*2'], lines: zi.done });
     if (z === 1) add({ type: 'trial', elem: 'earth', zone: 1, text: 'Find the Temple of Earth in the Woods and pass its trial (touch the temple altar)', xp: part(1, 0.6), sp: 1 });

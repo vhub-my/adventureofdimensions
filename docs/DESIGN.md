@@ -42,7 +42,7 @@ Keep all current exports and `World` methods (see current file). Changes / addit
   camp (`'camp1'..'camp8'`), one per outpost (`'post1'..'post7'`). Names:
   village "Valley Village"; camps: Fernhollow Camp, Dune Rest, Port Coral, Highpass Lodge,
   Snowdrift Haven, Prism Hollow, Cinder Outpost, Rift Landing; outposts: Mossgate, Sunwell Oasis,
-  Driftwood Isle, Eagle's Perch, Glacier Watch, Echo Terrace, Ashfall Ridge.
+  Driftwood Bell (an air dome under the Sunken Sea), Eagle's Perch, Glacier Watch, Echo Terrace, Ashfall Ridge.
 - `world.npcSpots` (each `[x, y, z]`, y = feet, standing in the open, not inside blocks):
   village: `elder, smith, inn, merchant0, stable, trainer, v1..v5, twinA, twinB`;
   per zone k=1..7: `keeper{k}`, `merchant{k}` (at a market stall in the camp), `scout{k}` (at the outpost).

@@ -14,6 +14,7 @@ import { FloraFeatures, MEGA, forestSlot, stampMega } from './world/flora.js';
 import { TownBuilders } from './world/towns.js';
 import { CityBuilders } from './world/city.js';
 import { SiteBuilders } from './world/sites.js';
+import { SeaBuilders } from './world/sea.js';
 
 // ---- public API (unchanged since the split: everything other files import from ./world.js)
 export { B, BLOCKS, GATHER, blockIconUV, tileCanvas } from './world/blocks.js';
@@ -91,6 +92,7 @@ export class World {
         const k = key(cx, cz); let a = this.structGrid.get(k); if (!a) this.structGrid.set(k, a = []); a.push(s);
       }
     };
+    this.buildSeaDomes(add); // the Sunken Sea's air domes and bells (js/world/sea.js): first, so the sites inside overwrite their air
     for (const s of SITES) {
       const y = s.h + 1; // first air layer
       switch (s.kind) {
@@ -117,6 +119,7 @@ export class World {
     this.buildCaves(add);
     this.buildMechanics(add);
     this.buildSpecial(add);
+    this.buildSea(add); // the Sunken Sea: bubble trails, vents, docks, wrecks and ruins
     this.buildLandmarks(add); this.buildRoadMarks(add); // v6: landmarks, signposts and wayposts
     // waystones: village, camps, then outposts (camps first so "first waystone of a zone" is the camp)
     const rank = (w) => (w.id === 'village' ? 0 : w.id.startsWith('camp') ? 1 : 2);
@@ -235,6 +238,7 @@ export class World {
       if (r <= 0.06) this.feature(set, wx, cc.h[ci] + 1, wz, cc.zone[ci], r, hash2(wx, wz, 32), cc.lvl[ci], cc.tag[ci]);
     }
     this.woodsPass(set, col, X0, Z0); // Woods clearings and trails
+    this.seaDecor(set, X0, Z0, col); // the Sunken Sea floor: kelp, coral, glow moss (js/world/sea.js)
     // landmark-sized features
     for (let mz = Math.floor((Z0 - 9) / MEGA); mz <= Math.floor((Z0 + 24) / MEGA); mz++) for (let mx = Math.floor((X0 - 9) / MEGA); mx <= Math.floor((X0 + 24) / MEGA); mx++) {
       const m = this.megaAt(mx, mz);
@@ -386,7 +390,7 @@ export class World {
 
 // The builders, terrain features and the mesher live in js/world/*.js as plain classes. Their methods are installed on
 // World.prototype here (same names, same `this`), so World behaves exactly as one class. A name defined twice throws.
-for (const C of [TownBuilders, CityBuilders, CaveBuilders, SiteBuilders, SpecialAreas, FloraFeatures, ChunkMesher]) {
+for (const C of [TownBuilders, CityBuilders, CaveBuilders, SiteBuilders, SpecialAreas, FloraFeatures, ChunkMesher, SeaBuilders]) {
   for (const k of Object.getOwnPropertyNames(C.prototype)) {
     if (k === 'constructor') continue;
     if (Object.prototype.hasOwnProperty.call(World.prototype, k)) throw new Error('World method defined twice: ' + k);
