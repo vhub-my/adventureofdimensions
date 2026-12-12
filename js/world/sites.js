@@ -3,7 +3,7 @@
 // into World. Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
 import { ARENAS, SEA, SITE_BY, SUMMIT, WH } from './layout.js';
-import { DIRS, column, fill, hash2, lerp } from './util.js';
+import { DIRS, blobTree, column, fill, hash2, lerp } from './util.js';
 import { DIR8, ROADS, RP, RX, RZ, calcColumn } from './terrain.js';
 import { blob, bounceShroom } from './flora.js';
 
@@ -548,6 +548,55 @@ export class SiteBuilders {
       set(cx, y, cz, B.CHEST);
     });
     this.chest(cx, y, cz, zone);
+  }
+
+  // v6 Valley countryside: a farmstead on its own flat pad (radius 16): a cottage, a fenced field of crop rows with hay
+  // bales, a scarecrow; style 'mill' adds a windmill, 'orchard' rows of fruit trees instead of the field
+  buildFarm(s, y, add) {
+    const { x: cx, z: cz, style } = s;
+    const t = hash2(cx, cz, 170), door = t < 0.5 ? 'e' : 'w', hx = door === 'e' ? cx - 13 : cx + 6;
+    this.house(add, hx, cz - 12, 7, 6, y, { door, wall: B.PLANKS, roof: B.ROOF, chimney: [1, 1] });
+    if (style === 'orchard') {
+      for (let i = -1; i <= 2; i++) for (let j = 0; j <= 2; j++) {
+        const tx = cx - 6 + i * 6 + (door === 'e' ? 6 : -6), tz = cz - 2 + j * 6;
+        add(tx - 2, tz - 2, tx + 2, tz + 2, y, (set) => { set(tx, y - 1, tz, B.DIRT); blobTree(set, tx, y, tz, B.LOG, (i + j) % 2 ? B.LEAVES_GOLD : B.LEAVES, 4, 2); });
+      }
+    } else {
+      const x0 = cx - 12, x1 = cx + 12, z0 = cz - 2, z1 = cz + 13;
+      add(x0, z0, x1, z1, y, (set) => {
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+          const e = x === x0 || x === x1 || z === z0 || z === z1;
+          if (e) { if (!(z === z0 && Math.abs(x - cx) <= 1)) set(x, y, z, (x === x0 || x === x1) && (z === z0 || z === z1) ? B.LOG : B.FENCE); continue; }
+          const row = (z - z0) % 3;
+          set(x, y - 1, z, row === 0 ? B.PATH : row === 1 ? B.SOIL : B.DIRT);
+          if (row === 2 && hash2(x, z, 171) < 0.5) set(x, y, z, B.FLOWERS);
+          if (row === 1 && hash2(x, z, 172) < 0.08) set(x, y, z, B.HAY);
+        }
+        // scarecrow
+        set(cx + 5, y, cz + 7, B.FENCE); set(cx + 5, y + 1, cz + 7, B.HAY); set(cx + 5, y + 2, cz + 7, B.WOOL_YELLOW); set(cx + 4, y + 1, cz + 7, B.WOOL_RED); set(cx + 6, y + 1, cz + 7, B.WOOL_RED);
+      });
+    }
+    // hay stack and a cart by the house
+    const sx = door === 'e' ? cx - 3 : cx + 2;
+    add(sx - 1, cz - 13, sx + 1, cz - 10, y, (set) => { set(sx, y, cz - 12, B.HAY); set(sx + 1, y, cz - 12, B.HAY); set(sx, y + 1, cz - 12, B.HAY); set(sx, y, cz - 11, B.HAY); set(sx - 1, y, cz - 10, B.BARREL); });
+    this.lamp(add, door === 'e' ? cx - 4 : cx + 3, cz - 4, y);
+    if (style === 'mill') {
+      const mx = cx + (door === 'e' ? 9 : -9), mz = cz - 9;
+      add(mx - 6, mz - 6, mx + 6, mz + 6, y, (set) => {
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+          const e = Math.abs(i) === 2 || Math.abs(j) === 2, c = Math.abs(i) === 2 && Math.abs(j) === 2;
+          set(mx + i, y - 1, mz + j, B.COBBLE);
+          if (c) continue;
+          for (let k = 0; k < 10; k++) set(mx + i, y + k, mz + j, e ? (k < 3 ? B.COBBLE : (k === 5 && (i === 0 || j === 0) ? B.GLASS : B.PLANKS)) : B.AIR);
+          set(mx + i, y + 10, mz + j, B.ROOF); if (!e) set(mx + i, y + 11, mz + j, B.ROOF);
+        }
+        set(mx, y + 12, mz, B.ROOF); set(mx, y, mz + 2, B.AIR); set(mx, y + 1, mz + 2, B.AIR);
+        // the sails turn towards the south (+z), on a hub over the door
+        set(mx, y + 7, mz + 3, B.LOG);
+        for (let t2 = 1; t2 <= 5; t2++) for (const [a, b] of [[t2, 0], [-t2, 0], [0, t2], [0, -t2]]) set(mx + b, y + 7 + a, mz + 3, t2 === 1 ? B.LOG : B.WOOL_WHITE);
+        for (let t2 = 2; t2 <= 5; t2++) { set(mx + 1, y + 7 + t2, mz + 3, B.WOOL_WHITE); set(mx - 1, y + 7 - t2, mz + 3, B.WOOL_WHITE); set(mx - t2, y + 8, mz + 3, B.WOOL_WHITE); set(mx + t2, y + 6, mz + 3, B.WOOL_WHITE); }
+      });
+    }
   }
 
   buildRuin(s, y, add) {

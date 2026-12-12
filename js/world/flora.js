@@ -3,7 +3,7 @@
 // Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
 import { SEA, TAG_CHASM, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, WORLD } from './layout.js';
-import { blobTree, hash2, lerp, palmTree } from './util.js';
+import { blobTree, hash2, lerp, palmTree, vnoise } from './util.js';
 import { CGD, CGW, CGX, CGZ, CK, CK_MOUTH } from './caves.js';
 import { CAVE_ORE, STG, STRATA, gidx } from './terrain.js';
 import { specialNear } from './special.js';
@@ -250,8 +250,8 @@ export class FloraFeatures {
     }
     const t = 4 + (r2 * 3 | 0);
     switch (zone) {
-      case 0:
-        if (r < 0.0042) blobTree(set, x, y, z, B.LOG, r2 > 0.85 ? B.LEAVES_GOLD : B.LEAVES, t + (r2 > 0.6 ? 1 : 0), 2);
+      case 0: // meadows; copses of oak where the noise says so (v6 countryside: small woods and woods edges)
+        if (r < (vnoise(x / 90, z / 90, 175) > 0.7 ? 0.016 : 0.0042)) blobTree(set, x, y, z, B.LOG, r2 > 0.85 ? B.LEAVES_GOLD : B.LEAVES, t + (r2 > 0.6 ? 1 : 0), 2);
         else if (r < 0.0068) set(x, y, z, B.BLOOM);
         else if (r < 0.0082) set(x, y, z, B.FLOWERS);
         else if (r < 0.0094) outcrop(set, x, y, z, B.STONE, B.ORE_COPPER, r2);

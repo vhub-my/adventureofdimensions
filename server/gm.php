@@ -290,12 +290,12 @@ function aod_gm(string $a, array $in, PDO $db): void
                         $info = 'to ' . ($q->fetchColumn() ?: '?');
                     } else {
                         $f = fn($v, $lo, $hi, $def) => is_numeric($v) && is_finite((float)$v) ? max($lo, min($hi, round((float)$v, 2))) : $def;
-                        $x = $f($in['x'] ?? null, 1, 1279, null); $z = $f($in['z'] ?? null, 1, 1279, null); $y = $f($in['y'] ?? null, 1, 78, 77);
+                        $x = $f($in['x'] ?? null, 1, 1999, null); $z = $f($in['z'] ?? null, 1, 1999, null); // world v6: 2000 x 2000 $y = $f($in['y'] ?? null, 1, 78, 77);
                         if ($x === null || $z === null) aod_out(['err' => 'bad']);
                         $info = 'to ' . round($x) . ', ' . round($z) . (is_string($in['place'] ?? null) ? ' (' . aod_clean_text($in['place'], 40) . ')' : '');
                     }
                     $out['now'] = aod_realm_push(aod_pid($id), ['t' => 'gmtp', 'x' => $x, 'y' => $y, 'z' => $z, 'by' => $s['name']], aod_pid((int)$s['id'])) ? 1 : 0;
-                    if (!$out['now'] && !aod_gm_edit_save($db, $id, function (array $sv) use ($x, $y, $z) { $sv['x'] = $x; $sv['y'] = $y; $sv['z'] = $z; return $sv; })) aod_out(['err' => 'nosave']);
+                    if (!$out['now'] && !aod_gm_edit_save($db, $id, function (array $sv) use ($x, $y, $z) { if (($sv['wv'] ?? 0) !== 6) { unset($sv['edits'], $sv['fog']); $sv['wv'] = 6; } $sv['x'] = $x; $sv['y'] = $y; $sv['z'] = $z; return $sv; })) aod_out(['err' => 'nosave']);
                     if (!$out['now']) $info .= ' (next time they play)';
                     break;
                 }

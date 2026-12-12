@@ -28,7 +28,9 @@
  *   The shared world is split into realms (channels) of at most 16 players. Player ids (pid) are
  *   stable per account ("p" + base36 user id). The player name always comes from the account.
  *
- *   JOIN  {join:1, token, s: state, realm?: n}
+ *   JOIN  {join:1, token, s: state, realm?: n, wv?: n}
+ *     wv = the client's world layout version (js/world/layout.js WORLD_VERSION; 5 when missing). A realm holds one
+ *     world version at a time: players on another version never share it (their positions would not match).
  *     -> {ok, realm, pid, c, name, n, p, ev:[], r, party, inv}  | {err:'auth'|'full'}
  *     Puts you in the requested realm if it has room, else back in the realm you are still listed
  *     in (page reload), else the fullest realm with room, else a new realm ('full' only when the
@@ -344,7 +346,8 @@ function do_join(array $in, string $th, float $now): void
     flock($lk, LOCK_EX);
 
     // survey realms (shared locks; joins are rare)
-    $counts = []; $listed = [];
+    $wv = isset($in['wv']) && is_numeric($in['wv']) ? (int)$in['wv'] : 5;
+    $counts = []; $listed = []; $other = [];
     foreach (glob(aod_dir() . '/realms/r*.json') ?: [] as $f) {
         if (!preg_match('/r(\d+)\.json$/', $f, $mm)) continue;
         $n = (int)$mm[1];
@@ -355,24 +358,26 @@ function do_join(array $in, string $th, float $now): void
         flock($fp, LOCK_UN); fclose($fp);
         $c = is_array($d) && isset($d['p']) ? active_count($d, $now, $pid) : 0;
         if ($c === 0 && !isset($d['p'][$pid]) && @filemtime($f) < time() - 600) { @unlink($f); continue; }
-        $counts[$n] = $c;
         if (is_array($d) && isset($d['p'][$pid])) $listed[] = $n;
+        if ($c > 0 && (int)($d['wv'] ?? 5) !== $wv) { $other[$n] = 1; continue; } // busy with another world version
+        $counts[$n] = $c;
     }
     $want = isset($in['realm']) && is_numeric($in['realm']) ? (int)$in['realm'] : 0;
+    if ($want > 0 && isset($other[$want])) $want = 0; // that realm plays another world version: find another
     $realm = 0;
     if ($want > 0) {
         if (($counts[$want] ?? 0) >= REALM_MAX) { flock($lk, LOCK_UN); aod_out(['err' => 'full']); }
         if ($want > MAX_REALMS * 4) { flock($lk, LOCK_UN); aod_out(['err' => 'full']); }
         $realm = $want;
     }
-    if (!$realm) foreach ($listed as $n) if ($counts[$n] < REALM_MAX) { $realm = $n; break; }
+    if (!$realm) foreach ($listed as $n) if (isset($counts[$n]) && $counts[$n] < REALM_MAX) { $realm = $n; break; }
     if (!$realm) {
         $best = -1;
         foreach ($counts as $n => $c) if ($c < REALM_MAX && ($c > $best || ($c === $best && $n < $realm))) { $best = $c; $realm = $n; }
     }
     if (!$realm) {
-        if (count($counts) >= MAX_REALMS) { flock($lk, LOCK_UN); aod_out(['err' => 'full']); }
-        for ($n = 1; isset($counts[$n]); $n++);
+        if (count($counts) + count($other) >= MAX_REALMS) { flock($lk, LOCK_UN); aod_out(['err' => 'full']); }
+        for ($n = 1; isset($counts[$n]) || isset($other[$n]); $n++);
         $realm = $n;
     }
     // one connection per account: remove me from every other realm
@@ -383,6 +388,7 @@ function do_join(array $in, string $th, float $now): void
     $c = bin2hex(random_bytes(12));
     [$fp, $d] = realm_open($realm, true);
     purge($d, $now);
+    $d['wv'] = $wv;
     $old = $d['p'][$pid] ?? null; // reload within 12 s: keep party
     $d['p'][$pid] = ['t' => $now, 'c' => $c, 'th' => $th, 'uid' => $uid, 'vt' => $now, 'nm' => $u['name'], 's' => null,
         'x' => 0.0, 'z' => 0.0, 'lv' => 1, 'h' => null, 'zn' => null, 'pty' => $old['pty'] ?? null, 'rt' => 0, 'ct' => $old['ct'] ?? []];

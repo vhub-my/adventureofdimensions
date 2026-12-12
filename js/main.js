@@ -37,7 +37,7 @@ import { renderCatalog } from './catalogui.js';
 import * as IC from './icons.js';
 
 const { World, B, BLOCKS, ZONES, SEA, WORLD, WH, calcColumn, mapColor, tileCanvas, blockIconUV } = WM;
-const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2];
+const GATHER = WM.GATHER || {}, VILLAGE = WM.VILLAGE || [WORLD / 2, WORLD / 2], WORLD_VERSION = WM.WORLD_VERSION || 5;
 const { heroModel, npcModel, mobModel, animateHumanoid, nameSprite } = MD;
 const { HEROES, HERO_ORDER, ZONE_INFO, ELEMENTS, ELEM_ORDER, ITEMS, AVATARS, NPC_NAMES, VILLAGERS, TEMPLE_NAME, xpNeed } = D;
 const TOTEMS = D.TOTEMS || {}, RIFT_HORROR = D.RIFT_HORROR || null, SHARD_ZONES = D.SHARD_ZONES || [1, 2, 3, 4, 9, 5, 6, 7];
@@ -107,7 +107,7 @@ world.viewDist = isTouch ? 4 : 6;
 // loaded blocks; underground it closes in again so caves stay dark and mysterious
 const FOG_OPEN = { near: 60, far: 620 }, FOG_CAVE = { near: (world.viewDist * 16 - 6) * 0.55, far: world.viewDist * 16 - 6 };
 scene.fog.near = FOG_OPEN.near; scene.fog.far = FOG_OPEN.far;
-const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: isTouch ? 8 : 4 });
+const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: Math.round(WORLD / (isTouch ? 200 : 400)) }); // 201 x 201 vertices on phones, 401 x 401 on desktop
 let horizonT = 0, camBelow = false; const _hz = {};
 function horizonView(dt) {
   horizon.build(isTouch ? 6 : 10);
@@ -184,6 +184,7 @@ let time = 0, curZone = 0;
 const quest = applyHints(D.buildQuest(), world); // every step gets .hint, .where and two .stuck hints (js/hints.js)
 let stuckLvl = 0; // 0, or 1..2 once the hero has spent a long time on the current step (see updateGuide)
 const net = new Net(), account = new Account(), voice = new Voice(net);
+net.wv = WORLD_VERSION; // realms never mix world versions (api.php JOIN)
 let resetting = false, cloudT = 0, authInfo = null;
 // a newer version of the game went live while this page was open: offer a one-tap update (saves first), so
 // nobody has to be logged out; on the title screen it just reloads
@@ -263,7 +264,7 @@ setInterval(() => { if (mode === 'play') healLandIfNewDay(); }, 60000);
 function saveGame(now, unload) {
   if (mode !== 'play' || resetting || account.stale) return;
   const s = { v: 2, name: P.name, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), yaw: r2(P.yaw), hp: Math.max(1, P.hp | 0), blocks: P.blocks, slot: P.slot, home: P.home, ways: P.ways,
-    qv: 7, fx: { ...effects }, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
+    qv: 7, fx: { ...effects }, wv: WORLD_VERSION, arena: P.arena || { w: 0, l: 0, best: 0, medals: 0 }, fog: fogString(), chests: P.chests, step: P.step, kc: P.kc, stepT: Math.round(P.stepT || 0), ended: P.ended, playTime: Math.round(P.playTime), edits: world.exportEdits(), ed: editDay, t: Date.now(), base: account.rev };
   for (const k of R.PERSIST) s[k] = P[k];
   const str = JSON.stringify(s);
   store.set(cacheKey(), str);
@@ -310,6 +311,20 @@ function migrateSave(s) {
   // old digging inside what is now the walled city would cut holes in the walls: drop it (chunk key = cx * 4096 + cz)
   if (s.edits && world.inCity) for (const k in s.edits) { const cx = Math.floor(+k / 4096), cz = +k - cx * 4096, a = s.edits[k], keep = []; for (let i = 0; i < a.length; i += 2) { if (!inCity(cx * 16 + (a[i] & 15), cz * 16 + ((a[i] >> 4) & 15))) keep.push(a[i], a[i + 1]); } s.edits[k] = keep; }
 }
+// World v6 (docs/WORLD_V6.md 10.1): positions, dug blocks and the fog of war of a save from another world layout mean
+// nothing on this map. The hero wakes at the town of the dimension they were standing in (the city if the story has not
+// reached that dimension yet); waystone ids, farm plots, chests, quest and everything else are kept.
+function migrateWorld(s) {
+  if ((+s.wv || 5) === WORLD_VERSION) return null;
+  let z = WM.zoneV5 ? WM.zoneV5(+s.x || 0, +s.z || 0) : 0;
+  if (WM.SP_AR && (+s.y || 0) > 45 && z === 8) z = 0; // the Battle Arena stage (entered from the city)
+  const first = quest.findIndex((q) => q.zone === z), known = z !== 0 && first >= 0 && (P.step >= first || (P.ways || []).some((w) => w === 'camp' + z || w === 'post' + z));
+  const w = known && world.waystones.find((q) => q.id === 'camp' + z);
+  if (w) { P.pos.set(w.x + 1.5, w.y, w.z + 0.5); P.yaw = 0; } else { const sp = world.spawn; P.pos.set(sp[0], sp[1], sp[2]); P.yaw = Math.PI; }
+  s.edits = null; s.fog = null;
+  if (WM.chestIdsV5) { const old = P.chests || {}; P.chests = {}; for (const c of world.chests) if (WM.chestIdsV5(Math.floor(c.x), Math.floor(c.z)).some((id) => old[id])) P.chests[c.id] = 1; }
+  return w ? w.name : 'Valley City';
+}
 function applySave(s) {
   for (const k of R.PERSIST) if (s[k] !== undefined) P[k] = s[k];
   R.fixState(P);
@@ -319,7 +334,11 @@ function applySave(s) {
   P.arena = s.arena && typeof s.arena === 'object' ? { w: s.arena.w | 0, l: s.arena.l | 0, best: clamp(s.arena.best | 0, 0, AR.MAX_STAGE), medals: Math.max(0, s.arena.medals | 0) } : { w: 0, l: 0, best: 0, medals: 0 };
   for (const k in effects) delete effects[k];
   if (s.fx && typeof s.fx === 'object') for (const k in EFFECT_NAME) { const v = +s.fx[k]; if (v > 0 && v < 3600) { effects[k] = v; effTotal[k] = v; } }
-  migrateSave(s); fogReset(s.fog);
+  migrateSave(s); const woke = migrateWorld(s); fogReset(s.fog);
+  if (woke) { // reveal the towns of every dimension whose guardian is beaten; tell the player once
+    for (const w of world.waystones) if (w.id.startsWith('camp') && bossBeaten(+w.id.slice(4))) fogRevealAt(w.x, w.z, 4);
+    later(2.5, () => toast('The world has grown! Your hero wakes at ' + woke + '.', '#ffd75e'));
+  }
   editDay = dayKey(); landHealed = false;
   if (s.edits && s.ed !== editDay) { landHealed = Object.keys(s.edits).length > 0; s.edits = null; } // made on another day: the land has healed
   world.importEdits(s.edits);
@@ -4362,6 +4381,11 @@ function fogReset(str) {
   fogBits.fill(0);
   if (str) { try { const b = atob(str); for (let i = 0; i < b.length && i * 8 < fogBits.length; i++) { const v = b.charCodeAt(i); for (let k = 0; k < 8; k++) if (v & (1 << k)) fogBits[i * 8 + k] = 1; } } catch (e) { /* bad save field */ } }
   const c = world.city; if (c) for (let z = Math.floor(c.z0 / 16) - 1; z <= Math.ceil(c.z1 / 16); z++) for (let x = Math.floor(c.x0 / 16) - 1; x <= Math.ceil(c.x1 / 16); x++) if (x >= 0 && z >= 0 && x < FOGN && z < FOGN) fogBits[z * FOGN + x] = 1;
+  fogDirty = true;
+}
+function fogRevealAt(x, z, R0) {
+  const px = Math.floor(x / 16), pz = Math.floor(z / 16);
+  for (let k = pz - R0; k <= pz + R0; k++) for (let i = px - R0; i <= px + R0; i++) if (i >= 0 && k >= 0 && i < FOGN && k < FOGN && (i - px) ** 2 + (k - pz) ** 2 <= R0 * R0 + 1) fogBits[k * FOGN + i] = 1;
   fogDirty = true;
 }
 function fogString() { let out = ''; for (let i = 0; i < fogBits.length; i += 8) { let v = 0; for (let k = 0; k < 8; k++) if (fogBits[i + k]) v |= 1 << k; out += String.fromCharCode(v); } return btoa(out); }

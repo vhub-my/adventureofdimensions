@@ -2,16 +2,62 @@
 // calcColumn(), the one function that describes every column of the world. Also the per-zone road / bridge
 // materials genChunk uses. Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { ARENA_OUT, ARENA_R, CITY_X, CITY_Z, CP, C_ARENA, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, LAVA_LVL, MOAT_LVL, MOAT_PROF, SEA, SHADOW_A, SHADOW_B, SHAPES, SITES, SITE_BY, TAG_GLACIER, TAG_STRATA, WH, WORLD, ZONES, octD } from './layout.js';
+import { ARENA_OUT, ARENA_R, CITY_X, CITY_Z, CP, ZONE_C5, C_ARENA, C_MOAT0, C_MOAT1, C_R, C_WALL0, C_WALL1, EDGES, LAVA_LVL, MOAT_LVL, MOAT_PROF, RIDGES, SEA, SHADOW_A, SHADOW_B, SHAPES, SITES, SITE_BY, TAG_GLACIER, TAG_STRATA, WH, WORLD, octD } from './layout.js';
 import { lerp, smooth, sn, sn2 } from './util.js';
 import { CAVE, CC, CF, CGD, CGW, CGX, CGZ, CK, CK_MOUTH, CK_TRENCH, CWL, buildCaveGrid, caveE } from './caves.js';
+import { BAKE, ROAD_VIA, ZONES_RLE } from './baked.js';
 
 // ---------------------------------------------------------------- height field
 const BW = 64, KMIN = 0.35, ROAD_K_R = 26, ROAD_W = 2.3, RAIL_W = 3.2, ROAD_SLOPE = 0.25;
-const NZ = 9; // surface zones in the Voronoi layout (zone 9, the caves, is a masked region)
-const ZCX = new Float64Array(NZ), ZCZ = new Float64Array(NZ), _zd = new Float64Array(NZ);
-ZONES.forEach((zn, i) => { ZCX[i] = zn.c[0]; ZCZ[i] = zn.c[1]; });
-let _zone = 0, _det = 0, _m2 = 0, _g5 = 0, _tag = 0, _lvl = 0, _fl = 0, _cI = -1, _cD = 99;
+const NZ = 9; // surface zones in the zone grid (zone 9, the caves, is a masked region, see ground0)
+let _zone = 0, _det = 0, _m2 = 0, _g5 = 0, _tag = 0, _lvl = 0, _fl = 0, _cI = -1, _cD = 99, _ocean = 0;
+
+// ---- the baked zone grid (tools/worldbake.mjs): ZG = zone | 16 on land, one cell per ZR x ZR blocks
+const ZN = BAKE.n, ZR = BAKE.res, ZG = new Uint8Array(ZN * ZN);
+{
+  const s = typeof atob === 'function' ? atob(ZONES_RLE) : Buffer.from(ZONES_RLE, 'base64').toString('latin1');
+  for (let i = 0, k = 0; i + 1 < s.length; i += 2) { const n = s.charCodeAt(i + 1) + 1; ZG.fill(s.charCodeAt(i), k, k + n); k += n; }
+}
+// signed distance to the coast in blocks (> 0 on land), two chamfer passes over the land bit
+const CDG = new Float32Array(ZN * ZN);
+{
+  const A = new Float32Array(ZN * ZN), Bd = new Float32Array(ZN * ZN), D2 = ZR * Math.SQRT2;
+  for (let k = 0; k < ZN * ZN; k++) { const land = ZG[k] & 16; A[k] = land ? 1e6 : 0; Bd[k] = land ? 0 : 1e6; }
+  for (const D of [A, Bd]) {
+    for (let j = 0; j < ZN; j++) for (let i = 0; i < ZN; i++) {
+      const k = j * ZN + i; let v = D[k]; if (!v) continue;
+      if (i > 0) v = Math.min(v, D[k - 1] + ZR);
+      if (j > 0) { v = Math.min(v, D[k - ZN] + ZR); if (i > 0) v = Math.min(v, D[k - ZN - 1] + D2); if (i < ZN - 1) v = Math.min(v, D[k - ZN + 1] + D2); }
+      D[k] = v;
+    }
+    for (let j = ZN - 1; j >= 0; j--) for (let i = ZN - 1; i >= 0; i--) {
+      const k = j * ZN + i; let v = D[k]; if (!v) continue;
+      if (i < ZN - 1) v = Math.min(v, D[k + 1] + ZR);
+      if (j < ZN - 1) { v = Math.min(v, D[k + ZN] + ZR); if (i < ZN - 1) v = Math.min(v, D[k + ZN + 1] + D2); if (i > 0) v = Math.min(v, D[k + ZN - 1] + D2); }
+      D[k] = v;
+    }
+  }
+  for (let k = 0; k < ZN * ZN; k++) CDG[k] = ZG[k] & 16 ? A[k] - ZR / 2 : -(Bd[k] - ZR / 2);
+}
+// blend weights: the share of each zone in 32 x 32 block cells, read bilinearly between cell centres (about the
+// same 64-block blend band the old one-seed-per-zone layout had)
+const BC = 32, NB = Math.ceil(WORLD / BC), PER = BC / ZR, FR = new Float32Array(NZ * NB * NB), BMASK = new Uint16Array(NB * NB);
+{
+  const cnt = new Float32Array(NB * NB);
+  for (let j = 0; j < ZN; j++) for (let i = 0; i < ZN; i++) { const c = Math.floor(j / PER) * NB + Math.floor(i / PER), zn = ZG[j * ZN + i] & 15; if (zn < NZ) { FR[zn * NB * NB + c]++; cnt[c]++; } }
+  const m1 = new Uint16Array(NB * NB);
+  for (let c = 0; c < NB * NB; c++) for (let zn = 0; zn < NZ; zn++) { if (cnt[c]) FR[zn * NB * NB + c] /= cnt[c]; if (FR[zn * NB * NB + c] > 0) m1[c] |= 1 << zn; }
+  for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) { let m = 0; for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) m |= m1[Math.min(NB - 1, j + b) * NB + Math.min(NB - 1, i + a)]; BMASK[j * NB + i] = m || 1; }
+}
+const _w = new Float64Array(NZ);
+// crisp zone of a column from the grid (the surface zone; the caves massif is decided in ground0)
+function gridZone(x, z) { const i = x < 0 ? 0 : x >= WORLD ? ZN - 1 : (x / ZR) | 0, j = z < 0 ? 0 : z >= WORLD ? ZN - 1 : (z / ZR) | 0; return ZG[j * ZN + i] & 15; }
+// signed coast distance at a column, bilinear between cell centres
+function coastAt(x, z) {
+  let fx = x / ZR - 0.5, fz = z / ZR - 0.5; fx = fx < 0 ? 0 : fx > ZN - 1.001 ? ZN - 1.001 : fx; fz = fz < 0 ? 0 : fz > ZN - 1.001 ? ZN - 1.001 : fz;
+  const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, k = j * ZN + i;
+  return (CDG[k] * (1 - tx) + CDG[k + 1] * tx) * (1 - tz) + (CDG[k + ZN] * (1 - tx) + CDG[k + ZN + 1] * tx) * tz;
+}
 
 function terr(h, st) { const q = Math.floor(h / st), f = h / st - q; return (q + smooth(smooth(f))) * st; }
 
@@ -21,7 +67,7 @@ function zoneH(i, x, z, k, low, det) {
       const hill = sn2(x / 64, z / 64, 31) - 0.12;
       let h = 26 + k * (4.5 * low + 1.3 * det + (hill > 0 ? 26 * hill * hill : 0));
       const lk = sn2(x / 70, z / 70, 33);
-      if (lk < -0.55) h = lerp(h, 16, smooth((-0.55 - lk) / 0.1));
+      if (lk < -0.6) h = lerp(h, 16, smooth((-0.6 - lk) / 0.1));
       return h;
     }
     case 1: { // woods: ridged hills with terraces
@@ -85,26 +131,35 @@ function zoneH(i, x, z, k, low, det) {
   }
 }
 
-// Blended zone terrain (no shapes, carving, roads or sites). Sets _zone.
+// Blended zone terrain (no shapes, carving, roads or sites), with the coast. Sets _zone and _ocean.
 function natural(x, z, k) {
-  const wx = x + 38 * sn2(x / 170, z / 170, 11), wz = z + 38 * sn2(x / 170, z / 170, 12);
-  let dmin = 1e9, imin = 0;
-  for (let i = 0; i < NZ; i++) {
-    const ax = wx - ZCX[i], az = wz - ZCZ[i], d = Math.sqrt(ax * ax + az * az);
-    _zd[i] = d; if (d < dmin) { dmin = d; imin = i; }
-  }
   const low = sn(x / 96, z / 96, 1), det = sn(x / 17, z / 17, 2);
   _det = det; _m2 = 0; _g5 = 0;
-  let hs = 0, ws = 0, w7 = 0;
+  _zone = gridZone(x, z);
+  let fx = x / BC - 0.5, fz = z / BC - 0.5; fx = fx < 0 ? 0 : fx > NB - 1.001 ? NB - 1.001 : fx; fz = fz < 0 ? 0 : fz > NB - 1.001 ? NB - 1.001 : fz;
+  const i0 = fx | 0, j0 = fz | 0, tx = fx - i0, tz = fz - j0, c = j0 * NB + i0, i1 = i0 + 1 < NB ? 1 : 0, j1 = j0 + 1 < NB ? NB : 0, mask = BMASK[c];
+  let hs = 0, ws = 0;
   for (let i = 0; i < NZ; i++) {
-    const t = 1 - (_zd[i] - dmin) / BW;
-    if (t > 0) { const w = t * t; hs += w * zoneH(i, x, z, k, low, det); ws += w; if (i === 7) w7 = w; }
+    _w[i] = 0; if (!(mask & (1 << i))) continue;
+    const o = i * NB * NB + c, w = (FR[o] * (1 - tx) + FR[o + i1] * tx) * (1 - tz) + (FR[o + j1] * (1 - tx) + FR[o + j1 + i1] * tx) * tz;
+    if (w <= 0.0001) continue;
+    const w2 = w * w; _w[i] = w2; hs += w2 * zoneH(i, x, z, k, low, det); ws += w2;
   }
-  _zone = imin;
+  if (!ws) { _w[_zone] = 1; hs = zoneH(_zone, x, z, k, low, det); ws = 1; }
   let h = hs / ws;
-  const e = Math.min(x, z, WORLD - 1 - x, WORLD - 1 - z);
-  if (e < 40) h = lerp(7, h, smooth(e / 40));
+  // the coast: beaches, basalt cliffs in the Lava dimension, the ocean floor. The Water and Shadow dimensions keep
+  // their own seas (their terrain already is sea floor and islands).
+  _ocean = 0;
+  const own = (_w[3] + _w[8]) / ws;
+  if (own < 0.999) {
+    const cd = coastAt(x, z) + 3 * sn2(x / 13, z / 13, 17), lava = _zone === 7;
+    let hc;
+    if (cd >= 0) hc = lava ? (cd < 10 ? Math.max(h, 25.5 + det) : h) : lerp(SEA + 0.6 + 0.6 * det, h, smooth(cd / 36));
+    else { hc = lerp(lava ? 25.5 : SEA + 0.6, SEA - 2 - Math.min(13, -cd * 0.12), smooth(-cd / (lava ? 3 : 7))); if (own < 0.5) _ocean = 1; }
+    h = lerp(hc, h, own);
+  }
   // a rock rim always separates the lava dimension (lava level 23) from its neighbours (sea level 20)
+  const w7 = _w[7];
   if (w7 > 0 && w7 < ws) {
     const wr = w7 / ws, b = 4 * wr * (1 - wr);
     if (b > 0.3) { const rim = 27.5 + 2.5 * det; if (h < rim) h = lerp(h, rim, smooth((b - 0.3) / 0.4)); }
@@ -113,7 +168,7 @@ function natural(x, z, k) {
 }
 
 // ---- spatial grids
-const SGN = WORLD >> 5, RGN = WORLD >> 4;
+const SGN = Math.ceil(WORLD / 32), RGN = Math.ceil(WORLD / 16);
 const SHG = new Array(SGN * SGN).fill(null), STG = new Array(SGN * SGN).fill(null);
 function gridAdd(G, n, sh, obj, x, z, rad) {
   const x0 = Math.max(0, (x - rad) >> sh), x1 = Math.min(n - 1, (x + rad) >> sh), z0 = Math.max(0, (z - rad) >> sh), z1 = Math.min(n - 1, (z + rad) >> sh);
@@ -201,6 +256,13 @@ function ground0(x, z, k, gi) {
     if (s.t === 'basin') continue;
     const ax = x - s.x, az = z - s.z;
     if (ax > s.r || ax < -s.r || az > s.r || az < -s.r) continue;
+    if (s.t === 'ridge') { // a mountain spine along one segment, jagged by noise
+      const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz;
+      let t = ((x - s.ax) * dx + (z - s.az) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) * (1 + 0.22 * _det);
+      if (d < s.R) { const f = Math.pow(smooth(1 - d / s.R), 1.4), tg = lerp(h, s.top + 5 * _det + 6 * Math.max(0, sn2(x / 23, z / 23, 63)), f); if (tg > h) h = tg; }
+      continue;
+    }
     const d = Math.sqrt(ax * ax + az * az) * (1 + (s.t === 'tiers' ? 0.04 : 0.16) * _det);
     if (d >= s.r) continue;
     const t = 1 - d / s.r;
@@ -230,7 +292,8 @@ function ground0(x, z, k, gi) {
 
 // Apply carve paths and basins to a natural height. Sets _lvl (fluid surface), _fl (0 water, 1 lava), _tag.
 function carve(x, z, h, gi) {
-  _lvl = _zone === 7 ? LAVA_LVL : SEA; _fl = _zone === 7 ? 1 : 0;
+  const lava = _zone === 7 && !_ocean;
+  _lvl = lava ? LAVA_LVL : SEA; _fl = lava ? 1 : 0;
   if (_cI >= 0) {
     const p = CP[cvP[_cI]], fl = cvF[_cI], e = _cD - p.w - 0.7 * _det;
     let t = fl;
@@ -283,6 +346,10 @@ export function roadSamples() { return { x: RX, z: RZ, p: RP }; }
 
 (function initLayout() {
   SHAPES.forEach((s) => { if (!s.auto) addShape(s); });
+  for (const r of RIDGES) for (let i = 0; i + 1 < r.pts.length; i++) { // ridges: one shape per segment
+    const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], hl = Math.hypot(bx - ax, bz - az) / 2;
+    addShape({ t: 'ridge', ax, az, bx, bz, x: (ax + bx) / 2, z: (az + bz) / 2, r: hl + r.r, R: r.r, top: r.top });
+  }
   // carve path samples (spacing 2)
   {
     const xs = [], zs = [], fs = [], ps = [];
@@ -348,11 +415,12 @@ export function roadSamples() { return { x: RX, z: RZ, p: RP }; }
     if (e[3]) Bs.entry = e[3];
     const pts = [[A.x, A.z]];
     if (e[1]) { const d = DIR[e[1]]; if (e[1].length > 1) pts[0] = [A.x + d[0] * (A.r - 1), A.z + d[1] * (A.r - 1)]; pts.push([A.x + d[0] * (A.r + 8), A.z + d[1] * (A.r + 8)]); }
-    if (e[4]) for (const v of e[4]) pts.push(v);
+    const via = e[4] || ROAD_VIA[e[0] + '>' + e[2]];
+    if (via) for (const v of via) pts.push(v);
     if (e[3]) { const d = DIR[e[3]]; pts.push([Bs.x + d[0] * (Bs.r + 8), Bs.z + d[1] * (Bs.r + 8)]); }
     pts.push([Bs.x, Bs.z]);
     const L = Math.hypot(Bs.x - A.x, Bs.z - A.z);
-    const path = polyPath(pts, Math.min(10, L / 20), ei + 40, 1, !!e[1], !!e[3]);
+    const path = polyPath(pts, e[4] ? Math.min(10, L / 20) : Math.min(2.5, L / 40), ei + 40, 1, !!e[1], !!e[3]); // baked roads already wind
     const n = path.x.length, Tn = new Float64Array(n), P = new Float64Array(n), pin = new Uint8Array(n), LV = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const x = Math.round(path.x[i]), z = Math.round(path.z[i]), gi = gidx(x, z);
@@ -394,6 +462,21 @@ export function roadSamples() { return { x: RX, z: RZ, p: RP }; }
   for (const [k, a] of cells) RGRID[k] = Int32Array.from(a);
 })();
 export function siteHeight(s) { return s.h; }
+// The zone a point was in on the v5 map (1280 x 1280, one Voronoi seed per zone and the old cave massif): saves
+// from before world v6 wake at the town of the dimension they were standing in (main.js migrateWorld).
+export function zoneV5(x, z) {
+  const ax = (x - 300) / 112, az = (z - 300) / 84;
+  if (Math.sqrt(ax * ax + az * az) + 0.07 * sn2(x / 38, z / 38, 91) < 1) return 9;
+  const wx = x + 38 * sn2(x / 170, z / 170, 11), wz = z + 38 * sn2(x / 170, z / 170, 12);
+  let best = 1e9, bi = 0;
+  ZONE_C5.forEach((c, i) => { const d = Math.hypot(wx - c[0], wz - c[1]); if (d < best) { best = d; bi = i; } });
+  return bi;
+}
+// natural ground of a column (zones, shapes, rivers, site pads; no roads or city): the road bake profiles on this
+export function probeNatural(x, z, out) {
+  const gi = gidx(x, z), h0 = ground0(x, z, 1, gi); out.zone = _zone;
+  out.h = sitePads(x, z, carve(x, z, h0, gi), gi); out.lvl = _lvl; out.fl = _fl; out.ocean = _ocean; return out;
+}
 
 // Column info: h = top solid y, zone, road: 0 none 1 path 2 bridge deck 3 bridge rail (deck = deck block y),
 // flat = inside a site, lvl = fluid surface y (0 = dry column), fluid: 0 water 1 lava, rd = distance to the

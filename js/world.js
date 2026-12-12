@@ -17,9 +17,9 @@ import { SiteBuilders } from './world/sites.js';
 
 // ---- public API (unchanged since the split: everything other files import from ./world.js)
 export { B, BLOCKS, GATHER, blockIconUV, tileCanvas } from './world/blocks.js';
-export { CH, LAVA_LVL, PORTAL_POS, SEA, SHRINES, SITES, VILLAGE, WH, WORLD, ZONES, cityHas } from './world/layout.js';
+export { CH, LANDMARKS, LAVA_LVL, chestIdsV5, PORTAL_POS, SEA, SHRINES, SITES, VILLAGE, WH, WORLD, WORLD_VERSION, ZONES, cityHas } from './world/layout.js';
 export { hash2 } from './world/util.js';
-export { ROADS, calcColumn, roadSamples, siteHeight } from './world/terrain.js';
+export { ROADS, calcColumn, roadSamples, siteHeight, zoneV5 } from './world/terrain.js';
 export { SP_AR } from './world/special.js';
 
 export class World {
@@ -110,6 +110,7 @@ export class World {
         case 'lighthouse': this.buildLighthouse(s, y, add); break;
         case 'wreck': this.buildWreck(s, y, add); break;
         case 'node': this.buildNode(s, y, add); break;
+        case 'farm': this.buildFarm(s, y, add); break;
       }
     }
     this.buildCaves(add);

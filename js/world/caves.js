@@ -2,13 +2,15 @@
 // the cave hub sites, and the builders for everything inside the caves (CaveBuilders, mixed into World).
 // Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { POST_NAMES, SITE_BY, TOWN_R, ZONES } from './layout.js';
+import { CAVE_SHIFT, POST_NAMES, SITE_BY, TOWN_R, ZONES } from './layout.js';
 import { column, hash2, lerp, smooth, sn2, vnoise } from './util.js';
 
 // ---- caves (zone 9): a rock massif with a hollow interior described by a precomputed grid
-const CAVE = { x: 300, z: 300, a: 112, b: 84 };
+// v5 geometry moved as one piece by CAVE_SHIFT (layout.js): DX / DZ are added to every x / z below
+const [DX, DZ] = CAVE_SHIFT;
+const CAVE = { x: 300 + DX, z: 300 + DZ, a: 112, b: 84 };
 const caveE = (x, z) => { const ax = (x - CAVE.x) / CAVE.a, az = (z - CAVE.z) / CAVE.b; return Math.sqrt(ax * ax + az * az) + 0.07 * sn2(x / 38, z / 38, 91); };
-const CGX = 168, CGZ = 200, CGW = 280, CGD = 208;
+const CGX = 168 + DX, CGZ = 200 + DZ, CGW = 280, CGD = 208;
 const CF = new Uint8Array(CGW * CGD), CC = new Uint8Array(CGW * CGD), CWL = new Uint8Array(CGW * CGD), CK = new Uint8Array(CGW * CGD);
 const CK_PATH = 1, CK_CLEAR = 2, CK_MOUTH = 4, CK_SIDE = 8, CK_TRENCH = 16;
 // rooms: [x, z, radius, floor y, clear (no decor) radius]
@@ -16,12 +18,13 @@ const CROOM = {
   camp: [356, 304, 31, 17, 29], hall: [290, 294, 31, 13, 20], lake: [296, 247, 21, 13, 0], grotto: [232, 318, 19, 15, 13],
   lairA: [246, 262, 14, 15, 10], lairB: [350, 252, 14, 16, 10], rift: [312, 347, 17, 15, 14], vault: [216, 282, 12, 16, 11],
 };
+for (const k in CROOM) { CROOM[k][0] += DX; CROOM[k][1] += DZ; }
 const CTUN = [['mouth1', 'camp'], ['mouth2', 'grotto'], ['camp', 'hall'], ['hall', 'grotto'], ['lake', 'lairA'], ['lake', 'lairB'],
   ['camp', 'lairB'], ['hall', 'rift'], ['rift', 'camp'], ['grotto', 'vault'], ['vault', 'lairA']];
-const CLAKE = [300, 243, 14, 12]; // underground lake: x, z, radius, water level
-ZONES[9].campSite = { x: 356, z: 304, h: 17, r: TOWN_R + 1, zone: 9 };
-ZONES[9].altarSite = { x: 290, z: 294, h: 13, r: 18, zone: 9 };
-ZONES[9].postSite = { x: 232, z: 318, h: 15, r: 12, zone: 9 };
+const CLAKE = [300 + DX, 243 + DZ, 14, 12]; // underground lake: x, z, radius, water level
+ZONES[9].campSite = { x: CROOM.camp[0], z: CROOM.camp[1], h: 17, r: TOWN_R + 1, zone: 9 };
+ZONES[9].altarSite = { x: CROOM.hall[0], z: CROOM.hall[1], h: 13, r: 18, zone: 9 };
+ZONES[9].postSite = { x: CROOM.grotto[0], z: CROOM.grotto[1], h: 15, r: 12, zone: 9 };
 function buildCaveGrid() {
   const N = CGW * CGD, F = new Float32Array(N), open = new Uint8Array(N);
   const rooms = Object.values(CROOM);

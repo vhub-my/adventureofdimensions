@@ -1,7 +1,7 @@
 // v6 potion-only special areas (Sunken Abyss, Sky Isles, Magma Heart) and the Battle Arena island: pure geometry
 // functions plus their builders (SpecialAreas, mixed into World). Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { SEA, WH } from './layout.js';
+import { SEA, SP_SHIFT, WH } from './layout.js';
 import { blobTree, column, hash2, smooth, sn2, vnoise } from './util.js';
 import { calcColumn } from './terrain.js';
 
@@ -57,8 +57,10 @@ const ringAt = (c, a, d) => [c.x + Math.cos(a * Math.PI / 180) * d, c.z + Math.s
 
 // ---- Sunken Abyss: a domed hall under the open south sea (floor y 3-6, ceiling y 11-16, roof shell below the
 // surface). The only way in is a sea-glass ringed well that drops from the surface into a winding flooded tunnel.
-const SP_AB = { x: 600.5, z: 1232.5, R: 30, tr: 1.8, sh: 2.2 };
-const AB_PATH = mkPath([[716.5, 22, 1228.5], [716.5, 8.5, 1228.5], [700.5, 7.5, 1211.5], [680.5, 6.5, 1215.5], [664.5, 6, 1233.5], [646.5, 5.5, 1238.5], [626.5, 5.5, 1234.5]], 1, 5);
+// v5 geometry moved as one piece by SP_SHIFT (layout.js) with the zone it lies in
+const [ABX, ABZ] = SP_SHIFT.abyss, [SKX, SKZ] = SP_SHIFT.sky, [ARX, ARZ] = SP_SHIFT.arena, [MGX, MGZ] = SP_SHIFT.magma;
+const SP_AB = { x: 600.5 + ABX, z: 1232.5 + ABZ, R: 30, tr: 1.8, sh: 2.2 };
+const AB_PATH = mkPath([[716.5, 22, 1228.5], [716.5, 8.5, 1228.5], [700.5, 7.5, 1211.5], [680.5, 6.5, 1215.5], [664.5, 6, 1233.5], [646.5, 5.5, 1238.5], [626.5, 5.5, 1234.5]].map((p) => [p[0] + ABX, p[1], p[2] + ABZ]), 1, 5);
 const AB_VENTS = [45, 135, 225, 315].map((a) => ringAt(SP_AB, a, 20).map(Math.floor));
 const AB_PILLARS = [100, 220, 340].map((a) => ringAt(SP_AB, a, 24));
 const abFloor = (d, x, z) => (d < 12.6 ? 3 : Math.max(3, 3 + Math.min(3, Math.round(3 * smooth((d - 12.6) / 14) + 0.9 * (vnoise(x / 5, z / 5, 142) - 0.3)))));
@@ -109,9 +111,9 @@ function abyssGeo(x, y, z) {
 
 // ---- Sky Isles: a flat-topped arena island ringed by six small islands, all far above the mountain tops.
 // [x, z, radius, top block y, depth]; the first one is the titan arena (fight radius 12, fenced rim at 13-14).
-const SP_SKY = { x: 646.5, z: 392.5, R: 50, launch: [699, 338] };
+const SP_SKY = { x: 646.5 + SKX, z: 392.5 + SKZ, R: 50, launch: [699 + SKX, 338 + SKZ] };
 const SKY_IS = [[646.5, 392.5, 14, 73, 9], [678.5, 392.5, 6, 69, 4], [662.5, 420.5, 5, 71, 4], [630.5, 420.5, 6, 72, 4],
-  [614.5, 392.5, 5, 72, 4], [630.5, 364.5, 6, 67, 4], [662.5, 364.5, 5, 71, 4]].map((v, i) => ({ x: v[0], z: v[1], r: v[2], t: v[3], D: v[4], i }));
+  [614.5, 392.5, 5, 72, 4], [630.5, 364.5, 6, 67, 4], [662.5, 364.5, 5, 71, 4]].map((v, i) => ({ x: v[0] + SKX, z: v[1] + SKZ, r: v[2], t: v[3], D: v[4], i }));
 const SKY_Y0 = Math.min(...SKY_IS.map((I) => I.t - I.D - 2)) - 2; // bottom of the no-build volume
 const KC = { x: -1, z: -1, I: null, d: 0, q: 0, dep: 0 }; // per-column cache: the island over this column
 function skyGeo(x, y, z) {
@@ -156,7 +158,7 @@ function skyGeo(x, y, z) {
 // ---- Battle Arena: a sealed round stage far above the void sea in the south-east corner. Heroes only get here through
 // the Arena Master in Valley City (main.js teleports them in), so it plays like a dimension of its own: main.js gives it
 // its own sky and fog, which hide the world below. R: fight radius (the stage disc), S: outer edge of the stands.
-export const SP_AR = { x: 1220.5, z: 1220.5, R: 32, F: 58, S: 40 };
+export const SP_AR = { x: 1220.5 + ARX, z: 1220.5 + ARZ, R: 32, F: 58, S: 40 };
 const AR_SEATS = [B.WOOL_RED, B.WOOL_BLUE, B.WOOL_YELLOW, B.WOOL_PURPLE];
 function arenaGeo(x, y, z) {
   const A = SP_AR, F = A.F, dx = x + 0.5 - A.x, dz = z + 0.5 - A.z, d = Math.hypot(dx, dz);
@@ -196,8 +198,8 @@ function arenaGeo(x, y, z) {
   if (y === top) return (Math.round(d * 1.2) & 1) ? AR_SEATS[sec & 3] : B.SANDSTONE;
   return y >= F - 4 + step ? B.SANDSTONE : -1;
 }
-const SP_MG = { x: 360.5, z: 1165.5, R: 28, F: 7, tr: 1.6, ys: 1.35, sh: 2.6, lava0: 6.5, lava1: 31 };
-const MG_PATH = mkPath([[424.5, 29.5, 1165.5], [414.5, 25.5, 1165.5], [393.5, 12, 1165.5], [382.5, 10.2, 1165.5]], SP_MG.ys, 6);
+const SP_MG = { x: 360.5 + MGX, z: 1165.5 + MGZ, R: 28, F: 7, tr: 1.6, ys: 1.35, sh: 2.6, lava0: 6.5, lava1: 31 };
+const MG_PATH = mkPath([[424.5, 29.5, 1165.5], [414.5, 25.5, 1165.5], [393.5, 12, 1165.5], [382.5, 10.2, 1165.5]].map((p) => [p[0] + MGX, p[1], p[2] + MGZ]), SP_MG.ys, 6);
 const MG_FALLS = [60, 180, 300], MG_BRIDGES = [0, 120, 240];
 const MG_PILLARS = [30, 90, 150, 210, 270, 330].map((a) => ringAt(SP_MG, a, 21));
 const mgCeil = (d, x, z) => Math.round(SP_MG.F + 14 - 7 * (d / SP_MG.R) * (d / SP_MG.R) + 1.6 * (vnoise(x / 5, z / 5, 146) - 0.5));
@@ -398,22 +400,22 @@ export class SpecialAreas {
   specialAt(x, y, z) {
     x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
     if (y >= SKY_Y0 && Math.hypot(x + 0.5 - SP_SKY.x, z + 0.5 - SP_SKY.z) < SP_SKY.R) return 'sky';
-    if (x > 1170 && z > 1170 && y >= SP_AR.F - 10 && Math.hypot(x + 0.5 - SP_AR.x, z + 0.5 - SP_AR.z) < SP_AR.S + 3) return 'arena';
-    if (z > 1100 && abyssGeo(x, y, z) >= 0) return 'abyss';
-    if (x < 440 && z > 1100 && magmaGeo(x, y, z) >= 0) return 'magma';
+    if (x > SP_AR.x - 51 && z > SP_AR.z - 51 && y >= SP_AR.F - 10 && Math.hypot(x + 0.5 - SP_AR.x, z + 0.5 - SP_AR.z) < SP_AR.S + 3) return 'arena';
+    if (z > 1100 + ABZ && abyssGeo(x, y, z) >= 0) return 'abyss';
+    if (x < 440 + MGX && z > 1100 + MGZ && magmaGeo(x, y, z) >= 0) return 'magma';
     return null;
   }
   // heat builds up inside the Magma Heart chamber and along its passage
   isHot(x, y, z) {
     x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
-    if (x < 320 || x > 440 || z < 1120 || z > 1210) return false;
+    if (x < 320 + MGX || x > 440 + MGX || z < 1120 + MGZ || z > 1210 + MGZ) return false;
     const id = magmaGeo(x, y, z);
     if (id < 0 || (_sk !== 2 && id !== B.LAVA)) return false;
     return Math.hypot(x + 0.5 - SP_MG.x, z + 0.5 - SP_MG.z) < SP_MG.R + 2 || _ss > 3;
   }
   // inside a Sunken Abyss bubble vent column (refills air)
   inVent(x, y, z) {
-    if (z < 1190 || z > 1270) return false;
+    if (z < 1190 + ABZ || z > 1270 + ABZ) return false;
     for (const v of this.special.abyss.vents) if (Math.abs(x - v[0]) < 1.6 && Math.abs(z - v[2]) < 1.6 && y >= v[1] - 0.5 && y <= v[1] + 6 && Math.hypot(x - v[0], z - v[2]) <= 1.5) return true;
     return false;
   }

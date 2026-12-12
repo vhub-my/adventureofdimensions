@@ -10,6 +10,7 @@ export class Net {
     this.token = '';
     this.c = '';           // connection id issued by the server
     this.realm = 0;
+    this.wv = 0;           // world layout version (main.js sets it): realms never mix versions (api.php JOIN)
     this.peers = {};       // pid -> state of visible players (near me or in my party)
     this.roster = {};      // pid -> {name, lvl, hero, zone} for everyone in the realm (incl. me)
     this.names = {};       // pid -> name (everyone we have heard of)
@@ -51,7 +52,7 @@ export class Net {
     this.token = token || ''; this.err = '';
     this.out = []; this.ops = []; this.peers = {}; this.since = -1;
     let j;
-    try { j = await this.call({ join: 1, realm: realm || 0, s: state }); } catch (e) { return 'offline'; }
+    try { j = await this.call({ join: 1, realm: realm || 0, wv: this.wv, s: state }); } catch (e) { return 'offline'; }
     if (!j || !j.ok) return (j && j.err === 'full') ? 'full' : (j && j.err === 'auth') ? 'auth' : 'offline';
     this.id = j.pid; this.c = j.c; this.realm = j.realm; this.name = j.name; this.names[j.pid] = j.name;
     this.on = true; this.fail = 0;
@@ -101,8 +102,8 @@ export class Net {
     if (op) body.party = op;
     this.call(body).then(async (j) => {
       if (j && j.err === 'rejoin') { // timed out (tab asleep) or realm recycled: join again
-        let r = null; try { r = await this.call({ join: 1, realm: this.realm, s: stateFn() }); } catch (e) { /* offline */ }
-        if (r && r.err === 'full') { try { r = await this.call({ join: 1, s: stateFn() }); } catch (e) { r = null; } }
+        let r = null; try { r = await this.call({ join: 1, realm: this.realm, wv: this.wv, s: stateFn() }); } catch (e) { /* offline */ }
+        if (r && r.err === 'full') { try { r = await this.call({ join: 1, wv: this.wv, s: stateFn() }); } catch (e) { r = null; } }
         if (r && r.ok) { this.c = r.c; this.realm = r.realm; this.since = -1; this._apply(r, onEvents); this.fail = 0; } else this.fail++;
         this.busy = false; return;
       }
