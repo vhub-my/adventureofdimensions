@@ -28,6 +28,7 @@ import { ArGuide } from './arguide.js';
 import { CoachEngine, newCoach, LESSON_BY_ID } from './lessons.js';
 import { CoachUI } from './coachui.js';
 import * as AR from './arena.js';
+import * as MA from './mobai.js';
 import './arenabeasts.js'; import './arenatech.js'; import './arenamyth.js'; // the arena bosses' own models (register with models.js)
 import { createCityMap, mapKey } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
@@ -1504,7 +1505,7 @@ function spawnProj(o) {
   const m = new THREE.Mesh(PGEO[o.st] || (o.rad ? PGEO.bomb : PGEO.bolt), pMat(o.c));
   m.position.set(o.x, o.y, o.z); scene.add(m);
   projs.push({ m, hs: o.hs || '', v: new V3(o.vx, o.vy, o.vz), g: o.g || 0, dmg: o.dmg || 0, mine: !!o.mine, enemy: !!o.enemy, pierce: !!o.pierce, rad: o.rad || 0, life: o.life || 2.2, c: o.c, e: o.e, sk: !!o.sk, me: o.me, hitSet: null, tr: 0,
-    pc: o.pc || 0, wide: o.wide || 0, wq: o.wq || 0, proc: !!o.proc, bl: o.bl || 0, ch: o.ch || 0 }); // weapon perks: pierce count, wider hit, trail glow, element strike, bomblets, chain jumps
+    pc: o.pc || 0, wide: o.wide || 0, wq: o.wq || 0, proc: !!o.proc, bl: o.bl || 0, ch: o.ch || 0, src: o.src || null }); // weapon perks: pierce count, wider hit, trail glow, element strike, bomblets, chain jumps
 }
 const STYLE_ID = ['bolt', 'arrow', 'bomb', 'shard', 'big'];
 function fire(dir, o) {
@@ -1549,7 +1550,7 @@ function updateProjs(dt) {
           }
         }
       }
-      if (p.enemy && !P.down && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < (p.m.geometry === PGEO.big ? 0.85 : 0.6) && q.y > P.pos.y - 0.2 && q.y < P.pos.y + 2) { hurtPlayer(p.dmg, q, p.me, p.hs); dead = true; }
+      if (p.enemy && !P.down && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < (p.m.geometry === PGEO.big ? 0.85 : 0.6) && q.y > P.pos.y - 0.2 && q.y < P.pos.y + 2) { hurtPlayer(p.dmg, q, p.me, p.hs); if (p.src) MA.engaged(p.src, time); dead = true; }
     }
     if (!dead) { p.m.lookAt(p.m.position.x + p.v.x, p.m.position.y + p.v.y, p.m.position.z + p.v.z); if ((p.tr ^= 1)) fx.trail(p.m.position, p.c); if (p.wq) fx.sparkTrail(p.m.position, p.c, p.wq); }
     else { scene.remove(p.m); projs.splice(i, 1); }
@@ -2193,7 +2194,7 @@ const isWeak = (e, m) => !!(ELEMENTS[e] && ELEMENTS[e].beats === m.elem);
 function damageMob(m, d, kx, kz, e, skill, pid, brk, ml) {
   if (m.hp <= 0) return;
   if (brk && m.shieldT > 0) { m.shieldT = 0; fx.mobFx('shieldBreak', { pos: [m.pos.x, m.pos.y + m.h * 0.6, m.pos.z] }); }
-  m.hp -= d; m.aggro = true; m.flash = 0.15; if (m.stealth) m.stealth = 0; if (skill) m.skillHit = true;
+  m.hp -= d; m.aggro = true; m.flash = 0.15; if (m.stealth) m.stealth = 0; if (skill) m.skillHit = true; MA.engaged(m, time);
   { const kl = Math.hypot(kx, kz); if (kl > 0.01) { m.hitDx = kx / kl; m.hitDz = kz / kl; m.flinch = 1; } } // the owner sees the flinch of every player's hit
   if (ml && !m.big && !m.still && (ml > 1 || time - (m.stagAt ?? -99) > FEEL.stagCd)) { m.stagAt = time; m.stagT = Math.max(m.stagT || 0, ml > 1 ? FEEL.stagPow : FEEL.stag); }
   // knockback by weight: light monsters pop back further, heavy ones barely; big and rooted ones only flinch
@@ -2341,7 +2342,7 @@ function bannerAll(a, b) { banner(a, b); net.send({ t: 'boss', n: a, s: b }); }
 // a direct hit (bite, charge, swoop, spin) is checked by the monster's owner and sent to the hero it hit
 function mobAttackPlayer(m, t, dmg) {
   if (m.zone === AR.ARENA_Z) { const o = t.me ? null : findOther(t.id), mh = t.me ? P.maxHp : (o && o.mh) || 1e9; dmg = Math.min(dmg, mh * AR.HIT_CAP / (m.buffT > 0 ? 1.3 : 1)); }
-  const st = m.def.hit && m.def.hit !== 'leech' ? m.def.hit : '';
+  const st = m.def.hit && m.def.hit !== 'leech' ? m.def.hit : ''; MA.engaged(m, time);
   if (m.def.hit === 'leech' && m.hp > 0) { const h = Math.round(dmg * 0.5); m.hp = Math.min(m.maxHp, m.hp + h); floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.3, m.pos.z), '+' + h, '#7dff8a'); }
   if (t.me) hurtPlayer(dmg * (m.buffT > 0 ? 1.3 : 1), m.pos, m.elem, st);
   else net.send({ t: 'hit', p: t.id, d: Math.round(dmg * (m.buffT > 0 ? 1.3 : 1)), x: r2(m.pos.x), z: r2(m.pos.z), e: ELEM_ORDER.indexOf(m.elem), st });
@@ -2355,7 +2356,7 @@ function mobShoot(m, t, spread = 0, speed = 12, mul = 1, tx, tz) {
   const p = [r2(m.pos.x), r2(m.pos.y + m.h * 0.6), r2(m.pos.z), r2(vx), r2(vy), r2(vz)];
   const col = ELEMENTS[m.elem] ? elemColor(m.elem) : (m.def.accent || m.def.color);
   const hs = HIT_STATUS.has(m.def.hit) ? m.def.hit : '', dmg = m.dmg * mul * (m.buffT > 0 ? 1.3 : 1);
-  spawnProj({ x: p[0], y: p[1], z: p[2], vx, vy, vz, c: col, dmg, enemy: true, life: 3, me: m.elem, st: m.big ? 'big' : 'bolt', hs });
+  spawnProj({ x: p[0], y: p[1], z: p[2], vx, vy, vz, c: col, dmg, enemy: true, life: 3, me: m.elem, st: m.big ? 'big' : 'bolt', hs, src: m });
   net.send({ t: 'proj', p, c: col, e: 1, d: Math.round(dmg), me: ELEM_ORDER.indexOf(m.elem), s: m.big ? 4 : 0, hs });
 }
 
@@ -3107,8 +3108,14 @@ function updateMob(m, dt) {
       }
     }
     if (m.calmT > 0) m.calmT -= dt;
-    if (t && !m.aggro && td < (m.stealth ? 6 : 14) && !(m.calmT > 0) && !m.homing) m.aggro = true;
-    if (m.aggro && td > 30 && !m.big && !m.bound) m.aggro = false;
+    // the leash (js/mobai.js): wild monsters give up a chase, walk home and heal; a hero on a mount is noticed only close by
+    const lk = MA.leashKind(m, AR.ARENA_Z), seeR = m.stealth ? 6 : t && t.me && P.riding && lk === MA.LEASH.mob ? MA.SPAWN.mountedAggro : 14;
+    if (t && !m.aggro && td < seeR && !(m.calmT > 0) && !m.homing && !MA.calm(m, time)) m.aggro = true;
+    if (lk) {
+      if (MA.leashTick(m, lk, td, nightF > 0.6, time, dt) === 'fade') { fx.burst(_b.set(m.pos.x, m.pos.y + 0.5, m.pos.z), m.def.color, 10, 3); removeMob(m); return; }
+      if (MA.quietHeal(m, lk, near, dt)) { fx.aura(m.model, 'buff', 0x7dff8a, 1.2); floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.3, m.pos.z), 'Healed', '#7dff8a'); }
+      const hv = MA.healShown(m, dt); if (hv) floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.3, m.pos.z), '+' + hv, '#7dff8a');
+    } else if (m.aggro && td > 30 && !m.big && !m.bound) m.aggro = false;
     if (m.def.stealth) m.stealth = m.aggro && td < 6 || m.act || m.flash > 0 ? 0 : 1;
     let dx = 0, dz = 0;
     if (t) { dx = t.pos.x - m.pos.x; dz = t.pos.z - m.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
@@ -3159,14 +3166,15 @@ function updateMob(m, dt) {
         }
         if (!k && !m.act && m.def.alt) { m.altCd -= dt; if (m.altCd <= 0) { const [a, b] = moveRange(m.def.alt, m); if (td >= a && td <= b) { k = m.def.alt; m.altCd = (m.def.altCd || 7) + rand(1.5); } } }
         if (!k && !m.act && m.atkCd <= 0) { const [a, b] = moveRange(m.atk, m); if (td >= a && td <= b) { k = m.atk; m.atkCd = (ATK_CD[m.atk] || 2) * (m.big ? 0.7 : 1) * rand(0.85, 1.2); } }
-        if (k && t && !(m.nav && m.nav.wet)) startAct(m, k, t); // a walker in deep water swims for the shore first
+        if (k && t && !(m.nav && m.nav.wet)) { startAct(m, k, t); if (td < m.r + 4) MA.engaged(m, time); } // a walker in deep water swims for the shore first; a swing at close range is a fight
       } else if (!m.still) {
         m.wanderT -= dt;
         if (m.wanderT <= 0) { m.wanderT = rand(1.5, 4); if (Math.random() < 0.55) { const a = rand(Math.PI * 2); m.wdx = Math.sin(a); m.wdz = Math.cos(a); } else m.wdx = m.wdz = 0; }
         if (areaR && (m.homing || homeD > areaR * 0.6)) { // drift (or march) back towards the den
           const hl = homeD || 1; m.wdx = (m.home.x - m.pos.x) / hl; m.wdz = (m.home.z - m.pos.z) / hl; if (m.homing) m.wanderT = 1;
         }
-        const ws = m.homing ? Math.max(2.2, spd * 0.85) : 1.3;
+        const hs = MA.homeStep(m); if (hs) { m.wdx = hs[0]; m.wdz = hs[1]; m.wanderT = 1; } // gave up a chase: straight home, a little quicker
+        const ws = hs ? spd * hs[2] : m.homing ? Math.max(2.2, spd * 0.85) : 1.3;
         sx = m.wdx * ws; sz = m.wdz * ws; moving = sx !== 0 || sz !== 0; if (moving) m.tyaw = Math.atan2(sx, sz);
       }
       if (m.still) { m.vel.set(0, 0, 0); }
@@ -3391,6 +3399,7 @@ function unstickCheck(m, dt) {
 
 // ---- spawning
 function spawnMobs(dt) {
+  MA.trackHero(P.pos, dt);
   spawnSpecial(dt);
   spawnT -= dt; if (spawnT > 0 || P.down) return;
   const night = nightF > 0.6; spawnT = night ? 0.7 : 1.1;
@@ -3412,6 +3421,7 @@ function spawnMobs(dt) {
   if (near >= (night ? 12 : 8)) return;
   const a = rand(Math.PI * 2), d = rand(20, 36), x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d;
   if (x < 6 || z < 6 || x > WORLD - 6 || z > WORLD - 6 || inSafe(x, z)) return;
+  if (!MA.spawnAllowed(x, z, P.pos.x, P.pos.z, time)) return; // not where a monster just gave up, not ahead of a running hero
   for (const o of others.values()) if (Math.hypot(o.pos.x - x, o.pos.z - z) < 12) return;
   const zone = world.zoneAt(x, z), zi = ZONE_INFO[zone], r = Math.random();
   const under = zi.underground || underground();
@@ -6687,6 +6697,7 @@ window.AOD = { arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeMo
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
+Object.assign(window.AOD, { MA, gameTime: () => time }); // the leash test (tools/leashcheck.mjs)
 Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap });
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
