@@ -3,6 +3,18 @@
 
 export const CHANGELOG = [
   {
+    v: '2.8', date: '12 Dec 2026', title: 'Quill, your coach',
+    items: [
+      'New heroes now meet Quill, a little coach who walks you down the Beginner\'s Road. Quill points right at the button or the monster you need, says one short thing, and waits for you to try it.',
+      'No more tip cards popping up over the middle of the screen. Hints come from Quill\'s speech bubble instead, and only when you need them.',
+      'Rowan, Tilly, Brenna and Keeper Fen help Quill teach: look for their faces in the bubble.',
+      'Two new steps before you leave Barron City: buy a potion from Tilly at the shop, and have Brenna the Smith make your weapon stronger. Rowan gives you coins and copper ore to pay for them.',
+      'Missed something? Open Guide and tap Coach notes to read every lesson again, or tap Show me to see it once more. You can even replay the whole Beginner\'s Road.',
+      'Finish the Beginner\'s Road (adopt your Companion) to earn the Coach Medal sticker and two small potions.',
+      'Menu > Settings > Coach Quill: Full help, Quick hints or Off. You can also have tips read aloud and turn on Calm effects.',
+    ],
+  },
+  {
     v: '2.7', date: '11 Dec 2026', title: 'Pet Synergy',
     items: [
       'Your Companion has a Synergy bar now, under your health. It fills when monsters hit you and when you hit them.',
