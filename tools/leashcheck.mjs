@@ -49,6 +49,7 @@ async function run(o) {
     m.hp = Math.round(m.maxHp * 0.5); if (o.aggro) m.aggro = true;
     const T0 = now(), out = { night: o.night, mounted: !!o.mounted, gaveUpAt: null, maxHomeD: 0, samples: [], newAggro: [], fade: false };
     if (o.watchS) { // the hero stands still: is it noticed?
+      let v = m.aggro; Object.defineProperty(m, 'aggro', { configurable: true, get: () => v, set: (x) => { if (x && !v && !out.why) out.why = { d: +Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z).toFixed(1), riding: P.riding, hp: m.hp, at: (new Error().stack || '').split('\n').slice(2, 4).join(' | ') }; v = x; } });
       await wait(o.watchS * 1000); out.noticed = m.aggro; window.AODB.removeMob(m); return out;
     }
     const x0 = P.pos.x, z0 = P.pos.z, dir = -1; // run west, away from the wolf
@@ -60,7 +61,7 @@ async function run(o) {
         // run until 3 s after the give-up (or runS), then stand and watch the monster walk home
         if (gt < o.runS && (out.gaveUpAt == null || gt < out.gaveUpAt + 3)) { t = gt; const x = x0 + dir * t * o.spd; P.pos.set(x, gy(x, z0) + 0.05, z0); P.vel.set(0, 0, 0); }
         const alive = AOD.mobs.includes(m), homeD = Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z);
-        if (alive && !m.aggro && out.gaveUpAt == null) { out.gaveUpAt = +gt.toFixed(2); out.hpAtGiveUp = m.hp; out.homeDAtGiveUp = +homeD.toFixed(1); out.distAtGiveUp = +Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z).toFixed(1); }
+        if (alive && !m.aggro && out.gaveUpAt == null) { out.gaveUpAt = +gt.toFixed(2); out.hpAtGiveUp = m.hp; out.homeDAtGiveUp = +homeD.toFixed(1); out.distAtGiveUp = +Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z).toFixed(1); out.already = []; for (const q of AOD.mobs) if (q !== m && q.aggro) { others0.add(q); out.already.push(q.name); } }
         if (alive) out.maxHomeD = Math.max(out.maxHomeD, homeD);
         if (!alive && out.gaveUpAt != null) out.fade = true;
         if (out.gaveUpAt != null && gt < out.gaveUpAt + 8) for (const q of AOD.mobs) if (q !== m && q.aggro && !others0.has(q)) { others0.add(q); out.newAggro.push([q.name, +(gt - out.gaveUpAt).toFixed(1)]); }
@@ -87,7 +88,7 @@ const check = (r, label) => {
   ok(r.fade || hd1 < hd0 - 2, `${label}: it walks home (distance to home ${hd0} -> ${r.fade ? 'faded away' : hd1})`);
   ok(r.fade || (r.hpEnd > r.hpAtGiveUp), `${label}: it heals on the way (hp ${r.hpAtGiveUp} -> ${r.hpEnd} of ${r.maxHp})`);
   ok(!after.some((q) => q[1]), `${label}: it does not chase again`);
-  ok(r.newAggro.length === 0, `${label}: no other monster starts a chase within 8 s of the give-up ${JSON.stringify(r.newAggro)}`);
+  ok(r.newAggro.length === 0, `${label}: no other monster starts a chase within 8 s of the give-up ${JSON.stringify(r.newAggro)}` + (r.already && r.already.length ? ` (already chasing before it: ${r.already.join(', ')})` : ''));
 };
 const day = await run({ x: spot[0], z: spot[1], gap: 3, aggro: true, spd: 6.2, runS: 14, totalS: 20 });
 console.log('day', JSON.stringify(day.samples));
@@ -98,7 +99,7 @@ console.log('night', JSON.stringify(night.samples));
 check(night, 'night');
 // mounted: a wolf 10 blocks away does not notice a hero on a mount; one that does chase gives up as well
 const mw = await run({ x: spot[0], z: spot[1], gap: 10, aggro: false, watchS: 3, mounted: true });
-ok(mw.noticed === false, 'mounted: a wolf 10 blocks away does not notice the hero');
+ok(mw.noticed === false, 'mounted: a wolf 10 blocks away does not notice the hero' + (mw.why ? ' ' + JSON.stringify(mw.why) : ''));
 const mu = await run({ x: spot[0], z: spot[1], gap: 3, aggro: true, spd: 10, runS: 12, totalS: 18, mounted: true });
 console.log('mounted', JSON.stringify(mu.samples));
 check(mu, 'mounted');

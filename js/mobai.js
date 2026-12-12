@@ -12,7 +12,7 @@
 //   fullHeal mini bosses: full heal after this long at home with no hero within quietR
 export const LEASH = {
   mob: { r: 32, rNight: 40, far: 20, chase: 8, heal: 0.2, calm: 6, homeSpd: 1.2, homeMax: 10, homeR: 3 },
-  mini: { r: 25, far: 30, chase: 15, calm: 6, fullHeal: 8, quietR: 30 },
+  mini: { r: 25, far: 30, chase: 15, calm: 6, fullHeal: 8, quietR: 26 },
 };
 // spawning while a hero runs: no new monster near a spot where one just gave up, none ahead of a fast hero,
 // and a hero on a mount is only noticed by monsters very close by
