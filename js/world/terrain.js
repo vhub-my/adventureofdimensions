@@ -343,6 +343,8 @@ let RX = new Float32Array(0), RZ = RX, RP = RX;
 const RGRID = new Array(RGN * RGN).fill(null);
 export const ROADS = []; // { a, b, i0, i1 } sample ranges into roadSamples()
 export function roadSamples() { return { x: RX, z: RZ, p: RP }; }
+// carved path samples (rivers, lava, the Dry Wash canyon, the Glimmer chasm): CP[k].i0..i1 index them, 2 blocks apart
+export function carveSamples() { return { x: cvX, z: cvZ, f: cvF, p: cvP }; }
 
 (function initLayout() {
   SHAPES.forEach((s) => { if (!s.auto) addShape(s); });

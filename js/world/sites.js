@@ -2,9 +2,9 @@
 // pyramid, lighthouse and wreck, and the map mechanics (warp prisms, geysers, wind vents). SiteBuilders is mixed
 // into World. Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { ARENAS, CAMP_NAMES, EDGES, LANDMARKS, POST_NAMES, SEA, SITES, SITE_BY, SUMMIT, VILLAGE, WH, cityHas } from './layout.js';
+import { ARENAS, CAMP_NAMES, CP, EDGES, LANDMARKS, POST_NAMES, SEA, SITES, SITE_BY, SUMMIT, VILLAGE, WH, cityHas } from './layout.js';
 import { DIRS, blobTree, column, fill, hash2, lerp } from './util.js';
-import { DIR8, ROADS, RP, RX, RZ, calcColumn } from './terrain.js';
+import { DIR8, ROADS, RP, RX, RZ, calcColumn, carveSamples } from './terrain.js';
 import { blob, bounceShroom } from './flora.js';
 
 // points on a circle (integer offsets)
@@ -490,6 +490,17 @@ export class SiteBuilders {
     this.warps.push({ a: pad('altar6', -12, 0), b: S.spire0.pad });
     this.warps.push({ a: pad('rift6', 6, 6), b: framed('vault6', -4, -7) });
     this.warps.push({ a: framed('lair6', 0, 10), b: S.spire1.pad });
+    { // phase 2: a sign over each warp prism says where it leads
+      const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+      const dirWord = (dx, dz) => COMPASS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
+      const near = (p) => { let best = null, bd = 1e9; for (const s of SITES) { const d = Math.hypot(s.x - p[0], s.z - p[2]); if (d < bd) { bd = d; best = s; } } return best; };
+      const label = (p) => { const s = near(p); if (!s) return 'the other prism'; switch (s.kind) { case 'camp': return CAMP_NAMES[s.zone]; case 'post': return POST_NAMES[s.zone]; case 'altar': return ARENAS[s.zone][0]; case 'spire': return 'Crystal spire top'; case 'rift': return 'Rift stones'; case 'vault': return 'Old vault'; case 'lair': return 'Monster den'; default: return 'the other prism'; } };
+      for (const w of this.warps) for (const [p, q] of [[w.a, w.b], [w.b, w.a]]) {
+        if (!p || !q) continue;
+        this.signs.push({ x: p[0] + 0.5, y: p[1] + 3, z: p[2] + 0.5, lines: [{ name: 'Warp to ' + label(q), m: Math.round(Math.hypot(q[0] - p[0], q[2] - p[2]) / 10) * 10, dir: dirWord(q[0] - p[0], q[2] - p[2]), zone: 6 }] });
+      }
+    }
+    this.buildCrossings(add);
     // geysers: vents beside the Lava roads
     for (const R of ROADS) for (let i = R.i0 + 12, n = 0; i < R.i1 - 12; i += 17, n++) {
       const tx = RX[i + 2] - RX[i - 2], tz = RZ[i + 2] - RZ[i - 2], tl = Math.hypot(tx, tz) || 1, sd = n % 2 ? 4.6 : -4.6;
@@ -528,6 +539,10 @@ export class SiteBuilders {
             }
           });
           this.vents.push({ x: ax, y: ha, z: az, up: 5, to: [mx, ly + 1, mz] }, { x: mx, y: ly, z: mz, up: up - 5, to: [bx, ha + up + 1, bz] });
+          { // a flag beside the foot vent, so it can be found (phase 2)
+            const fx = Math.round(ax - uz * 2.5), fz = Math.round(az + ux * 2.5); calcColumn(fx, fz, o);
+            if (!o.road && !o.flat && Math.abs(o.h - ha) <= 2) { const fy = o.h + 1, fdx = ux > 0 ? 1 : -1; add(fx - 1, fz - 1, fx + 1, fz + 1, fy, (set) => { column(set, fx, fy, fy + 4, fz, B.FENCE); set(fx + fdx, fy + 4, fz, B.WOOL_RED); set(fx + fdx, fy + 3, fz, B.WOOL_RED); }); }
+          }
           cnt++; break;
         }
       }
@@ -715,37 +730,154 @@ export class SiteBuilders {
       for (const q of ROADS) if (q.a === B2 && !seen.has(q.b)) out.push(...dests(q, d, seen));
       return out;
     };
-    this.signs = [];
+    if (!this.signs) this.signs = []; // the warp prism signs (buildMechanics) are already in it
     const byExit = new Map();
     ROADS.forEach((r, ri) => {
       const e = EDGES[ri]; if (!e || !e[1]) return;
       const k = r.a.name + ':' + e[1]; if (!byExit.has(k)) byExit.set(k, { r, side: e[1], list: [] });
       byExit.get(k).list.push(...dests(r, 0, new Set([r.a])));
     });
+    // a level spot beside the road (phase 2: no sign on a slope): 8 to 18 blocks out, right side first, 3.5 or 4.5 off
+    const levelSpot = (r) => {
+      let first = null;
+      for (const t of [10, 12, 8, 14, 16, 18]) for (const sd of [3.5, -3.5, 4.5, -4.5]) {
+        const i = Math.min(r.i1 - 2, r.i0 + Math.round(r.a.r + t)), x = RX[i], z = RZ[i], tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1;
+        const px = Math.round(x - tz / tl * sd), pz = Math.round(z + tx / tl * sd);
+        calcColumn(px, pz, o); if (o.lvl || o.city || o.cf || o.road) continue;
+        const h = o.h; let lo = h, hi = h;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { calcColumn(px + a, pz + b, o); if (!o.road) { lo = Math.min(lo, o.h); hi = Math.max(hi, o.h); } }
+        const c = { i, x, z, tx, tz, px, pz, h };
+        if (hi - lo <= 1 && Math.abs(h - RP[i]) <= 1.5) return c;
+        if (!first) first = c;
+      }
+      return first;
+    };
     for (const { r, list } of byExit.values()) {
-      // 10 blocks out along the road, 3.5 blocks to its right
-      const i = Math.min(r.i1 - 2, r.i0 + Math.round(r.a.r + 10)), x = RX[i], z = RZ[i], tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1;
-      const px = Math.round(x - tz / tl * 3.5), pz = Math.round(z + tx / tl * 3.5);
-      calcColumn(px, pz, o); if (o.lvl || o.city || o.cf) continue;
-      const y = o.h + 1, seen = new Set(), lines = [];
+      const sp = levelSpot(r); if (!sp) continue;
+      const { x, z, tx, tz, px, pz } = sp;
+      const y = sp.h + 1, seen = new Set(), lines = [];
       for (const q of list.sort((a, b) => a.d - b.d)) if (!seen.has(q.name)) { seen.add(q.name); lines.push({ name: q.name, m: Math.round(q.d / 10) * 10, dir: dirWord(q.x - x, q.z - z), zone: q.zone }); }
       if (!lines.length) continue;
       this.signs.push({ x: px + 0.5, y: y + 3.2, z: pz + 0.5, lines: lines.slice(0, 4) });
-      add(px - 1, pz - 1, px + 1, pz + 1, y, (set) => { column(set, px, y, y + 2, pz, B.LOG); set(px, y + 3, pz, B.LANTERN); set(px + (tx > 0 ? 1 : -1), y + 2, pz, B.PLANKS); set(px, y + 2, pz + (tz > 0 ? 1 : -1), B.PLANKS); });
+      add(px - 1, pz - 1, px + 1, pz + 1, y, (set) => {
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { set(px + a, y - 1, pz + b, B.COBBLE); for (let k = 0; k < 3; k++) if (a || b) set(px + a, y + k, pz + b, B.AIR); } // a small level base
+        column(set, px, y, y + 2, pz, B.LOG); set(px, y + 3, pz, B.LANTERN); set(px + (tx > 0 ? 1 : -1), y + 2, pz, B.PLANKS); set(px, y + 2, pz + (tz > 0 ? 1 : -1), B.PLANKS);
+      });
     }
     const COL = [B.WOOL_WHITE, B.WOOL_GREEN, B.WOOL_YELLOW, B.WOOL_BLUE, B.COBBLE, B.PACKED_ICE, B.CRYS_PINK, B.WOOL_RED, B.WOOL_PURPLE, B.GLOWSHROOM];
     this.wayposts = 0;
     for (const r of ROADS) {
       const zone = r.b.zone ?? r.a.zone ?? 0, L = len(r);
-      for (let t = 40; t < L - 30; t += 64) {
+      for (let t = 40; t < L - 30; t += zone === 5 ? 48 : 64) { // Frost: every 48 blocks (snow blindness)
         const i = r.i0 + t, x = RX[i], z = RZ[i], tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1;
         const px = Math.round(x - tz / tl * 3.4), pz = Math.round(z + tx / tl * 3.4);
         calcColumn(px, pz, o);
         if (o.lvl || o.flat || o.road || o.city || o.cf || Math.abs(o.h - RP[i]) > 2 || Math.hypot(px - VILLAGE[0], pz - VILLAGE[1]) < 100) continue;
         const y = o.h + 1; this.wayposts++;
-        add(px, pz, px, pz, y, (set) => { column(set, px, y, y + 1, pz, B.FENCE); set(px, y + 2, pz, COL[zone] || B.WOOL_WHITE); set(px, y + 3, pz, B.LANTERN); });
+        if (zone === 5) add(px, pz, px, pz, y, (set) => { column(set, px, y, y + 2, pz, B.PACKED_ICE); set(px, y + 3, pz, B.LANTERN); set(px, y + 4, pz, B.SNOW); }); // a snow lantern
+        else add(px, pz, px, pz, y, (set) => { column(set, px, y, y + 1, pz, B.FENCE); set(px, y + 2, pz, COL[zone] || B.WOOL_WHITE); set(px, y + 3, pz, B.LANTERN); });
       }
     }
+    this.roadSides(add);
+  }
+
+  // phase 2 (docs/WORLD_V6.md 2.3): along the roads, Mountain cliff edges get a railing and the Shadow roads are lit by
+  // purple crystals every 16 blocks
+  roadSides(add) {
+    const o = {};
+    this.rails = 0; this.roadLights = 0;
+    for (const r of ROADS) {
+      let run = null;
+      const flush = () => { if (run && run.pts.length) { const P = run.pts; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [x, , z] of P) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); } add(x0, z0, x1, z1, P[0][1], (set) => { for (const [x, y, z] of P) set(x, y, z, B.FENCE); }); this.rails += P.length; } run = null; };
+      for (let i = r.i0 + 2; i < r.i1 - 2; i++) {
+        const tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+        calcColumn(Math.round(RX[i]), Math.round(RZ[i]), o); const zone = o.zone;
+        if (zone === 4 && o.road === 1 && !o.flat) {
+          for (const sd of [1, -1]) { // the edge column of the road and the ground just beyond it
+            const ex = Math.round(RX[i] + nx * sd * 1.9), ez = Math.round(RZ[i] + nz * sd * 1.9);
+            calcColumn(ex, ez, o); if (o.road !== 1 || o.flat) continue;
+            const eh = o.h; let drop = 0;
+            for (const dd of [4, 6, 9, 12]) { calcColumn(Math.round(RX[i] + nx * sd * dd), Math.round(RZ[i] + nz * sd * dd), o); if (!o.road) drop = Math.max(drop, eh - o.h); }
+            // the ground falls 5+ blocks within 12 of the road: a railing on its edge
+            if (drop >= 5) { (run || (run = { pts: [] })).pts.push([ex, eh + 1, ez]); if (run.pts.length > 40) flush(); }
+          }
+        } else flush();
+        if (zone === 8 && (i - r.i0) % 16 === 8) { // Shadow: a purple crystal at the road side, left and right in turn
+          const sd = ((i - r.i0) >> 4) & 1 ? 3.3 : -3.3, x = Math.round(RX[i] + nx * sd), z = Math.round(RZ[i] + nz * sd);
+          calcColumn(x, z, o);
+          if (!o.road && !o.flat && !o.lvl && Math.abs(o.h - RP[i]) <= 1.5) { const y = o.h + 1; add(x, z, x, z, y, (set) => { set(x, y, z, B.OBSIDIAN); set(x, y + 1, z, B.CRYS_PURPLE); }); this.roadLights++; }
+        }
+      }
+      flush();
+    }
+  }
+
+  // phase 2 (docs/WORLD_V6.md 2.3): plank-and-crystal bridges across the Glimmer chasm every ~150 blocks, and stairs
+  // up the walls of the Dry Wash canyon every ~120 blocks (left and right in turn), so nobody is stuck down there
+  buildCrossings(add) {
+    const C = carveSamples(), o = {};
+    this.crossings = [];
+    const hAt = (x, z) => { calcColumn(Math.round(x), Math.round(z), o); return o; };
+    CP.forEach((p) => {
+      if (p.type !== 'chasm' && p.type !== 'canyon') return;
+      const step = p.type === 'chasm' ? 75 : 60, reach = p.reach; // samples are 2 blocks apart
+      for (let k = p.i0 + step; k < p.i1 - step / 2; k += step) {
+        if (p.type === 'chasm') {
+          // the best spot near k: both rims at about the same height, no road close by
+          let best = null;
+          for (let j = Math.max(p.i0 + 4, k - 12); j <= Math.min(p.i1 - 5, k + 12); j += 2) {
+            const tx = C.x[j + 2] - C.x[j - 2], tz = C.z[j + 2] - C.z[j - 2], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+            const ends = [];
+            for (const sd of [1, -1]) {
+              let rim = null;
+              for (let d = 3; d < reach + 10; d++) { const q = hAt(C.x[j] + nx * sd * d, C.z[j] + nz * sd * d); if (q.road || q.flat || q.rd < 12) { rim = null; break; } if (q.tag !== p.tag) { rim = { d, h: q.h }; break; } }
+              if (!rim) break; ends.push(rim);
+            }
+            if (ends.length < 2) continue;
+            const diff = Math.abs(ends[0].h - ends[1].h), span = ends[0].d + ends[1].d;
+            if (diff <= 2 && span < 70 && (!best || diff * 10 + span < best.score)) best = { j, nx, nz, ends, score: diff * 10 + span };
+          }
+          if (!best) continue;
+          const { j, nx, nz, ends } = best, cx = C.x[j], cz = C.z[j], y = Math.max(ends[0].h, ends[1].h); // deck top = rim height
+          const pts = [];
+          for (let d = -ends[1].d - 2; d <= ends[0].d + 2; d++) for (let w = -1; w <= 1; w++) {
+            const X = Math.round(cx + nx * d - nz * w), Z = Math.round(cz + nz * d + nx * w); pts.push([X, Z, w, d]);
+          }
+          let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [X, Z] of pts) { x0 = Math.min(x0, X - 1); z0 = Math.min(z0, Z - 1); x1 = Math.max(x1, X + 1); z1 = Math.max(z1, Z + 1); }
+          add(x0, z0, x1, z1, y + 1, (set) => {
+            for (const [X, Z, w, d] of pts) {
+              set(X, y, Z, B.MARBLE); for (let k2 = 1; k2 <= 3; k2++) set(X, y + k2, Z, B.AIR); // deck, clear above (cuts into a slightly higher rim)
+              if (w) { const inner = d > -ends[1].d && d < ends[0].d; if (inner) set(X, y + 1, Z, Math.abs(d) % 6 === 0 ? B.CRYS_PINK : B.FENCE); }
+              else if (Math.abs(d) % 6 === 3 && d > -ends[1].d + 2 && d < ends[0].d - 2) { set(X, y - 1, Z, B.MARBLE); }
+            }
+          });
+          this.crossings.push({ kind: 'bridge', x: Math.round(cx), z: Math.round(cz), y, span: ends[0].d + ends[1].d });
+        } else {
+          // canyon stairs: from the floor at the centre line straight out to one side, rising one block per block
+          const side = (((k - p.i0) / step) & 1) ? 1 : -1, tx = C.x[k + 2] - C.x[k - 2], tz = C.z[k + 2] - C.z[k - 2], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl * side, nz = tx / tl * side;
+          let d0 = 0, q0 = null; // the first dry floor beside the stream down the middle
+          for (; d0 < 14; d0++) { q0 = hAt(C.x[k] + nx * d0, C.z[k] + nz * d0); if (!q0.lvl) break; }
+          const cx = C.x[k] + nx * d0, cz = C.z[k] + nz * d0;
+          if (!q0 || q0.road || q0.flat || q0.lvl) continue;
+          const y0 = q0.h, steps = []; let t = y0, ok = false;
+          for (let d = 1; d < reach + 20; d++) {
+            const X = Math.round(cx + nx * d), Z = Math.round(cz + nz * d), q = hAt(X, Z);
+            if (q.road || q.flat || q.lvl) break;
+            if (q.h <= t + 1) { t = q.h; if (d > 6 && steps.length && q.h >= steps[steps.length - 1][2]) { ok = true; break; } steps.push([X, Z, q.h, q.h]); continue; }
+            t += 1; steps.push([X, Z, t, q.h]);
+          }
+          if (!ok || steps.length < 4 || !steps.some((s2) => s2[3] > s2[2] + 1)) continue; // no wall to climb here
+          let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [X, Z] of steps) { x0 = Math.min(x0, X - 2); z0 = Math.min(z0, Z - 2); x1 = Math.max(x1, X + 2); z1 = Math.max(z1, Z + 2); }
+          add(x0, z0, x1, z1, y0 + 1, (set) => {
+            for (const [X, Z, sy, top] of steps) for (let w = -1; w <= 1; w++) {
+              const XX = Math.round(X - nz * w), ZZ = Math.round(Z + nx * w);
+              set(XX, sy, ZZ, B.SANDSTONE); for (let yy = sy + 1; yy <= Math.max(top, sy) + 3; yy++) set(XX, yy, ZZ, B.AIR);
+            }
+          });
+          this.crossings.push({ kind: 'stairs', x: Math.round(cx), z: Math.round(cz), y: y0, n: steps.length });
+        }
+      }
+    });
   }
 
   buildRuin(s, y, add) {
