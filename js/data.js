@@ -670,8 +670,8 @@ export const AVATARS = {
 export const TEMPLE_NAME = { earth: 'Temple of Earth', fire: 'Temple of Fire', water: 'Temple of Water', wind: 'Temple of Wind' };
 
 // ------------------------------------------------------------------ main quest (10 chapters, one per dimension in STORY order)
-// step types: talk {npc} | kill {zone, n} | practice {n} | do {what: 'equip'|'skill'|'roll'|'map'} | trial {elem} | mini {zone, i} | boss {zone} | portal | jewel
-// reward tokens: 'W:k' hero weapon tier k, 'WG:k' guardian weapon, 'A:k' armour (hero's style) tier k, 'HEAL' the heal potion that
+// step types: talk {npc} | kill {zone, n} | practice {n} | do {what: 'equip'|'skill'|'roll'|'map'|'shop'|'smith'} | trial {elem} | mini {zone, i} | boss {zone} | portal | jewel
+// reward tokens: 'W:k' hero weapon tier k ('W:k+n': already enhanced +n), 'WG:k' guardian weapon, 'A:k' armour (hero's style) tier k, 'HEAL' the heal potion that
 // matches the hero's level when the reward is handed out, or an item id (optionally 'id*n')
 // step.unlock = skill slot (0..3) every hero gains when the step completes; step.ch = chapter index
 export function buildQuest() {
@@ -679,7 +679,7 @@ export function buildQuest() {
   let ch = 0; const add = (o) => S.push({ ch, ...o });
   const short = (n) => n.split(',')[0];
   // chapter 1: Valley
-  add({ type: 'talk', npc: 'elder', text: 'Find Elder Rowan in his hall in the north of the walled city', xp: 15,
+  add({ type: 'talk', npc: 'elder', id: 'wake', text: 'Find Elder Rowan in his hall in the north of the walled city', xp: 15,
     lines: ['By the old stars... heroes, answering the call! And children of the Waking World among you.',
       'Long ago our world was one. Then Malgrath, the Void King, shattered it into ten dimensions and hid the Jewel of Dimension upon his throne.',
       'While he holds the Jewel the dimensions drift apart, the guardians rage, and no door leads home.',
@@ -695,23 +695,25 @@ export function buildQuest() {
     lines: ['Ha! That is how it is done.', 'Fights earn XP for levels, and SP for skills. I have given you two skill points — open Skills and spend one to make your skill stronger.',
       'One more thing: when you see red marks on the ground, a big attack is coming. Roll out of the way! Practise your roll now.',
       'Come back any time you want a practice fight. My monsters do not bite very hard.'] });
-  add({ type: 'do', what: 'skill', text: 'Open Skills and spend a skill point', xp: 10 });
-  add({ type: 'do', what: 'roll', n: 3, text: 'Practise your dodge roll three times (the ROLL button, or C)', xp: 10 });
-  add({ type: 'talk', npc: 'elder', id: 'armour', text: 'Return to Elder Rowan in his hall', xp: 30, items: ['A:0', 'potion_s*3'],
-    lines: ['Trainer Hale tells me you are a quick learner!', 'Take this armour. Open your Bag and put it on. A hero is only as good as their gear.', 'And these potions: drink one when you are hurt (the POTION button, or Q).'] });
-  add({ type: 'do', what: 'equip', text: 'Open your Bag and equip your new armour', xp: 10 });
-  add({ type: 'do', what: 'map', text: 'Open your map (tap the round minimap, or press M) to see where you have been', xp: 10 });
+  add({ type: 'do', what: 'skill', id: 'skill', text: 'Open Skills and spend a skill point', xp: 10 });
+  add({ type: 'do', what: 'roll', id: 'roll', n: 3, text: 'Practise your dodge roll three times (the ROLL button, or C)', xp: 10 });
+  add({ type: 'talk', npc: 'elder', id: 'armour', text: 'Return to Elder Rowan in his hall', xp: 30, items: ['A:0', 'W:0+1', 'potion_s*3'],
+    lines: ['Trainer Hale tells me you are a quick learner!', 'Take this armour, and this sharpened weapon. A hero is only as good as their gear.', 'And these potions: drink one when you are hurt.'] });
+  add({ type: 'do', what: 'equip', id: 'equip', text: 'Open your Bag and put on your new armour and weapon', xp: 15 });
+  add({ type: 'do', what: 'map', id: 'map', text: 'Open your map (tap the round minimap, or press M) to see where you have been', xp: 10 });
   add({ type: 'kill', zone: 0, n: 4, id: 'firstHunt', text: 'The city gates are open for you! Defeat monsters in the meadows outside the walls', xp: 25 });
-  add({ type: 'talk', npc: 'elder', text: 'Return to Elder Rowan', xp: 30, coins: 50,
-    lines: ['Well done! You have a hero\'s heart.', 'You are ready for the real danger now.'] });
+  add({ type: 'talk', npc: 'elder', id: 'ready', text: 'Return to Elder Rowan', xp: 30, coins: 60, items: ['ore_copper*2'],
+    lines: ['Well done! You have a hero\'s heart.', 'Before the real danger: buy potions from Tilly, and let Brenna sharpen your weapon.', 'Take these coins and this copper ore. Brenna needs ore to work.'] });
+  add({ type: 'do', what: 'shop', id: 'shop', text: 'Visit Tilly the Trader at the market: buy a potion, sell something you don\'t need', xp: 20, coins: 10 });
+  add({ type: 'do', what: 'smith', id: 'smith', text: 'Ask Brenna the Smith to make your weapon stronger', xp: 20 });
   add({ type: 'talk', npc: 'elder', id: 'guardians', text: 'Speak with Elder Rowan about the guardians', xp: 30, items: ['scroll_home'],
     lines: ['Every dimension has a guardian, twisted by Malgrath\'s shadow. Even ours: King Gloop, the Great Slime, has woken in Slime Hollow.',
       'Each guardian is called in its own way. Ours wakes when the Old Bell in the Hollow rings.',
       'And every land has fierce mini bosses too — Big Bertha the giant boar has been flattening our farms!',
       'Deal with Bertha, then ring the bell. Touch every waystone you pass: they are linked, and you can travel between them in a blink.'] });
-  add({ type: 'mini', zone: 0, i: 0, text: 'Defeat Big Bertha at her hog wallow in the meadows (marked on your map)', xp: part(0, 0.8), sp: 1, coins: 40 });
-  add({ type: 'boss', zone: 0, unlock: 1, text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'HEAL*3'] });
-  add({ type: 'talk', npc: 'elder', text: 'Tell Elder Rowan that King Gloop is beaten', xp: part(1, 0.2), items: ['potion_s*3'],
+  add({ type: 'mini', zone: 0, i: 0, id: 'bertha', text: 'Defeat Big Bertha at her hog wallow in the meadows (marked on your map)', xp: part(0, 0.8), sp: 1, coins: 40 });
+  add({ type: 'boss', zone: 0, unlock: 1, id: 'gloop', text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'HEAL*3'] });
+  add({ type: 'talk', npc: 'elder', id: 'gloopTold', text: 'Tell Elder Rowan that King Gloop is beaten', xp: part(1, 0.2), items: ['potion_s*3'],
     lines: ['Ha! The whole city heard that bell — and then the splat!',
       'And look — a royal herald has been waiting for you all morning. King Aldric himself asks for the heroes who beat King Gloop.',
       'The castle stands in the middle of the city. Climb to the Throne Room at the very top. Do not keep a king waiting!'] });
