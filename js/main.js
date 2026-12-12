@@ -322,7 +322,7 @@ function migrateWorld(s) {
   let z = WM.zoneV5 ? WM.zoneV5(+s.x || 0, +s.z || 0) : 0;
   if (WM.SP_AR && (+s.y || 0) > 45 && z === 8) z = 0; // the Battle Arena stage (entered from the city)
   const first = quest.findIndex((q) => q.zone === z), known = z !== 0 && first >= 0 && (P.step >= first || (P.ways || []).some((w) => w === 'camp' + z || w === 'post' + z));
-  const w = known && world.waystones.find((q) => q.id === 'camp' + z);
+  const w = known && (world.waystones.find((q) => q.id === 'camp' + z) || world.waystones.find((q) => q.id === 'post' + z)); // Lantern Rest (caves) is post9
   if (w) { P.pos.set(w.x + 1.5, w.y, w.z + 0.5); P.yaw = 0; } else { const sp = world.spawn; P.pos.set(sp[0], sp[1], sp[2]); P.yaw = Math.PI; }
   s.edits = null; s.fog = null;
   if (WM.chestIdsV5) { const old = P.chests || {}; P.chests = {}; for (const c of world.chests) if (WM.chestIdsV5(Math.floor(c.x), Math.floor(c.z)).some((id) => old[id])) P.chests[c.id] = 1; }
@@ -4470,7 +4470,7 @@ function mapShowCity(city) {
   renderMap();
 }
 function mapSize() { const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), w = Math.max(64, Math.round(r.width * dpr)), h = Math.max(64, Math.round(r.height * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return { cv, w, h, dpr }; }
-function mapClamp() { if (mapCity) return CITYMAP.clamp(mapView); mapView.zoom = clamp(mapView.zoom, 1, 10); const half = WORLD / 2 / mapView.zoom; mapView.x = clamp(mapView.x, half, WORLD - half); mapView.z = clamp(mapView.z, half, WORLD - half); }
+function mapClamp() { if (mapCity) return CITYMAP.clamp(mapView); mapView.zoom = clamp(mapView.zoom, 1, 15); const half = WORLD / 2 / mapView.zoom; mapView.x = clamp(mapView.x, half, WORLD - half); mapView.z = clamp(mapView.z, half, WORLD - half); }
 function renderMap() {
   if (modal !== 'map') return;
   mapClamp();
@@ -4502,6 +4502,7 @@ function renderMap() {
     const a = world.special && world.special[key]; if (!a) continue; const e = key === 'sky' ? a.launch : a.entrance; if (!e || !seen(e[0], e[2])) continue;
     label(e[0], e[2] + 2 / k, ic, col, fs(14)); if (mapView.zoom > 1.2) label(e[0], e[2] - 8 / k, a.name, col, fs(11));
   }
+  for (const l of world.landmarks || []) if (seen(l.x, l.z) && mapView.zoom > 1.2) label(l.x, l.z + 2 / k, '✦ ' + l.name, '#d8f0c0', fs(11)); // the far landmarks of world v6
   for (const zz in world.towns || {}) { const t = world.towns[zz]; if (t && seen(t.x, t.z)) label(t.x, t.z - 10 / k, '⌂ ' + (t.name || 'Town'), '#ffe9a0', fs(12)); }
   for (const w of world.waystones) {
     if (!seen(w.x, w.z)) continue;
@@ -4514,7 +4515,7 @@ function renderMap() {
   drawMapMark(g, X, Z, dpr);
   g.save(); g.translate(X(P.pos.x), Z(P.pos.z)); g.rotate(-P.yaw); g.scale(dpr, dpr); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.textAlign = 'left'; g.font = fs(11); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - 20 * dpr, w, 20 * dpr); g.fillStyle = '#fff';
-  g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  🫧☁🔥 potion places  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
+  g.fillText('■ waystone  ▲ guardian  ◆ temple  ✖ mini boss  ⌂ town  ✦ landmark  🫧☁🔥 potion places  ● quest — drag to move, pinch or scroll to zoom', 8 * dpr, h - 6 * dpr);
   if (mapPick) { // game master pick mode: a gold bar on top says what a tap does
     g.fillStyle = 'rgba(90,50,10,.85)'; g.fillRect(0, 0, w, 26 * dpr); g.fillStyle = '#ffe07a'; g.font = fs(13); g.textAlign = 'center';
     g.fillText('GAME MASTER: ' + mapPick.text, w / 2, 18 * dpr);

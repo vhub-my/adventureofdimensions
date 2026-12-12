@@ -211,6 +211,9 @@ if (!args.has('--fast')) {
     if (s.type === 'portal') check(i, 'the Rift Gate', [world.portal.x, world.portal.y, world.portal.z], 3.4);
     if (s.type === 'jewel') { const a = world.altars[8]; check(i, 'the jewel', [a.x, a.y + 2, a.z], 4.2, 6); }
   });
+  // world v6: every town and every waystone on the continent can be walked to (the Shadow is reached by the Rift Gate)
+  for (const z in world.towns) { if (+z === 8) continue; const t = world.towns[z]; check('-', `the town of ${t.name}`, [t.x, t.y, t.z], 6, 6); }
+  for (const w of world.waystones) if (world.zoneAt(w.x, w.z) !== 8) check('-', `waystone ${w.id}`, [w.x, w.y, w.z], 4, 6);
   // Shadow is reached through the Rift Gate: everything there must be reachable from Rift Landing too
   // (the fill above already covers the overland road if there is one)
 }
@@ -310,6 +313,36 @@ const LZ = await import(pathToFileURL(root + '/js/lessons.js').href);
       const t = typeof b.target === 'function' ? '(depends)' : b.target ? (typeof b.target === 'string' ? b.target : JSON.stringify(b.target)) : b.world ? 'world:' + b.world : '';
       console.log(`| ${L.id} | ${L.ch} | ${L.from || L.step || ''} | ${t.replace(/\|/g, '/')} | ${String(line).replace(/\|/g, '/')} |`); }
   }
+}
+
+// ---- 7. world v6 layout (docs/WORLD_V6.md): the bake is fresh, every site sits on land in its own dimension and
+// away from the city's growth ring, and the walk times along the roads from the city fountain stay in the plan's range
+{
+  const L = await import(pathToFileURL(root + '/js/world/layout.js').href);
+  const BK = await import(pathToFileURL(root + '/js/world/baked.js').href);
+  const { spawnSync } = await import('node:child_process');
+  const bk = spawnSync(process.execPath, [root + '/tools/worldbake.mjs', '--check'], { encoding: 'utf8' });
+  if (bk.status !== 0) fail('-', (bk.stdout || bk.stderr || 'worldbake --check failed').trim());
+  const o = {}, sid = (st) => st.id || st.name || st.kind;
+  for (const st of L.SITES) {
+    if (st.kind === 'village') continue;
+    W.calcColumn(Math.round(st.x), Math.round(st.z), o);
+    if (st.zone !== undefined && st.natZone !== undefined && st.natZone !== st.zone && st.kind !== 'mouth') fail('-', `${sid(st)} (${st.kind}) at ${Math.round(st.x)},${Math.round(st.z)} lies in dimension ${st.natZone}, not ${st.zone}`);
+    if (!st.noflat && st.h < 22) fail('-', `${sid(st)} at ${Math.round(st.x)},${Math.round(st.z)} is under water (pad height ${st.h})`);
+    if (Math.hypot(st.x - L.VILLAGE[0], st.z - L.VILLAGE[1]) < L.CITY_RESERVE) fail('-', `${sid(st)} is inside the city's growth ring (${L.CITY_RESERVE} blocks)`);
+  }
+  // road graph: shortest road distance from the fountain to every town (control points only: the real road winds a little more)
+  const len = (e) => { const A = L.SITE_BY[e[0]], Bs = L.SITE_BY[e[2]], via = e[4] || BK.ROAD_VIA[e[0] + '>' + e[2]] || []; const pts = [[A.x, A.z], ...via, [Bs.x, Bs.z]]; let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return d; };
+  const adj = {}; for (const e of L.EDGES) { const d = len(e); (adj[e[0]] = adj[e[0]] || []).push([e[2], d]); (adj[e[2]] = adj[e[2]] || []).push([e[0], d]); }
+  const dist = { village: 0 }, todo = new Set(['village']);
+  while (todo.size) { let u = null; for (const k of todo) if (u === null || dist[k] < dist[u]) u = k; todo.delete(u); for (const [v, d] of adj[u] || []) if (!(v in dist) || dist[u] + d < dist[v]) { dist[v] = dist[u] + d; todo.add(v); } }
+  const WALK = 6.2, times = [];
+  for (let z = 1; z <= 7; z++) {
+    const d = dist['camp' + z]; if (d === undefined) { fail('-', `no road from the city to the town of dimension ${z}`); continue; }
+    const min = d / WALK / 60; times.push(`${ZONE_INFO[z].place} ${Math.round(d)} m ${min.toFixed(1)} min`);
+    if (min > 6) fail('-', `the walk from the fountain to ${ZONE_INFO[z].place} takes ${min.toFixed(1)} min (plan: at most 6)`);
+  }
+  console.log('walk from the fountain (roads, ' + WALK + ' blocks/s): ' + times.join(', '));
 }
 
 // ---- 5. the chain as a table
