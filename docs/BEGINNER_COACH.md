@@ -867,3 +867,29 @@ line, no instruction).
 6. Later lessons and the Fen lessons; TravelTips output; stuck hints.
 7. questplay additions; screenshots at 844x390 and 1280x720; update `docs/STORY.md` (`node tools/questcheck.mjs
    --table`), `docs/PET_SYNERGY.md` (tour.js → lessons.js), What's new entry.
+
+## 15. Build notes (what changed from this design while building)
+
+- **Files**: `js/lessons.js` (lessons, Coach notes groups, the engine, migration), `js/coachui.js` (the view: bubble,
+  ring, spotlight, hand, key caps, world labels, Quill's face in the quest box, Coach notes page, the game master's
+  start card). `js/tour.js`, `js/coach.js`, `#tipCard`, `#coach`, `#bSkipTut` and the `#tour` CSS are gone.
+- **A5 / A6** (quest box, minimap) run from `wake` until `practice` and wait only for A1, so a kid who walks straight
+  to Rowan without trying the stick still meets them on the way to Trainer Hale.
+- **Ignored optional lessons are put aside**: a chapter-1 lesson that is not required and stays collapsed for 20 s
+  more is marked skipped (Coach notes: "skipped", Show me brings it back), so the lessons after it can come.
+  Required lessons never do this. Tapping Quill's face (red dot) brings a collapsed lesson back with a fresh timer.
+- **The map step (7) ends when the map is closed** while Quill is on, so the World / City / Me tour (D1) and the map
+  marks (D2) happen inside the map. With Quill off (or after graduation) it ends on opening, as before.
+- **Practice yard**: Trainer Hale patches a hero up below 40% HP (a kid may be reading Quill while the practice
+  monsters hit). The "Good hit! Now finish one with your skill" toast is now a Trainer Hale line in Quill's bubble
+  pointing at the skill button (`hale` event, repeatable lesson `hale`).
+- **First hunt**: the kill count waits for the first hit and the first loot pick-up (E2-E4) as designed, but only for
+  150 s on the step (was 240 s in the old tour).
+- **Keeper Fen's Companion toast** ("Open the Companion page...") only shows with Quill off; Quill and Fen show it.
+- **G12** (guardian stars) finishes when the stars are spent after King Gloop (`sp < 3`), not on a rank-up count.
+- **questcheck section 6** simulates chapter 1 with a generic context (each step's id, NPC, yard / practice flags) and
+  a player who does what Quill says, one who ignores Quill and one with Quill off. It checks that nothing throws, that
+  required lessons close when their step passes, graduation, Off = no view, the GM skip and the qv 6 migration. It
+  does not model every step's real game state; the Playwright play-through covers that.
+- Button words allowed in lines (questcheck): the on-screen labels ATTACK, POWER, ROLL, HEAL, JUMP, MAP, TALK,
+  RITUAL (the use button at the Old Bell), TRAIN, plus the slot names ARMOUR / WEAPON and ULTIMATE.
