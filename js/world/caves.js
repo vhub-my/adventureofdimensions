@@ -12,7 +12,12 @@ const CAVE = { x: 300 + DX, z: 300 + DZ, a: 112, b: 84 };
 const caveE = (x, z) => { const ax = (x - CAVE.x) / CAVE.a, az = (z - CAVE.z) / CAVE.b; return Math.sqrt(ax * ax + az * az) + 0.07 * sn2(x / 38, z / 38, 91); };
 const CGX = 168 + DX, CGZ = 200 + DZ, CGW = 280, CGD = 208;
 const CF = new Uint8Array(CGW * CGD), CC = new Uint8Array(CGW * CGD), CWL = new Uint8Array(CGW * CGD), CK = new Uint8Array(CGW * CGD);
-const CK_PATH = 1, CK_CLEAR = 2, CK_MOUTH = 4, CK_SIDE = 8, CK_TRENCH = 16;
+const CK_PATH = 1, CK_CLEAR = 2, CK_MOUTH = 4, CK_SIDE = 8, CK_TRENCH = 16, CK_LAMP = 32, CK_LINE = 64, CK_ROOM = 128;
+// v6 phase 2 (docs/WORLD_V6.md 2.2): tunnels at least 11 wide (radius TUN_R0 + 0.4 wob, never under TUN_MIN), 8 blocks of
+// headroom over the path and its sides, no decor within 4.5 blocks of the path line, a glow-moss line down the middle
+// (CK_LINE) and a lantern post every 10 blocks at the tunnel wall (CK_LAMP). CK_ROOM marks room floors.
+const TUN_R0 = 5.8, TUN_MIN = 5.4, SIDE_R = 4.5, HEAD_MIN = 8;
+
 // rooms: [x, z, radius, floor y, clear (no decor) radius]
 const CROOM = {
   camp: [356, 304, 31, 17, 29], hall: [290, 294, 31, 13, 20], lake: [296, 247, 21, 13, 0], grotto: [232, 318, 19, 15, 13],
@@ -39,7 +44,7 @@ function buildCaveGrid() {
     let isOpen = false, hs = 0, ws = 0, flag = 0, exact = -1;
     for (const r of rooms) {
       const d = Math.hypot(x - r[0], z - r[1]);
-      if (d < r[2] + wob) { isOpen = true; exact = r[3]; if (d < r[4]) flag |= CK_CLEAR; }
+      if (d < r[2] + wob) { isOpen = true; exact = r[3]; flag |= CK_ROOM; if (d < r[4]) flag |= CK_CLEAR; }
       const o = Math.max(0, d - r[2]) + 1.5, w = 1 / (o * o * o); hs += w * r[3]; ws += w;
     }
     const mx = 7 * sn2(x / 34, z / 34, 96), mz = 7 * sn2(x / 34, z / 34, 97);
@@ -51,8 +56,10 @@ function buildCaveGrid() {
       s = Math.max(0, Math.min(t.L, (px - t.ax) * t.ux + (pz - t.az) * t.uz));
       const d = Math.hypot(px - t.ax - t.ux * s, pz - t.az - t.uz * s);
       const hh = lerp(t.ha, t.hb, smooth(Math.max(0, Math.min(1, (s - t.ra) / (t.L - t.ra - t.rb)))));
-      if (d < 4.7 + 0.4 * wob) { isOpen = true; if (t.mouth && s < t.L - t.rb) flag |= CK_MOUTH; }
-      if (d < 1.7) flag |= CK_PATH; else if (d < 3.3) flag |= CK_SIDE;
+      const tr = Math.max(TUN_MIN, TUN_R0 + 0.4 * wob);
+      if (d < tr) { isOpen = true; if (t.mouth && s < t.L - t.rb) flag |= CK_MOUTH; }
+      if (d < 1.7) { flag |= CK_PATH; if (d < 0.7) flag |= CK_LINE; } else if (d < SIDE_R) flag |= CK_SIDE;
+      else if (d > tr - 1.5 && d < tr - 0.5 && s > t.ra + 3 && s < t.L - t.rb - 3 && Math.round(s) % 10 === 0 && (px - t.ax) * t.uz - (pz - t.az) * t.ux > 0) flag |= CK_LAMP;
       const o = d + 1.5, w = 1 / (o * o * o); hs += w * hh; ws += w;
     }
     if (!isOpen || gx < 2 || gz < 2 || gx > CGW - 3 || gz > CGD - 3) continue;
@@ -60,6 +67,8 @@ function buildCaveGrid() {
     let f = exact >= 0 ? exact : hs / ws;
     const ld = Math.hypot(x - CLAKE[0], z - CLAKE[1]);
     if (ld < CLAKE[2]) { f -= 5.4 * smooth(1 - ld / CLAKE[2]); flag &= ~(CK_PATH | CK_SIDE); }
+    if (flag & (CK_PATH | CK_SIDE | CK_ROOM)) flag &= ~CK_LAMP; // lanterns only at the walls of a tunnel, never in a crossing
+    if (flag & CK_ROOM) flag &= ~CK_LINE;
     open[i] = 1; F[i] = f; CK[i] = flag;
   }
   for (let i = 0; i < N; i++) if (open[i]) CF[i] = Math.round(F[i]);
@@ -81,7 +90,7 @@ function buildCaveGrid() {
     const i = gx + gz * CGW; if (!CF[i]) continue;
     const x = CGX + gx, z = CGZ + gz;
     const hh = 3.2 + 0.62 * D[i] + 2.2 * vnoise(x / 6, z / 6, 98);
-    CC[i] = CF[i] + Math.max(3, Math.min(15, Math.round(hh)));
+    CC[i] = CF[i] + Math.max(CK[i] & (CK_PATH | CK_SIDE) ? HEAD_MIN : 3, Math.min(15, Math.round(hh)));
     if (CF[i] < CLAKE[3] && Math.hypot(x - CLAKE[0], z - CLAKE[1]) < CLAKE[2] + 2) CWL[i] = CLAKE[3];
   }
 }
@@ -148,4 +157,4 @@ export class CaveBuilders {
   }
 }
 
-export { CAVE, CC, CF, CGD, CGW, CGX, CGZ, CK, CK_CLEAR, CK_MOUTH, CK_PATH, CK_SIDE, CK_TRENCH, CWL, buildCaveGrid, caveE };
+export { CAVE, CC, CF, CGD, CGW, CGX, CGZ, CK, CK_CLEAR, CK_LAMP, CK_LINE, CK_MOUTH, CK_PATH, CK_ROOM, CK_SIDE, CK_TRENCH, CWL, buildCaveGrid, caveE };

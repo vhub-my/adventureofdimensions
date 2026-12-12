@@ -7,10 +7,10 @@ import { B, SOLID, makeAtlas } from './world/blocks.js';
 import { NCH, SEA, SITES, TAG_CHASM, TAG_GLACIER, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, TOWN_R, VOLCANO, WH, WORLD } from './world/layout.js';
 import { hash2, key, vnoise } from './world/util.js';
 import { ChunkMesher, makeWorldMaterials } from './world/mesher.js';
-import { CF, CGD, CGW, CGX, CGZ, CK_CLEAR, CK_PATH, CK_SIDE, CK_TRENCH, CaveBuilders } from './world/caves.js';
+import { CF, CGD, CGW, CGX, CGZ, CK_CLEAR, CK_LAMP, CK_LINE, CK_MOUTH, CK_PATH, CK_SIDE, CK_TRENCH, CaveBuilders } from './world/caves.js';
 import { CAVE_ORE, DECK, PILLAR, RAIL, ROAD_TOP, STRATA, calcColumn } from './world/terrain.js';
 import { SpecialAreas } from './world/special.js';
-import { FloraFeatures, MEGA, stampMega } from './world/flora.js';
+import { FloraFeatures, MEGA, forestSlot, stampMega } from './world/flora.js';
 import { TownBuilders } from './world/towns.js';
 import { CityBuilders } from './world/city.js';
 import { SiteBuilders } from './world/sites.js';
@@ -179,14 +179,14 @@ export class World {
           const cc = col.cc[ci], cw = col.cw[ci], n = hash2(wx, wz, 110), H = cc - cf;
           for (let y = cf + 1; y <= cc; y++) data[ci + y * 256] = B.AIR;
           const lake = cw && cf < cw;
-          let fb = ck & CK_PATH ? B.COBBLE : (n < 0.14 ? B.GRAVEL : n > 0.9 ? B.GLOWMOSS : B.DEEPSTONE);
+          let fb = ck & CK_LINE ? B.GLOWMOSS : ck & CK_PATH ? B.COBBLE : (n < 0.14 ? B.GRAVEL : n > 0.9 ? B.GLOWMOSS : B.DEEPSTONE); // follow the glow moss
           if (lake) { fb = n < 0.5 ? B.GRAVEL : B.SAND; for (let y = cf + 1; y <= cw; y++) data[ci + y * 256] = B.WATER; }
           data[ci + cf * 256] = fb;
           if (hash2(wx, wz, 114) < 0.05) data[ci + (cc + 1) * 256] = hash2(wx, wz, 115) < 0.5 ? B.GLOWMOSS : CAVE_ORE[(n * 4) | 0];
-          if (!lake && !(ck & (CK_PATH | CK_CLEAR))) {
+          if (!lake && (ck & CK_LAMP) && H >= 4) { const b = ci + (cf + 1) * 256; data[b] = B.FENCE; data[b + 256] = B.FENCE; data[b + 512] = B.LANTERN; } // a lantern post at the tunnel wall
+          else if (!lake && !(ck & (CK_PATH | CK_CLEAR | CK_SIDE))) { // decor keeps 4.5 blocks off the path line
             const r = hash2(wx, wz, 111), r2 = hash2(wx, wz, 112), b = ci + (cf + 1) * 256;
-            if (ck & CK_SIDE) { if (r < 0.04 && H >= 4) { data[b] = B.FENCE; data[b + 256] = B.FENCE; data[b + 512] = B.LANTERN; } }
-            else if (r < 0.03) { const t = 1 + Math.floor(r2 * Math.min(4, H - 3)); for (let k = 0; k < t; k++) data[b + k * 256] = k === t - 1 && r2 > 0.6 ? B.STONE : B.DEEPSTONE; }
+            if (r < 0.03) { const t = 1 + Math.floor(r2 * Math.min(4, H - 3)); for (let k = 0; k < t; k++) data[b + k * 256] = k === t - 1 && r2 > 0.6 ? B.STONE : B.DEEPSTONE; }
             else if (r < 0.06 && H >= 6) { const t = 1 + Math.floor(r2 * 3); for (let k = 0; k < t; k++) data[ci + (cc - k) * 256] = B.DEEPSTONE; }
             else if (r < 0.08 && H >= 4) { data[b] = B.WHITELOG; data[b + 256] = B.GLOWSHROOM; }
             else if (r < 0.094) { const c = [B.CRYS_CYAN, B.CRYS_PURPLE, B.CRYS_PINK][(r2 * 3) | 0]; data[b] = c; if (r2 * 3 % 1 > 0.5) data[b + 256] = c; }
@@ -225,12 +225,14 @@ export class World {
     for (let z = -4; z < 20; z++) for (let x = -4; x < 20; x++) {
       const wx = X0 + x, wz = Z0 + z;
       if (wx < 4 || wz < 4 || wx > WORLD - 5 || wz > WORLD - 5) continue;
-      const r = hash2(wx, wz, 31);
-      if (r > 0.06) continue;
+      const r = hash2(wx, wz, 31), fs = forestSlot(wx, wz);
+      if (r > 0.06 && fs < 0) continue;
       const cc = this.colCache(wx >> 4, wz >> 4), ci = (wx & 15) + (wz & 15) * 16;
-      if (cc.flat[ci] || cc.road[ci] || cc.rd[ci] < 28 || (cc.ck && (cc.ck[ci] & CK_TRENCH))) continue;
-      this.feature(set, wx, cc.h[ci] + 1, wz, cc.zone[ci], r, hash2(wx, wz, 32), cc.lvl[ci], cc.tag[ci]);
+      if (cc.flat[ci] || cc.road[ci] || cc.rd[ci] < 28 || (cc.ck && (cc.ck[ci] & (CK_TRENCH | CK_MOUTH)))) continue; // nothing grows in a cave mouth
+      if (fs >= 0 && cc.zone[ci] === 1 && !cc.lvl[ci] && cc.rd[ci] >= 48) this.woodsSlot(set, wx, cc.h[ci] + 1, wz, fs); // the Woods' tree grid
+      if (r <= 0.06) this.feature(set, wx, cc.h[ci] + 1, wz, cc.zone[ci], r, hash2(wx, wz, 32), cc.lvl[ci], cc.tag[ci]);
     }
+    this.woodsPass(set, col, X0, Z0); // Woods clearings and trails
     // landmark-sized features
     for (let mz = Math.floor((Z0 - 9) / MEGA); mz <= Math.floor((Z0 + 24) / MEGA); mz++) for (let mx = Math.floor((X0 - 9) / MEGA); mx <= Math.floor((X0 + 24) / MEGA); mx++) {
       const m = this.megaAt(mx, mz);

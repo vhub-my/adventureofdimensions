@@ -2,10 +2,10 @@
 // World: feature, megaAt, bounceFeature) and the tree / rock stamp helpers the builders share.
 // Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { SEA, TAG_CHASM, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, WORLD } from './layout.js';
+import { SEA, TAG_CHASM, TAG_RIVER, TAG_STRATA, TAG_VOLCANO, WORLD, ZONES } from './layout.js';
 import { blobTree, hash2, lerp, palmTree, vnoise } from './util.js';
 import { CGD, CGW, CGX, CGZ, CK, CK_MOUTH } from './caves.js';
-import { CAVE_ORE, STG, STRATA, gidx } from './terrain.js';
+import { CAVE_ORE, RX, RZ, STG, STRATA, calcColumn, gidx } from './terrain.js';
 import { specialNear } from './special.js';
 
 // ---------------------------------------------------------------- surface themes & features
@@ -184,6 +184,103 @@ function stampMega(set, m) {
   }
 }
 
+// ---------------------------------------------------------------- the Woods (docs/WORLD_V6.md 2.1, phase 2)
+// Trees stand on a jittered 9 x 9 grid (one slot per cell at 2..6 inside it, so two trunks are never closer than 5
+// blocks); a slot holds a tall tree (55%), a bounce mushroom, a fallen log, a mushroom stump or nothing. Every canopy
+// starts at least 8 blocks above the lowest ground under it, so the camera and the view at walking height stay
+// under the leaves. Clearings (radius 14 to 24, one per 120 x 120 cell where the noise allows) have a flower ring
+// and a lantern cairn in the middle, and a 2-wide dirt trail to the nearest road.
+const FC = 9, FKEEP = 0.66;
+// the forest slot of the 9 x 9 cell holding (x, z): -1 when (x, z) is not the slot, else the slot's roll (0..1)
+function forestSlot(x, z) {
+  const cx = Math.floor(x / FC), cz = Math.floor(z / FC), ox = x - cx * FC, oz = z - cz * FC;
+  if (ox < 2 || ox > 6 || oz < 2 || oz > 6) return -1;
+  if (ox !== 2 + ((hash2(cx, cz, 241) * 5) | 0) || oz !== 2 + ((hash2(cx, cz, 242) * 5) | 0)) return -1;
+  const r = hash2(cx, cz, 240);
+  return r < FKEEP ? r : -1;
+}
+const CLR = 120, _cc = {};
+const clearCache = new Map();
+// the clearing of a 120 x 120 cell (Woods only): { x, z, r, h, tx, tz (trail end on the nearest road) } or null
+function clearingOf(gx, gz) {
+  const k = gx * 64 + gz;
+  if (clearCache.has(k)) return clearCache.get(k);
+  let c = null;
+  // up to four tries per cell for a spot of dry Woods ground, away from sites and roads, the same zone all round
+  for (let k = 0; k < 4 && !c; k++) {
+    const x = Math.round(gx * CLR + 24 + hash2(gx, gz, 251 + k * 4) * (CLR - 48)), z = Math.round(gz * CLR + 24 + hash2(gx, gz, 252 + k * 4) * (CLR - 48));
+    const r = 14 + Math.round(hash2(gx, gz, 253 + k * 4) * 10);
+    let ok = x > 60 && z > 60 && x < WORLD - 60 && z < WORLD - 60;
+    if (ok) {
+      for (const [i, j] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
+        calcColumn(x + i, z + j, _cc);
+        if (_cc.zone !== 1 || _cc.flat || _cc.lvl || _cc.road || _cc.rd < 6 || _cc.sd < 99) { ok = false; break; }
+      }
+    }
+    if (ok) { calcColumn(x, z, _cc); if (_cc.rd < r + 4) ok = false; }
+    if (ok) {
+      calcColumn(x, z, _cc);
+      let bd = 1e9, tx = 0, tz = 0;
+      for (let i = 0; i < RX.length; i += 2) { const d = (RX[i] - x) ** 2 + (RZ[i] - z) ** 2; if (d < bd) { bd = d; tx = RX[i]; tz = RZ[i]; } }
+      c = { x, z, r, h: _cc.h, tx: Math.round(tx), tz: Math.round(tz), len: Math.sqrt(bd) };
+      if (c.len > 2 * CLR) c = null; // no road near: no clearing
+    }
+  }
+  clearCache.set(k, c);
+  return c;
+}
+// the clearings whose area or trail may touch the box x0..x1, z0..z1
+function clearingsNear(x0, z0, x1, z1) {
+  const out = [];
+  for (let gz = Math.floor((z0 - 2 * CLR) / CLR); gz <= Math.floor((z1 + 2 * CLR) / CLR); gz++) for (let gx = Math.floor((x0 - 2 * CLR) / CLR); gx <= Math.floor((x1 + 2 * CLR) / CLR); gx++) {
+    if (gx < 0 || gz < 0) continue;
+    const c = clearingOf(gx, gz); if (!c) continue;
+    const bx0 = Math.min(c.x - c.r, c.tx) - 6, bx1 = Math.max(c.x + c.r, c.tx) + 6, bz0 = Math.min(c.z - c.r, c.tz) - 6, bz1 = Math.max(c.z + c.r, c.tz) + 6;
+    if (bx1 >= x0 && bx0 <= x1 && bz1 >= z0 && bz0 <= z1) out.push(c);
+  }
+  return out;
+}
+// distance from (x, z) to a clearing's trail (segment from its rim to the road)
+function trailD(c, x, z) {
+  if (!c.len) return 1e9;
+  const ux = c.tx - c.x, uz = c.tz - c.z, L2 = ux * ux + uz * uz;
+  const t = Math.max(0, Math.min(1, ((x - c.x) * ux + (z - c.z) * uz) / L2));
+  return Math.hypot(x - c.x - ux * t, z - c.z - uz * t);
+}
+// keep out of clearings and off trails (and 3 blocks either side)
+function forestFree(x, z, pad) {
+  for (const c of clearingsNear(x, z, x, z)) { if (Math.hypot(x - c.x, z - c.z) < c.r + pad || trailD(c, x, z) < 1 + pad) return false; }
+  return true;
+}
+// a round canopy layer: radius rr at height y, ragged edge
+function disc(set, x, y, z, rr, leaf) {
+  const R = Math.ceil(rr);
+  for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
+    const d = Math.hypot(i, j);
+    if (d <= rr - 0.6 || (d <= rr + 0.4 && hash2(x + i, z + j, y + 7) < 0.55)) set(x + i, y, z + j, leaf, true);
+  }
+}
+// tall Woods trees: y = the first air block above the ground, cb = the lowest leaf y (absolute)
+function tallOak(set, x, y, z, cb, R, trunk, leaf) {
+  for (let k = y; k < cb + 3; k++) set(x, k, z, trunk);
+  disc(set, x, cb, z, R - 1, leaf); disc(set, x, cb + 1, z, R, leaf); disc(set, x, cb + 2, z, R, leaf); disc(set, x, cb + 3, z, R - 1, leaf); disc(set, x, cb + 4, z, R - 2, leaf);
+  // two short branches under the crown
+  const a = hash2(x, z, 260) * 6.283, bx = Math.round(Math.cos(a)), bz = Math.round(Math.sin(a));
+  if (bx || bz) { set(x + bx, cb - 1, z + bz, trunk); set(x + 2 * bx, cb, z + 2 * bz, trunk); }
+}
+function redwood(set, x, y, z, cb, top, trunk, leaf) {
+  for (let k = y; k < top; k++) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) set(x + i, k, z + j, trunk);
+  for (let k = cb; k <= top + 1; k++) {
+    const f = (k - cb) / Math.max(1, top + 1 - cb), rr = 3.6 * (1 - f) + 0.8 * ((k - cb) % 3 === 0 ? 1 : 0);
+    disc(set, x, k, z, rr + 0.5, leaf); disc(set, x + 1, k, z + 1, rr, leaf);
+  }
+}
+function tallSpruce(set, x, y, z, cb, top, trunk, leaf) {
+  for (let k = y; k <= top; k++) set(x, k, z, trunk);
+  for (let k = cb; k <= top; k++) { const lv = top - k, rr = Math.min(3, 0.6 + lv * 0.45) - (lv % 2 ? 0.7 : 0); disc(set, x, k, z, Math.max(0.5, rr), leaf); }
+  set(x, top + 1, z, leaf, true);
+}
+
 // ---------------------------------------------------------------- World methods
 // Installed on World.prototype by js/world.js: inside them `this` is the World (this.colCache, this.npcSpots, ...).
 export class FloraFeatures {
@@ -199,6 +296,7 @@ export class FloraFeatures {
       let ok = !c.flat[ci] && !c.road[ci] && c.rd[ci] > 100 && tag !== TAG_CHASM && tag !== TAG_VOLCANO && tag !== TAG_RIVER && !(tag === TAG_STRATA && h < 29);
       if (ok) { const st = STG[gidx(x, z)]; if (st) for (const s of st) if (Math.hypot(x - s.x, z - s.z) < s.r + 9) ok = false; }
       if (ok && specialNear(x, z)) ok = false;
+      if (ok && zone === 1 && !forestFree(x, z, 9)) ok = false; // Woods clearings and trails stay open
       if (ok && x > CGX + 8 && z > CGZ + 8 && x < CGX + CGW - 8 && z < CGZ + CGD - 8) {
         for (let j = -6; j <= 6; j += 6) for (let i = -6; i <= 6; i += 6) if (CK[(x + i - CGX) + (z + j - CGZ) * CGW] & CK_MOUTH) ok = false;
       }
@@ -239,6 +337,69 @@ export class FloraFeatures {
     set(px, c.h[ci], pz, B.BOUNCE); set(px, c.h[ci] + 1, pz, B.AIR); set(px, c.h[ci] + 2, pz, B.AIR);
   }
 
+  // is any column within d blocks (on the axes and diagonals) in zone z?
+  nearZone(x, z, zone, d) {
+    for (const [i, j] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, d], [d, -d], [-d, -d]]) if (this.zoneAt(x + i, z + j) === zone) return true;
+    return false;
+  }
+
+  // webs only in the Heart Grove (the Woods guardian's arena) and around it
+  nearGrove(x, z) { const g = ZONES[1].altarSite; return !!g && Math.hypot(x - g.x, z - g.z) < g.r + 26; }
+
+  // the Woods forest grid: genChunk calls this for every slot column (forestSlot) of the Woods
+  woodsSlot(set, x, y, z, roll) {
+    if (!forestFree(x, z, 3)) return;
+    // no tree inside or right next to a giant tree / giant mushroom (they are the cell's tree)
+    for (let mz = Math.floor((z - 12) / MEGA); mz <= Math.floor((z + 12) / MEGA); mz++) for (let mx = Math.floor((x - 12) / MEGA); mx <= Math.floor((x + 12) / MEGA); mx++) {
+      const m = this.megaAt(mx, mz); if (m && Math.abs(m.x - x) < 12 && Math.abs(m.z - z) < 12) return;
+    }
+    const r2 = hash2(x, z, 243);
+    if (roll < 0.55) {
+      // the highest ground under the crown decides where the leaves start (slopes, banks)
+      const R = r2 < 0.12 ? 5 : 4;
+      let lo = y - 1, hi = y - 1;
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+        if (i * i + j * j > R * R + 1) continue;
+        const X = x + i, Z = z + j, c = this.colCache(X >> 4, Z >> 4), ci = (X & 15) + (Z & 15) * 16, h = c.lvl[ci] ? Math.max(c.h[ci], c.lvl[ci]) : c.h[ci];
+        if (h < lo) lo = h; if (h > hi) hi = h;
+      }
+      if (y - 1 - lo > 5 || hi - (y - 1) > 4) return; // a cliff edge or a steep bank: no tree
+      const cb = Math.max(y + 7, hi + 9); // at least 7 bare trunk blocks and 8 clear blocks over any ground under the crown
+      if (r2 < 0.12) redwood(set, x, y, z, cb + 4, cb + 14 + ((hash2(x, z, 244) * 6) | 0), B.LOG, hash2(x, z, 245) < 0.5 ? B.SPRUCE : B.LEAVES_DARK);
+      else if (r2 < 0.55) tallOak(set, x, y, z, cb + ((hash2(x, z, 244) * 3) | 0), 3.4 + hash2(x, z, 246) * 0.8, B.LOG, r2 < 0.4 ? B.LEAVES : B.LEAVES_DARK);
+      else if (r2 < 0.82) tallSpruce(set, x, y, z, cb, cb + 7 + ((hash2(x, z, 244) * 4) | 0), B.LOG, B.SPRUCE);
+      else tallOak(set, x, y, z, cb, 2.9 + hash2(x, z, 246) * 0.6, B.WHITELOG, B.LEAVES_GOLD);
+    } else if (roll < 0.59) this.bounceFeature(set, x, y, z, 3 + ((r2 * 4) | 0), (r2 * 16) & 3);
+    else if (roll < 0.625) { const dx = r2 > 0.5 ? 1 : 0; for (let k = -1; k <= 2; k++) set(x + dx * k, y, z + (1 - dx) * k, B.LOG, true); }
+    else { set(x, y, z, B.WHITELOG); set(x, y + 1, z, B.MUSHROOM); }
+  }
+
+  // clearings and trails of the Woods for one chunk (after the scatter, before structures)
+  woodsPass(set, col, X0, Z0) {
+    const cs = clearingsNear(X0, Z0, X0 + 15, Z0 + 15);
+    if (!cs.length) return;
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      const ci = x + z * 16;
+      if (col.zone[ci] !== 1 || col.flat[ci] || col.road[ci] || col.city[ci]) continue;
+      const wx = X0 + x, wz = Z0 + z, lv = col.lvl[ci], h = lv ? lv : col.h[ci]; // over a stream the trail is a plank walk
+      for (const c of cs) {
+        const d = Math.hypot(wx - c.x, wz - c.z);
+        if (lv && d < c.r) break;
+        if (d < c.r) { // the clearing: soft grass, a ring of flowers, a lantern cairn in the middle
+          for (let y = h + 1; y < h + 4; y++) set(wx, y, wz, B.AIR);
+          if (d < 1.5) { set(wx, h + 1, wz, B.MOSSY); if (d < 0.5) { set(wx, h + 2, wz, B.MOSSY); set(wx, h + 3, wz, B.LANTERN); } }
+          else if (Math.abs(d - (c.r - 4)) < 0.7 && hash2(wx, wz, 255) < 0.5) set(wx, h + 1, wz, hash2(wx, wz, 256) < 0.3 ? B.BLOOM : B.FLOWERS);
+          break;
+        }
+        if (d >= c.r - 1 && trailD(c, wx, wz) < 1.1) { // the trail: dirt path, clear above
+          set(wx, h, wz, lv ? B.PLANKS : B.PATH);
+          for (let y = h + 1; y < h + 4; y++) set(wx, y, wz, B.AIR);
+          break;
+        }
+      }
+    }
+  }
+
   feature(set, x, y, z, zone, r, r2, lvl, tag) {
     if (lvl) { // under water / lava
       if (zone === 3 && r < 0.03 && y > lvl - 9 && y < lvl) {
@@ -251,25 +412,17 @@ export class FloraFeatures {
     const t = 4 + (r2 * 3 | 0);
     switch (zone) {
       case 0: // meadows; copses of oak where the noise says so (v6 countryside: small woods and woods edges)
-        if (r < (vnoise(x / 90, z / 90, 175) > 0.7 ? 0.016 : 0.0042)) blobTree(set, x, y, z, B.LOG, r2 > 0.85 ? B.LEAVES_GOLD : B.LEAVES, t + (r2 > 0.6 ? 1 : 0), 2);
+        if (r < (vnoise(x / 90, z / 90, 175) > 0.7 ? 0.016 : 0.0042)) { if (!this.nearZone(x, z, 1, 4)) blobTree(set, x, y, z, B.LOG, r2 > 0.85 ? B.LEAVES_GOLD : B.LEAVES, t + (r2 > 0.6 ? 1 : 0), 2); } // low Valley trees stay out of the Woods' edge
         else if (r < 0.0068) set(x, y, z, B.BLOOM);
         else if (r < 0.0082) set(x, y, z, B.FLOWERS);
         else if (r < 0.0094) outcrop(set, x, y, z, B.STONE, B.ORE_COPPER, r2);
         else if (r < 0.0100) { set(x, y, z, B.MOSSY); if (r2 > 0.5) set(x + 1, y, z, B.STONE); }
         break;
-      case 1:
-        if (r < 0.022) {
-          if (r2 < 0.5) blobTree(set, x, y, z, B.LOG, B.LEAVES, t + 1, 2);
-          else if (r2 < 0.7) blobTree(set, x, y, z, B.LOG, B.LEAVES_DARK, t + 5, 3);
-          else if (r2 < 0.86) tallPine(set, x, y, z, B.LOG, B.SPRUCE, 8 + (r2 * 40 % 5 | 0));
-          else blobTree(set, x, y, z, B.WHITELOG, B.LEAVES_GOLD, t + 2, 2);
-        } else if (r < 0.026) { set(x, y, z, r2 > 0.5 ? B.LEAVES : B.LEAVES_DARK); if (r2 > 0.75) set(x, y + 1, z, B.LEAVES); }
-        else if (r < 0.0295) set(x, y, z, B.BLOOM);
-        else if (r < 0.031) outcrop(set, x, y, z, B.MOSSY, B.ORE_COPPER, r2);
-        else if (r < 0.0325) { const dx = r2 > 0.5 ? 1 : 0; for (let k = -1; k <= 2; k++) set(x + dx * k, y, z + (1 - dx) * k, B.LOG, true); }
-        else if (r < 0.034) { set(x, y, z, B.WHITELOG); set(x, y + 1, z, B.MUSHROOM); }
-        else if (r < 0.039) this.bounceFeature(set, x, y, z, 3 + (r2 * 4 | 0), (r2 * 16) & 3);
-        else if (r < 0.0425) { for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) if (hash2(x + i, z + j, 36) < 0.75) set(x + i, y, z + j, B.WEB, true); if (r2 > 0.4) set(x, y + 1, z, B.WEB, true); }
+      case 1: // the Woods: big things only on the forest grid (woodsSlot), undergrowth that never blocks the view
+        if (r < 0.0045) set(x, y, z, B.BLOOM);
+        else if (r < 0.009) set(x, y, z, B.FLOWERS);
+        else if (r < 0.0105) outcrop(set, x, y, z, B.MOSSY, B.ORE_COPPER, r2);
+        else if (r < 0.014 && this.nearGrove(x, z)) { for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) if (hash2(x + i, z + j, 36) < 0.75) set(x + i, y, z + j, B.WEB, true); if (r2 > 0.4) set(x, y + 1, z, B.WEB, true); }
         break;
       case 2:
         if (y <= SEA + 3 && r < 0.03) palmTree(set, x, y, z, 5 + (r2 * 3 | 0));
@@ -325,4 +478,4 @@ export class FloraFeatures {
   }
 }
 
-export { MEGA, blob, bounceShroom, stampMega };
+export { MEGA, blob, bounceShroom, clearingsNear, forestSlot, stampMega };
