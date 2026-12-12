@@ -42,6 +42,7 @@ export class World {
     this.altars = [];
     this.npcSpots = {}; // name -> [x,y,z]
     this.restSpots = []; this.stashes = []; this.boards = []; this.temples = {}; this.lairs = []; this.farmPlots = [];
+    this.landmarks = []; this.signs = []; // v6: {name, zone, kind, x, z, y0, top}; signposts {x, y, z, lines: [{name, m, dir, zone}]}
     // v3: boss arenas, party sites and map mechanics
     this.arenas = []; this.rifts = []; this.vaults = []; this.geysers = []; this.warps = []; this.vents = [];
     this.buildStructures();
@@ -116,6 +117,7 @@ export class World {
     this.buildCaves(add);
     this.buildMechanics(add);
     this.buildSpecial(add);
+    this.buildLandmarks(add); this.buildRoadMarks(add); // v6: landmarks, signposts and wayposts
     // waystones: village, camps, then outposts (camps first so "first waystone of a zone" is the camp)
     const rank = (w) => (w.id === 'village' ? 0 : w.id.startsWith('camp') ? 1 : 2);
     this.waystones.sort((a, b) => rank(a) - rank(b) || a.zone - b.zone);

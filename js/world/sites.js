@@ -2,7 +2,7 @@
 // pyramid, lighthouse and wreck, and the map mechanics (warp prisms, geysers, wind vents). SiteBuilders is mixed
 // into World. Part of js/world.js (see docs/WORLD_V6.md, "Module map").
 import { B } from './blocks.js';
-import { ARENAS, SEA, SITE_BY, SUMMIT, WH } from './layout.js';
+import { ARENAS, CAMP_NAMES, EDGES, LANDMARKS, POST_NAMES, SEA, SITES, SITE_BY, SUMMIT, VILLAGE, WH, cityHas } from './layout.js';
 import { DIRS, blobTree, column, fill, hash2, lerp } from './util.js';
 import { DIR8, ROADS, RP, RX, RZ, calcColumn } from './terrain.js';
 import { blob, bounceShroom } from './flora.js';
@@ -596,6 +596,155 @@ export class SiteBuilders {
         for (let t2 = 1; t2 <= 5; t2++) for (const [a, b] of [[t2, 0], [-t2, 0], [0, t2], [0, -t2]]) set(mx + b, y + 7 + a, mz + 3, t2 === 1 ? B.LOG : B.WOOL_WHITE);
         for (let t2 = 2; t2 <= 5; t2++) { set(mx + 1, y + 7 + t2, mz + 3, B.WOOL_WHITE); set(mx - 1, y + 7 - t2, mz + 3, B.WOOL_WHITE); set(mx - t2, y + 8, mz + 3, B.WOOL_WHITE); set(mx + t2, y + 6, mz + 3, B.WOOL_WHITE); }
       });
+    }
+  }
+
+  // ---- v6 landmarks (docs/WORLD_V6.md 1.6): one tall thing per dimension, seen from afar as an impostor
+  // (js/landmarks.js). The keep, pyramid, lighthouse, Summit Crown, volcano and Void Throne already exist; the Elder
+  // Tree, Frostfang Spire, the Prism and the Lantern Spire are built here on a clear spot near their LANDMARKS point.
+  buildLandmarks(add) {
+    this.landmarks = [];
+    const o = {}, clear = (x, z, r) => { // dry, off roads and sites, fairly level ground in a ring of radius r
+      let lo = 99, hi = 0;
+      for (let k = 0; k < 12; k++) for (const d of [0, r * 0.5, r]) {
+        const a = k * Math.PI / 6, px = Math.round(x + Math.cos(a) * d), pz = Math.round(z + Math.sin(a) * d);
+        calcColumn(px, pz, o);
+        if (o.lvl || o.flat || o.rd < r * 0.35 + 3 || o.cf || cityHas(px, pz)) return -1;
+        lo = Math.min(lo, o.h); hi = Math.max(hi, o.h);
+      }
+      return hi - lo <= 5 ? lo : -1;
+    };
+    const spot = (x0, z0, r) => {
+      for (let d = 0; d <= 90; d += 6) for (let k = 0; k < Math.max(1, d / 3); k++) {
+        const a = k / Math.max(1, d / 3) * Math.PI * 2, x = Math.round(x0 + Math.cos(a) * d), z = Math.round(z0 + Math.sin(a) * d), y = clear(x, z, r);
+        if (y > 0) return [x, z, y + 1];
+      }
+      calcColumn(x0, z0, o); return [x0, z0, o.h + 1];
+    };
+    for (const L of LANDMARKS) {
+      let { x, z } = L, y0 = 0, top = L.top;
+      switch (L.kind) {
+        case 'keep': { const c = this.city.castle; x = c.x; z = c.z; top = c.top; y0 = top - 52; break; }
+        case 'pyramid': { const s = SITE_BY.pyramid; y0 = s.h + 1; top = y0 + 14; break; }
+        case 'lighthouse': { const s = SITE_BY.lighthouse; y0 = s.h + 1; top = y0 + 19; break; }
+        case 'crown': y0 = 30; top = 57; break; // the Summit Crown terrain tiers and arena
+        case 'volcano': y0 = 24; top = 61; break; // Mount Cinder (a terrain peak with a lava crater)
+        case 'throne': { const a = this.arenas[8]; y0 = a ? a.y : 28; top = y0 + 16; if (a) { x = a.x; z = a.z; } break; }
+        case 'tree': { [x, z, y0] = spot(x, z, 10); top = y0 + 38; this.elderTree(add, x, z, y0); break; }
+        case 'ice': { [x, z, y0] = spot(x, z, 7); top = y0 + 40; this.iceSpire(add, x, z, y0); break; }
+        case 'prism': { [x, z, y0] = spot(x, z, 8); top = y0 + 36; this.bigPrism(add, x, z, y0); break; }
+        case 'spire': { [x, z, y0] = spot(x, z, 4); top = y0 + 20; this.lanternSpire(add, x, z, y0); break; }
+      }
+      this.landmarks.push({ name: L.name, zone: L.zone, kind: L.kind, x: Math.floor(x) + 0.5, z: Math.floor(z) + 0.5, y0, top });
+    }
+  }
+  elderTree(add, cx, cz, y) {
+    add(cx - 12, cz - 12, cx + 12, cz + 12, y, (set) => {
+      for (let k = -1; k < 30; k++) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { // trunk with a root flare
+        const r = k < 3 ? 3.6 - k * 0.4 : 2.3 - (k > 22 ? (k - 22) * 0.15 : 0), d = Math.hypot(i, j);
+        if (d < r) set(cx + i, y + k, cz + j, k < 0 ? B.DIRT : B.LOG);
+      }
+      for (const [ux, uz, k0] of [[1, 0, 14], [-1, 0, 18], [0, 1, 20], [0, -1, 16]]) for (let t = 0; t < 7; t++) set(cx + ux * (2 + t), y + k0 + (t >> 1), cz + uz * (2 + t), B.LOG); // limbs
+      const blob = (bx, by, bz, r, leaf) => { for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) if (i * i + j * j + k * k * 2.2 <= r * r + hash2(bx + i, bz + j, 173 + k) * 4) set(bx + i, by + k, bz + j, leaf, true); };
+      blob(cx, y + 30, cz, 9, B.LEAVES_GOLD); blob(cx + 6, y + 25, cz + 1, 6, B.LEAVES_GOLD); blob(cx - 6, y + 27, cz - 1, 6, B.LEAVES); blob(cx, y + 26, cz + 6, 5, B.LEAVES_GOLD); blob(cx + 1, y + 24, cz - 6, 5, B.LEAVES);
+      set(cx, y + 36, cz, B.GLOW);
+      for (const [i, j] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) set(cx + i, y + 8, cz + j, B.LANTERN);
+    });
+  }
+  iceSpire(add, cx, cz, y) {
+    add(cx - 8, cz - 8, cx + 8, cz + 8, y, (set) => {
+      for (let k = -1; k < 40; k++) {
+        const r = 5.5 * (1 - k / 41), ox = Math.round(Math.sin(k / 9) * 1.2), oz = Math.round(Math.cos(k / 11) * 1.2);
+        for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) if (Math.hypot(i - ox, j - oz) < r) set(cx + i, y + k, cz + j, k % 7 === 3 || Math.hypot(i - ox, j - oz) < r - 1.4 ? B.PACKED_ICE : B.ICE);
+      }
+      for (let a = 0; a < 6; a++) { const px = cx + Math.round(Math.cos(a) * 7), pz = cz + Math.round(Math.sin(a) * 7); for (let k = -1; k < 3 + (a % 3) * 2; k++) set(px, y + k, pz, B.ICE); }
+      set(cx, y + 40, cz, B.GLOW);
+    });
+  }
+  bigPrism(add, cx, cz, y) {
+    add(cx - 9, cz - 9, cx + 9, cz + 9, y, (set) => {
+      for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) if (Math.hypot(i, j) < 8.5) set(cx + i, y - 1, cz + j, Math.hypot(i, j) > 7.5 ? B.CRYS_PURPLE : B.MARBLE);
+      for (let k = 0; k < 36; k++) { // a hexagonal bipyramid standing on its tip, glowing at the core
+        const r = k < 14 ? 1 + k * 0.42 : 6.9 * (1 - (k - 14) / 22);
+        for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) {
+          const hx = Math.max(Math.abs(i) * 0.866 + Math.abs(j) * 0.5, Math.abs(j));
+          if (hx < r) set(cx + i, y + k, cz + j, hx < r - 1.6 ? (k > 8 && k < 24 && hx < 1.5 ? B.GLOW : B.CRYS_CYAN) : (k + i + j) % 5 === 0 ? B.CRYS_PINK : B.CRYS_CYAN);
+        }
+      }
+      for (const [i, j] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) for (let k = 0; k < 4; k++) set(cx + i, y + k, cz + j, B.CRYS_PURPLE);
+    });
+  }
+  lanternSpire(add, cx, cz, y) {
+    add(cx - 3, cz - 3, cx + 3, cz + 3, y, (set) => {
+      for (let k = -1; k < 20; k++) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+        const e = Math.abs(i) === 2 || Math.abs(j) === 2, c = Math.abs(i) === 2 && Math.abs(j) === 2;
+        if (k > 16 && c) continue;
+        set(cx + i, y + k, cz + j, !e ? (k > 15 ? B.GLOW : B.AIR) : k % 4 === 2 && !c ? B.LANTERN : c ? B.DEEPSTONE : B.COBBLE);
+      }
+      set(cx, y + 20, cz, B.GLOWSHROOM);
+    });
+  }
+
+  // ---- v6 road marks (docs/WORLD_V6.md 1.6): a signpost where roads leave every hub (world.signs: the text sprites
+  // main.js draws within 24 blocks), and a waypost every 64 blocks along every road, topped with a lantern over a block
+  // in the colour of the dimension the road leads to.
+  buildRoadMarks(add) {
+    const o = {}, name = (s) => {
+      switch (s.kind) {
+        case 'village': return 'Valley City';
+        case 'camp': return CAMP_NAMES[s.zone].replace(' Camp', '');
+        case 'altar': return ARENAS[s.zone][0];
+        case 'post': return POST_NAMES[s.zone];
+        case 'temple': return 'Temple of ' + s.elem[0].toUpperCase() + s.elem.slice(1);
+        case 'lair': return 'Monster den';
+        case 'rift': return 'Rift stones';
+        case 'vault': return 'Old vault';
+        case 'mouth': return 'Cave mouth';
+        case 'farm': return s.style === 'mill' ? 'Windmill Farm' : s.style === 'orchard' ? 'Orchard' : 'Farmstead';
+        default: return null;
+      }
+    };
+    const len = (r) => r.i1 - r.i0; // samples are one block apart
+    const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+    const dirWord = (dx, dz) => COMPASS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
+    // destinations of a road, following it through crossroads (nodes)
+    const dests = (r, d0, seen) => {
+      const out = [], d = d0 + len(r), B2 = r.b;
+      if (B2.kind !== 'node') { const n = name(B2); if (n) out.push({ name: n, d, zone: B2.zone, x: B2.x, z: B2.z }); return out; }
+      seen.add(B2);
+      for (const q of ROADS) if (q.a === B2 && !seen.has(q.b)) out.push(...dests(q, d, seen));
+      return out;
+    };
+    this.signs = [];
+    const byExit = new Map();
+    ROADS.forEach((r, ri) => {
+      const e = EDGES[ri]; if (!e || !e[1]) return;
+      const k = r.a.name + ':' + e[1]; if (!byExit.has(k)) byExit.set(k, { r, side: e[1], list: [] });
+      byExit.get(k).list.push(...dests(r, 0, new Set([r.a])));
+    });
+    for (const { r, list } of byExit.values()) {
+      // 10 blocks out along the road, 3.5 blocks to its right
+      const i = Math.min(r.i1 - 2, r.i0 + Math.round(r.a.r + 10)), x = RX[i], z = RZ[i], tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1;
+      const px = Math.round(x - tz / tl * 3.5), pz = Math.round(z + tx / tl * 3.5);
+      calcColumn(px, pz, o); if (o.lvl || o.city || o.cf) continue;
+      const y = o.h + 1, seen = new Set(), lines = [];
+      for (const q of list.sort((a, b) => a.d - b.d)) if (!seen.has(q.name)) { seen.add(q.name); lines.push({ name: q.name, m: Math.round(q.d / 10) * 10, dir: dirWord(q.x - x, q.z - z), zone: q.zone }); }
+      if (!lines.length) continue;
+      this.signs.push({ x: px + 0.5, y: y + 3.2, z: pz + 0.5, lines: lines.slice(0, 4) });
+      add(px - 1, pz - 1, px + 1, pz + 1, y, (set) => { column(set, px, y, y + 2, pz, B.LOG); set(px, y + 3, pz, B.LANTERN); set(px + (tx > 0 ? 1 : -1), y + 2, pz, B.PLANKS); set(px, y + 2, pz + (tz > 0 ? 1 : -1), B.PLANKS); });
+    }
+    const COL = [B.WOOL_WHITE, B.WOOL_GREEN, B.WOOL_YELLOW, B.WOOL_BLUE, B.COBBLE, B.PACKED_ICE, B.CRYS_PINK, B.WOOL_RED, B.WOOL_PURPLE, B.GLOWSHROOM];
+    this.wayposts = 0;
+    for (const r of ROADS) {
+      const zone = r.b.zone ?? r.a.zone ?? 0, L = len(r);
+      for (let t = 40; t < L - 30; t += 64) {
+        const i = r.i0 + t, x = RX[i], z = RZ[i], tx = RX[i + 1] - RX[i - 1], tz = RZ[i + 1] - RZ[i - 1], tl = Math.hypot(tx, tz) || 1;
+        const px = Math.round(x - tz / tl * 3.4), pz = Math.round(z + tx / tl * 3.4);
+        calcColumn(px, pz, o);
+        if (o.lvl || o.flat || o.road || o.city || o.cf || Math.abs(o.h - RP[i]) > 2 || Math.hypot(px - VILLAGE[0], pz - VILLAGE[1]) < 100) continue;
+        const y = o.h + 1; this.wayposts++;
+        add(px, pz, px, pz, y, (set) => { column(set, px, y, y + 1, pz, B.FENCE); set(px, y + 2, pz, COL[zone] || B.WOOL_WHITE); set(px, y + 3, pz, B.LANTERN); });
+      }
     }
   }
 

@@ -17,6 +17,7 @@ import { Holiday, isHolidaySeason } from './holiday.js';
 import { Activities, STICKERS } from './activities.js';
 import { VERSION, renderNews, maybeShowNews, newsOpen, markNewsSeen } from './news.js';
 import { Horizon } from './horizon.js';
+import { Landmarks } from './landmarks.js';
 import { applyHints, TravelTips, compass } from './hints.js';
 import { initGM } from './gm.js';
 import { initGMTools } from './gmtools.js';
@@ -109,11 +110,13 @@ const FOG_OPEN = { near: 60, far: 620 }, FOG_CAVE = { near: (world.viewDist * 16
 scene.fog.near = FOG_OPEN.near; scene.fog.far = FOG_OPEN.far;
 const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: Math.round(WORLD / (isTouch ? 200 : 400)) }); // 201 x 201 vertices on phones, 401 x 401 on desktop
 let horizonT = 0, camBelow = false; const _hz = {};
+const landmarks = new Landmarks(scene, world); // v6: far landmark impostors (one draw call) and road sign text
 function horizonView(dt) {
   horizon.build(isTouch ? 6 : 10);
   if ((horizonT -= dt) <= 0) { horizonT = 0.3; for (const k in _hz) delete _hz[k]; calcColumn(Math.floor(camera.position.x), Math.floor(camera.position.z), _hz); camBelow = camera.position.y < (_hz.h || 0) - 2; }
   const lc = world.lastC, vd = world.viewDist;
   horizon.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, !camBelow);
+  landmarks.mesh.visible = !camBelow; landmarks.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, dt);
   if (fogBase) return; // underwater / in lava: underView owns the fog
   const want = camBelow ? FOG_CAVE : FOG_OPEN, f = scene.fog, k = Math.min(1, dt * 3);
   f.near += (want.near - f.near) * k; f.far += (want.far - f.far) * k;
@@ -180,7 +183,7 @@ function setMusic(id, opts) { if (!AC || musicWant === id) return; musicWant = i
 // ------------------------------------------------------------ game state
 let mode = 'boot'; // boot | title | cut | select | play
 let modal = null;  // null | 'dialog' | 'menu' | 'map' | 'ui' | 'fish' (activities.js)
-let time = 0, curZone = 0;
+let time = 0, curZone = 0, zoneHold = 0;
 const quest = applyHints(D.buildQuest(), world); // every step gets .hint, .where and two .stuck hints (js/hints.js)
 let stuckLvl = 0; // 0, or 1..2 once the hero has spent a long time on the current step (see updateGuide)
 const net = new Net(), account = new Account(), voice = new Voice(net);
@@ -3409,7 +3412,10 @@ function spawnMobs(dt) {
     if (fly) y = Math.max(sy, above === B.WATER || above === B.LAVA ? SEA + 2 : sy) + 2.5;
     else if (above !== B.AIR) return;
   }
-  const nm = makeMob(zone, ti, x, y, z, true, net.id + ':' + (++mobSeq), null);
+  // level flow: the wilds get a little tougher (up to +2) the further they lie from the dimension's town
+  const tw = zone > 0 && world.towns && world.towns[zone], kd = kindOf(ti);
+  const flow = tw && kd === 'mob' ? Math.min(2, Math.floor(Math.hypot(x - tw.x, z - tw.z) / 140)) : 0;
+  const nm = makeMob(zone, ti, x, y, z, true, net.id + ':' + (++mobSeq), null, flow ? { lvl: R.mobLevel(zone, kd, nightF > 0.6) + flow } : {});
   // friends close by: tougher monsters, so the quicker heroes do not finish every one before the others get there
   let fr = 0; for (const o of others.values()) if (isMate(o) && !o.gm && o.pos.distanceTo(P.pos) < 40) fr++;
   if (fr && nm) { nm.maxHp = Math.round(nm.maxHp * (1 + 0.25 * fr)); nm.hp = nm.maxHp; }
@@ -4963,11 +4969,15 @@ const sunAngle = (ph) => (ph < 0.65 ? ph / 0.65 * Math.PI : Math.PI + (ph - 0.65
 const ARENA_FOG = new THREE.Color(0x1a1030);
 function arenaSky() {
   if (!arenaOn() || !inArenaVol(camera.position)) return;
-  if (horizon.mesh) horizon.mesh.visible = false; const f = scene.fog; f.color.copy(ARENA_FOG); f.near = 38; f.far = 120;
+  if (horizon.mesh) horizon.mesh.visible = false; landmarks.mesh.visible = false; const f = scene.fog; f.color.copy(ARENA_FOG); f.near = 38; f.far = 120;
 }
 function updateSky(dt, x = P.pos.x, z = P.pos.z) {
-  const zn = world.zoneAt(x, z);
-  if (zn !== curZone) { curZone = zn; if (mode === 'play' && !arenaOn()) banner(ZONE_INFO[zn].name, ZONE_INFO[zn].tag + (zn > 0 ? ` · monsters level ${D.zoneLevel(zn)}+` : '')); }
+  // the zone changes only after the hero has stood in the new one for a moment, so a walk along a border or a
+  // wiggly coast does not flicker the banner and the music back and forth
+  const zr = world.zoneAt(x, z);
+  if (zr === curZone || curZone < 0) zoneHold = 0; else zoneHold += dt;
+  const zn = curZone < 0 || zoneHold > 0.8 || mode !== 'play' ? zr : curZone;
+  if (zn !== curZone) { curZone = zn; zoneHold = 0; if (mode === 'play' && !arenaOn()) banner(ZONE_INFO[zn].name, ZONE_INFO[zn].tag + (zn > 0 ? ` · monsters level ${D.zoneLevel(zn)}+` : '')); }
   const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);

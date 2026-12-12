@@ -5,6 +5,7 @@
 // TravelTips shows a short, rate-limited tip while the hero travels: the way to the objective, a dimension
 // above the hero's level, a potion-only place ahead, a waystone nearby.
 // Pure logic: no DOM and no three.js (tools/questcheck.mjs loads it in Node).
+import { VILLAGE } from './world/layout.js';
 import { ZONE_INFO, AVATARS, TEMPLE_NAME, ITEMS, NPC_NAMES, SPECIAL, zoneLevel } from './data.js';
 
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -17,7 +18,7 @@ const short = (n) => n.split(',')[0];
 const KEYS = { talk: 'press E (or tap TALK)', use: 'press E (or tap the action button)', useShort: 'E, or the action button' };
 
 export function applyHints(quest, world) {
-  const city = world.city ? [world.city.cx, world.city.cz] : [640.5, 680.5];
+  const city = world.city ? [world.city.cx, world.city.cz] : [VILLAGE[0] + 0.5, VILLAGE[1] + 0.5];
   const town = (z) => { const t = world.towns && world.towns[z]; return t ? [t.x, t.z] : null; };
   const zoneDir = (z) => { const t = town(z); return t ? compass(t[0] - city[0], t[1] - city[1]) : ''; };
   const inCityDir = (p) => { const d = dist(p, city); return d < 14 ? 'in the middle of the city' : `in the ${compass(p[0] - city[0], p[1] - city[1])} part of the city`; };
