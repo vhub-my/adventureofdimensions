@@ -1,12 +1,11 @@
 # World v6: a 1600 x 1600 continent, unique towns, a 4x Valley City and a castle fun fair
 
-Status: **plan; phase 0 (the `js/world.js` split) is done, see section 14 for the module map. Nothing else is built
-in the game yet.** Preview: `tools/mockups/world-v6.html` (open it in a browser; no
-server needed). The preview is drawn by `buildLayoutV6()`, a working prototype of the new layout pass (zones,
-heights, rivers, fluids, A* roads, sites, bubble trails, eruption field). Every number in this plan marked
-*(preview)* is computed by that function, so the plan is the layout, not a sketch. The prototype is written so a
-work package can lift it into `js/world/layout.js` almost line for line (same `hash2` / `vnoise` / `sn` / `sn2`
-noise as `js/world.js`).
+Status: **phase 0 (the `js/world.js` split) and phase 1 (the 2000 x 2000 continent) are built**: see section 15 for
+what phase 1 changed and its numbers, and section 14 for the module map. Phases 2 to 5 are still plan. Preview:
+`tools/mockups/world-v6.html` (serve the repository, e.g. `php -S`, and open it). It has two views: the plan
+prototype `buildLayoutV6()` (1600 x 1600, the numbers marked *(preview)* below), and a **"Show the BUILT continent"**
+button that imports `js/world.js` and draws the real phase 1 map (zones, roads, sites, towns, landmarks, the city's
+growth ring), so it always matches the game.
 
 Screenshots of today's world for comparison, and of the preview, are in
 `/tmp/claude-0/s/843726532231/scratchpad/worldv6/` (`now_*.png` = the live game today, `v6_*.png` = the preview).
@@ -782,3 +781,107 @@ These override the numbers above where they differ.
 6. **Free city carriage:** yes.
 7. **Trophy alcove in Heroes' Hall** replaces homes: yes.
 8. **Old saves wake at the town of the dimension they were standing in when they quit** (by their saved position).
+
+---
+
+## 15. Phase 1 as built (2026-12-12)
+
+### 15.1 How the continent is made
+
+- **Per-dimension transform** (`js/world/layout.js` `XF`, `P()`): every dimension's v5 content (towns, altars, dens,
+  temples, vaults, rifts, shrines, arenas, caves, potion places) keeps its shape and moves as one piece to its new
+  anchor on the 2000 x 2000 map; the Valley is scaled 1.9x (Woods 1.25x) so its countryside spreads out while the
+  city stays the same size. Fixed geometry (`CAVE_SHIFT`, `SP_SHIFT` for the Abyss / Sky / Arena / Magma places,
+  `SUMMIT`) moves with a plain shift. `chestIdsV5()` and `zoneV5()` keep the v5 rules for migration.
+- **Zone grid baked offline** (`tools/worldbake.mjs` writes `js/world/baked.js`, 17.7 KB): a 500 x 500 grid (4-block
+  cells) of zone and land/sea, run-length coded (12.4 KB), plus the A* control points of all 73 roads (11.6 km). The
+  game decodes it at start (no A* on phones). `node tools/worldbake.mjs --check` fails when layout.js, terrain.js,
+  caves.js, util.js or the tool changed since the bake; questcheck runs it.
+- **Coastline**: organic land field (site anchors, 10 bays, 7 islets, warped noise); at runtime a chamfer signed
+  distance to the coast gives beaches, sea cliffs at the lava coast and a sloping ocean floor. The map edge (80
+  blocks) is always ocean.
+- **Borders**: zones are a power diagram of several seeds per zone (`SEEDS_EXTRA`, `SEED_W`) with site claims,
+  warped; three natural borders carry a crossing penalty: the **Fernbrook** river (Valley / Woods), the **Frostmelt**
+  river (Mountains / Frost) and the **Greyback** ridge (Woods / Crystal). The **Silverrun** river runs through the
+  western Valley. Terrain blends across borders over 32 blocks.
+- **Valley countryside**: 5 farms (`FARMS`: mill, orchard and three field farms: cottage, fenced crop rows,
+  scarecrow, hay), the Millpond, copses of trees, meadows and ponds, the Silverrun, farm lanes; Slime Hollow and the
+  old Valley sites keep their content. `CITY_RESERVE` = 170 blocks around the Fountain stays free of sites for the 4x
+  city (phase 4).
+- **Landmarks** (`LANDMARKS`, `sites.js buildLandmarks`, `js/landmarks.js`): one tall landmark per dimension (Castle
+  Keep, Elder Tree, Sun Pyramid, Coral Lighthouse, Summit Crown, Frostfang Spire, The Prism, Mount Cinder, Void
+  Throne, Lantern Spire), drawn far away by one merged impostor mesh (280 triangles, 1 draw call) that fades out
+  where the real blocks are loaded.
+- **Signposts and wayposts** (`sites.js buildRoadMarks`): 51 signposts at hub exits name the places down that road
+  with distance and compass direction (text shown within 24 blocks); 166 waypost lanterns every 64 blocks along the
+  roads, topped with the colour of the dimension.
+- **Zone level flow**: wild monsters get +1 at 140 blocks and +2 at 280 blocks from their dimension's town.
+- The zone banner / music switch only after 0.8 s in the new zone (no flicker on borders).
+
+### 15.2 Numbers
+
+Land = columns above the water / lava level, counted every 4 blocks (`calcColumn`).
+
+| Dimension | Land v5 (m²) | Land v6 (m²) | x | Zone incl. sea v6 (m²) |
+|---|---|---|---|---|
+| Valley (0) | 82,672 | 465,312 | 5.6 | 506,736 |
+| Woods (1) | 156,528 | 269,024 | 1.7 | 343,152 |
+| Sand (2) | 252,560 | 414,576 | 1.6 | 617,392 |
+| Water (3), dry land | 68,288 | 95,968 | 1.4 | 397,488 |
+| Mountains (4) | 121,072 | 217,488 | 1.8 | 234,960 |
+| Frost (5) | 177,264 | 205,216 | 1.2 | 408,096 |
+| Crystal (6) | 205,408 | 363,760 | 1.8 | 528,912 |
+| Lava (7), above the lava | 143,136 | 247,296 | 1.7 | 472,736 |
+| Shadow (8) | 27,888 | 42,176 | 1.5 | 460,384 |
+| Caves (9), footprint | 30,176 | 29,552 | 1.0 | 30,144 |
+| **All** | **1,264,992** (of 1.64 M) | **2,350,368** (of 4.0 M) | **1.86** | |
+
+Road walk from the Fountain (control points of the baked roads, 6.2 blocks/s; printed by `tools/questcheck.mjs`):
+Fernhollow Camp 544 m 1.5 min, Dune Rest 575 m 1.5 min, Port Coral 469 m 1.3 min, Highpass Lodge 458 m 1.2 min,
+Snowdrift Haven 748 m 2.0 min, Prism Hollow 1,065 m 2.9 min, Cinder Outpost 1,070 m 2.9 min. Rift Landing: Rift Gate
+only. Lantern Rest: through the cave mouths.
+
+Performance, 844 x 390 phone emulation (swiftshader, playwright, two runs each, heap after a forced GC):
+
+| | v5 (before) | v6 phase 1 |
+|---|---|---|
+| Title screen | 2.85 s | 2.45 to 2.5 s |
+| Enter to play / all chunks loaded | 0.70 to 1.01 s / 0.81 to 1.14 s | 0.52 to 0.71 s / 0.67 to 0.79 s |
+| Download (files) | 4,727 KB (73) | 4,784 KB (75), +1.2% |
+| Frame time while running (median / p95) | 45.7 to 51 / 50.5 to 57 ms | 45.7 to 45.8 / 50.9 to 51.5 ms |
+| Chunks / draw calls / triangles | 158 / 268 / 165 k | 158 / 271 / 187 k (+13%: horizon 201² verts, landmarks) |
+| JS heap | 116 to 117 MB | 93 to 94 MB |
+| node: World() / per chunk | 34 ms / 0.5 to 0.9 ms | 49 ms / 0.65 ms |
+
+### 15.3 Saves, realms, server
+
+- Saves carry `wv: 6`. A save without it (or another `wv`) is migrated once in `applySave` (`migrateWorld`): the
+  hero wakes at the town waystone of the dimension they stood in (`zoneV5` of the saved position; the Arena stage
+  counts as the city; the caves wake at Lantern Rest), or at the city when the story has not reached that dimension
+  yet. Dug blocks and the fog of war are dropped (the towns of beaten guardians are revealed again); waystone ids,
+  farm plots, quest, bosses, effects are kept; opened chests are remapped by their v5 ids. A toast says "The world
+  has grown! Your hero wakes at ...". Tested for every dimension (scratch `migrate.cjs`, 12 cases).
+- `api.php` JOIN takes `wv` (default 5): realms of another world version are never joined.
+- `server/gm.php`: teleports clamp to 1..1999; an offline teleport of an old save also sets `wv: 6` and drops its
+  edits and fog.
+
+### 15.4 Tools
+
+- `tools/worldbake.mjs` (new): bakes `js/world/baked.js`; `--check` for staleness.
+- `tools/questcheck.mjs`: section 7 (bake fresh, every site on land in its own dimension and outside the city's
+  growth ring, walk times, at most 6 min to any town) and the walk test also reaches every town and waystone.
+- `tools/navcheck.mjs` (new): the forest rules of 2.1, report only until phase 2 (`--strict` to enforce). Today:
+  27% of Woods columns have leaves 1 to 6 blocks up, 55% of 9 x 9 cells hold more than one trunk.
+
+### 15.5 Open items for phases 2 to 5
+
+- The forest, caves, water and lava content is v5 content moved, not rebuilt: navcheck numbers above, cave widths
+  (2.2), the submerged Sunken Sea (3) and 95% lava (4) are still to do. The Water and Lava zones already have the
+  space for it (397 k / 473 k m² incl. sea).
+- Valley City is the v5 size; `CITY_RESERVE` (170) keeps a ring free for the 4x city. The farms, the Millpond and
+  the first signposts sit just outside it and move if the city needs more.
+- Roads cross the Fernbrook and Frostmelt as plain road over the water bed; bridges are a phase 2 nicety.
+- The Shadow island and Rift Landing are reached only by the Rift Gate (as in v5).
+- Signpost text is a sprite; a few signs on steep exits may stand on a slope.
+- Waystone positions changed, so heroes who remembered a v5 spot will find it moved; the map shows the landmarks to
+  help.
