@@ -12,6 +12,7 @@ import { Music } from './music.js';
 import { Fx } from './fx.js';
 import { initUI } from './ui.js';
 import { Sky } from './sky.js';
+import { Life } from './life.js'; // living blocks: grass tufts, flowers, drifting motes, butterflies (purely visual)
 import { Auras } from './auras.js';
 import { Holiday, isHolidaySeason } from './holiday.js';
 import { Townsfolk } from './townsfolk.js';
@@ -134,6 +135,11 @@ function horizonView(dt) {
 { const q = new URLSearchParams(location.search).get('q') ?? store.get('aod_gfx') ?? 'auto'; skyFx = new Sky(scene, renderer, camera, world, { quality: q === 'auto' ? 'auto' : clamp(+q || 0, 0, 2) }); }
 const room = new Room();
 const fx = new Fx(scene, camera, { low: isTouch });
+const life = new Life(scene, world, camera, renderer);
+function updateLife(dt, on) {
+  if (!on) { if (life.root.visible) life.hide(); return; }
+  life.update(dt, { on: true, x: P.pos.x, y: P.pos.y, z: P.pos.z, zone: curZone, nightF, underground: underground(), underwater: fluidAt(camera.position.x, camera.position.y, camera.position.z) !== 0, inCity: inCity(P.pos.x, P.pos.z), fight: fightNear, q: skyFx.quality });
+}
 const arGuide = new ArGuide(scene, camera, { hud: document.getElementById('hud') }); arGuide.setStyle(store.get('aod_ar') || 'arrow');
 const levelAura = new LevelAura(scene, { low: isTouch }); // the hero's soft light aura that grows with level (js/levelaura.js)
 function resize() {
@@ -6604,7 +6610,7 @@ function frame(now) {
     }
     if (useRoom) { renderer.render(room.scene, room.camera); return; }
     const a = time * 0.07; camera.position.set(fx0 + Math.sin(a) * 46, fy + 24, fz0 + Math.cos(a) * 46); camera.lookAt(fx0, fy, fz0);
-    updateSky(dt, fx0, fz0);
+    updateSky(dt, fx0, fz0); updateLife(dt, false);
     if (P.model) P.model.visible = false;
     marker.update(null); marker.goal(null);
     fx.update(dt, time); renderer.render(scene, camera); return;
@@ -6645,7 +6651,7 @@ function frame(now) {
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
   bossCamTick(dt); updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
-  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateFightHud(); updateArGuide(dt); stuckCheck(dt); if (holiday) holiday.update(dt, time, camera.position);
+  updateSky(dt); updateLife(dt, modal !== 'map' && modal !== 'menu' && modal !== 'ui'); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateFightHud(); updateArGuide(dt); stuckCheck(dt); if (holiday) holiday.update(dt, time, camera.position);
   if (mode === 'play') { folk.update(dt, P.pos, nightF); pets.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, speed: Math.hypot(P.vel.x, P.vel.z), inCity: inCity(P.pos.x, P.pos.z) }); }
   // block outline
   const sl = slots()[P.slot]; let tb = null;
@@ -7482,7 +7488,7 @@ function royalInteract(add) {
 setInterval(() => { if (mode === 'play') net.tick(0.2, netState, onNetEvents); }, 200);
 buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
-window.AOD = { SPN, FAIR, arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeModal, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
+window.AOD = { life, SPN, FAIR, arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeModal, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;

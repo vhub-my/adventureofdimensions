@@ -216,8 +216,11 @@ Effects are where the review found the game "samey", and where kids look most. T
 - Strong but soft contrast: warm sun, cool shade, baked AO in corners (mesher.js).
 - Each dimension's fog takes the sky colour so far shapes melt into the palette (atmospheric perspective).
 - Night is for lanterns and windows, never pitch black for kids.
-- **(target)** Selective glow for magic and emissive materials only, animated grass and leaves near the player,
-  light shafts in the Woods and Water.
+- **(target)** Selective glow for magic and emissive materials only, light shafts in the Woods and Water.
+- Living blocks (`js/life.js`, built): swaying grass tufts and flowers near the hero, per-dimension drifting motes (pollen,
+  leaves, dust, bubbles, snow, embers, sparkles, wisps, fireflies) and day butterflies in the Valley and Woods. Tufts stay below
+  the knee and shrink around the hero's feet and in fights so monsters and red telegraphs are never hidden. Quality 0 keeps a tiny
+  grass ring and a few motes; see docs/DESIGN.md "Living blocks: living things".
 
 ## 11. Places
 
