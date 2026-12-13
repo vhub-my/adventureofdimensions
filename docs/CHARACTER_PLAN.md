@@ -30,9 +30,9 @@ Rules: a **far-away version** (beyond ~20 blocks, or on quality 0) drops floatin
 4. Level-up moment: when a hero crosses a stage boundary, a short transformation scene (flash, new look) so kids notice.
 5. Wardrobe, Companion page and Bag previews show the right stage; peers see it too (the stage derives from level, which peers already receive).
 
-## Open questions for the owner
-- Companions: keep 3 stages (Hatchling, Young, Grown) or grow to 5 to match the heroes?
-- Should the stage be capped by the hero level only, or can a player switch to an earlier look in the Wardrobe?
-- Level-up scene: skip-able every time?
+## Decisions (owner)
+- Companions keep **3 stages** (Hatchling, Young, Grown); each gets a distinct look and silhouette per stage.
+- The hero's look is **fixed by level**: no choosing an earlier look in the Wardrobe (skin, hair, outfit colours stay the Wardrobe's job).
+- The stage-change **level-up scene cannot be skipped**, so keep it short (about 3 seconds) and never start it during a fight or while a menu is open: it waits for a calm moment.
 
 Release plan: ships after Living blocks (2.18) as 2.19 (Luna pilot) and 2.20+ (the rest).
