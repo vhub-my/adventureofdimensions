@@ -670,6 +670,7 @@ holdBtn('tUse', () => doInteract());
 holdBtn('tMount', () => toggleMount());
 holdBtn('elemBtn', () => switchElem());
 for (let i = 0; i < 4; i++) holdBtn('sk' + i, () => skillKey(i));
+{ const bt = $('bTravel'); if (bt) { const s = document.createElement('span'); s.className = 'svi'; s.innerHTML = IC.UI_ICONS.travel; bt.append(s); bt.addEventListener('click', () => { sfx.ui && sfx.ui(); openTravel(); }); } }
 holdBtn('tSyn', () => synTap()); holdBtn('tFs1', () => synSkill(1)); holdBtn('tFs2', () => synSkill(2));
 onTap('prompt', () => doInteract());
 onTap('bMap', () => openMap()); onTap('mini', () => openMap());
@@ -4933,6 +4934,18 @@ function rest() {
   flash(); P.hp = P.maxHp; sfx.level(); toast('You rest a while. Health fully restored.', '#7dff8a');
   fx.aura(P.model, 'heal', 0x7dffc8, 1.6); musicHold = 7; setMusic('rest'); saveGame();
 }
+// the Travel button beside the chat button (2.17): from anywhere, go home or to a waystone you have woken
+function openTravel() {
+  if (mode !== 'play' || modal || P.down) return;
+  if (HUD.on) { toast('Finish the fight first, then travel.', '#ffd75e'); return; }
+  if (arenaOn() || inCastle || document.body.classList.contains('fairgame')) { toast('You cannot travel from here.', '#ffd75e'); return; }
+  const known = world.waystones.filter((x) => P.ways.includes(x.id) && wayOpen(x)).sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id));
+  const go = (x, y, z) => { closeModal(); flash(); cev('travel'); Sfx.play('travel'); teleport(x, y, z); P.safeT = Math.max(P.safeT, 2); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.2, 0x9fe0ff); saveGame(); };
+  const h = homeSpot();
+  openMenu('Travel', [{ label: h.name, desc: 'Home', btn: 'Go', fn: () => go(h.x, h.y, h.z) },
+    ...known.map((t) => ({ label: t.name, desc: ZONE_INFO[t.zone].name, btn: 'Travel', fn: () => go(t.x + 1.5, t.y, t.z + 0.5) }))],
+  known.length ? 'Waystones you have touched are listed here.' : 'Touch a waystone out in the world to add it here.');
+}
 function useWaystone(w) {
   if (!wayOpen(w)) { say(w.name, ['The waystone is cold and silent.', wayWakeText(w), 'Until then you must travel on foot.']); sfx.error(); return; }
   if (!P.ways.includes(w.id)) { P.ways.push(w.id); toast(`Waystone awakened: ${w.name}`, '#9fe0ff'); Sfx.play('waystone_wake'); fx.pillar(w.x + 0.5, w.y, w.z + 0.5, 1.4, 0x9fe0ff, 24); }
@@ -6603,7 +6616,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (fpsCap && now - fpsLast < 900 / fpsCap) return; // too soon for the cap (the 10% leeway keeps a 60 Hz screen at a steady 60 or 30)
   fpsLast = now;
-  if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS'; fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
+  if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS'; { const tb = $('topBtns'); if (tb && tb.offsetWidth) { const r = tb.getBoundingClientRect(); fpsEl.style.right = Math.round(innerWidth - r.left + 6) + 'px'; fpsEl.style.top = Math.round(r.top + (r.height - fpsEl.offsetHeight) / 2) + 'px'; } } // sits just left of the Bag button, clear of the minimap fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
   const dt = Math.min(fpsCap && fpsCap < 45 ? 0.042 : 0.033, (now - last) / 1000); last = now; time += dt;
   if (mapRow < MAPN) { // while the map is open it gets most of the frame and redraws as the image fills in
     const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 1.5 : 8);
@@ -7376,9 +7389,10 @@ function synHud(force) {
   const bar = $('synBar'), btn = $('tSyn'); if (!bar || !btn) return;
   const pct = !has ? 0 : syn.on ? syn.t / (syn.dur || 1) * 100 : p.syn || 0, full = has && !syn.on && (p.syn || 0) >= PS.SYN.max;
   const blocked = has && !syn.on && full && !!synBlock();
-  const key = [has, p && p.out, p && p.kind, Math.round(pct * 2), full, syn.on, blocked, syn.on ? Math.ceil(syn.t) : 0, syn.cd.map((c) => Math.ceil(c * 4)).join()].join('|');
+  const synShow = has && !!p.out && !P.riding && (syn.on || HUD.on || !!synTrain || !p.synT); // out of a fight it hides, once you have learned it
+  const key = [synShow, has, p && p.out, p && p.kind, Math.round(pct * 2), full, syn.on, blocked, syn.on ? Math.ceil(syn.t) : 0, syn.cd.map((c) => Math.ceil(c * 4)).join()].join('|');
   if (!force && key === synKey) return; synKey = key;
-  show('synBar', has); show('tSyn', has && !!p.out && !P.riding);
+  show('synBar', has); show('tSyn', synShow);
   if (!has) { show('tFs1', false); show('tFs2', false); return; }
   const col = elemCss(COMP[p.kind].elem);
   if (bar.dataset.k !== p.kind) { bar.dataset.k = btn.dataset.k = p.kind; bar.style.setProperty('--sc', col); btn.style.setProperty('--sc', col); btn.querySelector('.face').innerHTML = `<span class="svi">${IC.petIcon(p.kind)}</span>`; }

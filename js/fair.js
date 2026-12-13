@@ -534,7 +534,7 @@ export class Fair {
     document.body.append(wrap);
     const eb = btn('😀', 'plain'); eb.id = 'emoteBtn'; eb.hidden = true; eb.setAttribute('aria-label', 'Emotes');
     eb.addEventListener('click', (e) => { e.stopPropagation(); this.openWheel(); }); for (const ev of ['pointerdown', 'touchstart']) eb.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-    document.body.append(eb);
+    (document.getElementById('commBtns') || document.body).append(eb); // beside the chat and travel buttons
     this.ui = Object.assign(this.ui || {}, { wheel: wrap, ring, mid, emoteBtn: eb });
   }
   openWheel() {

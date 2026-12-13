@@ -18,7 +18,8 @@
 /* ================================================================== tokens & base */
 :root {
   --slf: env(safe-area-inset-left, 0px); --srf: env(safe-area-inset-right, 0px); /* full notch margins, for full-screen panels */
-  --sl: max(0px, calc(env(safe-area-inset-left, 0px) - 46px)); --sr: max(0px, calc(env(safe-area-inset-right, 0px) - 46px)); /* the HUD may reach nearly to the screen edge (2.17) */ --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  --cn: max(0px, min(8px, calc(env(safe-area-inset-left, 0px) - 20px))); /* phones with rounded screen corners: the top rows sit a little lower so the curve does not cut them */
+  --sl: max(0px, calc(env(safe-area-inset-left, 0px) - 46px)); --sr: max(0px, calc(env(safe-area-inset-right, 0px) - 46px)); /* the HUD may reach nearly to the screen edge (2.17) */ --st: calc(env(safe-area-inset-top, 0px) + var(--cn)); --sb: env(safe-area-inset-bottom, 0px);
   --gold: #ffd75e; --gold2: #c8922a; --ink: #f6f2e4; --mute: #b3bbd8;
   --slate: rgba(15, 19, 37, .93); --slate2: #1b2240; --slate3: #2a335e; --line: #080a14; --edge: #3b4675;
   --good: #7fe37f; --bad: #ff9080;
@@ -954,7 +955,9 @@ body.touch #chatLog { max-height: 50px; padding: 2px 6px; }
 body.touch #chat.idle .cl:nth-last-child(n+3) { opacity: 0; }
 body.touch #chatTabs button { min-height: 24px; padding: 0 7px; font-size: 11px; }
 body.touch #chatForm { display: none; }
-body.touch #commBtns { left: calc(148px + var(--sl)); bottom: calc(16px + var(--sb)); }
+body.touch #commBtns { left: calc(148px + var(--sl)); bottom: calc(16px + var(--sb)); flex-direction: row; }
+#commBtns #emoteBtn { position: relative; right: auto; top: auto; z-index: auto; }
+#commBtns #emoteBtn[hidden] { display: none; }
 body.touch #commBtns button { width: 42px; height: 42px; }
 @media (min-height: 520px) { body.touch #chatLog { max-height: 110px; } }
 body.touch #chat.open #chatLog { background: rgba(8,10,22,.6); }
@@ -1194,7 +1197,7 @@ body.fighting #quest.c-tgt * { pointer-events: auto; }
     <div id="chatLog" aria-live="polite"></div>
     <form id="chatForm" class="hidden" autocomplete="off"><button type="button" id="chatCh" class="plain"></button><input id="chatIn" maxlength="120" placeholder="Say something nice…" enterkeyhint="send" spellcheck="false"><button type="submit" id="chatSend" aria-label="Send"></button></form>
   </div>
-  <div id="commBtns"><button type="button" id="bChat" class="plain" aria-label="Chat"></button><button type="button" id="bMic" class="plain hidden" aria-label="Voice chat"></button></div>
+  <div id="commBtns"><button type="button" id="bChat" class="plain" aria-label="Chat"></button><button type="button" id="bTravel" class="plain" aria-label="Travel to a waystone or home" title="Travel"></button><button type="button" id="bMic" class="plain hidden" aria-label="Voice chat"></button></div>
   <div id="invites"></div>
   <div id="downed" class="hidden"><div id="downText"></div><button id="bRespawn" class="warn">Respawn at waystone</button></div>
 </div>

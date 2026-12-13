@@ -258,6 +258,7 @@ const slashX = stick('M7 41L41 7', C.red, 3.6);
 const person = (x, y, s, shirt) => g(`translate(${x} ${y}) scale(${s})`, c(0, -9, 6.5, '#ffd7a8') + p('M-11 12Q-11 0 0 0Q11 0 11 12Z', shirt));
 const glass = (x, y) => c(x, y, 13, '#cfe8ff') + hl(`M${x - 9} ${y - 2}A9 9 0 0 1 ${x - 2} ${y - 9}L${x - 1} ${y - 6}A6 6 0 0 0 ${x - 6} ${y - 1}Z`, 'rgba(255,255,255,.8)') + line(x + 9, y + 9, x + 19, y + 19, C.wood, 4.4);
 export const UI_ICONS = {
+  travel: wrap(c(24, 24, 20, '#2a3a7a') + p('M24 8A16 16 0 1 1 8 24', 'none', ' stroke="#9fe0ff" stroke-width="3.4"') + p('M24 16A8 8 0 1 0 32 24', 'none', ' stroke="#ffffff" stroke-width="3"') + c(24, 24, 3, '#ffd75e') + p('M24 2L27 9L24 7L21 9Z', '#9fe0ff') + p('M24 46L27 39L24 41L21 39Z', '#9fe0ff')),
   chat: wrap(p('M4 9Q4 5 8 5H32Q36 5 36 9V24Q36 28 32 28H17L9 35L10 28H8Q4 28 4 24Z', C.white) + p('M24 32H32L40 40L39 32H40Q44 32 44 28V17Q44 13 40 13H39', '#9fe0ff') + dot(12, 16.5, 2.6, O) + dot(20, 16.5, 2.6, O) + dot(28, 16.5, 2.6, O)),
   party: wrap(person(13, 24, 0.8, C.blue) + person(35, 24, 0.8, C.green) + person(24, 30, 1, C.gold)),
   crown: wrap(p('M5 37L8 13L17 24L24 8L31 24L40 13L43 37Z', C.gold) + p('M5 37H43V43H5Z', C.goldD) + dot(24, 31, 3, C.red) + dot(14, 32, 2.2, C.water) + dot(34, 32, 2.2, C.green) + hl('M9 33L11 19L14 23L13 33Z', 'rgba(255,255,255,.6)')),
