@@ -7,7 +7,8 @@ export const CHANGELOG = [
     items: [
       'Hero combos! Some skills leave a monster Soaked, Frosted, Marked, Burning or Launched for a few seconds. When a friend hits it with the right skill, BOOM: Steam Burst, Deep Freeze, Shatter Quake, Wildfire, Spotlight or Sky Slam. Look in Guide > Playing as a party to see who goes with who.',
       'Everyone now has enough skill points to make every skill and every talent as strong as it can be. Higher skill ranks still open as your level goes up.',
-      'Your companion grows little wings and flies with you when you fly, and gets its own bubble when you swim under water. The wings go away on the ground and when you ride. Your own wings fold away under water too.',
+      'Your companion grows little wings and flies with you when you fly, and gets its own bubble when you swim under water. The wings go away on the ground and when you ride.',
+      'Your own wings now open only when you jump, glide or fly. They fold away when you walk, ride or swim under water. You can still see them in your Bag.',
       'No more name floating over your companion. Open the Companion page to see it in 3D: drag to turn it around!',
       'Quill now tells you about your hero\'s special power the first time it happens, and which skill uses it.',
     ],

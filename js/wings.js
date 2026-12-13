@@ -189,7 +189,8 @@ export function wingFade(w, k, sc = 1) {
   w.L.scale.setScalar(sc); w.R.scale.setScalar(sc); if (w.motes) w.motes.scale.setScalar(sc);
 }
 
-// flap. st = { air: 0/1, fly: 0/1, glide: 0/1, beat: 0..1 (1 = a double jump just now), wet: 0/1 (under water: hidden) } or null (standing in a menu)
+// flap. st = { air: 0/1, fly: 0/1, glide: 0/1, beat: 0..1 (1 = a double jump just now), wet: 0/1 (under water) },
+// or null (standing in a menu). With a state the wings only show in the air.
 export function wingAnim(w, now, moving, st, mounted) {
   const dt = Math.min(0.1, Math.max(0, now - (w.last || now))); w.last = now;
   const air = st && st.air, fly = st && st.fly, glide = st && st.glide, beat = st ? st.beat || 0 : 0;
@@ -204,6 +205,11 @@ export function wingAnim(w, now, moving, st, mounted) {
   const b = beat > 0 ? Math.sin((1 - beat) * TAU) * 0.85 * beat : 0;
   const RZ = w.rz - b, RY = w.ry - beat * 0.3;
   w.R.rotation.set(w.rx, RY, RZ); w.L.rotation.set(w.rx, -RY, -RZ);
-  const wet = !!(st && st.wet); w.L.visible = w.R.visible = !wet; // no wings under water
-  if (w.motes) w.motes.visible = !mounted && !wet;
+  // in the world the wings only open in the air: folded away on the ground, riding and under water.
+  // No state (Bag, hero select, a wing-wearing townsperson) = always shown, so you can see what you wear.
+  const open = !st || (!st.wet && !mounted && (air || fly || glide || beat > 0)) ? 1 : 0;
+  w.out = w.out === undefined ? open : w.out + (open - w.out) * Math.min(1, dt * 9);
+  const sh = w.out > 0.02, sc = Math.max(0.001, w.out);
+  for (const pv of [w.L, w.R]) { pv.visible = sh; pv.children[0].scale.setScalar(sc); }
+  if (w.motes) w.motes.visible = sh && !mounted;
 }

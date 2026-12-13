@@ -156,7 +156,8 @@ that each change the silhouette a little more:
 | Ascended | 60 to 79 | dimensional materials, small animated parts |
 | Mythic | 80 to 100 | the hero's own legendary form |
 
-Wings (js/wings.js) are soft, translucent and faint near the body so they never hide the hero. **(target)** The
+Wings (js/wings.js) are soft, translucent and faint near the body so they never hide the hero. In the world they open
+only in the air and fold away on the ground, while riding and under water; menus always show them. **(target)** The
 high-level form should become hero-specific: Leo floating excavation plates, Luna celestial feathers, Kael floating
 stone shields, Rokh sandstorm falcon wings, Ignis magma thrusters, Nerissa water fins, Zia orbiting prisms, Yuki ice
 ribbons. Companions get small aura wings only while flying with their hero (main.js `petSkyWater`).
