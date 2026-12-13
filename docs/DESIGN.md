@@ -642,7 +642,7 @@ Skills screen), so the eight heroes play differently, not just look different. L
 - **Ground Cracks** (`main.js` `faultBlow` / `popFaults`): every third melee swing that lands cracks the ground under the
   monster (a charged power blow always does); at most 4 cracks, 6 s each. Effects marked `fault` make cracks in reach erupt
   (130% damage, short stun). Cracks are local to the caster; other players see them drawn (fx `fault`, `faultPop`).
-- Skills: **Quake Smash** `rupture` (a line of rock tearing forward), **Boulder Toss** (volley, `fault: true`),
+- Skills: **Quake Smash** `rupture` (a line of rock tearing forward), **Boulder Roll** `roll` (a boulder rolling 12-18 blocks along the ground, hitting each monster once and setting off the cracks it crosses),
   **Tunnel Breaker** (`dash` with `tunnel: true`, then a `fault` nova where he bursts out), **Heart of the Mountain**
   `mountain` (stones rise and golden cracks spread, the mountain bursts up at 1.1 s, crashes down at 2 s).
 - Damage was matched against the old kit on 4 monsters (Quake Smash equal, ultimate about equal to Earthshatter; Tunnel
@@ -659,8 +659,31 @@ Code: `main.js` "hero traits" (`TRAIT` tunables, `traitMul` / `traitHit` / `trai
 | Ignis | **Heat**: +7 per hit, cools after 3 s; at 100 Overheated 6 s, +30% damage | **Furnace Overdrive** `overdrive`: blast, then Overheated 8-12 s with flame pulses (Meteor Strike) | ~110% |
 | Luna | **Guiding Stars**: every 4th bolt that hits heals 3% to her and allies within 8 | **Eclipse Sanctuary** `sanctuary`: following circle, heals + guard + star strikes each second (Starfall) | ~55% + healing |
 | Nerissa | **Tidal Rhythm**: heal -> next attack skill +40% (Flow); attack -> next heal +40% (Ebb) | **Leviathan's Awakening** `leviathan`: a sea spirit surging along the aim, + party heal (Leviathan's Call) | ~85% |
-| Zia | **Prism Shards**: every 3rd shard hit leaves a crystal (max 3, 10 s); Prism Ray bounces off them (60%) | **Dimensional Refraction** `refract`: 5 prisms + crystals, beams in 3 pulses (Prismatic Storm) | ~100% |
+| Zia | **Prism Shards**: every 3rd shard hit leaves a crystal (max 5, 10 s); Prism Ray bounces off them (60%) | **Dimensional Refraction** `refract`: 5 prisms + crystals, beams in 3 pulses (Prismatic Storm) | ~100% |
 | Yuki | **Frost Marks**: dagger hits stack 3 marks; a skill on 3 marks Shatters (x2, short freeze) | **Frozen Moment** `frozen`: freeze all near with 3 marks, n strikes, then a shatter (Thousand Cuts) | ~100% |
+
+### Every skill fits the hero (v2.13)
+The three non-ultimate skills were redone so no two heroes share a skill shape (before, five heroes had a plain
+`volley`, three a plain `buff`, and several had a generic `dash` or `meteor`). Each skill now feeds or spends that hero's
+trait. New effect kinds (`runEffect` in `main.js`, drawn by the `fx.js` SK kind of the same name, lines in `rpg.js`
+`skillLines`):
+
+| Hero | Skill 1 | Skill 2 | Skill 3 |
+|---|---|---|---|
+| Leo | Quake Smash `rupture` | **Boulder Roll** `roll` | Tunnel Breaker `dash` + `tunnel` |
+| Kael | Shield Bash `dash` + `bash` (spends Stone) | **Mountain Guard** `buff` + `retaliate`: blows taken answer with a quake, Stone x2 | **Shield Throw** `shield`: bounces 3-6 times, +8 Stone a hit |
+| Rokh | **Sunpiercer** `volley` `tag: 'hunt'`: one piercing arrow, x2 on a mark (uses it up) | **Fire Trap** `trap`: bursts when a monster comes near, marks all it hits | **Vaulting Shot** `vault`: leaps back, an arrow at each of 2-5 monsters, marked ones first |
+| Ignis | **Flame Vent** `vent`: a cone of fire, stored Heat makes it up to x2 and is used up | Cluster Bombs `volley` + `burn` (burning ground, one tick a monster per 0.45 s however many pools overlap) | **Rocket Jump** `rocket`: blast at his feet, flies 8-11 blocks, blast on landing |
+| Luna | **Comet Dive** `comet`: dives onto the aim point | **Halo Shield** `halo`: damage shield (25-45% max HP) + small heal + guard for friends near | **Whirlwind** `tornado`: a travelling tornado that drags monsters |
+| Nerissa | Healing Tide `heal` + splash | **Riptide** `riptide`: a wave out, then the current drags monsters back | **Bubble Prison** `bubble`: traps one monster (half time on bosses), +20% damage from everyone, bursts |
+| Zia | Prism Ray `beam` + `refract` | **Crystal Seeds** `seed`: 3 crystals at the aim point, each zaps the nearest monster | **Prism Step** `warp`: to her furthest crystal (else a blink), leaves a crystal behind |
+| Yuki | **Shadow Step** `behind`: behind the most frosted monster in reach (else the aimed one), +2 Frost Marks | Frost Fan `volley` `tag: 'frost'` (adds marks, never Shatters) | **Snow Veil** `veil`: snow cloud, freezes monsters near, faster; her next hit Shatters |
+
+Damage was compared with the skill each replaced on 4 monsters in a line: area skills land at 90-155% (Cluster Bombs
+~140%, Ignis is the damage hero); single-target and movement skills are lower on that test by design (Shield Throw ~57%,
+Fire Trap ~60%, Bubble Prison ~60%, Shadow Step ~55%; each also feeds a trait). Icons for every new skill are in
+`icons.js`. Test: `tools/herocheck.mjs` checks each skill's trait link (Stone from Mountain Guard and Shield Throw, marks
+from Fire Trap, Heat spent by Flame Vent, the Halo shield, the bubble, seeds and Prism Step crystals, Snow Veil Shatter).
 
 The new ultimates' targets are shown in gold or the hero's colour, never the red used for monster attacks.
 

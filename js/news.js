@@ -3,6 +3,15 @@
 
 export const CHANGELOG = [
   {
+    v: '2.13', date: '13 Dec 2026', title: 'Every hero is one of a kind',
+    items: [
+      'Every hero now has a special power that is always on. Leo cracks the ground, Kael stores Stone Charge, Rokh marks his prey, Ignis heats up, Luna\'s stars heal, Nerissa rides the tide, Zia leaves crystals and Yuki stacks frost. Look at the Skills screen to see yours.',
+      'All eight heroes have brand new skills that fit who they are: roll a boulder, throw your shield, set a fire trap, rocket jump, dive like a comet, trap a monster in a bubble, plant crystal seeds, or step through the shadows behind a monster.',
+      'Every hero has a new Ultimate too, like Leo\'s Heart of the Mountain and Nerissa\'s Leviathan\'s Awakening.',
+      'You learn skills sooner: your first from Trainer Hale, the second after your first hunt outside the walls, the third when King Gloop falls, and your Ultimate when the Woods guardian falls.',
+    ],
+  },
+  {
     v: '2.12', date: '12 Dec 2026', title: 'Big City, Fun Fair, Sea and Fire',
     items: [
       'Barron City is four times bigger! New streets, a market, parks, a pond, and townsfolk, dogs, cats and chickens walking around. Tap PET to say hi to an animal. Everyone now wakes up at the fountain.',

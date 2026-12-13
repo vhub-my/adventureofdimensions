@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Headless test of the hero traits and new ultimates of Kael, Rokh, Ignis, Luna, Nerissa, Zia and Yuki (Leo: leocheck.mjs).
+// Headless test of the hero traits, skills and new ultimates of Kael, Rokh, Ignis, Luna, Nerissa, Zia and Yuki (Leo: leocheck.mjs).
 // For each hero: the trait does its job, all four skills hurt a line of monsters without errors, and the new ultimate's
 // damage is compared with the ultimate it replaced (printed as "new / old"; not a pass/fail).
 // Needs a local server with a throw-away data folder (it overwrites the game master's hero), for example:
@@ -52,7 +52,7 @@ for (const hero of WHO) {
     while (AOD.modal) AOD.closeModal();
     for (const m of AOD.mobs.slice()) window.AODB.removeMob(m);
     P.hp = P.maxHp = 99999; P.yaw = 0; P.pitch = 0; P.cds = [0, 0, 0, 0]; P.atkCd = 0; P.safeT = 0; P.buffs.length = 0;
-    Object.assign(AOD.trait(), { stone: 0, heat: 0, hotEnd: 0, odEnd: 0, tide: '' }); AOD.trait().crystals.length = 0;
+    P.barrier = 0; Object.assign(AOD.trait(), { stone: 0, heat: 0, hotEnd: 0, odEnd: 0, tide: '', guardEnd: 0, veilEnd: 0 }); AOD.trait().crystals.length = 0;
     const home = window.HC_HOME || (window.HC_HOME = { x: P.pos.x, z: P.pos.z }); // every round starts on the same spot
     P.pos.x = home.x; P.pos.z = home.z; P.vel.set(0, 0, 0);
     const gy = (x, z) => W.groundBelow(x, P.pos.y + 6, z);
@@ -66,7 +66,8 @@ for (const hero of WHO) {
   const lost = () => ev(() => AOD.mobs.reduce((s, m) => s + (m.maxHp - m.hp), 0));
   const swing = (k, gap = 700) => ev(async ([k, gap]) => { for (let i = 0; i < k; i++) { AOD.P.atkCd = 0; AOD.doAttack(); await new Promise((r) => setTimeout(r, gap)); } }, [k, gap]);
   const cast = (i, ms) => ev(async ([i, ms]) => { AOD.P.cds[i] = 0; AOD.useSkill(i); await new Promise((r) => setTimeout(r, ms)); }, [i, ms]);
-  const tr = () => ev(() => { const t = AOD.trait(); return { stone: t.stone, heat: t.heat, hot: t.hotEnd > AOD.gameTime(), tide: t.tide, crystals: t.crystals.length, hero: t.hero }; });
+  const tr = () => ev(() => { const t = AOD.trait(), now = AOD.gameTime(); return { stone: t.stone, heat: t.heat, hot: t.hotEnd > now, tide: t.tide, crystals: t.crystals.length, guard: t.guardEnd > now, veil: t.veilEnd > now, hero: t.hero }; });
+  const pos = () => ev(() => [AOD.P.pos.x, AOD.P.pos.z]);
 
   // the trait
   await setup();
@@ -75,31 +76,57 @@ for (const hero of WHO) {
     const a = await tr(); ok(a.stone >= 20, `Stone Charge fills from blows taken and landed (${a.stone}%)`);
     const b0 = await lost(); await cast(0, 800); const b = await tr();
     ok(b.stone === 0 && (await lost()) > b0, 'Shield Bash spends the Stone Charge');
+    await setup(); await cast(1, 300); ok((await tr()).guard, 'Mountain Guard is up');
+    const g0 = await lost(); await ev(() => AOD.hurtPlayer(40)); await sleep(300);
+    ok((await lost()) > g0, 'a blow taken under Mountain Guard answers with a quake');
+    ok((await tr()).stone >= 20, `Mountain Guard doubles the Stone gained (${(await tr()).stone}%)`);
+    await setup(); await cast(2, 1400); ok((await tr()).stone >= 16, `each Shield Throw hit adds Stone (${(await tr()).stone}%)`);
   } else if (hero === 'rokh') {
     await swing(4, 600);
     ok(await ev(() => AOD.mobs.some((m) => m.rkMark > AOD.gameTime())), "three arrows mark a monster (Hunter's Mark)");
+    const marked = () => ev(() => AOD.mobs.filter((m) => m.rkMark > AOD.gameTime()).length);
+    await setup(); await ev(() => { for (const m of AOD.mobs) m.rkMark = AOD.gameTime() + 30; }); const m0 = await marked(); await cast(0, 900); const m1 = await marked();
+    ok(m1 < m0, `Sunpiercer cashes in the marks it pierces (${m0} -> ${m1} marked)`);
+    await setup(); await cast(1, 1200);
+    ok(await ev(() => AOD.mobs.some((m) => m.rkMark > AOD.gameTime())), 'Fire Trap bursts and marks what it hits');
+    await setup(); const p0 = await pos(); await cast(2, 900); const p1 = await pos();
+    ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 3, 'Vaulting Shot leaps back');
   } else if (hero === 'ignis') {
     await swing(2, 1100); ok((await tr()).heat > 0, `bombs build Heat (${Math.round((await tr()).heat)}%)`);
     await ev(() => { AOD.trait().heat = 99; }); await swing(1, 1200);
     ok((await tr()).hot, 'full Heat Overheats');
+    await setup(); await ev(() => { AOD.trait().heat = 80; }); await cast(0, 500);
+    ok((await tr()).heat < 50, `Flame Vent pours out the stored Heat (80% -> ${Math.round((await tr()).heat)}%)`);
+    await setup(); const p0 = await pos(); await cast(2, 1200); const p1 = await pos();
+    ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 3, 'Rocket Jump flies forward');
   } else if (hero === 'luna') {
     await ev(() => { AOD.P.hp = 50000; }); await swing(6, 500);
     const hp = await ev(() => AOD.P.hp); ok(hp > 50000, `every 4th bolt heals (hp 50000 -> ${Math.round(hp)})`);
+    await setup(); await cast(1, 400); ok(await ev(() => AOD.P.barrier > 0), 'Halo Shield gives a damage shield');
   } else if (hero === 'nerissa') {
     await cast(0, 500); ok((await tr()).tide === 'flow', 'a heal sets the tide to Flow');
     await cast(1, 800); ok((await tr()).tide === 'ebb', 'an attack skill sets it to Ebb');
+    await setup(); await cast(2, 300); ok(await ev(() => AOD.mobs.some((m) => m.bubT > AOD.gameTime())), 'Bubble Prison traps a monster');
   } else if (hero === 'zia') {
     await swing(4, 600); const n = (await tr()).crystals; ok(n >= 1, `shards leave crystals (${n})`);
     await cast(0, 900); ok((await tr()).crystals === 0, 'Prism Ray bounces off (and uses up) the crystals');
+    await setup(); await cast(1, 900); ok((await tr()).crystals === 3, `Crystal Seeds plants 3 crystals (${(await tr()).crystals})`);
+    const p0 = await pos(); await cast(2, 500); const p1 = await pos();
+    ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 3 && (await tr()).crystals === 4, 'Prism Step jumps to a crystal and leaves one behind');
   } else if (hero === 'yuki') {
     await swing(3, 450); const f = await ev(() => Math.max(...AOD.mobs.map((m) => m.frost || 0)));
     ok(f >= 3, `daggers stack Frost Marks (${f})`);
-    await cast(0, 700); ok(await ev(() => AOD.mobs.every((m) => !(m.frost >= 3))), 'a skill Shatters the marked monster');
+    const fr = () => ev(() => AOD.mobs.map((m) => (m.frostT > AOD.gameTime() ? m.frost : 0) || 0).join(','));
+    const f0 = await fr(); await cast(0, 700); const f1 = await fr();
+    ok(!f1.includes('3'), `a skill Shatters the marked monster (marks ${f0} -> ${f1})`);
+    await setup(); await cast(2, 300); ok((await tr()).veil, 'Snow Veil is up');
+    await swing(1, 600); ok(!(await tr()).veil, 'the next hit uses up the Veil (Shatter)');
   }
 
   // every skill hurts (or for support skills: at least runs)
   for (const i of [0, 1, 2]) {
     await setup(); const b = await lost(); await cast(i, 1600);
+    if (hero === 'nerissa' && i === 2) await page.waitForFunction(() => !AOD.mobs.some((m) => m.bubT > 0), null, { timeout: 20000 }).then(() => sleep(300), () => {}); // the bubble bursts after 4 s of game time
     const info = await ev((i) => AOD.R.skillInfo(AOD.P.hero, i, 5), i), hurts = info.e.some((e) => e.dmg);
     ok(!hurts || (await lost()) > b, `${info.name} ${hurts ? 'hits' : 'runs'}`);
   }

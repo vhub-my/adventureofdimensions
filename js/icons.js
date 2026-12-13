@@ -113,8 +113,8 @@ export const SKILL_ICONS = {
     // Quake Smash: a heavy blow cracks the ground and a shockwave rolls out
     wrap(stick('M3 30Q8 20 16 22', C.green, 3.6) + stick('M45 30Q40 20 32 22', C.green, 3.6) + ground() + p('M24 34L19 39L25 42L21 48M24 34L31 40L28 45M24 34L13 37', 'none', ' stroke-width="2.6"') +
       p(star(24, 25, 15, 6, 8, -90), C.fireL) + p(star(24, 25, 8, 3.4, 8, -67.5), '#fff6d0', ' stroke="none"') + rock('M5 8L11 5L13 11L7 13Z') + rock('M37 4L43 6L41 12L35 10Z') + rock('M17 2L21 1L22 5L18 6Z')),
-    // Boulder Toss: a mossy boulder flies through the air
-    wrap(speed([[3, 34, 14, 28], [6, 42, 18, 35], [12, 46, 22, 40]], C.wind) + rock('M15 20L19 9L32 5L43 13L44 27L35 37L21 37L14 29Z') + p('M19 9L32 5L43 13L36 14L28 10L22 13Z', C.moss) + p('M24 18L29 22L27 28', 'none', ' stroke-width="2"') + p('M36 22L39 28', 'none', ' stroke-width="2"') + hl('M18 22L21 13L25 15L21 24Z', 'rgba(255,255,255,.4)')),
+    // Boulder Roll: a mossy boulder rolls along the ground, flattening everything
+    wrap(ground() + speed([[2, 22, 12, 22], [1, 29, 10, 29], [3, 15, 13, 15]], C.wind) + c(28, 21, 14, C.stone) + p('M18 13Q28 6 38 14', 'none', ' stroke="' + C.moss + '" stroke-width="5"') + p('M20 30L26 22L36 26M26 22L28 12', 'none', ' stroke="' + C.stoneD + '" stroke-width="2"') + hl('M18 18Q20 11 27 9L26 12Q21 14 20 19Z') + rock('M5 38L8 34L12 37L9 40Z') + rock('M42 39L45 35L48 38L45 41Z')),
     // Tunnel Breaker: a crack runs under the ground and the pickaxe bursts up out of it in a spray of rock
     wrap(ground(C.moss, C.brownD) + p('M2 42L8 40L13 43L19 40L24 42', 'none', ' stroke="' + C.fireL + '" stroke-width="2.2" stroke-dasharray="3 2"') + p('M3 41Q10 46 18 42', 'none', ' stroke-width="2"') +
       rock('M27 34L31 28L36 31L34 36Z') + rock('M38 33L42 27L46 31L43 36Z') + rock('M30 22L33 18L37 20L35 24Z') + speed([[36, 14, 36, 4], [30, 16, 27, 8], [42, 16, 45, 8]], C.fireL) +
@@ -125,71 +125,71 @@ export const SKILL_ICONS = {
   kael: [
     // Shield Bash
     wrap(speed([[2, 14, 9, 14], [1, 24, 7, 24], [2, 34, 9, 34]], C.white) + g('translate(22 24)', shieldKite(C.blue)) + p(star(40, 22, 8, 3.4, 6), C.fireL, ' stroke-width="2"')),
-    // Iron Guard
+    // Mountain Guard: a stone shield ringed with green earth-light
     wrap(p('M24 2L42 8Q43 32 24 46Q5 32 6 8Z', 'none', ` stroke="${C.green}" stroke-width="3" opacity=".8"`) + p('M24 6L38 11Q38 31 24 42Q10 31 10 11Z', C.steel) + p('M24 6V42M10.5 19H37.5', 'none', ` stroke="${C.steelD}" stroke-width="3"`) + dot(14, 13, 1.6, O) + dot(34, 13, 1.6, O) + dot(17, 31, 1.6, O) + dot(31, 31, 1.6, O) + hl('M12 12L22 8L22 18L12 18Z', 'rgba(255,255,255,.5)')),
-    // Blade Cyclone
-    wrap(stick('M6 30A18 7 0 0 1 42 30', C.green, 3) + g('translate(24 26)', sword()) + stick('M42 30A18 7 0 0 1 6 30', C.green, 3) + p('M39 37L45 33L44 39Z', C.green, ' stroke-width="2"')),
+    // Shield Throw: the kite shield spins through the air, bouncing from foe to foe
+    wrap(stick('M4 40Q10 20 22 24', C.windD, 2.4) + stick('M30 22Q38 8 46 14', C.windD, 2.4) + g('translate(26 22) rotate(-30)', shieldKite(C.blue)) + p(star(7, 41, 6, 2.6, 6), C.fireL, ' stroke-width="1.8"') + p(star(44, 13, 5, 2.2, 6), C.fireL, ' stroke-width="1.8"') + speed([[12, 10, 18, 14], [10, 16, 16, 19]], C.white)),
     // Aegis of the Mountain
     wrap(p('M1 44L15 18L21 25L30 9L47 44Z', C.stone) + p('M30 9L35 19L31 18L28 22L25 18Z', C.white, ' stroke-width="2"') + p('M15 18L18 24L14 23L12 25Z', C.white, ' stroke-width="2"') + rays(24, 30, 15, 21, 8, C.gold, 2.4, 22) + p('M24 18L34 22Q34 35 24 43Q14 35 14 22Z', C.gold) + p('M24 23L29 25Q29 33 24 38Q19 33 19 25Z', C.goldD, ' stroke="none"') + hl('M16 23L22 20L22 30Q17 28 16 23Z', 'rgba(255,255,255,.55)')),
   ],
   rokh: [
-    // Arrow Storm
-    wrap(arrow(6, 42, -72, 38, C.fireL, C.wood, C.fire) + arrow(6, 42, -45, 42, C.fireL, C.wood, C.fire) + arrow(6, 42, -18, 38, C.fireL, C.wood, C.fire) + sparkle(41, 6, 3.4, C.fireL)),
-    // Blast Arrow
-    wrap(arrow(4, 44, -45, 32, C.steel, C.wood, C.fire) + p(star(33, 15, 14, 6, 9), C.fire) + p(star(33, 15, 8, 3.6, 7, -60), C.fireL, ' stroke="none"') + dot(33, 15, 3, '#fff6d0')),
-    // Hunter's Focus
-    wrap(c(24, 24, 18, 'none', ` stroke="${C.fire}" stroke-width="3.6"`) + c(24, 24, 18, 'none', ' stroke-width="1.4"') + p('M24 1V10M24 38V47M1 24H10M38 24H47', 'none', ' stroke-width="3"') + p('M10 24Q24 11 38 24Q24 37 10 24Z', C.white) + c(24, 24, 6.5, C.fire) + dot(24, 24, 2.8, O) + dot(26, 22, 1.4, C.white)),
+    // Sunpiercer: a single blazing arrow punches straight through
+    wrap(rays(24, 24, 15, 21, 10, C.fireL, 2, 0) + c(24, 24, 11, C.fire) + c(24, 24, 6, C.fireL, ' stroke="none"') + arrow(2, 24, 0, 46, C.fireL, C.wood, C.fire)),
+    // Fire Trap: a hidden fire rune, ready to burst when stepped on
+    wrap(ground(C.moss, C.brownD) + p('M6 34L42 34L36 42L12 42Z', C.dark) + p(star(24, 24, 13, 5, 8), C.fire) + p(star(24, 24, 7, 3, 8, -67.5), C.fireL, ' stroke="none"') + c(24, 24, 3, '#fff6d0') + p('M8 34L4 28M40 34L44 28', 'none', ' stroke="' + C.steelD + '" stroke-width="2.4"')),
+    // Vaulting Shot: Rokh leaps backward and fires down at the gap
+    wrap(stick('M40 42Q30 6 8 12', C.windD, 2.4) + p('M40 44L44 36L36 36Z', C.white, ' stroke-width="2"') + arrow(10, 14, 50, 22, C.fireL, C.wood, C.fire) + arrow(14, 10, 70, 24, C.fireL, C.wood, C.fire) + p(star(26, 36, 7, 3, 8), C.fire) + ground(C.moss, C.brownD)),
     // Rain of Arrows
     wrap(p('M6 20Q2 13 9 10Q11 3 19 5Q24 0 31 4Q40 3 41 11Q47 14 43 20Z', '#5b5a7a') + p('M8 18Q24 23 41 18', 'none', ` stroke="${C.fire}" stroke-width="2.4"`) + arrow(12, 22, 90, 22, C.fireL, C.wood, C.fire) + arrow(24, 22, 90, 24, C.fireL, C.wood, C.fire) + arrow(36, 22, 90, 22, C.fireL, C.wood, C.fire)),
   ],
   ignis: [
-    // Inferno
-    wrap(flame(1.04, -1, -2) + sparkle(6, 10, 3, C.fireL) + sparkle(42, 6, 3, C.fireL)),
+    // Flame Vent: a roaring jet of fire spat in a straight line
+    wrap(p('M2 18H12V30H2Z', C.steelD) + p('M12 21L46 12Q48 24 46 36L12 27Z', C.fire) + p('M12 22L40 18Q42 24 40 30L12 26Z', C.fireL, ' stroke="none"') + p('M12 23L28 22L28 26L12 25Z', '#fff6d0', ' stroke="none"') + sparkle(40, 6, 3, C.fireL) + sparkle(38, 42, 3, C.fireL)),
     // Cluster Bombs
     wrap(bomb(14, 34, 9) + bomb(33, 36, 8) + bomb(23, 17, 8)),
-    // Blazing Aura
-    wrap((() => { let s = ''; for (let i = 0; i < 8; i++) s += g(`rotate(${i * 45} 24 24)`, p('M20 9Q24 -1 28 9Z', C.fire, ' stroke-width="2"')); return s; })() + c(24, 24, 14, 'none', ` stroke="${C.fire}" stroke-width="5"`) + c(24, 24, 16.5, 'none', ' stroke-width="1.6"') + c(24, 24, 11.5, 'none', ' stroke-width="1.6"') + c(24, 24, 8, C.fireL) + dot(24, 24, 4, '#fff6d0')),
+    // Rocket Jump: a blast under the boots launches Ignis skyward
+    wrap(p(star(24, 40, 14, 6, 9), C.fire) + p(star(24, 40, 8, 3.4, 9, -70), C.fireL, ' stroke="none"') + p('M18 6L30 6L32 22L16 22Z', C.red) + p('M16 22L32 22L30 28L18 28Z', C.steelD) + hl('M20 8L23 8L22 20L19 20Z') + speed([[10, 6, 12, 20], [38, 6, 36, 20]], C.fireL)),
     // Furnace Overdrive: a roaring furnace core with flames bursting out of its vents
     wrap(rays(24, 26, 16, 22, 8, C.fireL, 2.4, 0) + flame(0.62, 2, 1) + flame(0.62, 26, 1) + p('M12 20H36V42H12Z', C.steelD) + p('M15 24H33V39H15Z', C.dark) +
       p('M18 27H30V36H18Z', C.fire) + p('M21 29H27V34H21Z', C.fireL, ' stroke="none"') + p('M10 18H38V22H10Z', C.steel) + dot(14, 40, 1.6, C.fireL) + dot(34, 40, 1.6, C.fireL)),
   ],
   luna: [
-    // Starburst
-    wrap(rays(24, 24, 14, 22, 8, C.wind, 3, 22.5) + p(star(24, 24, 15, 6, 4), C.gold) + p(star(24, 24, 9, 3.6, 4, -45), '#fff4b8', ' stroke="none"') + dot(24, 24, 2.6, C.white)),
-    // Healing Light
-    wrap(c(24, 24, 20, '#c8ffd8', ' stroke="none" opacity=".45"') + c(24, 24, 15, '#9af58a') + p('M20 11H28V20H37V28H28V37H20V28H11V20H20Z', C.white) + sparkle(41, 8, 4, C.gold) + sparkle(7, 40, 3.4, C.gold)),
-    // Gale Wings
-    wrap((() => { const w = p('M24 26Q16 8 2 8Q6 13 4 17Q10 18 7 23Q13 24 11 29Q17 30 16 34Q21 32 24 26Z', C.wind) + p('M20 22Q12 14 6 13M18 27Q12 22 8 21', 'none', ` stroke="${C.windD}" stroke-width="1.8"`); return w + g('translate(48 0) scale(-1 1)', w); })() + c(24, 27, 4, C.gold) + speed([[14, 40, 20, 44], [34, 40, 28, 44]], C.wind)),
+    // Comet Dive: Luna crashes down from the sky as a blazing comet
+    wrap(p('M2 2L24 20L20 28Z', 'rgba(207,232,255,.7)', ' stroke="none"') + p('M8 2L28 18L22 22Z', C.wind) + ground(C.moss, C.brownD) + p(star(30, 28, 10, 4, 5), C.gold) + rays(30, 32, 11, 16, 7, C.fireL, 2.2, 180)),
+    // Halo Shield: a glowing ring of wind and light guards the party
+    wrap(c(24, 26, 20, 'rgba(255,244,184,.35)', ' stroke="none"') + p('M24 8L38 14Q38 32 24 42Q10 32 10 14Z', 'rgba(207,232,255,.6)') + p('M6 9A18 5 0 0 1 42 9A18 5 0 0 1 6 9Z', 'none', ' stroke="' + C.gold + '" stroke-width="3.4"') + sparkle(24, 25, 7, C.gold) + sparkle(40, 36, 3) + sparkle(8, 36, 3)),
+    // Whirlwind: a spinning tornado that drags monsters along
+    wrap(stick('M8 6H40', C.wind, 3.4) + stick('M12 15H36', C.wind, 3.2) + stick('M16 24H32', C.wind, 3) + stick('M19 32H29', C.wind, 2.8) + stick('M22 39H26', C.wind, 2.6) + speed([[4, 30, 12, 30], [36, 36, 44, 36]], C.windD) + rock('M38 18L42 15L45 19L41 21Z')),
     // Starfall
     wrap(speed([[44, 2, 34, 12], [32, 0, 24, 8], [46, 18, 38, 26]], C.wind) + p(star(28, 16, 7, 3, 5), C.gold, ' stroke-width="2"') + p(star(16, 30, 9, 3.8, 5), C.gold) + p(star(36, 32, 6, 2.6, 5), C.gold, ' stroke-width="2"') + p(star(9, 12, 4, 1.8, 5), C.white, ' stroke-width="1.8"') + speed([[30, 18, 38, 10]], C.gold)),
   ],
   nerissa: [
     // Healing Tide
     wrap(wave(34) + p('M4 30Q10 22 18 27', 'none', ` stroke="${C.white}" stroke-width="2.2"`) + heart(24, 17, 1.3) + sparkle(41, 9, 3.4) + sparkle(8, 10, 3)),
-    // Tidal Lance
-    wrap(stick('M2 36Q14 46 26 34Q34 26 44 30', C.water, 4) + line(7, 42, 34, 15, C.gold, 3.4) + p('M31 12L44 4L36 17Z', C.cyan) + p('M29 14L34 19', 'none', ' stroke-width="3"') + stick('M10 20Q20 10 30 6', C.waterL, 2.4) + drop(42, 40, 0.3, C.waterL) + drop(16, 8, 0.26, C.waterL)),
-    // Whirlpool
-    wrap(c(24, 24, 21, C.waterD) + stick(spiral(24, 24, 2, 18, 2.4, 0.4), C.waterL, 3) + dot(24, 24, 3, C.white)),
+    // Riptide: a rushing current sweeps monsters away in a line
+    wrap(wave(32, C.waterD, C.water) + stick('M2 22Q14 12 26 20T46 16', C.waterL, 3.4) + stick('M6 30Q16 22 28 28T46 24', C.white, 2.4) + p('M38 10L46 16L38 22Z', C.waterL) + drop(14, 10, 0.3)),
+    // Bubble Prison: a monster trapped inside a big floating bubble
+    wrap(c(24, 24, 20, 'rgba(191,232,255,.45)') + p('M14 30Q14 20 24 20Q34 20 34 30Z', C.greenD) + dot(20, 26, 2.2, C.white) + dot(28, 26, 2.2, C.white) + hl('M10 18A15 15 0 0 1 22 8L22 11A12 12 0 0 0 13 19Z', 'rgba(255,255,255,.85)') + c(40, 8, 3, 'rgba(191,232,255,.6)') + c(7, 40, 2.4, 'rgba(191,232,255,.6)')),
     // Leviathan's Call
     wrap(stick('M32 46Q40 30 28 22', '#3fb8a8', 8) + p('M29 23Q24 11 11 12Q6 15 9 20Q16 23 25 28Z', '#3fb8a8') + p('M14 19Q20 21 25 27', 'none', ' stroke-width="1.8"') + p('M26 14L30 6L32 15Z', C.cyan, ' stroke-width="2"') + p('M33 22L40 16L38 25Z', C.cyan, ' stroke-width="2"') + dot(17, 15, 2.2, C.gold) + dot(17, 15, 1, O) + wave(38) + sparkle(42, 8, 3.4)),
   ],
   zia: [
     // Prism Ray
     wrap('<path d="M1 27L17 24" stroke="#fff" stroke-width="4"/>' + '<path d="M30 23L47 13" stroke="#ff6a6a" stroke-width="3"/><path d="M30 24L47 20" stroke="#ffd75e" stroke-width="3"/><path d="M30 25L47 27" stroke="#8fd14f" stroke-width="3"/><path d="M30 26L47 34" stroke="#4cc0ff" stroke-width="3"/><path d="M30 27L47 41" stroke="#b48cff" stroke-width="3"/>' + p('M23 6L38 34L8 34Z', 'rgba(207,240,255,.85)') + hl('M22 12L15 28L19 28Z', 'rgba(255,255,255,.85)')),
-    // Chain Spark
-    wrap(bolt('M9 36L20 22L18 28L25 14L22 24L27 22L23 31L35 22L33 28L40 30L31 30Z', C.fireL) + c(8, 37, 5, C.violet) + c(25, 13, 5, C.violet) + c(40, 31, 5, C.violet) + dot(7, 35.5, 1.6, C.white) + dot(24, 11.5, 1.6, C.white) + dot(39, 29.5, 1.6, C.white)),
-    // Crystal Barrier
-    wrap(p('M24 3L42 13V35L24 45L6 35V13Z', 'rgba(143,242,255,.75)') + p('M24 3V45M6 13L42 35M42 13L6 35', 'none', ' stroke="#3a8ab0" stroke-width="1.4"') + p('M24 12L33 17V31L24 36L15 31V17Z', 'rgba(255,255,255,.5)', ' stroke-width="2"') + hl('M10 15L22 8L22 14L12 20Z', 'rgba(255,255,255,.75)')),
+    // Crystal Seeds: three crystals sprout from the ground
+    wrap(ground(C.moss, C.brownD) + p('M8 38L12 22L16 38Z', '#8ff2ff') + p('M18 38L24 8L30 38Z', C.violet) + p('M32 38L36 20L40 38Z', '#ff8ab8') + hl('M21 34L24 14L25 34Z') + sparkle(10, 12, 3) + sparkle(40, 10, 3)),
+    // Prism Step: Zia flashes forward through a rainbow, leaving shards behind
+    wrap(p('M2 18L26 14L26 34L2 30Z', 'rgba(255,106,106,.45)', ' stroke="none"') + p('M2 22L26 20L26 28L2 26Z', 'rgba(143,242,255,.6)', ' stroke="none"') + p('M28 8L42 24L28 40L22 24Z', '#c9b8ff') + p('M28 8L28 40M22 24L42 24', 'none', ' stroke="' + C.violetD + '" stroke-width="1.6"') + sparkle(10, 40, 3, C.violet) + sparkle(14, 8, 3, '#8ff2ff')),
     // Prismatic Storm
     wrap((() => { const cols = ['#ff6a6a', '#ffd75e', '#8fd14f', '#4cc0ff', '#b48cff', '#ff8ab8']; let s = stick('M24 6A18 18 0 0 1 42 24', C.wind, 2.4) + stick('M24 42A18 18 0 0 1 6 24', C.wind, 2.4); cols.forEach((col, i) => { const a = (i * 60 - 80) * Math.PI / 180, x = f1(24 + Math.cos(a) * 16), y = f1(24 + Math.sin(a) * 16); s += g(`translate(${x} ${y}) rotate(${i * 60 + 10})`, p('M0 -7L4 0L0 7L-4 0Z', col, ' stroke-width="2"')); }); return s; })() + p(star(24, 24, 9, 3.6, 4), C.white) + dot(24, 24, 2.4, C.violet)),
   ],
   yuki: [
-    // Blink Dash: a dagger streaks forward, leaving an icy trail
-    wrap(p('M2 24Q14 12 30 18L30 30Q14 36 2 24Z', 'rgba(159,216,255,.45)', ' stroke="none"') + p('M8 24Q18 17 30 20L30 28Q18 31 8 24Z', 'rgba(207,240,255,.8)', ' stroke="none"') + speed([[2, 10, 16, 10], [6, 38, 18, 38], [1, 17, 8, 17]], C.wind) + g('translate(28 24) rotate(90)', dagger(C.waterL)) + sparkle(8, 30, 3)),
+    // Shadow Step: Yuki vanishes and reappears behind the target
+    wrap(c(14, 26, 11, 'rgba(60,60,110,.55)', ' stroke-dasharray="4 3"') + p('M10 26L18 26', 'none', ' stroke="' + C.waterL + '" stroke-width="2"') + stick('M14 12Q24 2 36 10', C.waterL, 2.2) + p('M32 6L38 11L31 13Z', C.waterL) + g('translate(34 30) rotate(-35) scale(.8)', dagger(C.waterL))),
     // Frost Fan
     wrap((() => { let s = ''; for (const a of [-56, -28, 0, 28, 56]) s += g(`translate(24 42) rotate(${a})`, p('M0 -6L4 -24L0 -36L-4 -24Z', C.waterL) + hl('M0 -10L1.6 -24L0 -32Z', 'rgba(255,255,255,.9)')); return s; })() + c(24, 42, 4.5, C.water)),
-    // Winter's Edge
-    wrap(snowflake(14, 14, 11, C.waterL) + g('translate(28 28) rotate(45)', dagger(C.waterL))),
+    // Snow Veil: a swirling snow cloud hides Yuki
+    wrap(p('M4 30Q2 20 12 18Q14 8 26 10Q34 4 40 14Q48 18 44 30Z', 'rgba(223,240,255,.9)') + p('M4 30Q24 36 44 30L42 36Q24 40 6 36Z', C.windD) + snowflake(16, 22, 5, C.waterD) + snowflake(32, 20, 4, C.waterD) + snowflake(36, 42, 4, C.waterL) + snowflake(12, 42, 3.4, C.waterL)),
     // Thousand Cuts
     wrap(slash('translate(24 12) rotate(-12)', C.waterL) + slash('translate(18 24) rotate(28)', C.white) + slash('translate(30 26) rotate(-38)', C.waterL) + slash('translate(24 36) rotate(8)', C.white) + slash('translate(12 36) rotate(-60) scale(.7)', C.waterL) + slash('translate(38 12) rotate(60) scale(.7)', C.white) + sparkle(41, 38, 3.4) + sparkle(7, 10, 3)),
   ],

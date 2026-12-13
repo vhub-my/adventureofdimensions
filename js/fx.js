@@ -997,6 +997,86 @@ const SK = {
       fx._ult('water', x, y, z, r * 0.8); fx._spray(x, y + 1, z, 20, 0xffffff, ice, 8, 1, 10, 0.16, true);
     });
   },
+  // ---- the heroes' own skills (main.js runEffect: roll, shield, trap ... veil)
+  roll(fx, o, c) { // Leo's Boulder Roll: a tumbling boulder from a to b over o.dur, dust and cracks along the way
+    const a = fx._v(o.a, new V3()), b = fx._v(o.b, new V3()), r = o.r || 2, T = o.dur || 1, len = a.distanceTo(b); if (len < 0.5) return;
+    const vx = (b.x - a.x) / T, vz = (b.z - a.z) / T, yaw = Math.atan2(vx, vz);
+    const k = fx._sh('box', false, ROCK, a.x, a.y + r * 0.6, a.z, T); k.mode = 2; k.a0 = k.a1 = r * 0.9; k.vx = vx; k.vz = vz; k.o = 1; k.hold = 0.9; k.m.rotation.y = yaw; k.fn = (sh, kk, dt) => { sh.m.rotateX(dt * 9); };
+    const m = fx._sh('box', false, 0x6cbf3c, a.x, a.y + r * 1.05, a.z, T); m.mode = 2; m.a0 = m.a1 = r * 0.55; m.vx = vx; m.vz = vz; m.o = 1; m.hold = 0.9; m.fn = k.fn; // moss on top
+    fx._em(T, fx.low ? 14 : 28, (q) => { const t = q.t; fx._dust(a.x + vx * t, a.y, a.z + vz * t, 1, r * 0.5, DNG.dust); if (q.i % 3 === 0) fx._puff('earth', a.x + vx * t, a.y + 0.3, a.z + vz * t, 2, 3, 0.7); });
+    MOB.burrowOut(fx, { pos: [a.x, a.y, a.z], color: ROCK });
+    fx._later(T, () => { fx._dust(b.x, b.y, b.z, 6, r, DNG.dust); fx._spray(b.x, b.y + 0.5, b.z, 10, ROCK, 0x5a4a3a, 5, 1, 14, 0.2, false); });
+  },
+  shield(fx, o, c) { // Kael's Shield Throw: a spinning shield along pts (o.hop s per hop), then straight back to pts[0]
+    const pts = (o.pts || []).map((p) => fx._v(p, new V3())), hop = o.hop || 0.16, { pal } = c; if (pts.length < 2) return;
+    const route = [...pts, pts[0]];
+    for (let i = 0; i + 1 < route.length; i++) {
+      const A = route[i], B = route[i + 1], back = i === route.length - 2, T = back ? Math.max(0.2, A.distanceTo(B) / 30) : hop;
+      fx._later(i * hop, () => {
+        const s = fx._sh('disc', false, 0xc8ccd8, A.x, A.y, A.z, T); s.a0 = s.a1 = 0.75; s.vx = (B.x - A.x) / T; s.vy = (B.y - A.y) / T; s.vz = (B.z - A.z) / T; s.spin = 30; s.o = 1; s.hold = 0.95;
+        const g = fx._sh('ring', false, GOLD, A.x, A.y + 0.02, A.z, T); g.a0 = g.a1 = 0.8; g.vx = s.vx; g.vy = s.vy; g.vz = s.vz; g.spin = 30; g.o = 1; g.hold = 0.95;
+        if (i > 0) { fx._spray(A.x, A.y, A.z, 6, 0xffffff, pal.c, 3, 0.6, 6, 0.12, true); fx._ring(A.x, A.y - 0.8, A.z, 1.4, GOLD, 0.3); }
+      });
+    }
+  },
+  trap(fx, o, c) { // Rokh's Fire Trap: a smouldering rune circle in the sand for o.dur
+    const { x, y, z } = c.p, r = o.r || 3, dur = o.dur || 12, col = 0xff8a3c;
+    const L = (key, cl, a, op, spin) => { const s = fx._sh(key, false, cl, x, y + 0.1, z, dur); s.a0 = s.a1 = a; s.o = op; s.spin = spin; s.hold = 0.95; s.fin = 0.3; return s; };
+    L('band', col, r, 0.8, 0.6).pulse = 0.35; L('ring', 0xffd23c, r * 0.55, 0.7, -1.2); L('disc', 0x5a2a10, r * 0.9, 0.35, 0);
+    MOB.burrowOut(fx, { pos: [x, y, z], color: 0xe3c27a }, true);
+  },
+  trapPop(fx, o, c) { const { x, y, z } = c.p, r = o.r || 4; MOB.explode(fx, { pos: [x, y, z], r, color: 0xff6a2c }); fx._puff('fire', x, y + 0.4, z, 10, 6, 1.2); MOB.burrowOut(fx, { pos: [x, y, z], color: 0xe3c27a }); },
+  vault(fx, o, c) { // Rokh's Vaulting Shot: a sand puff where he jumped, a dusty streak to where he lands
+    const a = c.p, b = fx._v(o.to || o.pos, new V3()); MOB.burrowOut(fx, { pos: [a.x, a.y, a.z], color: 0xe3c27a }, true); fx._dust(a.x, a.y, a.z, 6, 1, 0xe3c27a);
+    const L = a.distanceTo(b); if (L > 0.5) fx._tube(a.x, a.y + 1, a.z, new V3().subVectors(b, a).multiplyScalar(1 / L), L, 0.3, 0xe3c27a, 0.35, false).o = 0.5;
+  },
+  vent(fx, o, c) { // Ignis's Flame Vent: a roaring cone of fire, bigger and whiter with more Heat (o.k 1..2)
+    const k = o.k || 1, { x, y, z } = c.p;
+    MOB.breath(fx, { pos: [x, y, z], dir: o.dir, len: (o.len || 8) * (0.9 + 0.1 * k), dur: 0.5 + 0.25 * k, angle: 100, elem: 'fire' });
+    fx._glow(x, y, z, 2 + k, k > 1.5 ? 0xfff3c0 : 0xff7a2c, 0.4); if (k > 1.5) fx.flash(0xff7a2c, 0.12, 0.3);
+  },
+  rocket(fx, o, c) { // Ignis's Rocket Jump: smoke trail rising from pos to `to`
+    const a = c.p, b = fx._v(o.to || o.pos, new V3());
+    fx._dust(a.x, a.y, a.z, 8, 1.2, 0x6a5a50);
+    for (let i = 0; i < 8; i++) { const f = i / 7, px = a.x + (b.x - a.x) * f, pz = a.z + (b.z - a.z) * f, py = a.y + (b.y - a.y) * f + Math.sin(f * Math.PI) * 3; fx._later(f * 0.3, () => { fx._puff('fire', px, py + 1, pz, 2, 1.5, 0.8); fx._dust(px, py + 0.8, pz, 1, 0.4, 0x8a7a70); }); }
+  },
+  comet(fx, o, c) { // Luna's Comet Dive: a streak of starlight falling from high above onto `to`
+    const a = c.p, b = fx._v(o.to || o.pos, new V3()), gold = 0xfff0a0, top = new V3(a.x, a.y + 7, a.z), d = new V3().subVectors(b, top), L = d.length() || 1; d.multiplyScalar(1 / L);
+    fx._tube(top.x, top.y, top.z, d, L, 0.7, 0xb9a0ff, 0.35, true).o = 0.8; fx._tube(top.x, top.y, top.z, d, L, 0.25, gold, 0.3, false);
+    fx._tube(a.x, a.y + 0.5, a.z, UP, 7, 0.4, 0xffffff, 0.25, true).o = 0.6;
+    fx._later(0.2, () => { fx._glow(b.x, b.y + 1, b.z, 4, gold, 0.4); fx._spray(b.x, b.y + 0.5, b.z, 14, 0xffffff, gold, 6, 1, 8, 0.14, true); });
+  },
+  halo(fx, o, c) { // Luna's Halo Shield: a golden shell around her for o.dur (follows obj)
+    const { x, y, z } = c.p, dur = o.dur || 6, obj = c.obj, gold = 0xfff0a0;
+    const S = (key, add, col, oy, a, b, op, spin) => { const s = fx._sh(key, add, col, x, y + oy, z, dur); if (obj) { s.obj = obj; s.oy = oy; } s.a0 = s.a1 = a; s.b0 = s.b1 = b; s.o = op; s.spin = spin; s.hold = 0.9; s.fin = 0.2; return s; };
+    S('orb', true, gold, 1, 1.4, 1.6, 0.35, 0.5).pulse = 0.3; S('halo', false, gold, 2.6, 0.7, 1, 0.95, 2); S('band', false, gold, 0.1, 1.6, 1, 0.8, -1);
+    fx._glow(x, y + 1, z, 3, gold, 0.4); fx._spray(x, y + 1.4, z, 10, 0xffffff, gold, 3, 0.8, 2, 0.1, true);
+  },
+  tornado(fx, o, c) { // Luna's Whirlwind: a travelling whirlwind with feathers in it
+    MOB.whirl(fx, { pos: o.pos, dir: o.dir, sp: o.sp || 7, dur: o.dur || 2, r: o.r || 3, color: 0xd8f4ff, elem: 'wind' });
+  },
+  riptide(fx, o, c) { // Nerissa's Riptide: water racing out a -> b, then sliding back toward a
+    const { pal } = c, a = fx._v(o.a, new V3()), b = fx._v(o.b, new V3()), w = o.w || 2, T = o.dur || 0.7, L = a.distanceTo(b); if (L < 1) return;
+    const d = new V3().subVectors(b, a).multiplyScalar(1 / L);
+    fx._tube(a.x, a.y + 0.5, a.z, d, L, w * 0.5, pal.c, 0.45, false).o = 0.6; fx._tube(a.x, a.y + 0.5, a.z, d, L, w * 0.2, 0xffffff, 0.4, true);
+    for (let i = 0; i < 5; i++) { const f = (i + 0.5) / 5; fx._later(0.25 * f, () => fx._puff('water', a.x + d.x * L * f, a.y + 0.4, a.z + d.z * L * f, 3, 3, 0.9)); }
+    fx._later(T, () => { const back = d.clone().negate(); fx._tube(b.x, b.y + 0.4, b.z, back, L, w * 0.35, pal.hi, 0.4, true).o = 0.7; for (let i = 0; i < 6; i++) { const s = fx._arc(b.x - d.x * L * i / 6, b.y + 0.3, b.z - d.z * L * i / 6, w, pal.c, 0.4, 8, false, Math.atan2(d.x, d.z)); s.delay = i * 0.04; } });
+  },
+  bubble(fx, o, c) { // Nerissa's Bubble Prison: a shimmering bubble around the trapped monster for o.dur, then a pop
+    const { x, y, z } = c.p, r = o.r || 1.6, h = o.h || 2, dur = o.dur || 3, { pal } = c;
+    const b = fx._sh('orb', false, 0xbfeaff, x, y + h * 0.5, z, dur); b.mode = 2; b.a0 = r * 0.4; b.a1 = r + 0.4; b.o = 0.45; b.hold = 0.95; b.pulse = 0.15; b.ease = 1;
+    const g = fx._sh('orb', true, 0xffffff, x, y + h * 0.5, z, dur); g.mode = 2; g.a0 = g.a1 = r + 0.45; g.o = 0.25; g.hold = 0.95; g.spin = 1;
+    fx._em(dur, fx.low ? 4 : 8, () => { const a = rnd(TAU); fx._p(x + Math.cos(a) * r * 0.6, y + rnd(0.2, h), z + Math.sin(a) * r * 0.6, 0, rnd(0.5, 1.2), 0, 0.8, rnd(0.06, 0.12), 0xffffff, pal.hi, true); });
+    fx._later(dur, () => fx._spray(x, y + h * 0.5, z, 18, 0xffffff, pal.c, 6, 1, 8, 0.14, true));
+  },
+  warp(fx, o, c) { MOB.blink(fx, { a: o.a, b: o.b, color: 0xb48cff }); const b = fx._v(o.b, new V3()); fx._spray(b.x, b.y + 1, b.z, 10, 0xffffff, 0xd8c8ff, 4, 0.8, 4, 0.12, true); },
+  shadowStep(fx, o, c) { MOB.blink(fx, { a: o.a, b: o.b, color: 0x9fe0ff }); const b = fx._v(o.b, new V3()); fx._spray(b.x, b.y + 1, b.z, 8, 0xffffff, 0xbfeaff, 3, 0.6, 2, 0.1, true); },
+  veil(fx, o, c) { // Yuki's Snow Veil: a burst of snow that hangs in the air a moment
+    const { x, y, z } = c.p, r = o.r || 5, ice = 0xbfeaff;
+    fx._dome(x, y, z, r, ice, 0.9, 0.35); fx._ring(x, y, z, r, 0xffffff, 0.5); fx.flash(ice, 0.12, 0.3);
+    fx._em(1, fx.low ? 30 : 60, () => { const a = rnd(TAU), d = r * Math.sqrt(Math.random()); fx._p(x + Math.cos(a) * d, y + rnd(0.2, 2.5), z + Math.sin(a) * d, rs(0.6), rnd(-0.3, 0.6), rs(0.6), rnd(0.8, 1.4), rnd(0.1, 0.22), 0xffffff, ice, false); });
+  },
+  firePool(fx, o, c) { MOB.pool(fx, { pos: o.pos, r: o.r || 3, dur: o.dur || 3, color: 0xff6a2c }); fx._puff('fire', c.p.x, c.p.y + 0.4, c.p.z, 6, 3, 1); },
 };
 
 // ================================================================= monster attacks (v3)

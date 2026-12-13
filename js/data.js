@@ -59,6 +59,14 @@ export const skillTier = (rank) => Math.max(1, Math.ceil(rank / 2)); // 1..5: ho
 //  leviathan {len, w, dmg}                 Nerissa: a sea spirit surging along the aim, w wide, throwing monsters back
 //  refract {r, dmg}                        Zia: 5 prisms on a circle at the aim point (+ her crystals), 3 pulses of beams between them
 //  frozen {r, n, dmg}                      Yuki: freezes monsters in r with 3 Frost Marks, n strikes between them, then a shatter burst
+//  roll {len, r, dmg}  Leo: a boulder rolling along the ground.  shield {jumps, range, dmg}  Kael: a bouncing shield that comes back
+//  trap {r, dmg, life}  Rokh: bursts when a monster comes within r.  vault {dist, n, dmg}  Rokh: leap back, n aimed arrows
+//  vent {len, dmg}  Ignis: fire cone, x(1 + Heat/100).  rocket {dist, r, dmg}  Ignis: blast, fly forward, blast
+//  comet {dist, r, dmg}  Luna: dive onto the aim point.  halo {barrier, pct, dur, guard, r}  Luna: shield + heal + party guard
+//  tornado {len, dur, r, dmg}  Luna: a whirlwind pulling monsters in.  riptide {len, w, dmg}  Nerissa: out, then pulls back
+//  bubble {dur, r, dmg}  Nerissa: traps one monster (+20% damage taken), bursts.  seed {n, r, dmg}  Zia: n crystals at the aim
+//  warp {dist, r, dmg}  Zia: to the furthest crystal.  behind {range, dmg}  Yuki: behind a monster.  veil {r, dur, speed}  Yuki
+//  dash.bash: shove + stun.  buff.retaliate: Kael's quake when hit.  volley.tag: 'hunt' (Rokh) | 'frost' (Yuki); volley.burn: burning ground
 //  beam.refract: the beam bounces off the hero's crystals (Zia).  skill.stone: the skill spends Kael's Stone Charge
 //  fault: true on a nova / volley (and always on rupture, mountain): sets off the hero's cracks it reaches (hero.trait, Leo's Ground Cracks)
 // Any numeric param may be an array of 5 values (ranks 1..5; extended to 10 ranks below). dmg is a multiple of the hero's attack.
@@ -68,10 +76,10 @@ export const HEROES = {
     name: 'Leo', sex: 'm', title: 'The Miner', role: 'Fighter', elem: 'earth', weapon: 'Pickaxe', style: 'melee', gear: 'm',
     hp: 1.15, atk: 1.15, speed: 1, range: 3.3, cd: 0.42, mine: 2.2,
     blurb: 'A fearless boy from the Waking World. His pickaxe hits hard and digs through anything.',
-    trait: { name: 'Ground Cracks', desc: 'Every third blow that lands cracks the ground under the monster. Quake Smash, Boulder Toss, Tunnel Breaker and his Ultimate make the cracks erupt.' },
+    trait: { name: 'Ground Cracks', desc: 'Every third blow that lands cracks the ground under the monster. Quake Smash, Boulder Roll, Tunnel Breaker and his Ultimate make the cracks erupt.' },
     skills: [
       { name: 'Quake Smash', cd: 8, desc: 'Drives his pickaxe into the ground: a rupture of rock tears forward, launching foes and setting off every crack it crosses.', e: [{ kind: 'rupture', len: R(8, 13), w: R(1.6, 2.4), dmg: R(2.2, 3.8) }] },
-      { name: 'Boulder Toss', cd: 7, desc: 'Hurls heavy boulders that burst on impact and set off cracks nearby.', e: [{ kind: 'volley', n: [1, 1, 2, 2, 2], spread: 0.16, speed: 20, dmg: R(2.4, 3.6), style: 'bomb', rad: R(3, 4.4), g: 16, fault: true }] },
+      { name: 'Boulder Roll', cd: 7, desc: 'Rolls a huge boulder along the ground. It bowls over every monster in its way and sets off every crack it rolls across.', e: [{ kind: 'roll', len: R(12, 18), r: R(1.6, 2.2), dmg: R(3, 4.6) }] },
       { name: 'Tunnel Breaker', cd: 11, desc: 'Dives underground, tunnels forward safe from harm, then bursts up beneath his foes.', e: [{ kind: 'dash', tunnel: true, dist: R(7, 11), dmg: R(1.6, 2.8) }, { kind: 'nova', r: R(3.5, 5), dmg: R(2.6, 4.4), knock: 2, fault: true }] },
       { name: 'Heart of the Mountain', cd: 45, ult: true, desc: 'Stones rise and golden cracks race out from Leo\'s pick, then a mountain bursts from the ground and comes crashing down. Every crack erupts at once.', e: [{ kind: 'mountain', r: R(7, 10), dmg: R(12, 20) }] },
     ],
@@ -82,9 +90,9 @@ export const HEROES = {
     blurb: 'Sworn shield of Highpass. Slow, steady and almost impossible to knock down.',
     trait: { name: 'Stone Charge', meter: 'STONE', desc: 'Every blow Kael takes or lands stores power in his stone armour. Shield Bash and Citadel Eternal spend it all for up to double damage.' },
     skills: [
-      { name: 'Shield Bash', cd: 6, desc: 'Charges forward shield-first, smashing through enemies. Spends his Stone Charge for up to double damage.', stone: true, e: [{ kind: 'dash', dist: R(5, 8), dmg: R(2.4, 4.2) }] },
-      { name: 'Iron Guard', cd: 14, desc: 'Raises his shield: he and nearby allies take far less damage.', e: [{ kind: 'buff', dur: R(5, 8), guard: R(0.5, 0.8), party: 9 }] },
-      { name: 'Blade Cyclone', cd: 10, desc: 'A spinning storm of steel.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3, 4.2), dmg: R(0.7, 1.2) }] },
+      { name: 'Shield Bash', cd: 6, desc: 'Charges shield-first, shoving monsters ahead of him and stunning them. Spends his Stone Charge for up to double damage.', stone: true, e: [{ kind: 'dash', bash: true, dist: R(5, 8), dmg: R(2.4, 4.2) }] },
+      { name: 'Mountain Guard', cd: 14, desc: 'Plants his feet like a mountain. He and his friends take far less damage; every blow that lands on Kael stores double Stone and answers with a quake.', e: [{ kind: 'buff', dur: R(5, 8), guard: R(0.5, 0.8), party: 9, retaliate: R(0.9, 1.5) }] },
+      { name: 'Shield Throw', cd: 9, desc: 'Hurls his tower shield. It bounces from monster to monster and flies back to his arm, adding Stone for every monster it hits.', e: [{ kind: 'shield', jumps: [3, 4, 4, 5, 6], range: 9, dmg: R(2.6, 4) }] },
       { name: 'Citadel Eternal', cd: 50, ult: true, stone: true, desc: 'Stone walls burst up around Kael: friends inside are shielded and grow stronger, and monsters that come close are hurled away again and again.', e: [{ kind: 'citadel', r: R(7, 9), dur: R(6, 9), dmg: R(0.55, 0.9), guard: R(0.6, 0.8), atk: R(0.2, 0.4) }] },
     ],
   },
@@ -92,11 +100,11 @@ export const HEROES = {
     name: 'Rokh', sex: 'm', title: 'The Dune Ranger', role: 'Ranged', elem: 'fire', weapon: 'Longbow', style: 'arrow', gear: 'g',
     hp: 0.95, atk: 0.85, speed: 1.08, cd: 0.36,
     blurb: 'A desert scout whose arrows fly fast and far.',
-    trait: { name: "Hunter's Mark", desc: 'Hit the same monster three times and Rokh marks it: he deals 25% more damage to marked monsters.' },
+    trait: { name: "Hunter's Mark", desc: 'Hit the same monster three times and Rokh marks it: he deals 25% more damage to marked monsters. Fire Trap and his Ultimate mark monsters too, and Sunpiercer uses a mark up for double damage.' },
     skills: [
-      { name: 'Arrow Storm', cd: 8, desc: 'Looses a fan of arrows at once.', e: [{ kind: 'volley', n: [5, 7, 9, 11, 13], spread: 0.08, speed: 46, dmg: R(0.8, 1.1), style: 'arrow', g: 3 }] },
-      { name: 'Blast Arrow', cd: 7, desc: 'An arrow that explodes where it lands.', e: [{ kind: 'volley', n: [1, 1, 1, 1, 2], spread: 0.12, speed: 40, dmg: R(2.6, 4), style: 'arrow', rad: R(3, 4.5), g: 3 }] },
-      { name: "Hunter's Focus", cd: 18, desc: 'Sharpens his senses: faster and deadlier for a while.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.2, 0.4), speed: R(0.15, 0.3) }] },
+      { name: 'Sunpiercer', cd: 7, desc: 'A blazing arrow that flies straight through every monster in a line. A marked monster is Hunted: the mark is used up for double damage.', e: [{ kind: 'volley', n: 1, spread: 0, speed: 70, dmg: R(2.6, 4.2), style: 'arrow', pierce: true, g: 0, tag: 'hunt' }] },
+      { name: 'Fire Trap', cd: 9, desc: 'Buries a trap of burning sand at his feet. When a monster comes close it bursts into flame, throwing monsters up and marking them all.', e: [{ kind: 'trap', r: R(2.6, 3.4), dmg: R(3.6, 5.6), life: 12 }] },
+      { name: 'Vaulting Shot', cd: 10, desc: 'Flips backwards out of danger, firing an arrow at each nearby monster in mid-air. Marked monsters are shot first.', e: [{ kind: 'vault', dist: R(6, 8), n: [2, 3, 3, 4, 5], dmg: R(1.4, 2.2) }] },
       { name: 'Eye of the Sandstorm', cd: 45, ult: true, desc: 'A sandstorm swirls where he aims. Every monster caught in it is marked, and his arrows pick them off one after another.', e: [{ kind: 'sandstorm', r: R(7, 9), dur: R(3, 4), n: [2, 2, 3, 3, 4], dmg: R(1.1, 1.6) }] },
     ],
   },
@@ -106,9 +114,9 @@ export const HEROES = {
     blurb: 'A forge apprentice from the lava fields. Lobs bombs that explode over a wide area.',
     trait: { name: 'Heat', meter: 'HEAT', desc: 'Every hit heats up his gear. At full Heat he Overheats: 30% more damage for 6 seconds. Heat cools when he stops fighting.' },
     skills: [
-      { name: 'Inferno', cd: 10, desc: 'A ring of flame erupts around him.', e: [{ kind: 'nova', r: R(5.5, 8), dmg: R(2.4, 4), knock: 1 }] },
-      { name: 'Cluster Bombs', cd: 8, desc: 'Throws a spread of bombs.', e: [{ kind: 'volley', n: [3, 4, 5, 6, 7], spread: 0.2, speed: 16, dmg: R(1.3, 2), style: 'bomb', rad: R(2.6, 3.4), g: 18 }] },
-      { name: 'Blazing Aura', cd: 14, desc: 'Wreathes himself in fire that scorches anything close.', e: [{ kind: 'spin', dur: R(4, 6), r: R(3.2, 4.4), dmg: R(0.45, 0.8) }] },
+      { name: 'Flame Vent', cd: 8, desc: 'Opens his furnace and blasts out a cone of fire. The more Heat he has stored, the hotter it burns (up to double), and it empties his Heat.', e: [{ kind: 'vent', len: R(7, 9), dmg: R(2, 3.4) }] },
+      { name: 'Cluster Bombs', cd: 8, desc: 'Throws a spread of bombs that leave the ground burning for a few seconds.', e: [{ kind: 'volley', n: [3, 4, 5, 6, 7], spread: 0.2, speed: 16, dmg: R(1.3, 2), style: 'bomb', rad: R(2.6, 3.4), g: 18, burn: R(0.1, 0.16) }] },
+      { name: 'Rocket Jump', cd: 10, desc: 'Fires his bombs at the ground and rockets forward through the air, exploding where he takes off and where he lands.', e: [{ kind: 'rocket', dist: R(8, 11), r: R(3.4, 4.4), dmg: R(2, 3.2) }] },
       { name: 'Furnace Overdrive', cd: 50, ult: true, desc: 'His gear roars into an overcharged furnace: a huge blast, then he stays Overheated with flames bursting around him.', e: [{ kind: 'overdrive', r: R(6, 8), dmg: R(5, 8), dur: R(8, 12), pulse: R(1, 1.6) }] },
     ],
   },
@@ -118,9 +126,9 @@ export const HEROES = {
     blurb: 'A girl from the Waking World, given a halo by the scroll. Fires bolts of starlight; her wings wake at level 30.',
     trait: { name: 'Guiding Stars', desc: 'Every fourth bolt that hits drops a little star that heals Luna and the friends around her.' },
     skills: [
-      { name: 'Starburst', cd: 9, desc: 'Starlight bolts burst out in every direction.', e: [{ kind: 'volley', n: [10, 12, 14, 16, 20], spread: 'ring', speed: 24, dmg: R(1.3, 2), style: 'bolt' }] },
-      { name: 'Healing Light', cd: 16, desc: 'A warm light heals her and nearby allies.', e: [{ kind: 'heal', pct: R(0.25, 0.5), r: 10 }] },
-      { name: 'Gale Wings', cd: 10, desc: 'Dashes on a gust of wind and moves swiftly afterwards.', e: [{ kind: 'dash', dist: R(7, 11), dmg: R(1.6, 2.8) }, { kind: 'buff', dur: R(4, 7), speed: R(0.25, 0.45) }] },
+      { name: 'Comet Dive', cd: 8, desc: 'Spreads her wings, flies up and dives onto the spot she aims at like a falling star, scattering the monsters there.', e: [{ kind: 'comet', dist: R(9, 12), r: R(3.6, 4.6), dmg: R(2.8, 4.4) }] },
+      { name: 'Halo Shield', cd: 16, desc: 'Her halo shines over her: a shield of light soaks up damage, she heals a little, and friends near her are protected too.', e: [{ kind: 'halo', barrier: R(0.25, 0.45), pct: R(0.1, 0.2), dur: R(5, 8), guard: R(0.3, 0.5), r: 10 }] },
+      { name: 'Whirlwind', cd: 10, desc: 'Beats her wings to send a whirlwind spinning forward. It pulls monsters together into a heap as it goes.', e: [{ kind: 'tornado', len: R(12, 16), dur: 2, r: R(2.6, 3.4), dmg: R(0.5, 0.8) }] },
       { name: 'Eclipse Sanctuary', cd: 45, ult: true, desc: 'A circle of starlight travels with her: friends inside heal and are protected, and the stars strike every monster in it.', e: [{ kind: 'sanctuary', r: R(7, 9), dur: R(5, 7), dmg: R(2.2, 3.4), pct: R(0.05, 0.08), guard: R(0.25, 0.4) }] },
     ],
   },
@@ -130,9 +138,9 @@ export const HEROES = {
     blurb: 'A sea-priestess of Port Coral. Her long trident keeps foes at bay and her magic heals the party.',
     trait: { name: 'Tidal Rhythm', meter: 'TIDE', desc: 'Her magic flows like the tide: after a healing skill her next attack skill is 40% stronger, and after an attack skill her next heal is 40% stronger.' },
     skills: [
-      { name: 'Healing Tide', cd: 14, desc: 'Heals herself and every ally nearby.', e: [{ kind: 'heal', pct: R(0.3, 0.6), r: 10 }] },
-      { name: 'Tidal Lance', cd: 8, desc: 'A crashing line of water pierces everything ahead.', e: [{ kind: 'beam', len: R(16, 24), w: R(1.4, 2.4), dmg: R(2.4, 4) }] },
-      { name: 'Whirlpool', cd: 11, desc: 'Spins her trident in a churning vortex.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3.6, 4.8), dmg: R(0.55, 0.9) }] },
+      { name: 'Healing Tide', cd: 14, desc: 'A wave rolls out from her trident: it heals every friend it touches and pushes monsters back.', e: [{ kind: 'heal', pct: R(0.3, 0.6), r: 10 }, { kind: 'nova', r: R(5, 7), dmg: R(0.6, 1), knock: 3 }] },
+      { name: 'Riptide', cd: 8, desc: 'Sends a wave rushing out along her trident, then the current pulls every monster it hit back towards her.', e: [{ kind: 'riptide', len: R(14, 20), w: R(1.8, 2.4), dmg: R(1.6, 2.6) }] },
+      { name: 'Bubble Prison', cd: 11, desc: 'Traps the monster she aims at in a giant bubble. It cannot move, takes 20% more damage from everyone, and the bubble bursts with a splash.', e: [{ kind: 'bubble', dur: R(2.5, 4), r: R(3.4, 4.4), dmg: R(3.4, 5.4) }] },
       { name: "Leviathan's Awakening", cd: 50, ult: true, desc: 'A giant spirit of the sea surges forward from her trident, sweeping monsters away while its spray heals the party.', e: [{ kind: 'leviathan', len: R(18, 26), w: R(3, 4), dmg: R(14, 22) }, { kind: 'heal', pct: R(0.4, 0.7), r: 14 }] },
     ],
   },
@@ -140,11 +148,11 @@ export const HEROES = {
     name: 'Zia', sex: 'f', title: 'The Crystal Mage', role: 'Piercing magic', elem: 'wind', weapon: 'Orb', style: 'pierce', gear: 'g',
     hp: 0.9, atk: 0.88, speed: 1, cd: 0.5,
     blurb: 'A scholar of Prism Hollow. Her crystal shards pass straight through whole lines of monsters.',
-    trait: { name: 'Prism Shards', desc: 'Every third shard that hits leaves a floating crystal behind (up to 3). Prism Ray and her Ultimate bounce off the crystals into more monsters.' },
+    trait: { name: 'Prism Shards', desc: 'Every third shard that hits leaves a floating crystal behind (up to 5). Prism Ray and her Ultimate bounce off the crystals into more monsters, and Prism Step jumps to them.' },
     skills: [
       { name: 'Prism Ray', cd: 9, desc: 'A blinding beam strikes every monster in a line, then bounces off each of her crystals into another monster.', e: [{ kind: 'beam', len: R(26, 36), w: R(0.9, 1.8), dmg: R(4.5, 8), refract: true }] },
-      { name: 'Chain Spark', cd: 7, desc: 'Lightning leaps from foe to foe.', e: [{ kind: 'chain', jumps: [3, 4, 5, 6, 8], dmg: R(2.2, 3.6), range: 9 }] },
-      { name: 'Crystal Barrier', cd: 16, desc: 'A shell of crystal shields her and mends her wounds.', e: [{ kind: 'buff', dur: R(5, 8), guard: R(0.45, 0.7), regen: R(0.03, 0.06), party: 6 }] },
+      { name: 'Crystal Seeds', cd: 8, desc: 'Throws three crystal seeds that grow into crystals where she aims, each one zapping the nearest monster. Perfect for Prism Ray.', e: [{ kind: 'seed', n: 3, r: 8, dmg: R(1.4, 2.3) }] },
+      { name: 'Prism Step', cd: 9, desc: 'Steps through the crystals: she appears at her furthest crystal (or blinks ahead), leaves a new crystal behind and bursts with light.', e: [{ kind: 'warp', dist: R(8, 11), r: R(3, 4), dmg: R(1.6, 2.6) }] },
       { name: 'Dimensional Refraction', cd: 45, ult: true, desc: 'Five prisms rise in a ring where she aims and her crystals join them. Beams of light leap between them three times, striking every monster in the web.', e: [{ kind: 'refract', r: R(6, 8), dmg: R(3.4, 5.6) }] },
     ],
   },
@@ -152,11 +160,11 @@ export const HEROES = {
     name: 'Yuki', sex: 'f', title: 'The Frost Blade', role: 'Scout', elem: 'water', weapon: 'Daggers', style: 'melee', gear: 'g',
     hp: 0.95, atk: 0.62, speed: 1.25, range: 2.9, cd: 0.24,
     blurb: 'The fastest hunter of the frozen north. Strikes in a blur and is gone before the snow settles.',
-    trait: { name: 'Frost Marks', desc: 'Her daggers leave frost on a monster, up to three marks. A skill that hits a monster with three marks Shatters it: double damage and a short freeze.' },
+    trait: { name: 'Frost Marks', desc: 'Her daggers leave frost on a monster, up to three marks. A skill that hits a monster with three marks Shatters it: double damage and a short freeze. Shadow Step and Frost Fan add marks; Snow Veil makes her next hit Shatter.' },
     skills: [
-      { name: 'Blink Dash', cd: 5, desc: 'Dashes forward in a flash, cutting everything in her path.', e: [{ kind: 'dash', dist: R(8, 12), dmg: R(3, 5) }] },
-      { name: 'Frost Fan', cd: 7, desc: 'Flings a fan of icy knives.', e: [{ kind: 'volley', n: [5, 6, 7, 8, 9], spread: 0.11, speed: 34, dmg: R(1.6, 2.4), style: 'shard' }] },
-      { name: "Winter's Edge", cd: 18, desc: 'Enters a deadly focus: faster, stronger.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.25, 0.45), speed: R(0.15, 0.3) }] },
+      { name: 'Shadow Step', cd: 5, desc: 'Vanishes and reappears behind a monster (the most frosted one first, else the one she aims at), striking from behind and leaving two Frost Marks.', e: [{ kind: 'behind', range: R(12, 16), dmg: R(5, 8) }] },
+      { name: 'Frost Fan', cd: 7, desc: 'Flings a fan of icy knives. Each knife leaves a Frost Mark instead of shattering.', e: [{ kind: 'volley', n: [5, 6, 7, 8, 9], spread: 0.11, speed: 34, dmg: R(1.6, 2.4), style: 'shard', tag: 'frost' }] },
+      { name: 'Snow Veil', cd: 14, desc: 'Disappears in a burst of snow that freezes the monsters around her for a moment. Her next hit always Shatters.', e: [{ kind: 'veil', r: R(4, 5.5), dur: 5, speed: R(0.2, 0.35) }] },
       { name: 'Frozen Moment', cd: 45, ult: true, desc: 'Time freezes around her. Every monster nearby is frozen with three Frost Marks, she flashes between them, and then the ice Shatters.', e: [{ kind: 'frozen', r: R(7, 9), n: [6, 7, 8, 9, 10], dmg: R(2.2, 3.4) }] },
     ],
   },

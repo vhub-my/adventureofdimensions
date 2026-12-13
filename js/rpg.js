@@ -458,16 +458,31 @@ export function skillInfo(hero, i, rank) {
   const s = HEROES[hero].skills[i], r = Math.max(1, rank);
   return { name: s.name, desc: s.desc, cd: s.cd, ult: !!s.ult, rank, e: s.e.map((fx) => { const o = {}; for (const k in fx) o[k] = at(fx[k], r); return o; }) };
 }
-const pct = (v) => Math.round(v * 100) + '%';
+const pct = (v) => Math.round(v * 100) + '%', r1 = (v) => Math.round(v * 10) / 10;
 // short numeric summary lines for the skills screen
 export function skillLines(hero, i, rank) {
   const out = [];
   for (const e of skillInfo(hero, i, rank).e) {
     switch (e.kind) {
       case 'nova': out.push(`${pct(e.dmg)} damage within ${e.r} blocks${e.fault ? ', sets off cracks' : ''}`); break;
-      case 'volley': out.push(`${e.n} × ${pct(e.dmg)} damage${e.rad ? `, explodes (${e.rad} blocks)` : ''}${e.pierce ? ', pierces' : ''}${e.fault ? ', sets off cracks' : ''}`); break;
+      case 'volley': out.push(`${e.n} × ${pct(e.dmg)} damage${e.rad ? `, explodes (${e.rad} blocks)` : ''}${e.pierce ? ', pierces' : ''}${e.fault ? ', sets off cracks' : ''}${e.tag === 'hunt' ? ', double on a marked monster' : e.tag === 'frost' ? ', each adds a Frost Mark' : ''}${e.burn ? ', leaves burning ground' : ''}`); break;
       case 'beam': out.push(`${pct(e.dmg)} damage in a ${e.len}-block line${e.refract ? ', bounces off crystals' : ''}`); break;
-      case 'dash': out.push(e.tunnel ? `Tunnel ${e.dist} blocks underground for ${pct(e.dmg)} damage` : `Dash ${e.dist} blocks for ${pct(e.dmg)} damage`); break;
+      case 'dash': out.push(e.bash ? `Charges ${e.dist} blocks for ${pct(e.dmg)} damage, shoves and stuns` : e.tunnel ? `Tunnel ${e.dist} blocks underground for ${pct(e.dmg)} damage` : `Dash ${e.dist} blocks for ${pct(e.dmg)} damage`); break;
+      case 'roll': out.push(`${pct(e.dmg)} damage to every monster in a ${e.len}-block roll, sets off cracks`); break;
+      case 'shield': out.push(`${pct(e.dmg)} damage, bounces to ${e.jumps} monsters, +8% Stone each`); break;
+      case 'trap': out.push(`${pct(e.dmg)} damage within ${r1(e.r * 1.4)} blocks when a monster comes near, marks them (waits ${e.life}s)`); break;
+      case 'vault': out.push(`Leaps back ${e.dist} blocks, ${e.n} arrows of ${pct(e.dmg)} damage`); break;
+      case 'vent': out.push(`${pct(e.dmg)} to ${pct(e.dmg * 2)} damage in a ${e.len}-block cone (more with Heat)`); break;
+      case 'rocket': out.push(`Flies ${e.dist} blocks; ${pct(e.dmg * 0.6)} damage taking off, ${pct(e.dmg)} landing (${e.r} blocks)`); break;
+      case 'comet': out.push(`Dives up to ${e.dist} blocks, ${pct(e.dmg)} damage within ${e.r} blocks`); break;
+      case 'halo': out.push(`A shield of ${pct(e.barrier)} of your health, heals ${pct(e.pct)}, friends take ${pct(e.guard)} less damage for ${e.dur}s`); break;
+      case 'tornado': out.push(`${pct(e.dmg)} damage 4 times a second for ${e.dur}s, pulls monsters in`); break;
+      case 'riptide': out.push(`${pct(e.dmg)} damage going out, ${pct(e.dmg * 0.8)} pulling back (${e.len} blocks)`); break;
+      case 'bubble': out.push(`Traps a monster for ${e.dur}s (+20% damage taken), bursts for ${pct(e.dmg)} within ${e.r} blocks`); break;
+      case 'seed': out.push(`${e.n} crystals, each zaps for ${pct(e.dmg)} damage`); break;
+      case 'warp': out.push(`Jumps to a crystal (or ${e.dist} blocks), ${pct(e.dmg)} damage within ${e.r} blocks`); break;
+      case 'behind': out.push(`Strikes from behind for ${pct(e.dmg)} damage, +2 Frost Marks`); break;
+      case 'veil': out.push(`Freezes monsters within ${e.r} blocks, +${pct(e.speed)} speed for ${e.dur}s, next hit Shatters`); break;
       case 'citadel': out.push(`${pct(e.dmg)} damage every 0.75s to monsters inside (${e.r} blocks) for ${e.dur}s; allies inside take ${pct(e.guard)} less damage and deal ${pct(e.atk)} more`); break;
       case 'sandstorm': out.push(`Marks every monster in the storm (${e.r} blocks) for ${e.dur}s; ${e.n} arrows of ${pct(e.dmg)} damage every 0.4s`); break;
       case 'overdrive': out.push(`${pct(e.dmg)} damage within ${e.r} blocks, then Overheated for ${e.dur}s with flames dealing ${pct(e.pulse)} every 0.6s`); break;
@@ -478,7 +493,7 @@ export function skillLines(hero, i, rank) {
       case 'rupture': out.push(`${pct(e.dmg)} damage in a ${e.len}-block rupture, launches foes, sets off cracks`); break;
       case 'mountain': out.push(`${pct(e.dmg * 0.35)} damage as the mountain rises, then ${pct(e.dmg)} as it crashes down (${e.r} blocks); every crack in reach erupts`); break;
       case 'meteor': out.push(`${e.n} strike${e.n > 1 ? 's' : ''} of ${pct(e.dmg)} damage (${e.r} blocks each)`); break;
-      case 'buff': out.push([e.guard && `-${pct(e.guard)} damage taken`, e.atk && `+${pct(e.atk)} attack`, e.speed && `+${pct(e.speed)} speed`, e.regen && `heals ${pct(e.regen)} per second`].filter(Boolean).join(', ') + ` for ${e.dur}s${e.party ? ' (allies too)' : ''}`); break;
+      case 'buff': out.push((e.retaliate ? `Blows taken answer with a ${pct(e.retaliate)} quake. ` : '') + [e.guard && `-${pct(e.guard)} damage taken`, e.atk && `+${pct(e.atk)} attack`, e.speed && `+${pct(e.speed)} speed`, e.regen && `heals ${pct(e.regen)} per second`].filter(Boolean).join(', ') + ` for ${e.dur}s${e.party ? ' (allies too)' : ''}`); break;
       case 'heal': out.push(`Heals ${pct(e.pct)} of health to you and allies within ${e.r} blocks`); break;
       case 'spin': out.push(`${pct(e.dmg)} damage 3 times a second for ${e.dur}s (${e.r} blocks)`); break;
       case 'chain': out.push(`${pct(e.dmg)} damage, leaps to ${e.jumps} enemies`); break;

@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Headless test of Leo's kit (js/data.js HEROES.leo, js/main.js faultBlow / popFaults / runEffect, js/fx.js SK.fault ...):
 // three landed swings crack the ground (Ground Cracks), Quake Smash sets the crack off and hurts monsters on its line,
-// Boulder Toss / Tunnel Breaker / Heart of the Mountain deal damage, and nothing throws. Also checks the skill unlock order.
+// Boulder Roll / Tunnel Breaker / Heart of the Mountain deal damage, and nothing throws. Also checks the skill unlock order.
 // Needs a local server with a throw-away data folder (it overwrites the game master's hero), for example:
-//   AOD_DATA=/tmp/aod-test php -S 127.0.0.1:8173 -t .   then   node tools/leocheck.mjs   (AOD_URL overrides; SHOTS=dir saves pictures)
+//   AOD_DATA=/tmp/aod-test php -S 127.0.0.1:8173 -t .   then   AOD_DATA=/tmp/aod-test node tools/leocheck.mjs   (AOD_URL overrides; SHOTS=dir saves pictures)
+// (AOD_DATA here lets the test forget the game master's last hero first, e.g. one herocheck.mjs left behind.)
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch (e) { ({ chromium } = await import(process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs')); }
 const URL = process.env.AOD_URL || 'http://127.0.0.1:8173/?q=0';
 const SHOTS = process.env.SHOTS || '';
+if (process.env.AOD_DATA) (await import('node:child_process')).execFileSync('php', ['-r', `$d = new SQLite3($argv[1] . '/aod.sqlite'); $d->exec("UPDATE users SET save = NULL, save_t = NULL, save_prev = NULL WHERE lname = 'gamemaster'"); $d->exec('DELETE FROM chars');`, process.env.AOD_DATA]);
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const errs = [];
@@ -65,7 +67,7 @@ ok((await hpLost()) > before, `Quake Smash hurts monsters on its line (${Math.ro
 
 await setup(); before = await hpLost();
 await cast(1, 1500);
-ok((await hpLost()) > before, 'Boulder Toss hits');
+ok((await hpLost()) > before, 'Boulder Roll hits');
 
 await setup(); before = await hpLost();
 const z0 = await ev(() => AOD.P.pos.z);
