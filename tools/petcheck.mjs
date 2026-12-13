@@ -55,8 +55,8 @@ await ev(() => { AOD.effects.fly = 0; }); await sleep(4500);
 s = await pst(); ok(s.up < 0.6 && !s.wings, `back on the ground, wings gone (${s.up.toFixed(1)} up)`);
 ok(s.hw === false, `the hero's wings fold away again on landing (${s.hw})`);
 // a jump opens them; a jump while riding does not (flying or swimming takes you off the mount anyway)
-const jumpWings = (ride) => ev(async (ride) => { AOD.P.riding = ride; AOD.P.vel.y = 9; AOD.P.onGround = false; let seen = false;
-  for (let i = 0; i < 12; i++) { await new Promise((r) => setTimeout(r, 50)); const w = AOD.P.model.userData.parts.gw; seen = seen || !!(w && w.L.visible); } AOD.P.riding = false; return seen; }, ride);
+const jumpWings = (ride) => ev(async (ride) => { for (const m of AOD.mobs.slice()) window.AODB.removeMob(m); AOD.P.safeT = 3; /* wild monsters would hit the hero and knock it off the mount */ AOD.P.riding = ride; AOD.P.vel.y = 9; AOD.P.onGround = false; let seen = false;
+  for (let i = 0; i < 12; i++) { await new Promise((r) => setTimeout(r, 50)); const w = AOD.P.model.userData.parts.gw; seen = seen || !!(w && w.L.visible); } AOD.P.riding = false; AOD.P.safeT = 0; return seen; }, ride);
 ok(await jumpWings(false), 'a jump opens the hero\'s wings'); await sleep(1500);
 ok(!(await jumpWings(true)), 'a jump while riding keeps them folded'); await sleep(1500);
 // under water: the breathing bubble, no wings

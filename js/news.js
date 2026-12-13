@@ -3,6 +3,16 @@
 
 export const CHANGELOG = [
   {
+    v: '2.16', date: '13 Dec 2026', title: 'Calmer fights, heroes with personality',
+    items: [
+      'Fights are easier to read! When monsters attack, the quest panel, minimap and top buttons fade back. Your health, skills and the guardian\'s health bar stay bright, and the health bars glow a little.',
+      'Messages that are not about the fight (loot, new places, news) wait until the fight is over, then show one by one. Level ups and revives still show right away.',
+      'Every hero has a personal idle now. Stand still for a few seconds and Leo studies a crystal, Kael plants his shield, Rokh scans the horizon, Ignis juggles bombs, Luna twirls, Nerissa sways with water, Zia plays with crystals and Yuki flips a dagger.',
+      'When a guardian falls, every hero nearby celebrates with their own victory pose, and your friends see it too.',
+      'When your health is very low, your hero hunches over and breathes hard.',
+    ],
+  },
+  {
     v: '2.15', date: '13 Dec 2026', title: 'Busier fields',
     items: [
       'More monsters out in the fields! They now appear a little closer, notice you from further away, and wander over to find you, so you do not have to hunt for them.',
