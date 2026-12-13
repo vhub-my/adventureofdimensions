@@ -225,6 +225,18 @@ Effects are where the review found the game "samey", and where kids look most. T
 - **(target)** Selective glow for magic and emissive materials only, animated grass and leaves near the player,
   light shafts in the Woods and Water.
 
+- Night is for lanterns and windows, never pitch black for kids: the night grade cools the picture and lifts it about 16%.
+- **Colour grade per dimension** (quality 1 and 2, js/post.js final pass, table `GRADE` in js/sky.js): Valley warm gold, Woods
+  teal-green, Sand ochre, Water sea-blue, Mountains cool grey-blue, Caves near-black with warm lantern light, Frost cold
+  white-blue, Crystal violet, Lava red-orange, Shadow desaturated violet. The grade stays gentle (tints under about 12%) so
+  the element colours of 3.1 survive; dusk adds gold, night adds blue.
+- **Bloom** (quality 2 only) on bright emissive things: ore glints, crystals, lava, torches, magic skill effects. Nothing else
+  should glow, so keep non-emissive surfaces below the threshold.
+- **Sun shafts and golden haze**: radial light shafts toward a low sun on quality 2, a soft haze on quality 1, strongest at
+  sunrise and sunset, none at night, underground, in the Shadow dimension or under water.
+- Quality 0 renders straight to the screen: no grade, no bloom, no shafts. Auto sheds bloom first, then shafts, then the grade, then shadows.
+- **(target)** Animated grass and leaves near the player (js/life.js); light shafts through Woods canopies.
+
 ## 11. Places
 
 Every dimension and every guardian arena tells its story before the fight **(target for most arenas)**:

@@ -841,3 +841,41 @@ The blocks read as hand-built toy bricks, not flat tiles. All of it is shader wo
 - **Test.** `tools/blockcheck.mjs [scenes] [--desktop]` (`QUALITY=0,1,2`, `OUT=prefix`): screenshots of fields, woods, shore, pond, cave, city
   and the dimension camps at each level, triangles / draw calls / frame time, and a page-error check.
 
+
+## Living blocks: atmosphere and post (`js/sky.js`, `js/post.js`)
+
+One cheap final pass gives every dimension its colour, a soft bloom lights up glowing things, and a sun-shaft pass
+paints the low sun. Everything is opt-in per frame; with no feature on the game renders straight to the canvas exactly as
+before (no render target is allocated).
+
+- **Entry points.** `skyFx.render(scene, camera)` replaces `renderer.render(scene, camera)` in the frame loop (title, cut-scene
+  flyover and play; the Room scenes, Battle Arena, Fun Fair photo, Companion page and Bag preview keep their own renderers).
+  `Sky.update` computes the look every frame (`_updateLook`) and writes it into `post.U`; `Post.render` does the passes.
+  `skyFx.update(..., { wet })` takes `fogBase` from main.js (under water / in lava) so shafts stop and the grade cools.
+- **Where the colour lives.** The scene is drawn into a half-float target holding *display-referred* colour, the same numbers the
+  canvas would get (the target is flagged like an XR target so three keeps colour management per material; the hand-written
+  glow shaders that skip it are untouched). The final pass decodes to linear, adds bloom, shafts and haze, applies exposure and a
+  gentle shoulder/ACES blend, re-encodes, then lift/gain/gamma/saturation/contrast, a light vignette and a 1/255 dither.
+  `renderer.toneMapping` stays off on purpose (the custom world shaders do not include the tone-map chunk).
+- **Grade per dimension** (`GRADE` in sky.js, index = zone id, tints at most ~12%): Valley warm gold, Woods teal-green, Sand
+  ochre, Water sea-blue, Mountains cool grey-blue (less saturated), Caves warm lantern (dark, strong vignette), Frost cold
+  white-blue, Crystal violet, Lava red-orange, Shadow desaturated violet. Values ease with `1 - exp(-1.6 dt)` so crossing a
+  border or the day never pops. Dusk warms the gain and adds saturation; night cools it, lifts blue shadows and raises
+  exposure about 16% so it stays readable; under water it pushes blue.
+- **Bloom** (quality 2): bright-pass (soft knee, threshold 0.82 linear) at 1/2 size, dual-filter down to 1/16 and additive up,
+  half-float targets (8-bit if the device cannot render to float). Strength per dimension (`b`), stronger at night and in
+  Caves/Lava/Crystal. Quality 1 has no blur: a "hot highlights" term in the grade pass (`uFake`) makes bright things a bit hotter.
+- **Sun shafts and golden haze.** Quality 2: radial march (18 taps, half-resolution) toward the sun's screen position that counts
+  open sky (depth buffer = 1) so trees and walls cut real rays; strongest at low sun, faint at noon, zero at night, when the sun
+  is behind the camera, under roofs (`focusSky`), in the void/Shadow dimension and under water. Quality 1 only gets the haze:
+  a soft warm glow around the sun position inside the grade shader (no taps).
+- **Quality ladder.** `postLevel` 3 = bloom + shafts + grade, 2 = shafts + grade, 1 = grade (+ haze), 0 = none; quality 2 starts
+  at 3, quality 1 at 1, quality 0 at 0. Auto keeps its 3-second average-frame-time check (> 22 ms) and now steps: bloom, then
+  shafts, then the grade pass, and only then the shadow quality (2 to 1 to 0). It never steps back up in a session. Explicit
+  0/1/2 in Settings always gets its full feature set.
+- **Lifecycle.** Targets are created lazily on the first frame with a feature on, rebuilt when the drawing-buffer size changes
+  (window resize, orientation change, pixel ratio) without any resize hook, freed when the last feature goes off and on `dispose()`.
+  `post.targetCount` and `post.stats` ({ calls, tris } of the scene pass) exist for tools.
+- **Test.** `tools/postcheck.mjs` takes phone screenshots of every dimension and four times of day at all three qualities
+  (`/tmp/.../post-<scene>-q<n>.png`), prints frame time with and without post and draw calls, and asserts no page errors,
+  no targets at quality 0, resize and free-on-0.
