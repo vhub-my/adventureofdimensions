@@ -1,7 +1,7 @@
 // Adventure of Dimensions — RPG rules. Pure logic on the player state object `P` (no DOM, no three.js).
 // Functions that change something return { ok, msg } unless noted. Persistent fields of P are listed in newState().
 import {
-  HEROES, ITEMS, ELEMENTS, ELEM_ORDER, MASTERY_XP, PASSIVES, MAX_RANK, rankCost, passiveCost, BAG_SIZE, STASH_SIZE, MAX_ENH, ENH_STEP, SELL_RATE,
+  HEROES, ITEMS, ELEMENTS, ELEM_ORDER, MASTERY_XP, PASSIVES, MAX_RANK, rankCost, passiveCost, skillSpTo, passiveSpTo, SP_FULL, PASSIVE_ORDER, BAG_SIZE, STASH_SIZE, MAX_ENH, ENH_STEP, SELL_RATE,
   ENH_ORE, SHOP_EXTRA, ZONE_INFO, AVATARS, FEARS, SIDE, STAT_LABEL, STAT_UNIT, MAX_LEVEL, xpNeed, zoneLevel,
   CHAPTER, STORY, spForLevel, rankLevel, MASTERY_PER, PARTY_QUESTS, TIER_COUNT,
   COMPANIONS, HERO_PET, PET_NAMES, PET_MAX, petNeed, petStage, GRADES, gradeFor, healId, BREWS,
@@ -41,7 +41,7 @@ export function fitBag(P) {
 }
 export function newState(hero) {
   const P = {
-    hero, level: 1, xp: 0, sp: 0, coins: 0,
+    hero, level: 1, xp: 0, sp: SP_FULL, coins: 0,
     elems: [HEROES[hero].elem], elem: HEROES[hero].elem, trials: [], mastery: { earth: 0, fire: 0, water: 0, wind: 0 },
     skills: [0, 0, 0, 0],                 // rank per slot, 0 = not learned yet (Trainer Hale teaches the first)
     passives: { vit: 0, pow: 0, focus: 0, haste: 0, attune: 0 },
@@ -77,12 +77,16 @@ export function newState(hero) {
   addItem(P, 'potion_s', 2);
   return P;
 }
+// SP spent on skill and talent ranks, and the top-up that keeps spent + unspent at SP_FULL or more (everyone can max out)
+export const spSpent = (P) => P.skills.reduce((n, r) => n + skillSpTo(r), 0) + PASSIVE_ORDER.reduce((n, k) => n + passiveSpTo((P.passives && P.passives[k]) || 0), 0);
+export function topUpSp(P) { const want = SP_FULL - spSpent(P); if (!(P.sp >= want)) P.sp = Math.max(P.sp | 0, want); }
 // fill in anything missing after loading an older save
 export function fixState(P) {
   const d = newState(P.hero);
   for (const k in d) if (P[k] === undefined || P[k] === null && k !== 'mount' && k !== 'bounty') P[k] = d[k];
   for (const k of ['mastery', 'passives', 'counts', 'party']) P[k] = { ...d[k], ...P[k] };
   P.skills = P.skills.map((r) => clamp(r | 0, 0, MAX_RANK));
+  topUpSp(P);
   P.equip = { weapon: null, armor: null, accessory: null, wings: null, helmet: null, mask: null, boots: null, ...P.equip };
   for (const s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s].id]) P.equip[s] = null;
   if (!P.equip.weapon) P.equip.weapon = { id: `w_${P.hero}_0`, enh: 0 };

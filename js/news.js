@@ -3,6 +3,16 @@
 
 export const CHANGELOG = [
   {
+    v: '2.14', date: '13 Dec 2026', title: 'Friends, combos and flying companions',
+    items: [
+      'Hero combos! Some skills leave a monster Soaked, Frosted, Marked, Burning or Launched for a few seconds. When a friend hits it with the right skill, BOOM: Steam Burst, Deep Freeze, Shatter Quake, Wildfire, Spotlight or Sky Slam. Look in Guide > Playing as a party to see who goes with who.',
+      'Everyone now has enough skill points to make every skill and every talent as strong as it can be. Higher skill ranks still open as your level goes up.',
+      'Your companion grows little wings and flies with you when you fly, and gets its own bubble when you swim under water. The wings go away on the ground and when you ride.',
+      'No more name floating over your companion. Open the Companion page to see it in 3D: drag to turn it around!',
+      'Quill now tells you about your hero\'s special power the first time it happens, and which skill uses it.',
+    ],
+  },
+  {
     v: '2.13', date: '13 Dec 2026', title: 'Every hero is one of a kind',
     items: [
       'Every hero now has a special power that is always on. Leo cracks the ground, Kael stores Stone Charge, Rokh marks his prey, Ignis heats up, Luna\'s stars heal, Nerissa rides the tide, Zia leaves crystals and Yuki stacks frost. Look at the Skills screen to see yours.',

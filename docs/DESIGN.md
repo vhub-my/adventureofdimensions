@@ -690,3 +690,44 @@ The new ultimates' targets are shown in gold or the hero's colour, never the red
 Skill unlocks were moved earlier: skill 1 from Trainer Hale, skill 2 after the first hunt outside the walls (Rowan's
 "ready" talk), skill 3 when King Gloop falls, the Ultimate when the Woods guardian falls. Old saves get any newly earned
 skill on load (`migrateSave` replays every `unlock` before the hero's step).
+
+## Version 2.14: max SP, flying companions, hero tips, hero combos
+
+**SP for everything** (`data.js` `SP_FULL`, `rpg.js` `topUpSp`): every hero has enough SP to take all four skills to
+rank 10 and all five talents to rank 10 (234 SP in total). New heroes start with it; `fixState` tops up old saves so
+spent + unspent is never below `SP_FULL`. Skill ranks are still gated by level (`rankLevel`); talents are not.
+
+**Companions** (`main.js` `updatePet`, `petSkyWater`, `updatePeerPets`):
+- No floating name tag over the companion; the name is on the Companion page.
+- When the hero is flying (not on the ground) or swimming, and not riding, the companion is "free": it holds the hero's
+  height instead of hopping along the ground and moves 1.8x faster.
+- Aura wings (`wingPair('glimmer', 1, element colour)`) fade in while it is in the air, and fade out on the ground,
+  under water and while the hero rides. Companions with wings of their own (`userData.fly`) do not get them.
+- Under water it gets a small bubble of its own (`auras.js` `petbreath`, sized from the companion's height).
+- Friends' companions do the same, from their hero's `wst.fly` and the water at their position.
+- The Companion page shows the real 3D model (`ui.js` `PP`: its own small renderer, drag to turn, slow spin, runs only
+  while that page is open). Without WebGL it falls back to the icon. Test: `tools/petcheck.mjs`.
+
+**Hero tips** (`lessons.js` `HERO_LESSONS`, `main.js` `teachTrait`): the first time a hero's trait happens (Leo's first
+crack, Kael at 40 Stone, Rokh's first mark, Ignis at 50 Heat, Luna's first star heal, Nerissa's first Tide, Zia's first
+crystal, Yuki's first 3 Frost Marks), Quill says what it is, then points at the skill that uses it. Lessons `H-<hero>`,
+group "Hero power", nudge mode, after the Beginner's Road. Test: `tools/leocheck.mjs`.
+
+**Hero combos** (`main.js` `heroCombo`, `PRIME`, `HERO_COMBOS`): some skills prime a monster for a few seconds, and a
+skill from a *different* player sets it off. Worked out by the monster's owner inside `damageMob`, then sent to
+everyone (`{t:'hc'}`; primes as `{t:'hcp'}`, shown only when friends are near).
+
+| Primer | Status | Set off by | Combo | Effect |
+|---|---|---|---|---|
+| Nerissa | Soaked 6 s | any fire skill | Steam Burst | x1.5 and a splash (3.5 blocks, 50%) |
+| Nerissa | Soaked | Yuki | Deep Freeze | x1.6, frozen 2.5 s |
+| Yuki | Frosted 5 s | Leo, Kael | Shatter Quake | x2 |
+| Ignis | Burning 5 s | Luna | Wildfire | x1.4, spreads Burning within 5 |
+| Rokh | Marked 8 s | Zia | Spotlight | x1.5, chains to other marked monsters within 12 |
+| Leo, Kael | Launched 1.6 s | Rokh, Luna | Sky Slam | x1.6 |
+
+The bonus is capped (35% of the monster's max HP, 5% on guardians) and never fires from your own primer. Both players
+get a "Hero combo" toast and a party-goal tick. Test: `tools/combocheck.mjs` (two browsers, Nerissa + Ignis).
+
+**Docs:** the look is in `docs/ART_DIRECTION.md`; what is done and still open from the Game Director's Review, ranked, is
+in `docs/REVIEW_STATUS.md`.

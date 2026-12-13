@@ -59,6 +59,10 @@ await swing(2);
 ok((await ev(() => AOD.faults().length)) === 0, 'two swings: no crack yet');
 await swing(1);
 ok((await ev(() => AOD.faults().length)) === 1, 'third landed swing cracks the ground');
+ok(await ev(() => !!(AOD.P.coach.did || {})['trait:crack']), 'the first crack tells Quill (hero lesson H-leo)');
+{ await ev(() => AOD.coachEng.skipAll('b', 'gm')); // chapter-1 lessons first in real play; here they are skipped
+  let seen = ''; for (let i = 0; i < 16 && !seen; i++) { seen = await ev(() => (AOD.coachEng.cur && AOD.coachEng.cur.id === 'H-leo' && AOD.coachEng.view ? AOD.coachEng.view.line || 'shown' : '')); if (!seen) await ev(() => new Promise((r) => setTimeout(r, 500))); }
+  ok(!!seen, `Quill names Ground Cracks (${typeof seen === 'string' ? seen : JSON.stringify(seen)})`); await shot('leo-lesson'); }
 await shot('leo-crack');
 let before = await hpLost();
 await cast(0, 160); await shot('leo-quake'); await ev(() => new Promise((r) => setTimeout(r, 700)));

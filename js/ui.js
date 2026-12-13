@@ -7,7 +7,7 @@ import * as IC from './icons.js';
 import * as PS from './petsyn.js';
 import { FORM_INFO } from './petforms.js';
 import * as THREE from 'three';
-import { heroModel, animateHumanoid, petModel, HERO_STYLE, STYLE_KEYS, cleanStyle, heroColors, randomStyle } from './models.js';
+import { heroModel, animateHumanoid, petModel, animatePet, HERO_STYLE, STYLE_KEYS, cleanStyle, heroColors, randomStyle } from './models.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -1122,6 +1122,71 @@ export function initUI(G) {
     if (r.ok && G.changed) G.changed('pet');
     if (cur) render(); petChip(true);
   }
+  // ---------------------------------------------------------------- COMPANION: the companion itself in 3D (drag to turn)
+  // Its own small renderer (the Bag's can stay where it is), made the first time the Companion page opens; draws only while it is on screen.
+  const PP = { r: null, scene: null, cam: null, spin: null, pet: null, key: '', yaw: 0.6, vel: 0, drag: null, lastDrag: -9, raf: 0, last: 0, w: '', fitH: 1, failed: false, ring: null };
+  function ppInit() {
+    if (PP.r || PP.failed) return !!PP.r;
+    try {
+      const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, G.isTouch ? 1.5 : 2)); r.setClearColor(0x000000, 0);
+      const c = r.domElement; c.className = 'pet-cv'; c.setAttribute('aria-label', 'Your companion. Drag to turn.');
+      const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.05, 30);
+      sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3050, 1.6));
+      const key = new THREE.DirectionalLight(0xffffff, 1.8); key.position.set(2, 4, 5); sc.add(key);
+      const rim = new THREE.DirectionalLight(0xa8c8ff, 1.1); rim.position.set(-3, 2.5, -4); sc.add(rim);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.04, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.8 })); ring.rotation.x = Math.PI / 2;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 })); disc.rotation.x = -Math.PI / 2; disc.position.y = -0.005;
+      const spin = new THREE.Group(); sc.add(spin, ring, disc);
+      Object.assign(PP, { r, scene: sc, cam, spin, ring, disc });
+      c.addEventListener('pointerdown', (e) => { PP.drag = { id: e.pointerId, x: e.clientX }; PP.vel = 0; try { c.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } });
+      c.addEventListener('pointermove', (e) => { if (!PP.drag || PP.drag.id !== e.pointerId) return; const dx = e.clientX - PP.drag.x; PP.drag.x = e.clientX; PP.yaw += dx * 0.014; PP.vel = dx * 0.014 * 60; PP.lastDrag = performance.now(); });
+      const up = (e) => { if (PP.drag && PP.drag.id === e.pointerId) { PP.drag = null; PP.lastDrag = performance.now(); } };
+      c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+      return true;
+    } catch (e) { PP.failed = true; console.warn('Companion preview unavailable', e); return false; }
+  }
+  function ppFrame(now) {
+    PP.raf = 0;
+    const cv = PP.r && PP.r.domElement;
+    if (cur !== 'pet' || !cv || !cv.isConnected || document.hidden) return; // stops when the page closes
+    PP.raf = requestAnimationFrame(ppFrame);
+    const dt = Math.min(0.05, (now - (PP.last || now)) / 1000); PP.last = now;
+    const host = cv.parentElement, w = host.clientWidth, h = host.clientHeight;
+    if (w < 8 || h < 8) return;
+    const fk = w + 'x' + h + ':' + PP.fitH;
+    if (fk !== PP.w) { // fit the companion (about fitH tall) and its ring into the box
+      PP.w = fk; PP.r.setSize(w, h, false); PP.cam.aspect = w / h;
+      const span = Math.max(PP.fitH * 1.45, 2.3 * PP.ringR / Math.max(0.6, w / h)), dist = span / 2 / Math.tan(PP.cam.fov * Math.PI / 360);
+      PP.cam.position.set(0, PP.fitH * 0.62 + dist * 0.28, dist); PP.cam.lookAt(0, PP.fitH * 0.45, 0); PP.cam.updateProjectionMatrix();
+    }
+    if (!PP.drag) {
+      if (Math.abs(PP.vel) > 0.01) { PP.yaw += PP.vel * dt; PP.vel *= Math.pow(0.04, dt); }
+      if (now - PP.lastDrag > 2500) PP.yaw += dt * 0.45; // slow showcase turn while idle
+    }
+    PP.spin.rotation.y = PP.yaw;
+    if (PP.pet) animatePet(PP.pet, now / 1000, false, 0, { time: now / 1000 });
+    PP.r.render(PP.scene, PP.cam);
+  }
+  // shows the companion in host (returns false when there is no WebGL: the caller keeps the picture)
+  function ppStart(host, pet) {
+    if (!ppInit()) return false;
+    const key = (pet.kind || '') + ':' + (pet.stage || 0);
+    if (key !== PP.key || !PP.pet) {
+      if (PP.pet) PP.spin.remove(PP.pet);
+      try { PP.pet = petModel(pet.kind, pet.stage || 0); } catch (e) { PP.pet = null; return false; }
+      PP.key = key; PP.spin.add(PP.pet);
+      const b = new THREE.Box3().setFromObject(PP.pet), sz = b.getSize(new THREE.Vector3());
+      PP.fitH = Math.max(0.3, sz.y); PP.ringR = Math.max(sz.x, sz.z) * 0.62 + 0.08; PP.ring.scale.setScalar(PP.ringR); PP.disc.scale.setScalar(PP.ringR); PP.w = '';
+    }
+    PP.ring.material.color.set((D.ELEMENTS[pet.elem] || {}).css || '#ffd75e');
+    PP.r.domElement.classList.toggle('away', !pet.out);
+    host.prepend(PP.r.domElement);
+    if (!PP.raf) { PP.last = 0; PP.raf = requestAnimationFrame(ppFrame); }
+    return true;
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && cur === 'pet' && PP.r && PP.r.domElement.isConnected && !PP.raf) PP.raf = requestAnimationFrame(ppFrame); });
+
   function pPet(body) {
     const pet = getPet();
     if (!pet) {
@@ -1135,7 +1200,8 @@ export function initUI(G) {
     const lvl = pet.lvl || 1, maxLvl = pet.maxLvl || lvl, stage = Math.max(0, Math.min(2, pet.stage || 0));
     // left: portrait, level, actions
     const c1 = el('div', 'col'), por = el('div', 'portrait petpor'); por.dataset.elem = pet.elem || 'none';
-    add(por, svgEl(IC.petIcon(pet.kind || pet.kindName), 'pbig' + (pet.out ? '' : ' away')), pet.elem ? elemBadge(pet.elem) : null, el('span', 'lv', `Lv ${lvl}`), el('div', 'who', pet.name || pet.kindName || 'Companion'));
+    add(por, pet.elem ? elemBadge(pet.elem) : null, el('span', 'lv', `Lv ${lvl}`), el('div', 'who', pet.name || pet.kindName || 'Companion'));
+    if (!ppStart(por, pet)) por.prepend(svgEl(IC.petIcon(pet.kind || pet.kindName), 'pbig' + (pet.out ? '' : ' away'))); // the 3D companion, else its picture
     const c2 = el('div', 'col'), sc2 = el('div', 'scroll'); sc2.dataset.sc = 'pet2';
     add(sc2, el('div', 'sub', [pet.kindName, pet.stageName].filter(Boolean).join(' · ')));
     sc2.append(lvl >= maxLvl ? pbar(1, 1, 'Max level!') : pbar(pet.xp || 0, pet.need || 1, `Lv ${lvl} · XP ${pet.xp || 0} / ${pet.need || 1}`));

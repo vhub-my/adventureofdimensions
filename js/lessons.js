@@ -24,7 +24,7 @@ export const SPEAKERS = { quill: 'Quill', hale: 'Trainer Hale', tilly: 'Tilly th
 // Coach notes groups (docs 5.4)
 export const GROUPS = [
   ['move', 'Moving'], ['fight', 'Fighting'], ['hud', 'Your hero'], ['gear', 'Bag and gear'], ['skills', 'Skills'],
-  ['shop', 'Shops and smith'], ['quest', 'Quests and map'], ['travel', 'Travel'], ['boss', 'Bosses'], ['pet', 'Companion'], ['later', 'Later'], ['facts', 'Good to know'],
+  ['shop', 'Shops and smith'], ['quest', 'Quests and map'], ['travel', 'Travel'], ['boss', 'Bosses'], ['pet', 'Companion'], ['hero', 'Hero power'], ['later', 'Later'], ['facts', 'Good to know'],
 ];
 
 // every game event a lesson may wait for (main.js / ui.js emit them: cev('name', ...) / G.cev('name', ...))
@@ -34,7 +34,7 @@ export const EVENTS = [
   'levelUp', 'potionUse', 'quickPin', 'uiOpen', 'uiClose', 'uiSelect', 'equip', 'shopBuy', 'shopSell', 'smithEnhance',
   'mapOpen', 'menuOpen', 'stickerClaim', 'step', 'waystoneTouch', 'travel',
   'down', 'respawn', 'bossCall', 'bossSpawn', 'bossSplit', 'bossDown', 'miniDown', 'elemSwitch', 'ride', 'night',
-  'leaveCastle', 'petEquip', 'petSp', 'synFull', 'synOn', 'synSkill', 'fact', 'travelTip', 'stuck', 'hale', 'coachTap',
+  'leaveCastle', 'petEquip', 'petSp', 'synFull', 'synOn', 'synSkill', 'trait', 'fact', 'travelTip', 'stuck', 'hale', 'coachTap',
 ];
 
 // 6.11: every topic and the lessons that teach it (questcheck: each must be taught by a chapter-1 lesson)
@@ -461,6 +461,7 @@ export const FACTS = {
   rift: ['hero', 'A Rift Stone: bring friends!', 'Rift Stones open only for two or more heroes together.'],
   vault: ['hero', 'Twin Seal: two heroes, two plates!', 'Twin Seal vaults open when two heroes stand on the two rune plates at once.'],
   combo: ['mob', 'Combo! Two elements together!', 'When two heroes hit one monster with two different elements, it explodes.'],
+  hcombo: ['hero', 'Hero combo! A friend set it up for you.', 'Hero combos: a friend\'s skill sets a monster up, your skill sets it off. Nerissa soaks (Steam Burst with fire, Deep Freeze with Yuki), Yuki frosts (Shatter Quake with Leo or Kael), Ignis burns (Wildfire with Luna), Rokh marks (Spotlight with Zia), Leo and Kael launch (Sky Slam with Rokh or Luna).'],
   gear: ['hero', 'Gear gives powers. Read it in the Bag.', 'Helmets, masks, boots and wings show on your hero and give powers.'],
   syn50: ['#synBar', 'Synergy bar: it fills as you fight.', 'The Synergy bar under your health fills when monsters hit you, and when you hit them.'],
   syn100: ['#tSyn', 'Synergy full! Tap your Companion!', 'When the Synergy bar is full, tap your Companion to transform it for a short time.'],
@@ -482,6 +483,34 @@ for (const k in FACTS) {
   const [anchor, text, note] = FACTS[k], world = !anchor.startsWith('#');
   LESSONS.push({ id: 'f-' + k, ch: 'fact', group: 'facts', speaker: 'quill', mode: world ? 'world' : 'nudge', prio: 4, combat: true, fact: k, note,
     when: (c) => c.did('fact:' + k) && !c.ui && !c.map, beats: [world ? { world: anchor, look: 4, keep: true, line: T(text) } : { target: anchor, look: 4, keep: true, line: T(text) }] });
+}
+
+// Hero powers (docs/DESIGN.md "Hero traits"): the first time a hero's power shows itself, Quill names it, then points at
+// the skill that uses it. main.js teachTrait(n) sends cev('trait', { n }) once per play session.
+const HERO_LESSONS = [
+  ['leo', 'crack', 'Ground Cracks: every 3rd swing that lands cracks the ground; a skill makes the cracks erupt.',
+    T('Ground Cracks! Every 3rd hit cracks the ground.'), T('Tap Quake Smash to make the crack erupt!', 'Press [1]: Quake Smash makes it erupt!')],
+  ['kael', 'stone', 'Stone Charge: blows you take and land fill it; Shield Bash slams it out for up to double damage.',
+    T('Stone Charge! Blows you take or land fill it.'), T('Tap Shield Bash to slam it all out!', 'Press [1]: Shield Bash slams it out!')],
+  ['rokh', 'mark', 'Hunter\'s Mark: 3 hits mark a monster; it takes more from you, and Sunpiercer does double.',
+    T('Hunter\'s Mark! 3 hits mark a monster.'), T('Tap Sunpiercer: double damage on a mark!', 'Press [1]: Sunpiercer hits a mark twice as hard!')],
+  ['ignis', 'heat', 'Heat: every hit warms you up; full Heat Overheats. Flame Vent blasts the Heat out.',
+    T('Heat rises with every hit. Full Heat burns hotter!'), T('Tap Flame Vent to blast your Heat out!', 'Press [1]: Flame Vent blasts your Heat out!')],
+  ['luna', 'star', 'Guiding Stars: every 4th star bolt that hits heals you and friends near you.',
+    T('Every 4th star bolt heals you and friends near you.'), T('Stay close to friends to heal them too!')],
+  ['nerissa', 'tide', 'Tidal Rhythm: a heal makes the next attack skill stronger, an attack makes the next heal stronger.',
+    T('Tidal Rhythm! A heal makes your next attack stronger.'), T('And an attack makes your next heal stronger!')],
+  ['zia', 'crystal', 'Prism Shards: your shards leave crystals; Prism Ray bounces off them.',
+    T('Your shards left a crystal! It lasts 10 seconds.'), T('Tap Prism Ray to bounce it off the crystal!', 'Press [1]: Prism Ray bounces off crystals!')],
+  ['yuki', 'frost', 'Frost Marks: daggers stack 3 marks; a skill on 3 marks Shatters the monster.',
+    T('Three Frost Marks! The next skill Shatters it.'), T('Tap Shadow Step to Shatter it!', 'Press [1]: Shadow Step Shatters it!')],
+];
+for (const [hero, n, note, l1, l2] of HERO_LESSONS) {
+  const skill = /Tap /.test(l2.t);
+  LESSONS.push({ id: 'H-' + hero, ch: 'later', group: 'hero', speaker: 'quill', mode: 'nudge', prio: 3, combat: true, note,
+    when: (c) => c.P.hero === hero && c.did('trait:' + n) && !c.ui && !c.map,
+    beats: [{ world: 'hero', mode: 'world', look: 4, keep: true, line: l1 },
+      skill ? { target: '#sk0', hand: 'tap', key: '1', ev: 'skillUse', match: (d) => d.i === 0, look: 8, keep: true, line: l2 } : { world: 'hero', mode: 'world', look: 4, keep: true, line: l2 }] });
 }
 
 export const LESSON_BY_ID = Object.fromEntries(LESSONS.map((L) => [L.id, L]));
@@ -528,6 +557,7 @@ export class CoachEngine {
   ev(name, data = {}, now = Date.now()) {
     const S = this.S;
     if (name === 'fact') { if (data.key && !S.did['fact:' + data.key]) S.did['fact:' + data.key] = 1; return; }
+    if (name === 'trait' && data.n) S.did['trait:' + data.n] = 1; // a hero power showed itself (main.js teachTrait)
     if (name === 'travelTip' || name === 'stuck' || name === 'hale') { const k = name === 'travelTip' ? 'tip' : name; if (data.text) { this.dyn[k] = data.text; this.dynT[k] = now; if (this.cur && this.cur.id === k) { this.drop(); this.flags = Object.fromEntries(Object.entries(this.flags).filter(([f]) => !f.startsWith(k + ':'))); } } return; }
     if (!S.did[name]) S.did[name] = 1;
     this.counts[name] = (this.counts[name] || 0) + (data.m !== undefined ? +data.m || 0 : data.deg !== undefined ? +data.deg || 0 : 1);

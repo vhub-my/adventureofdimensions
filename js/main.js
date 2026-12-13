@@ -37,7 +37,7 @@ import { createCityMap, mapKey } from './citymap.js';
 import { Sfx, SFX_LEVEL_NAMES } from './sfx.js';
 import * as PS from './petsyn.js';
 import { PetAura } from './petaura.js';
-import { wingFade } from './wings.js';
+import { wingFade, wingPair, wingAnim } from './wings.js';
 import { formModel, FORM_INFO } from './petforms.js';
 import { renderCatalog } from './catalogui.js';
 import * as IC from './icons.js';
@@ -2046,8 +2046,11 @@ function faultBlow(m, power) {
   const y = world.groundBelow(m.pos.x, m.pos.y + 1, m.pos.z), f = { x: m.pos.x, y, z: m.pos.z, end: time + FAULT.life };
   faults.push(f); if (faults.length > FAULT.max) faults.shift();
   castFx('fault', { pos: [r2(f.x), r2(y), r2(f.z)], elem: P.elem, rank: 2, dur: FAULT.life });
-  sfx.impact('earth', f.x, f.z);
+  sfx.impact('earth', f.x, f.z); teachTrait('crack');
 }
+// a hero power showed itself: Quill's hero lesson (lessons.js HERO_LESSONS) can name it, once
+const taught = new Set();
+function teachTrait(n) { if (taught.has(n)) return; taught.add(n); cev('trait', { n }); }
 // erupt every live fault for which near(f) is true; mul scales the damage (skill rank, awakened ultimate)
 function popFaults(near, mul = 1) {
   let n = 0;
@@ -2112,27 +2115,27 @@ function traitHit(m, o) {
     if (m.rkN >= TRAIT.mark.hits) markMob(m);
   } else if (k === 'ignis') {
     TR.heatT = time; if (hotNow()) return;
-    TR.heat = Math.min(100, TR.heat + TRAIT.heat.hit);
+    TR.heat = Math.min(100, TR.heat + TRAIT.heat.hit); if (TR.heat >= 50) teachTrait('heat');
     if (TR.heat >= 100) overheat(TRAIT.heat.hot);
   } else if (k === 'luna' && o.imp === 'shot' && !o.skill) {
     if (++TR.stars % TRAIT.star.every) return;
     const here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
     heal(P.maxHp * TRAIT.star.pct); castFx('heal', { elem: P.elem, rank: 1, pos: here, r: TRAIT.star.r, dur: 0.8 });
-    net.send({ t: 'heal', x: here[0], y: here[1], z: here[2], r: TRAIT.star.r, p: TRAIT.star.pct });
+    net.send({ t: 'heal', x: here[0], y: here[1], z: here[2], r: TRAIT.star.r, p: TRAIT.star.pct }); teachTrait('star');
   } else if (k === 'zia' && o.imp === 'shot' && !o.skill) {
     if (++TR.shots % TRAIT.crystal.every) return;
     const c = { x: m.pos.x, y: m.pos.y + m.h + 1.2, z: m.pos.z, end: time + TRAIT.crystal.life };
     TR.crystals.push(c); if (TR.crystals.length > TRAIT.crystal.max) TR.crystals.shift();
-    castFx('crystal', { elem: P.elem, rank: 2, pos: [r2(c.x), r2(c.y), r2(c.z)], dur: TRAIT.crystal.life });
+    castFx('crystal', { elem: P.elem, rank: 2, pos: [r2(c.x), r2(c.y), r2(c.z)], dur: TRAIT.crystal.life }); teachTrait('crystal');
   } else if (k === 'yuki' && ((!o.skill && (o.imp === 'melee' || o.imp === 'power')) || o.tag === 'frost')) {
     if (!(m.frostT > time)) m.frost = 0;
     m.frost = Math.min(TRAIT.frost.max, (m.frost || 0) + 1); m.frostT = time + TRAIT.frost.life;
-    if (m.frost === TRAIT.frost.max) { fx.mobFx('freeze', { pos: [r2(m.pos.x), r2(m.pos.y + m.h * 0.6), r2(m.pos.z)] }); floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), '❄❄❄', '#bfeaff'); }
+    if (m.frost === TRAIT.frost.max) { fx.mobFx('freeze', { pos: [r2(m.pos.x), r2(m.pos.y + m.h * 0.6), r2(m.pos.z)] }); floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), '❄❄❄', '#bfeaff'); teachTrait('frost'); }
   }
 }
 function markMob(m) {
   m.rkMark = time + TRAIT.mark.dur; m.rkN = 0;
-  floatText(_b.set(m.pos.x, m.pos.y + m.h + 1.2, m.pos.z), 'Marked!', '#ffb03c', true);
+  floatText(_b.set(m.pos.x, m.pos.y + m.h + 1.2, m.pos.z), 'Marked!', '#ffb03c', true); teachTrait('mark');
   if (m.model) fx.skill('mark', { obj: m.model, elem: 'fire', rank: 2, dur: TRAIT.mark.dur, h: m.h + 0.6 });
 }
 function overheat(sec) {
@@ -2159,12 +2162,13 @@ function traitCast(sk, info) {
     const heals = info.e.some((e) => e.kind === 'heal'), hits = info.e.some((e) => e.dmg);
     if (!info.ult && heals && TR.tide === 'ebb') { mul = TRAIT.tide.mul; floatText(_a.set(P.pos.x, P.pos.y + 3, P.pos.z), 'High tide!', '#7fd8ff', true); }
     if (!info.ult && hits && TR.tide === 'flow') { mul = TRAIT.tide.mul; floatText(_a.set(P.pos.x, P.pos.y + 3, P.pos.z), 'Tidal surge!', '#7fd8ff', true); }
-    TR.tide = info.ult ? '' : heals ? 'flow' : hits ? 'ebb' : TR.tide;
+    TR.tide = info.ult ? '' : heals ? 'flow' : hits ? 'ebb' : TR.tide; if (TR.tide) teachTrait('tide');
   }
   return mul;
 }
 // every frame while playing: Heat cools, Overdrive pulses, crystals expire
 function traitTick(dt) {
+  if (TR.stone >= 40 && traitOf() === 'kael') teachTrait('stone'); // Quill names Stone Charge once it is worth using
   if (TR.hero !== P.hero) traitReset();
   const k = P.hero;
   if (k === 'ignis') {
@@ -2775,6 +2779,7 @@ function damageMob(m, d, kx, kz, e, skill, pid, brk, ml) {
   }
   // element combo: two different heroes, two different elements, within 4 seconds
   const who = pid || net.id || 'me';
+  if (skill) heroCombo(m, d, e, who);
   if (e && ELEMENTS[e]) {
     const l = m.lastHit;
     if (l && l.pid !== who && l.e !== e && time - l.t < 4 && time > m.comboT) {
@@ -2788,6 +2793,72 @@ function damageMob(m, d, kx, kz, e, skill, pid, brk, ml) {
   }
   m.vel.x += kx * kb; m.vel.z += kz * kb; if (kb && !m.flyer && !m.swim) m.vel.y = Math.max(m.vel.y, mass > 1 ? 4 : mass < 1 ? 1.5 : 3);
   if (m.hp <= 0) killMob(m); else checkSplit(m);
+}
+// ---- hero combos (co-op): one hero's skill primes a monster, a FRIEND's skill sets it off (never your own priming).
+// Worked out by the monster's owner in damageMob, which sees every player's skill hits, so every client agrees;
+// 'hcp' (primed) and 'hc' (combo) messages show them to everyone near. docs/DESIGN.md "Hero combos".
+const PRIME = { // which hero's skills prime a monster, with what, for how long (s)
+  nerissa: ['soaked', 6], yuki: ['frosted', 5], rokh: ['marked', 8], ignis: ['burning', 5], leo: ['launched', 1.6], kael: ['launched', 1.6],
+};
+const PRIME_LOOK = { soaked: ['Soaked', '#7fd4ff'], frosted: ['Frosted', '#bfeaff'], marked: ['Marked', '#ffb03c'], burning: ['Burning', '#ff7a3c'], launched: ['Launched', '#c8e88a'] };
+const HERO_COMBOS = [ // [key, name, primed status, does it go off for this hero / element, damage x, colour]
+  ['steam', 'Steam Burst', 'soaked', (h, e) => e === 'fire', 1.5, '#e8f4ff'],
+  ['freeze', 'Deep Freeze', 'soaked', (h) => h === 'yuki', 1.6, '#9fe0ff'],
+  ['quake', 'Shatter Quake', 'frosted', (h) => h === 'leo' || h === 'kael', 2, '#c8e8ff'],
+  ['wildfire', 'Wildfire', 'burning', (h) => h === 'luna', 1.4, '#ffb050'],
+  ['spot', 'Spotlight', 'marked', (h) => h === 'zia', 1.5, '#e0c8ff'],
+  ['sky', 'Sky Slam', 'launched', (h) => h === 'rokh' || h === 'luna', 1.6, '#fff0a0'],
+];
+const heroOf = (who) => (who === (net.id || 'me') ? P.hero : (others.get(who) || others.get(String(who)) || {}).hero || '');
+function heroCombo(m, d, e, who) {
+  const h = heroOf(who); if (!h) return;
+  const co = m.co || (m.co = {});
+  for (const [k, name, st, fits, mult, col] of HERO_COMBOS) {
+    const p = co[st]; if (!p || p.t < time || p.by === who || !fits(h, e)) continue;
+    delete co[st];
+    const bonus = Math.round(Math.min(d * (mult - 1) + 4, m.maxHp * (m.big ? 0.05 : 0.35)));
+    m.hp -= bonus;
+    if (k === 'freeze' && !m.big && !m.still) m.stunT = Math.max(m.stunT || 0, 2.5);
+    if (k === 'steam' || k === 'wildfire' || k === 'spot') { // the combo spreads to the owner's monsters near it
+      const r = k === 'spot' ? 12 : k === 'wildfire' ? 5 : 3.5;
+      for (const q of mobs) {
+        if (q === m || !q.mine || q.hp <= 0 || q.kind === 'npc' || (k === 'spot' && !(q.co && q.co.marked && q.co.marked.t > time))) continue;
+        if (Math.hypot(q.pos.x - m.pos.x, q.pos.z - m.pos.z) > r) continue;
+        if (k === 'wildfire') (q.co || (q.co = {})).burning = { t: time + PRIME.ignis[1], by: p.by };
+        later(0.15, () => { if (q.hp > 0) damageMob(q, Math.max(1, Math.round(d * 0.5)), 0, 0, e, 0, who); });
+      }
+    }
+    const ev = { t: 'hc', k, x: r2(m.pos.x), y: r2(m.pos.y + m.h * 0.6), z: r2(m.pos.z), p: [p.by, who], d: bonus };
+    net.send(ev); heroComboEvent(ev);
+    return;
+  }
+  const pr = PRIME[h];
+  if (pr && (!co[pr[0]] || co[pr[0]].by !== who || co[pr[0]].t - time < pr[1] * 0.5)) {
+    const fresh = !co[pr[0]] || co[pr[0]].t < time;
+    co[pr[0]] = { t: time + pr[1], by: who };
+    if (fresh) { const ev = { t: 'hcp', s: pr[0], x: r2(m.pos.x), y: r2(m.pos.y + m.h + 0.6), z: r2(m.pos.z) }; net.send(ev); heroPrimeEvent(ev); }
+  }
+}
+function heroPrimeEvent(d) {
+  const L = PRIME_LOOK[d.s], pos = [num(d.x), num(d.y), num(d.z)]; if (!L || others.size === 0) return; // only worth saying with friends around
+  if (Math.hypot(P.pos.x - pos[0], P.pos.z - pos[2]) < 40) floatText(_b.set(pos[0], pos[1], pos[2]), L[0], L[1], false);
+}
+function heroComboEvent(d) {
+  const c = HERO_COMBOS.find((q) => q[0] === d.k); if (!c) return;
+  if (window.AOD && AOD.hcLog) AOD.hcLog.push(d.k); // test hook (tools/combocheck.mjs)
+  const pos = [num(d.x), num(d.y), num(d.z)], col = c[5], near = Math.hypot(P.pos.x - pos[0], P.pos.z - pos[2]) < 40;
+  fx.skill('nova', { pos: [pos[0], pos[1] - 0.4, pos[2]], r: c[0] === 'spot' ? 3 : 4, elem: c[0] === 'steam' || c[0] === 'freeze' ? 'water' : c[0] === 'wildfire' ? 'fire' : c[0] === 'quake' ? 'earth' : 'wind', rank: 3 });
+  if (c[0] === 'freeze' || c[0] === 'quake') fx.mobFx('freeze', { pos });
+  if (!near) return;
+  stinger('combo'); shake = Math.max(shake, 0.35);
+  floatText(_b.set(pos[0], pos[1] + 1.6, pos[2]), `${c[1]}! +${num(d.d)}`, col, true, 'hit');
+  const p = Array.isArray(d.p) ? d.p.map(String) : [], me = String(net.id || 'me');
+  if (p.includes(me)) {
+    partyTick('combos');
+    const mate = others.get(p[0] === me ? p[1] : p[0]) || others.get(+(p[0] === me ? p[1] : p[0]));
+    if (mate && mate.name) toast(`Hero combo with ${mate.name}: ${c[1]}!`, col);
+    cev('fact', { key: 'hcombo' });
+  }
 }
 function comboEvent(d) {
   const ea = ELEM_ORDER[d.a] || 'fire', eb = ELEM_ORDER[d.b] || 'water', pos = [num(d.x), num(d.y), num(d.z)];
@@ -4481,6 +4552,8 @@ function netEvent(d, from) {
     case 'hit': if (d.p === net.id) hurtPlayer(num(d.d), { x: num(d.x), z: num(d.z) }, ELEM_ORDER[d.e], typeof d.st === 'string' ? d.st : ''); break;
     case 'hz': hazardFromNet(d.h); break;
     case 'combo': comboEvent(d); break;
+    case 'hc': heroComboEvent(d); break;
+    case 'hcp': heroPrimeEvent(d); break;
     case 'bca': if (Math.hypot(P.pos.x - num(d.x), P.pos.z - num(d.z)) < 70) callout(String(d.n || '').slice(0, 40), String(d.a || '').slice(0, 40), num(d.c, 0xffd75e), !!d.b); break;
     case 'bfx': bossFxNet(d); break;
     case 'rit': ritEvent(d); break;
@@ -6710,8 +6783,7 @@ function buildPet() {
   const stage = R.petStageOf(P), model = petMesh(P.pet.kind, stage);
   petGearLook(model);
   skyFx.prepare(model); skyFx.addBlob(model, 0.3 + stage * 0.1); scene.add(model);
-  const tag = nameSprite(P.pet.name, '#9fe0ff'); tag.position.y = (model.userData.h || 0.7 + stage * 0.3) + 0.45; tag.scale.multiplyScalar(0.8); model.add(tag);
-  pet = { kind: P.pet.kind, stage, model, tag, pos: model.position, yaw: P.yaw, t: 0, act: 0, cds: {}, target: null, moving: false, thinkT: 0, fly: !!model.userData.fly };
+  pet = { kind: P.pet.kind, stage, model, pos: model.position, yaw: P.yaw, t: 0, act: 0, cds: {}, target: null, moving: false, thinkT: 0, fly: !!model.userData.fly };
   pet.pos.set(P.pos.x - 1.2, P.pos.y, P.pos.z - 1.2);
   if (was && was.kind === pet.kind) { pet.pos.set(was.x, was.y, was.z); pet.yaw = was.yaw; }
   if (syn.on) { pet.model.visible = false; if (syn.form) syn.form.position.copy(pet.pos); }
@@ -6811,6 +6883,25 @@ function petAbilityReady(a, tgt, inCombat) {
   }
   return false;
 }
+// a companion in the sky or under water with its hero: small aura wings while it is up in the air (not for companions
+// that have wings of their own, and never on the ground, while riding or in water); the breathing bubble under water
+function petSkyWater(p, ground, dt, moving) {
+  const m = p.model, pos = m.position, h = m.userData.h || 0.7, sc = m.scale.x || 1;
+  const wet = fluidAt(pos.x, pos.y + h * 0.6, pos.z) === B.WATER, up = !wet && pos.y - ground > 0.7;
+  p.wk = clamp((p.wk || 0) + (up && !m.userData.fly ? dt * 4 : -dt * 5), 0, 1);
+  if (p.wk > 0 && !p.wings) {
+    const w = wingPair('glimmer', 1, elemColor(COMP[m.userData.kind] ? COMP[m.userData.kind].elem : 'none'));
+    for (const q of [w.L, w.R]) { q.position.set(0, h * 0.62 / sc, -0.12 / sc); m.add(q); }
+    p.wings = w;
+  }
+  if (p.wings) {
+    const w = p.wings, k = p.wk, s = (0.62 + 0.2 * (h > 0.8 ? 1 : 0)) / sc * (0.3 + 0.7 * k);
+    w.L.visible = w.R.visible = k > 0.01; w.L.scale.setScalar(s); w.R.scale.setScalar(s);
+    if (k > 0.01) wingAnim(w, time, moving, PET_FLY_ST, false);
+  }
+  if (wet || p.wasWet) auras.set(m, wet ? PET_WET : []); p.wasWet = wet; // same bubble as a hero breathing under water
+}
+const PET_FLY_ST = { air: 1, fly: 1, glide: 0, beat: 0 }, PET_WET = [{ k: 'petbreath' }];
 function updatePet(dt) {
   const want = !!(P.pet && P.pet.out);
   if (!want) { if (pet) buildPet(); return; }
@@ -6830,19 +6921,20 @@ function updatePet(dt) {
     const tp = tgt.orb ? tgt.mesh.position : tgt.pos, dx = pet.pos.x - tp.x, dz = pet.pos.z - tp.z, l = Math.hypot(dx, dz) || 1, keep = tgt.orb ? 0.3 : ranged ? 6 : (tgt.r || 0.5) + 0.9;
     gx = tp.x + dx / l * keep; gz = tp.z + dz / l * keep; gy = tp.y;
   } else { const s = Math.sin(P.yaw), c = Math.cos(P.yaw); gx = P.pos.x - s * 0.2 + c * 1.25; gz = P.pos.z - c * 0.2 - s * 1.25; } // at the hero's right side, where the camera sees it and its aura (behind, it hid under the buttons)
+  const free = !tgt && !P.riding && ((flyingNow() && !P.onGround) || fluidAt(P.pos.x, P.pos.y + 0.5, P.pos.z) === B.WATER); // flies / swims beside the hero
   const dx = gx - pet.pos.x, dz = gz - pet.pos.z, dist = Math.hypot(dx, dz);
   if (Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) > 22 || Math.abs(P.pos.y - pet.pos.y) > 10) { pet.pos.set(P.pos.x - Math.sin(P.yaw) * 1.5, P.pos.y + 0.5, P.pos.z - Math.cos(P.yaw) * 1.5); pet.target = null; }
   else if (dist > 0.35) {
-    const sp = Math.min(dist * 3.5, (tgt ? 8.5 : 6.8) * (ST.speed || 1) * (P.riding ? 1.8 : 1));
+    const sp = Math.min(dist * 3.5, (tgt ? 8.5 : 6.8) * (ST.speed || 1) * (P.riding || free ? 1.8 : 1));
     pet.pos.x += dx / dist * sp * dt; pet.pos.z += dz / dist * sp * dt; pet.moving = sp > 0.6;
     pet.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - pet.yaw), Math.cos(Math.atan2(dx, dz) - pet.yaw)) * Math.min(1, dt * 10);
   } else { pet.moving = false; if (tgt) { const tp = tgt.orb ? tgt.mesh.position : tgt.pos; pet.yaw = Math.atan2(tp.x - pet.pos.x, tp.z - pet.pos.z); } else pet.yaw += Math.atan2(Math.sin(P.yaw - pet.yaw), Math.cos(P.yaw - pet.yaw)) * Math.min(1, dt * 3); }
   const ground = world.groundBelow(pet.pos.x, Math.max(pet.pos.y, gy) + 2.5, pet.pos.z);
-  const ty = pet.fly ? Math.max(ground, gy) + 0.4 : ground > 0 ? ground : gy;
-  pet.pos.y += (ty - pet.pos.y) * Math.min(1, dt * (pet.fly ? 4 : 12));
+  const ty = free ? Math.max(ground, P.pos.y + 0.45) : pet.fly ? Math.max(ground, gy) + 0.4 : ground > 0 ? ground : gy;
+  pet.pos.y += (ty - pet.pos.y) * Math.min(1, dt * (pet.fly || free ? 5 : 12));
   pet.model.rotation.y = pet.yaw;
+  petSkyWater(pet, ground, dt, pet.moving || free);
   if (MD.animatePet) MD.animatePet(pet.model, pet.t, pet.moving, pet.act, { time });
-  pet.tag.visible = Math.hypot(P.pos.x - pet.pos.x, P.pos.z - pet.pos.z) < 18 && camera.position.distanceToSquared(pet.pos) > 6;
   // fight
   if (training && tgt && tgt.orb) { if (tgt.mesh.position.distanceTo(pet.pos) < 1.3 + (pet.fly ? 1 : 0)) { pet.act = 1; trainingHit(tgt); } return; }
   if (P.down || modal) return;
@@ -6973,8 +7065,10 @@ function updatePeerPets(dt) {
     const near = p.form ? 2.6 : 1.4, s = Math.sin(o.yaw), c = Math.cos(o.yaw), gx = o.pos.x + s * near + c * (near - 0.3), gz = o.pos.z + c * near - s * (near - 0.3), pp = p.model.position;
     const dx = gx - pp.x, dz = gz - pp.z, d = Math.hypot(dx, dz);
     if (d > 20) pp.set(gx, o.pos.y, gz); else if (d > 0.3) { const sp = Math.min(d * 3.5, 9); pp.x += dx / d * sp * dt; pp.z += dz / d * sp * dt; p.yaw = Math.atan2(dx, dz); }
-    const g = world.groundBelow(pp.x, o.pos.y + 2.5, pp.z), ty = p.fly ? Math.max(g, o.pos.y) + (p.form ? 0.25 : 0.4) : g > 0 ? g : o.pos.y;
+    const free = !p.form && !o.mk && ((o.wst && o.wst.fly) || fluidAt(o.pos.x, o.pos.y + 0.5, o.pos.z) === B.WATER); // flies / swims beside its hero
+    const g = world.groundBelow(pp.x, o.pos.y + 2.5, pp.z), ty = free ? Math.max(g, o.pos.y + 0.45) : p.fly ? Math.max(g, o.pos.y) + (p.form ? 0.25 : 0.4) : g > 0 ? g : o.pos.y;
     pp.y += (ty - pp.y) * Math.min(1, dt * 8); p.model.rotation.y = p.yaw;
+    if (!p.form) petSkyWater(p, g, dt, d > 0.5 || free);
     if (p.form) {
       p.grow = Math.min(1, p.grow + dt / 0.6); p.model.scale.setScalar(p.base * (0.25 + 0.75 * (1 - Math.pow(1 - p.grow, 3))));
       p.poseT = Math.max(0, (p.poseT || 0) - dt / 1.1); const pk = p.poseT > 0 ? Math.min(1, p.poseT * 5, (1 - p.poseT) * 8 + 0.2) : 0;

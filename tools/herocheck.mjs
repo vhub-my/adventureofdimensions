@@ -83,7 +83,10 @@ for (const hero of WHO) {
     await setup(); await cast(2, 1400); ok((await tr()).stone >= 16, `each Shield Throw hit adds Stone (${(await tr()).stone}%)`);
   } else if (hero === 'rokh') {
     await swing(4, 600);
-    ok(await ev(() => AOD.mobs.some((m) => m.rkMark > AOD.gameTime())), "three arrows mark a monster (Hunter's Mark)");
+    let hasMark = false; // arrows can still be in the air: wait for them, up to 2 s
+    for (let i = 0; i < 10 && !(hasMark = await ev(() => AOD.mobs.some((m) => m.rkMark > AOD.gameTime()))); i++) await sleep(200);
+    ok(hasMark, "three arrows mark a monster (Hunter's Mark)");
+    if (!hasMark) console.log('DBG', await ev(() => JSON.stringify({ rk: AOD.mobs.map((m) => [m.rkN, m.hp < m.maxHp, +(m.pos.z - AOD.P.pos.z).toFixed(1), +(m.pos.y - AOD.P.pos.y).toFixed(1)]), yaw: AOD.P.yaw, hero: AOD.P.hero, les: AOD.coachEng && AOD.coachEng.cur && AOD.coachEng.cur.id, step: AOD.P.step })));
     const marked = () => ev(() => AOD.mobs.filter((m) => m.rkMark > AOD.gameTime()).length);
     await setup(); await ev(() => { for (const m of AOD.mobs) m.rkMark = AOD.gameTime() + 30; }); const m0 = await marked(); await cast(0, 900); const m1 = await marked();
     ok(m1 < m0, `Sunpiercer cashes in the marks it pierces (${m0} -> ${m1} marked)`);
@@ -94,7 +97,10 @@ for (const hero of WHO) {
   } else if (hero === 'ignis') {
     await swing(2, 1100); ok((await tr()).heat > 0, `bombs build Heat (${Math.round((await tr()).heat)}%)`);
     await ev(() => { AOD.trait().heat = 99; }); await swing(1, 1200);
-    ok((await tr()).hot, 'full Heat Overheats');
+    let hot = false; // the bomb can still be in the air: wait for it, up to 2 s
+    for (let i = 0; i < 10 && !(hot = (await tr()).hot); i++) await sleep(200);
+    ok(hot, 'full Heat Overheats');
+    if (!hot) console.log('DBG', JSON.stringify(await tr()), await lost());
     await setup(); await ev(() => { AOD.trait().heat = 80; }); await cast(0, 500);
     ok((await tr()).heat < 50, `Flame Vent pours out the stored Heat (80% -> ${Math.round((await tr()).heat)}%)`);
     await setup(); const p0 = await pos(); await cast(2, 1200); const p1 = await pos();

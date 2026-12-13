@@ -257,6 +257,15 @@ def('breath', (c, E, t) => {
     c.e(h[0] + Math.cos(a) * 0.4 + 0.05 * Math.sin(t * 4 + i), h[1] - 0.25 + u * 0.85, h[2] + Math.sin(a) * 0.4, 0.12 + 0.06 * u, CELL.bubble, i & 1 ? w : b, Math.sin(PI * u), 0, 0.2, 0.05);
   }
 }, 1);
+// a companion's breathing bubble (main.js petSkyWater): the same bubble, sized to wrap its whole body (model units)
+def('petbreath', (c, E, t) => {
+  const b = L(0x3a9cff), w = L(0xd8f4ff), m = c._H.model, h = (m.userData.h || 0.7) / Math.sqrt(c._s2);
+  c.e(0, h * 0.5, 0.04 * h, h * (0.68 + 0.02 * Math.sin(t * 2.5)), CELL.bubble, b, 0.85, 0, 0.25, 0.45);
+  for (let i = 0; i < 3; i++) {
+    const u = fr(t * 0.6 + i / 3), a = i * 2.1 + 0.6;
+    c.e(Math.cos(a) * 0.3 * h, h * (0.4 + u * 0.9), Math.sin(a) * 0.3 * h, (0.08 + 0.05 * u) * h, CELL.bubble, i & 1 ? w : b, Math.sin(PI * u), 0, 0.2, 0.05);
+  }
+});
 def('fly', (c, E, t) => {
   const w = L(0xffffff), sky = L(0xb8e0ff), fl = Math.sin(t * 3.6);
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
