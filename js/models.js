@@ -412,6 +412,222 @@ export function animateHumanoid(g, t, moving, atk, flying, opts) {
     const k = au.motes.children;
     for (let i = 0; i < k.length; i++) k[i].position.y = S(now * 2.6 + i * 1.57) * 0.45;
   }
+  if (g.userData.hero) { // hero personality: the long idle, the low-health stance (below)
+    const busy = moving || atk > 0 || flying || mounted || dodge > 0 || cast > 0 || !!(opts && opts.busy);
+    const low = opts && opts.low && !mounted && !flying && dodge <= 0 ? 1 : 0;
+    persona(g, p, now, !busy, low, moving);
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// hero personality (2.16): a long personal idle now and then, a low-health stance and a victory pose.
+// Everything is worked out from the model's own state (wall clock, moving / attacking / casting...), so it plays on
+// every hero on screen (mine, other players', the Bag, hero select) without network messages.
+//   long idle: stood still and calm (not moving, attacking, casting, rolling, riding, flying, or opts.busy: swimming,
+//     fighting, an emote) for PERSONA.first s, then a 3 s idle of the hero's own every PERSONA.every s. It stops at once.
+//   opts.low: health under a quarter: a slight hunch and faster breathing.
+//   heroVictory(g, t): the 2 s victory pose, t = seconds since it began (fair.js applyPose runs it for the 'victory'
+//     emote, so the emote's network path shows it to the other players).
+// Props (Leo's crystal, Ignis's spare bomb, Nerissa's water, Zia's crystals) are built once per model from the cached
+// boxes and only shown / hidden; nothing is allocated per frame.
+// ---------------------------------------------------------------------------------------
+export const PERSONA = { first: [6, 8], every: [8, 15], wait: 1 }; // wait: test hook, multiplies the waits
+const IDLE_DUR = { leo: 3.4, kael: 3.0, rokh: 3.4, ignis: 3.2, luna: 3.0, nerissa: 3.6, zia: 3.2, yuki: 2.8 };
+export const VICTORY_DUR = 2;
+const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const envOf = (t, dur, a, b) => smooth(Math.min(t / a, (dur - t) / b));
+const rndIn = (r) => r[0] + Math.random() * (r[1] - r[0]);
+const TAU = PI * 2;
+function pzOf(g, p, now) {
+  let z = g.userData.pz; if (z) return z;
+  const w = p.weapon, o = p.offhand;
+  z = g.userData.pz = { k: g.userData.hero, last: now, still: 0, next: rndIn(PERSONA.first), t: -1, dirty: 0, props: null, n: 0,
+    wp: w ? w.position.clone() : null, wry: w ? w.rotation.y : 0, wrz: w ? w.rotation.z : 0, op: o ? o.position.clone() : null, or: o ? o.rotation.clone() : null };
+  return z;
+}
+// put back what the poses move that animateHumanoid does not write every frame
+function unpose(p, z) {
+  const w = p.weapon, o = p.offhand;
+  if (w && z.wp) { w.position.copy(z.wp); w.rotation.y = z.wry; w.rotation.z = z.wrz; }
+  if (o && z.op) { o.position.copy(z.op); o.rotation.copy(z.or); }
+  p.rig.rotation.y = 0;
+  const pr = z.props; if (pr) for (const k in pr) pr[k].visible = false;
+  z.dirty = 0;
+}
+const SPARK = [0xe07cff, 0x7ae0ff, 0xffffff];
+function propsOf(p, z) {
+  if (z.props) return z.props;
+  const pr = z.props = {};
+  if (z.k === 'leo') { // a crystal to study
+    const c = pivot(0, -0.68, 0.1, rot(B(0.15, 0.24, 0.15, 0x8fe8ff, 0, 0.08, 0, 0.7), 0, PI / 4, 0), rot(B(0.08, 0.14, 0.08, 0xd8f8ff, 0.1, 0.02, 0.02, 0.8), 0, 0.4, 0.5));
+    p.armL.add(c); pr.crystal = c;
+  } else if (z.k === 'ignis') { // a spare bomb to juggle with the one in hand
+    const b = pivot(0, 0, 0, B(0.2, 0.2, 0.2, 0x2a2424, 0, -0.06, 0.1), B(0.22, 0.05, 0.22, 0xd8a030, 0, -0.06, 0.1), B(0.04, 0.08, 0.04, 0xc8a86a, 0, 0.08, 0.1), B(0.07, 0.07, 0.07, 0xffb040, 0, 0.14, 0.1, 1));
+    p.armR.add(b); pr.bomb = b;
+  } else if (z.k === 'nerissa') { // a ribbon of water drops
+    const r = pivot(0, 0, 0);
+    for (let i = 0; i < 11; i++) r.add(glow(0.17 - i * 0.005, 0.17 - i * 0.005, 0.17 - i * 0.005, i % 3 ? 0x9be8d8 : 0x3cb8ff, 0, 0, 0, 0.6));
+    p.rig.add(r); pr.water = r;
+  } else if (z.k === 'zia') { // crystals that orbit her hand, and the shards of her victory burst
+    const h = pivot(0, -0.7, 0.2);
+    for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; h.add(rot(B(0.09, 0.17, 0.09, SPARK[i], C(a) * 0.28, S(a) * 0.28, 0, 0.9), 0.3, 0, a)); }
+    p.armL.add(h); pr.orbit = h;
+    const s = pivot(0, 0.42, 0.1);
+    for (let i = 0; i < 8; i++) s.add(rot(B(0.08, 0.17, 0.08, SPARK[i % 3], 0, 0, 0, 0.9), 0.4, i, 0.7));
+    p.torso.add(s); pr.burst = s;
+  }
+  for (const k in pr) { pr[k].visible = false; pr[k].traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.noShadow = true; } }); }
+  return pr;
+}
+const mixA = (o, x, zr, e) => { o.rotation.x = lerp(o.rotation.x, x, e); o.rotation.z = lerp(o.rotation.z, zr, e); };
+const mixR = (r, x, y, zr, e) => { r.x = lerp(r.x, x, e); r.y = lerp(r.y, y, e); r.z = lerp(r.z, zr, e); };
+function persona(g, p, now, calm, low, moving) {
+  const z = pzOf(g, p, now), dt = clamp(now - z.last, 0, 0.1); z.last = now;
+  if (z.dirty) unpose(p, z);
+  if (low) { // low health: hunched, breathing hard
+    const b = S(now * 7);
+    p.torso.rotation.x += 0.2; p.head.rotation.x -= 0.16; p.armL.rotation.x += 0.12; p.armR.rotation.x += 0.12;
+    if (!moving) { p.torso.position.y = p.breath + 0.008 + b * 0.016; p.armL.rotation.z -= b * 0.03; p.armR.rotation.z += b * 0.03; p.rig.position.y -= 0.03; }
+  }
+  if (!calm || low) { if (z.still > 0 || z.t >= 0) { z.still = 0; z.t = -1; z.next = rndIn(PERSONA.first); } return; }
+  z.still += dt;
+  if (z.t < 0) { if (z.still < z.next * PERSONA.wait) return; z.t = 0; z.n++; }
+  z.t += dt;
+  const dur = IDLE_DUR[z.k] || 3;
+  if (z.t >= dur) { z.t = -1; z.next = z.still / PERSONA.wait + rndIn(PERSONA.every); return; }
+  const f = IDLE[z.k]; if (!f) return;
+  f(p, z, z.t, envOf(z.t, dur, 0.4, 0.45), now); z.dirty = 1;
+}
+// ---- the long idles.  t = seconds into it, e = 0..1 blend in / out
+const IDLE = {
+  leo(p, z, t, e, now) { // turns a crystal he found in his hand, head tilted, then two happy taps of the pickaxe
+    const pr = propsOf(p, z), c = pr.crystal, tap = t > 2.3 ? Math.abs(S((t - 2.3) * 9.4)) * smooth((3.2 - t) * 4) : 0;
+    mixA(p.armL, -1.75, 0.35, e); mixA(p.armR, -0.3 - tap * 0.35, 0.1, e); if (p.weapon) p.weapon.rotation.x = lerp(p.weapon.rotation.x, -1.95, e); // the pickaxe up on his shoulder
+    mixR(p.torso.rotation, 0.16, -0.08, 0, e); mixR(p.head.rotation, 0.22 - tap * 0.12, -0.2, S(t * 2.2) * 0.16, e);
+    c.visible = e > 0.25; c.scale.setScalar(smooth((e - 0.25) / 0.5)); c.rotation.y = now * 2.4; c.rotation.x = S(now * 1.3) * 0.3;
+  },
+  kael(p, z, t, e) { // plants the shield, then rolls his shoulders: planted, steady
+    const o = p.offhand, k = smooth(t / 0.35), u = clamp((t - 0.7) / 1.9, 0, 1), r = S(u * TAU * 1.5) * S(u * PI);
+    mixA(p.armL, -0.3, 0.22, e); mixA(p.armR, -0.15 + C(u * TAU * 1.5) * 0.2 * S(u * PI), 0.12 + r * 0.14, e);
+    if (o && z.op) { o.rotation.y = lerp(z.or.y, PI / 2, e); o.position.y = z.op.y - 0.3 * k * e; o.position.z = z.op.z + 0.06 * e; }
+    p.rig.position.y = lerp(p.rig.position.y, -0.06 - (1 - k) * 0.04, e);
+    mixA(p.legL, -0.3, 0, e); mixA(p.legR, 0.15, 0, e);
+    mixR(p.torso.rotation, 0.05, 0.1, r * 0.08, e); mixR(p.head.rotation, -0.05, 0, -r * 0.18, e);
+  },
+  rokh(p, z, t, e) { // a hand over his eyes, low, scanning the horizon from one side to the other
+    const s = S((t - 0.4) * 1.5) * smooth((t - 0.3) / 0.6);
+    mixA(p.armL, -2.72, 0.62, e); mixA(p.armR, -0.15, 0.05, e);
+    p.rig.position.y = lerp(p.rig.position.y, -0.05, e); mixA(p.legL, -0.25, 0, e); mixA(p.legR, 0.2, 0, e);
+    mixR(p.torso.rotation, 0.14, s * 0.4, 0, e); mixR(p.head.rotation, -0.05, s * 0.35, 0, e);
+  },
+  ignis(p, z, t, e, now) { // juggles two bombs, bouncing on his toes
+    const pr = propsOf(p, z), w = p.weapon, b = pr.bomb, k = smooth((e - 0.3) / 0.5);
+    mixA(p.armL, -1.15, 0.14, e); mixA(p.armR, -1.15 + S(t * TAU) * 0.12 * k, -0.14, e);
+    p.rig.position.y = lerp(p.rig.position.y, Math.abs(S(now * 6.5)) * 0.05, e);
+    mixR(p.torso.rotation, -0.04, 0, 0, e); mixR(p.head.rotation, -0.28 + S(t * TAU) * 0.08, 0, 0, e);
+    const ball = (o, ph) => {
+      const c = (t * 1.05 + ph) % 1; let x, up;
+      if (c < 0.62) { const u = c / 0.62; x = -0.5 * u; up = 4.4 * u * (1 - u); } else { const u = (c - 0.62) / 0.38; x = -0.5 * (1 - u); up = 0.25 * u * (1 - u); }
+      o.position.set(z.wp.x + x * k, z.wp.y, z.wp.z + up * k); o.rotation.y = c * TAU * k;
+    };
+    if (w && z.wp) { ball(w, 0); b.visible = k > 0.02; ball(b, 0.5); }
+  },
+  luna(p, z, t, e) { // floats up a little and twirls, arms open
+    const sp = smooth((t - 0.5) / 1.9);
+    p.rig.position.y = lerp(p.rig.position.y, 0.3 + S(t * 3) * 0.03, e); p.rig.rotation.y = sp * TAU;
+    mixA(p.armL, -0.35, -1.15, e); mixA(p.armR, -0.3, 0.95, e); mixA(p.legL, 0.15, 0, e); mixA(p.legR, -0.3, 0, e);
+    mixR(p.head.rotation, -0.2, 0, 0.16, e); mixR(p.torso.rotation, -0.05, 0, 0, e);
+  },
+  nerissa(p, z, t, e, now) { // sways like seaweed, arms flowing, a ribbon of water around her
+    const pr = propsOf(p, z), s = S(t * 1.8), r = pr.water, n = r.children.length;
+    mixA(p.armL, -0.95 + S(t * 1.8 + 0.6) * 0.45, -0.8 + S(t * 1.8 + 1.6) * 0.2, e); mixA(p.armR, -0.8 + S(t * 1.8 + PI) * 0.35, 0.6, e);
+    mixR(p.torso.rotation, 0.02, S(t * 0.9) * 0.18, s * 0.09, e); mixR(p.head.rotation, -0.08, 0, -s * 0.12, e);
+    r.visible = true;
+    for (let i = 0; i < n; i++) {
+      const a = now * 2.2 - i * 0.32, q = r.children[i];
+      q.position.set(C(a) * 0.66, 0.55 + i * 0.09 + S(now * 2.6 + i * 0.6) * 0.08, S(a) * 0.72); q.scale.setScalar(e * (1 - i / (n + 3)));
+    }
+  },
+  zia(p, z, t, e, now) { // crystals orbit her raised hand; she watches them, precise
+    const pr = propsOf(p, z), h = pr.orbit, sp = 2.2 + smooth((t - 1) / 1.2) * 3;
+    mixA(p.armL, -1.6, 0.3, e); mixA(p.armR, -0.45, 0.05, e);
+    mixR(p.torso.rotation, 0.03, -0.14, 0, e); mixR(p.head.rotation, 0.22, -0.28, 0.1, e);
+    h.visible = e > 0.1; h.rotation.z = now * sp; h.scale.setScalar(smooth((e - 0.1) / 0.6)); h.position.z = 0.26 + S(now * 2.4) * 0.03;
+  },
+  yuki(p, z, t, e) { // crouched, spins a dagger in her fingers, flips it up and catches it
+    const w = p.weapon, sp = smooth((t - 0.35) / 1.1) * 3 + smooth((t - 1.5) / 0.75) * 2, toss = t > 1.5 && t < 2.25 ? S((t - 1.5) / 0.75 * PI) : 0;
+    mixA(p.armR, -1.25 + toss * 0.2, -0.18, e); mixA(p.armL, 0.15, -0.2, e);
+    p.rig.position.y = lerp(p.rig.position.y, -0.06, e); mixA(p.legL, -0.3, 0, e); mixA(p.legR, 0.25, 0, e);
+    mixR(p.torso.rotation, 0.16, -0.1, 0, e); mixR(p.head.rotation, 0.12 - toss * 0.3, -0.12, 0, e);
+    if (w && z.wp) { w.rotation.x += sp * TAU; w.position.z = z.wp.z + toss * 0.5; }
+  },
+};
+// ---- the victory pose (2 s).  t = seconds since it began
+export function heroVictory(g, t) {
+  const p = g.userData.parts, k = g.userData.hero; if (!p || !k || !(t >= 0) || t >= VICTORY_DUR) return;
+  const z = pzOf(g, p, performance.now() * 0.001), e = envOf(t, VICTORY_DUR, 0.16, 0.3), w = p.weapon, now = performance.now() * 0.001;
+  if (z.dirty) unpose(p, z);
+  z.dirty = 1;
+  const wUp = (x) => { if (w && p.wUp != null) w.rotation.x = lerp(w.rotation.x, p.wUp - x, e); };
+  switch (k) {
+    case 'leo': { // hops and raises the pickaxe high
+      p.rig.position.y += S(PI * clamp(t / 0.45, 0, 1)) * 0.3;
+      mixA(p.armR, -2.95, 0.12, e); wUp(-2.95); mixA(p.armL, -0.7 + S(t * 11) * 0.25, -0.55, e);
+      mixR(p.torso.rotation, -0.12, 0, 0, e); mixR(p.head.rotation, -0.25, 0, 0, e); break;
+    }
+    case 'kael': { // lifts the shield, slams it down, sword up
+      const o = p.offhand, lift = t < 0.35 ? smooth(t / 0.35) : 1 - smooth((t - 0.35) / 0.12), slam = smooth((t - 0.35) / 0.12);
+      mixA(p.armL, -0.3 - lift * 0.8, 0.2, e);
+      if (o && z.op) { o.rotation.y = lerp(z.or.y, PI / 2, e); o.position.y = z.op.y - 0.3 * slam * e; }
+      p.rig.position.y += (-0.1 * slam + 0.06 * smooth((t - 0.6) / 0.4)) * e;
+      mixA(p.armR, -2.7 * smooth((t - 0.45) / 0.35), 0.1, e); wUp(-2.7 * smooth((t - 0.45) / 0.35));
+      mixA(p.legL, -0.3, 0, e); mixA(p.legR, 0.2, 0, e);
+      mixR(p.torso.rotation, -0.08, 0.1, 0, e); mixR(p.head.rotation, -0.2, 0, 0, e); break;
+    }
+    case 'rokh': // the bow raised high, a fist on the hip
+      mixA(p.armR, -2.9, 0.18, e); wUp(-2.9); mixA(p.armL, 0.25, -0.6, e);
+      mixR(p.torso.rotation, -0.1, -0.1, 0, e); mixR(p.head.rotation, -0.25, 0.1, 0, e); break;
+    case 'ignis': { // jumps for joy, both fists up
+      const air = t < 1.2 ? Math.abs(S(t / 0.6 * PI)) : 0;
+      p.rig.position.y += air * 0.42 * e;
+      mixA(p.armL, -2.85 + S(t * 13) * 0.15, -0.35, e); mixA(p.armR, -2.85 - S(t * 13) * 0.15, 0.35, e);
+      mixA(p.legL, -0.55 * air, 0, e); mixA(p.legR, -0.3 * air, 0, e);
+      mixR(p.torso.rotation, -0.1, 0, 0, e); mixR(p.head.rotation, -0.3, 0, 0, e); break;
+    }
+    case 'luna': { // a twirl in the air, then arms up
+      const up = smooth((t - 1.2) / 0.3);
+      p.rig.position.y = lerp(p.rig.position.y, 0.32, e); p.rig.rotation.y = smooth(t / 1.25) * TAU;
+      mixA(p.armL, lerp(-0.3, -2.6, up), lerp(-1.25, -0.4, up), e); mixA(p.armR, lerp(-0.3, -2.6, up), lerp(1.25, 0.4, up), e);
+      mixA(p.legL, 0.2, 0, e); mixA(p.legR, -0.35, 0, e); mixR(p.head.rotation, -0.25, 0, 0.12, e); break;
+    }
+    case 'nerissa': { // raises an arch of water between her hands
+      const pr = propsOf(p, z), r = pr.water, n = r.children.length, gr = smooth(t / 0.7);
+      mixA(p.armL, -2.55, -0.6, e); mixA(p.armR, -2.55, 0.6, e);
+      mixR(p.torso.rotation, -0.08, 0, 0, e); mixR(p.head.rotation, -0.3, 0, 0, e);
+      r.visible = true;
+      for (let i = 0; i < n; i++) {
+        const a = i / (n - 1) * PI, q = r.children[i], on = i / (n - 1) <= gr * 1.02 ? 1 : 0;
+        q.position.set(C(a) * 0.82, 1.85 + S(a) * 0.62 + S(now * 5 + i * 0.7) * 0.04, 0.12); q.scale.setScalar(on * e * 1.25);
+      }
+      break;
+    }
+    case 'zia': { // arms flung wide, a burst of crystals
+      const pr = propsOf(p, z), s = pr.burst, r = 0.15 + smooth(t / 0.45) * 0.95, sc = 1 - smooth((t - 1.4) / 0.5);
+      mixA(p.armL, -2.2, -0.85, e); mixA(p.armR, -2.2, 0.85, e);
+      mixR(p.torso.rotation, -0.12, 0, 0, e); mixR(p.head.rotation, -0.25, 0, 0, e);
+      s.visible = sc > 0.02; s.rotation.y = t * 1.4;
+      for (let i = 0; i < s.children.length; i++) { const a = i / s.children.length * TAU, q = s.children[i]; q.position.set(C(a) * r, S(a * 2 + t * 3) * 0.12 + (i % 2 ? 0.12 : -0.06), S(a) * r); q.scale.setScalar(sc * 1.3); q.rotation.y = t * 6 + i; }
+      break;
+    }
+    case 'yuki': { // two quick slashes with spinning daggers, then the daggers crossed in front
+      const sl = t < 0.9 ? 1 : 0, sp = smooth(t / 0.9) * 2 * TAU, o = p.offhand, cr = smooth((t - 0.8) / 0.25);
+      mixA(p.armR, lerp(-1.2 - S(t * 14) * 0.9, -1.2, cr), lerp(0.2, -0.5, cr), e); mixA(p.armL, lerp(-1.2 + S(t * 14) * 0.9, -1.2, cr), lerp(-0.2, 0.5, cr), e);
+      if (w) w.rotation.x += sp; if (o && z.or) o.rotation.x = z.or.x + sp;
+      p.rig.position.y += (-0.07 * cr + 0.12 * S(PI * clamp(t / 0.5, 0, 1)) * sl) * e;
+      mixA(p.legL, -0.35 * cr, 0, e); mixA(p.legR, 0.3 * cr, 0, e);
+      mixR(p.torso.rotation, 0.12 * cr, S(t * 14) * 0.2 * sl, 0, e); mixR(p.head.rotation, 0.02, 0, 0, e); break;
+    }
+  }
 }
 const fxOrbit = (p, o, ax, sp, ph = 0) => p.fx.push({ k: 0, o, ax, sp, ph });
 const fxPulse = (p, o, ph = 0) => p.fx.push({ k: 1, o, ph });

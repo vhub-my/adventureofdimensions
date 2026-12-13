@@ -784,3 +784,29 @@ During a fight the screen gets calmer and the fight parts stay strong (docs/ART_
 - **Test.** `tools/hudcheck.mjs` (phone; `DESKTOP=1` for a desktop window, `SHOTS=dir` for pictures): the class toggles,
   the tracker fades and comes back, health / skills / buttons / boss bar stay at full opacity, a calm note waits and
   shows after, fight notes show at once, no page errors.
+
+## Version 2.16: hero personality
+
+Heroes now act like characters when nothing is happening (docs/ART_DIRECTION.md 5.2 and 9, docs/REVIEW_STATUS.md item 4).
+All of it lives in `js/models.js` (`persona`, `IDLE`, `heroVictory`) and is worked out from the model's own state, so it
+plays on every hero on screen: mine, the other players' (no new network messages), the Bag preview and hero select.
+
+- **Long idle.** `animateHumanoid` counts how long a hero has stood still and calm (not moving, attacking, casting,
+  rolling, riding, flying; `opts.busy` adds swimming, a fight nearby or just hurt, an emote, a fair seat). After 6-8 s,
+  then every 8-15 s (`PERSONA`), a 3 s idle of the hero's own plays; anything above stops it in the same frame.
+  Leo turns a crystal he found in his hand, pickaxe on his shoulder, then two happy taps. Kael plants his shield and
+  rolls his shoulders. Rokh crouches with a hand over his eyes and scans the horizon. Ignis juggles two bombs, bouncing
+  on his toes. Luna floats up and twirls with open arms. Nerissa sways with flowing arms in a ribbon of water drops.
+  Zia lifts her hand and watches three crystals orbit it. Yuki crouches, spins a dagger, flips it up and catches it.
+- **Victory pose.** When a guardian, mini boss, titan, rift horror, trial avatar or Battle Arena stage boss falls
+  within 40 blocks (`creditKill`, `arenaCredit`), my hero plays a 2 s pose: Leo hops with the pickaxe raised, Kael
+  slams his shield down and lifts his sword, Rokh holds the bow up with a fist on his hip, Ignis jumps with both fists
+  up, Luna spins in the air and raises her arms, Nerissa lifts an arch of water between her hands, Zia flings her arms
+  wide in a burst of crystals, Yuki slashes twice with spinning daggers and ends with them crossed. It runs as a hidden
+  emote (`fair.js` `victory()`, emote id `victory`, not on the wheel), so the other players see it through the emote's
+  network field; older clients ignore it. Moving cancels it; not while riding, swimming, seated or knocked down.
+- **Low health.** Below a quarter of my health (`opts.low`): a slight hunch and fast, heavy breathing; no long idle.
+- Props (Leo's crystal, Ignis's spare bomb, Nerissa's water, Zia's crystals) are built once per model from the cached
+  boxes and only shown and hidden; nothing is allocated per frame.
+- Test: `tools/posecheck.mjs` (in-game state checks for each hero, plus front-view pictures of the idles and victory
+  poses; `SHOW_ONLY=1` for just the pictures).

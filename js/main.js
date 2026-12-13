@@ -2948,6 +2948,7 @@ function creditKill(ev, hit = false) {
   sfx.kill(kindOf(ev.k) !== 'mob', ev.x, ev.zz);
   const kind = kindOf(ev.k), pos = new V3(ev.x, (ev.y || P.pos.y) + 1, ev.zz), short = def.name.split(',')[0];
   cev(kind === 'boss' ? 'bossDown' : kind === 'mini' ? 'miniDown' : 'kill', { kind, z: ev.z });
+  if (kind !== 'mob' && kind !== 'totem' && Math.hypot(ev.x - P.pos.x, ev.zz - P.pos.z) < 40) FAIR.victory(); // a guardian falls: every hero near it strikes their victory pose
   let mates = 0; for (const o of others.values()) if (isMate(o) && o.pos.distanceTo(P.pos) < 45) mates++;
   const share = kind === 'mob' ? (1 + 0.15 * mates) / (1 + mates) : 1 + 0.1 * mates, cu = R.catchUpXp(P, ev.z);
   gainXp((+ev.xp || 0) * (ev.ch ? 0.4 : 1) * share * (nightF > 0.6 ? 1.25 : 1) * (hit ? cu : Math.min(cu, 1.2)));
@@ -4542,7 +4543,7 @@ function updateOthers(dt) {
     if (o.down) o.model.position.y += 0.3;
     if (o.mount) { o.mount.position.copy(o.pos); o.mount.rotation.y = o.yaw + Math.PI; if (o.mount.userData.anim) o.mount.userData.anim(o.t, o.moving); }
     if (o.wst) o.wst.beat = Math.max(0, o.wst.beat - dt * 2.2);
-    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, !!(o.wst && o.wst.fly), { mounted: !!o.mount, strike: o.atkRate ? FEEL.contact : 0 }); weaponMotes(o.model, dt, o.el);
+    animateHumanoid(o.model, o.t, o.moving && !o.down, o.atkT, !!(o.wst && o.wst.fly), { mounted: !!o.mount, strike: o.atkRate ? FEEL.contact : 0, busy: o.down || !!o.fEm || !!o.fRide || !!(o.wst && o.wst.wet) }); weaponMotes(o.model, dt, o.el);
     FAIR.peerPose(o, dt);
   }
 }
@@ -6144,7 +6145,7 @@ function chatBubble(o, text) {
 }
 
 // ------------------------------------------------------------ main loop
-let last = performance.now(), netRev = 0, miniT = 0, slowT = 0;
+let last = performance.now(), netRev = 0, miniT = 0, slowT = 0, fightNear = false;
 const _o = {};
 // ------------------------------------------------------------ Battle Arena (js/arena.js, docs/ARENA_BESTIARY.md)
 // The Arena Master in Valley City sends a hero alone, or a whole party (only its leader may start), to a sealed stage in a
@@ -6241,6 +6242,7 @@ function arenaSpawn() {
 function arenaCredit(ev) {
   const r = arena.run; if (!r || !inArenaVol()) return;
   if ((+ev.k || 0) >= AR.DECOY_CODE) return; // a decoy popped
+  if ((+ev.k || 0) >= AR.BOSS_CODE) FAIR.victory(); // the stage's boss falls: victory pose
   if ((+ev.k || 0) < AR.BOSS_CODE) {
     const lv = AR.bossLevel(r.s), st = R.mobStats(lv, {}, 'mob');
     spillCoins(new V3(+ev.x || P.pos.x, (+ev.y || P.pos.y) + 1, +ev.zz || P.pos.z), Math.round(st.coins * 1.5)); gainXp(st.xp * 0.5);
@@ -6625,7 +6627,7 @@ function frame(now) {
   }
   world.update(P.pos.x, P.pos.z, 1);
   updateMusic(dt);
-  slowT -= dt; if (slowT <= 0) { slowT = 0.5; updateNpcs(); refreshCrops(); }
+  slowT -= dt; if (slowT <= 0) { slowT = 0.5; updateNpcs(); refreshCrops(); fightNear = mobs.some((m) => m.aggro && Math.abs(m.pos.x - P.pos.x) < 18 && Math.abs(m.pos.z - P.pos.z) < 18); }
 
   // hero model (and mount)
   const M = P.model, up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0; M.visible = !P.fp && !camClose;
@@ -6633,7 +6635,8 @@ function frame(now) {
   WST.air = !P.onGround && !P.inFluid && !P.riding ? 1 : 0; WST.fly = flyingNow() && !P.onGround ? 1 : 0; WST.glide = WING.glide ? 1 : 0; WST.beat = WING.beat; M.userData.wst = WST;
   // wings hide under water; back only after 0.4 s dry so bobbing at the surface does not flicker them
   if (fluidAt(P.pos.x, P.pos.y + 0.9, P.pos.z) === B.WATER) { WST.wet = 1; wetT = time; } else if (time - wetT > 0.4) WST.wet = 0;
-  animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0, strike: P.atkRate ? FEEL.contact : 0 }); weaponMotes(M, dt, P.elem);
+  animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0, strike: P.atkRate ? FEEL.contact : 0,
+    busy: P.down || P.inFluid || !!FAIR.emote || FAIR.seated || fightNear || P.calmT < 3, low: !P.down && P.hp < P.maxHp * 0.25 }); weaponMotes(M, dt, P.elem); // busy / low: the hero's long idle and low-health stance (models.js persona)
   FAIR.pose(M, dt); // fair seats, emotes and held prizes
   if (mountMesh) { mountMesh.visible = !P.fp && !camClose; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
   if (P.hurtT > 0) M.visible = M.visible && Math.sin(time * 50) > 0;
@@ -7493,5 +7496,6 @@ Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, 
 Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView, get mapBuilding() { return mapRow < MAPN; }, renderMap, openMapAt, get mapMark() { return mapMark; } } });
 Object.assign(window.AOD, { eruptions, lavaGuard, effects }); // test hooks: the Lava dimension (eruption rings, lava bounce, potion effects)
 Object.assign(window.AOD, { Sfx, sfx }); // test hooks: sound effects (Sfx.loaded(), Sfx.stats(), Sfx.active())
+Object.assign(window.AOD, { PERSONA: MD.PERSONA, heroVictory: MD.heroVictory }); // test hooks (tools/posecheck.mjs): hero idles and victory poses
 Object.assign(window.AOD, { feel: FEEL, punch }); Object.defineProperty(window.AOD, 'time', { get: () => time }); // test hooks: combat feel (melee contact timing, hit-stop)
 Object.assign(window.AOD, { hud: { toast, banner, held: () => HUD.held.length, get on() { return HUD.on; } } }); // test hooks: the combat HUD (tools/hudcheck.mjs)
