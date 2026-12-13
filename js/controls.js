@@ -59,7 +59,7 @@ const AIM_PIC = `<svg viewBox="0 0 60 40" width="54" height="36" aria-hidden="tr
 
 const CSS = `
 #ctlPick{position:fixed;inset:0;z-index:49;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(4px,1.6vh,10px);
- padding:calc(6px + var(--st,0px)) calc(10px + var(--sr,0px)) calc(6px + var(--sb,0px)) calc(10px + var(--sl,0px));background:rgba(8,10,24,.94);overflow:auto;touch-action:pan-y}
+ padding:calc(6px + var(--st,0px)) calc(10px + var(--srf,0px)) calc(6px + var(--sb,0px)) calc(10px + var(--slf,0px));background:rgba(8,10,24,.94);overflow:auto;touch-action:pan-y}
 #ctlPick.hidden{display:none}
 #ctlPick h2{margin:0;font-size:clamp(18px,5.4vh,30px);color:var(--gold,#ffd75e);text-shadow:0 2px 0 #7a3a10,0 4px 0 rgba(0,0,0,.5);text-align:center}
 #ctlPick .sub{font-size:clamp(13px,3.6vh,16px);opacity:.9;text-align:center;margin-top:-2px}

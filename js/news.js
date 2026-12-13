@@ -6,6 +6,7 @@ export const CHANGELOG = [
     v: '2.17', date: '13 Dec 2026', title: 'Save your battery',
     items: [
       'New Frame rate setting (Menu > Settings): 30 saves battery and keeps the phone cool, 60 is normal, Max is the smoothest.',
+      'On phones with a notch, the buttons and bars now reach nearly to the left and right edges of the screen, so there is more room for the game.',
       'New Show FPS switch puts a small frames-per-second number at the top right of the screen. It turns amber or red when the game is struggling.',
     ],
   },

@@ -816,3 +816,5 @@ plays on every hero on screen: mine, the other players' (no new network messages
 - Menu > Settings > Frame rate cycles 30 / 60 (default) / Max (no cap), saved as `aod_fpscap`. `frame()` in js/main.js skips a rAF callback that arrives sooner than 900/cap ms; at a 30 cap the per-frame dt limit rises from 0.033 to 0.042 so motion stays correct.
 - Show FPS (`aod_fps`) adds a small `#fpsTag` at the top right (green, amber below ~45, red below ~25), updated twice a second.
 - tools/fpscheck.mjs fakes a 120 Hz screen and counts draws per cap.
+
+- HUD safe-area margins: `--sl`/`--sr` are now the notch inset minus 46px (never below 0), so the HUD reaches nearly to the edge. Full-screen panels (.screen, #menu, #mapview, #panel, #newsPop, controls editor) keep the full margins through `--slf`/`--srf`.
