@@ -347,7 +347,9 @@ export class Fair {
 
   // ---------------------------------------------------------------- per frame
   update(dt) {
-    const H = this.H; if (!this.built) this.build(); if (!this.F) return;
+    const H = this.H; if (!this.built) this.build();
+    if (this.emote) { this.emote.t += dt; const E = FD.EMOTE_BY_ID[this.emote.id]; if (!E.loop && this.emote.t > (this.emote.id === 'twirl' ? 1.3 : this.emote.id === 'victory' ? MD.VICTORY_DUR : 2.4)) this.emote = null; }
+    if (!this.F) return;
     this.time += dt; this.U.uTime.value = this.time; this.U.uGlow.value = H.night() ? 1.1 : 0.3;
     const cam = H.camera.position, d = Math.hypot(cam.x - this.F.x, cam.z - this.F.z);
     this.root.visible = d < 300;
@@ -356,7 +358,6 @@ export class Fair {
       if (H.modal() !== 'fair' || H.mode() !== 'play') this.endGame(false);
       else if (this.cur.g && !this.cur.over && this.cur.g.update) this.cur.g.update(dt);
     }
-    if (this.emote) { this.emote.t += dt; const E = FD.EMOTE_BY_ID[this.emote.id]; if (!E.loop && this.emote.t > (this.emote.id === 'twirl' ? 1.3 : 2.4)) this.emote = null; }
     if (this.hi5T > 0) this.hi5T -= dt;
     if (this.emote && this.emote.id === 'hi5' && !this.emote.done) this.checkHi5();
     // first visit: one gentle optional fact from Quill
@@ -502,6 +503,12 @@ export class Fair {
     }
     this.emote = { id, t: 0, seq: ++this.emSeq, done: false }; H.sfx(id === 'cheer' ? 'level' : 'ui');
     if (H.cev) H.cev('emote', { id });
+  }
+  // the victory pose after a guardian falls nearby (main.js creditKill): shown to the others like an emote
+  victory() {
+    const H = this.H, P = this.P; if (H.mode() !== 'play' || P.down || this.ride || P.riding || P.inFluid) return false;
+    if (this.emote && this.emote.id !== 'victory') return false; // already waving or dancing
+    this.emote = { id: 'victory', t: 0, seq: ++this.emSeq, done: true }; return true;
   }
   // a high five: both heroes pick it within 3 s of each other, stand within 2 blocks, and face each other
   checkHi5() {
@@ -733,6 +740,7 @@ function applyPose(M, ride, em, now, walkT) {
     case 'bow': { const k = t < 1.8 ? Math.min(1, t * 3) : Math.max(0, 1 - (t - 1.8) * 3); p.torso.rotation.x = 0.75 * k; p.head.rotation.x = 0.25 * k; p.armL.rotation.x = p.armR.rotation.x = 0.2 * k; break; }
     case 'twirl': M.rotation.y += Math.min(1, t / 1.2) * TAU; p.armL.rotation.z = -1.2; p.armR.rotation.z = 1.2; break;
     case 'hop': p.rig.position.y = Math.abs(S(t * 7)) * 0.35; p.armL.rotation.x = p.armR.rotation.x = -2.9; p.armL.rotation.z = -0.12; p.armR.rotation.z = 0.12; p.legL.rotation.x = p.legR.rotation.x = -0.3 * Math.abs(S(t * 7)); break;
+    case 'victory': MD.heroVictory(M, t); break;
     case 'flex': { const k = Math.min(1, t * 4); p.armL.rotation.x = p.armR.rotation.x = -0.2 * k; p.armL.rotation.z = -1.45 * k; p.armR.rotation.z = 1.45 * k; p.torso.rotation.x = -0.1 * k; break; }
   }
 }

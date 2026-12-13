@@ -91,6 +91,8 @@ export const EMOTES = [
   { id: 'twirl', name: 'Twirl', icon: '🌀', prize: 'emote_twirl' }, { id: 'hop', name: 'Bunny Hop', icon: '🐰', prize: 'emote_hop', loop: true }, { id: 'flex', name: 'Strongman', icon: '💪', prize: 'emote_flex' },
 ];
 export const EMOTE_BY_ID = Object.fromEntries(EMOTES.map((e) => [e.id, e]));
+// not on the wheel: the hero's own victory pose after a guardian falls (models.js heroVictory); it rides the emote's network path
+EMOTE_BY_ID.victory = { id: 'victory', name: 'Victory', icon: '🏆', hidden: true };
 export const emotesOf = (P) => EMOTES.filter((e) => !e.prize || (P.fair && P.fair.own && P.fair.own[e.prize]));
 
 // how many a hero already has (bag + storage for bag items, worn for hats)
