@@ -2,6 +2,7 @@
 // Contract: docs/DESIGN.md "Lighting (js/sky.js + mesher)". The world materials (world.matSolid / matWater)
 // read their ambient from world.lightU (set here) and their sun from this file's DirectionalLight (+ shadow map).
 import * as THREE from 'three';
+import { Post } from './post.js';
 
 // Fade shadows out toward the edge of the shadow map so its boundary never shows as a hard line.
 if (!THREE.ShaderChunk.shadowmap_pars_fragment.includes('aodShadowFade')) {
@@ -24,6 +25,21 @@ const C = {
   sunDay: col(1.0, 0.95, 0.86), sunDusk: col(1.0, 0.55, 0.28), moon: col(0.55, 0.66, 1.0),
   torch: col(1.15, 0.76, 0.42), cave: col(0.07, 0.072, 0.09), caveFog: col(0.02, 0.022, 0.03),
 };
+// Colour grade per dimension (docs/ART_DIRECTION.md 3.4 / 10), index = zone id (js/world/layout.js ZONES).
+// gain/lift are gentle tints (about 12% at most) so element and fx colours survive; e = exposure, s = saturation,
+// c = contrast, v = vignette, b = bloom strength, g = gamma. Blended smoothly while crossing dimensions.
+const GRADE = [
+  { e: 1.00, gain: [1.03, 1.00, 0.98], lift: [0.020, 0.012, 0.000], s: 1.12, c: 1.05, v: 0.14, b: 0.45, g: 1.00 }, // 0 Valley: warm gold
+  { e: 0.98, gain: [0.93, 1.04, 0.98], lift: [0.000, 0.014, 0.012], s: 1.10, c: 1.05, v: 0.18, b: 0.55, g: 1.00 }, // 1 Woods: teal green
+  { e: 1.04, gain: [1.08, 0.99, 0.84], lift: [0.020, 0.010, 0.000], s: 1.06, c: 1.04, v: 0.14, b: 0.40, g: 1.00 }, // 2 Sand: ochre
+  { e: 1.00, gain: [0.90, 1.00, 1.09], lift: [0.000, 0.010, 0.022], s: 1.10, c: 1.04, v: 0.16, b: 0.50, g: 1.00 }, // 3 Water: sea blue
+  { e: 1.00, gain: [0.95, 0.99, 1.06], lift: [0.004, 0.008, 0.016], s: 0.90, c: 1.07, v: 0.15, b: 0.40, g: 1.00 }, // 4 Mountains: cool grey-blue
+  { e: 1.06, gain: [0.93, 1.00, 1.10], lift: [0.008, 0.014, 0.026], s: 0.88, c: 1.04, v: 0.14, b: 0.55, g: 1.02 }, // 5 Frost: cold white-blue
+  { e: 1.00, gain: [1.02, 0.96, 1.07], lift: [0.008, 0.002, 0.016], s: 1.12, c: 1.05, v: 0.16, b: 0.75, g: 1.00 }, // 6 Crystal: violet
+  { e: 0.98, gain: [1.10, 0.94, 0.84], lift: [0.020, 0.000, 0.000], s: 1.14, c: 1.09, v: 0.22, b: 0.80, g: 0.98 }, // 7 Lava: red-orange
+  { e: 1.00, gain: [0.98, 0.90, 1.04], lift: [0.014, 0.004, 0.026], s: 0.68, c: 1.07, v: 0.24, b: 0.60, g: 1.00 }, // 8 Shadow: desaturated violet
+  { e: 1.06, gain: [1.12, 0.96, 0.80], lift: [0.014, 0.006, 0.000], s: 1.02, c: 1.10, v: 0.30, b: 0.80, g: 0.96 }, // 9 Caves: warm lantern
+];
 const _c = new THREE.Color(), _c2 = new THREE.Color(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4(), _mT = new THREE.Matrix4();
 const ORIGIN = new THREE.Vector3(), UP_Y = new THREE.Vector3(0, 1, 0), UP_Z = new THREE.Vector3(0, 0, 1);
 
@@ -161,6 +177,12 @@ export class Sky {
     this.blobGeo = new THREE.CircleGeometry(1, 16).rotateX(-PI / 2);
     this.blobMat = new THREE.MeshBasicMaterial({ map: radialTex(32, [[0, 'rgba(0,0,0,0.55)'], [0.6, 'rgba(0,0,0,0.35)'], [1, 'rgba(0,0,0,0)']]), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
+    // ---- post-processing (js/post.js): grade, bloom, sun shafts. Quality 0 never allocates anything.
+    this.post = new Post(renderer);
+    this.postLevel = 3; this._postCap = 3; // 3 = bloom + shafts + grade, 2 = shafts + grade, 1 = grade, 0 = none (auto drops these first)
+    this._look = { e: 1.2, gain: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(), s: 1.1, c: 1.04, v: 0.14, b: 0.5, g: 1, tone: 0.55, init: false };
+    this._sunUV = new THREE.Vector3();
+
     renderer.shadowMap.autoUpdate = false;
     this.quality = 0; this._qWant = quality;
     this.setQuality(quality);
@@ -172,8 +194,16 @@ export class Sky {
     const auto = q === 'auto';
     const nq = auto ? Sky.pickQuality() : Math.max(0, Math.min(2, q | 0));
     this.auto = auto;
+    this._postCap = nq === 2 ? 3 : nq === 1 ? 1 : 0; this.postLevel = this._postCap;
     this._apply(nq);
   }
+  // the post features that follow from the quality and the auto ladder: 2 = all, 1 = grade + golden haze + hot highlights, 0 = none
+  _applyPost() {
+    const lv = Math.min(this.postLevel, this._postCap), q = this.quality;
+    this.post.setFeatures({ grade: lv >= 1, haze: lv >= 1, bloom: lv >= 3 && q === 2, shafts: lv >= 2 && q === 2, fake: lv >= 1 && q === 1 });
+  }
+  // draw the frame (replaces renderer.render(scene, camera) in main.js)
+  render(scene, camera) { this.post.render(scene, camera); }
   static pickQuality() {
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     const touch = typeof window !== 'undefined' && (('ontouchstart' in window) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
@@ -187,7 +217,7 @@ export class Sky {
     const r = this.renderer, sun = this.sun, on = q > 0;
     const type = q === 2 ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap; // r170 PCF = 9 unpacked taps: too slow for phones
     const changed = r.shadowMap.enabled !== on || (on && r.shadowMap.type !== type) || this.quality !== q;
-    this.quality = q;
+    this.quality = q; this._postCap = Math.min(this._postCap, q === 2 ? 3 : q === 1 ? 1 : 0); this._applyPost();
     r.shadowMap.enabled = on; r.shadowMap.type = type;
     sun.castShadow = on;
     if (on) {
@@ -225,7 +255,7 @@ export class Sky {
   }
   removeBlob(obj) { const b = this.blobs.get(obj); if (b) { this.scene.remove(b); this.blobs.delete(obj); } }
 
-  update(dt, { phase = 0.25, nightF = 0, zone = 0, zoneInfo = null, focus = null, time = 0, lamp = 0 } = {}) {
+  update(dt, { phase = 0.25, nightF = 0, zone = 0, zoneInfo = null, focus = null, time = 0, lamp = 0, wet = false } = {}) {
     dt = Math.min(dt || 0.016, 0.25);
     const cam = this.camera, U = this.world.lightU, zi = zoneInfo || { sky: [0.53, 0.78, 0.96], light: 1 };
     const zl = zi.light === undefined ? 1 : zi.light, zsky = zi.sky || [0.53, 0.78, 0.96];
@@ -370,6 +400,8 @@ export class Sky {
       b.material.opacity = 1;
     }
 
+    this._updateLook(dt, { zone, e, nightF, dusk, dayF, facing, fs, wet, voidZone, under, zl, time });
+
     // ---- auto quality: step down when the 3-second average frame time stays above ~22 ms
     if (this.auto) {
       if (this._hold > 0) this._hold -= dt;
@@ -378,13 +410,52 @@ export class Sky {
         if (this._ftT >= 3) {
           const avg = this._ftT / this._ft.length;
           this._ft.length = 0; this._ftT = 0;
-          if (avg > 0.022 && this.quality > 0) this._apply(this.quality - 1);
+          if (avg > 0.022) {
+            // ladder: bloom, then shafts, then the grade pass, and only then the shadow quality
+            if (this.postLevel > 0 && this._postCap > 0) { this.postLevel--; this._postCap = Math.min(this._postCap, this.postLevel); this._applyPost(); this._hold = 4; }
+            else if (this.quality > 0) this._apply(this.quality - 1);
+          }
         }
       }
     }
   }
 
+  // Colour grade, haze, shafts and bloom strength for this frame: the dimension's grade, warmed at dusk, cooled (but kept
+  // readable) at night, eased smoothly so crossing a border or the day never pops.
+  _updateLook(dt, a) {
+    const P = this.post, U = P.U, L = this._look, g = GRADE[a.zone] || GRADE[0], k = L.init ? 1 - Math.exp(-dt * 1.6) : 1;
+    L.init = true;
+    const dusk = a.dusk * (1 - a.nightF), night = a.nightF;
+    let e = g.e, sat = g.s, con = g.c, bl = g.b;
+    const gx = g.gain[0], gy = g.gain[1], gz = g.gain[2];
+    let r = gx, gg = gy, b = gz, lr = g.lift[0], lg = g.lift[1], lb = g.lift[2];
+    r *= 1 + 0.07 * dusk; gg *= 1 - 0.02 * dusk; b *= 1 - 0.10 * dusk; sat += 0.06 * dusk;       // golden hour
+    r *= 1 - 0.07 * night; gg *= 1 - 0.01 * night; b *= 1 + 0.10 * night; sat -= 0.04 * night; // moonlit, still readable
+    lr += 0.004 * night; lg += 0.008 * night; lb += 0.022 * night; e *= 1 + 0.16 * night; bl *= 1 + 0.5 * night;
+    if (a.wet) { r *= 0.93; gg *= 1.0; b *= 1.07; lb += 0.012; }
+    L.e += (e - L.e) * k; L.s += (sat - L.s) * k; L.c += (con - L.c) * k; L.v += (g.v - L.v) * k; L.b += (bl - L.b) * k; L.g += (g.g - L.g) * k;
+    L.gain.x += (r - L.gain.x) * k; L.gain.y += (gg - L.gain.y) * k; L.gain.z += (b - L.gain.z) * k;
+    L.lift.x += (lr - L.lift.x) * k; L.lift.y += (lg - L.lift.y) * k; L.lift.z += (lb - L.lift.z) * k;
+    U.uExposure.value = L.e * 1.04; U.uSat.value = L.s; U.uContrast.value = L.c; U.uVig.value = L.v; U.uGamma.value = L.g;
+    U.uGain.value.copy(L.gain); U.uLift.value.copy(L.lift); U.uBloomK.value = L.b * 0.5;
+    // sun on screen: haze and shafts (open sky only; not underground, in the void, or under water)
+    const open = sm(0.5, 0.9, a.fs) * (a.under || a.voidZone || a.wet ? 0 : 1) * (a.e > -0.04 ? 1 : 0);
+    const v = this._sunUV.copy(this.camera.position).addScaledVector(this.sunDir, 200).project(this.camera);
+    const front = sm(-0.05, 0.3, a.facing);
+    U.uSun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    const low = 0.28 + 0.72 * a.dusk; // strongest at low sun
+    const sunUp = sm(-0.02, 0.14, a.e) * (1 - a.nightF);
+    const hz = open * sunUp * front;
+    U.uHaze.value = hz * (0.01 + 0.07 * a.dusk);
+    U.uHazeCol.value.set(1.0, 0.78 - 0.1 * a.dusk, 0.46 - 0.12 * a.dusk);
+    U.uShaftK.value = hz * low * 0.3;
+    U.uShaftCol.value.set(1.0, 0.78 - 0.14 * a.dusk, 0.5 - 0.2 * a.dusk);
+    U.uFake.value = P.features.fake ? 0.22 : 0;
+    U.uTone.value = 0.2;
+  }
+
   dispose() {
+    this.post.dispose();
     for (const b of this.blobs.values()) this.scene.remove(b);
     this.blobs.clear();
     this.scene.remove(this.group, this.hemi, this.sun, this.sun.target);

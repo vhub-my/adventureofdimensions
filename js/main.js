@@ -5822,7 +5822,7 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
-  skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: eruptions.skyInfo(ZONE_INFO[curZone], curZone), focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000, lamp: mode === 'play' ? lampPower() : 0 });
+  skyFx.update(dt, { phase: ph, nightF, zone: curZone, zoneInfo: eruptions.skyInfo(ZONE_INFO[curZone], curZone), focus: mode === 'play' ? P.pos : camera.position, time: performance.now() / 1000, lamp: mode === 'play' ? lampPower() : 0, wet: !!fogBase });
   horizonView(dt); underView(); arenaSky(dt);
   fx.ambient(curZone, nightF, camera.position, dt, { underground: underground() });
   const night = nightF > 0.6;
@@ -6607,7 +6607,7 @@ function frame(now) {
     updateSky(dt, fx0, fz0);
     if (P.model) P.model.visible = false;
     marker.update(null); marker.goal(null);
-    fx.update(dt, time); renderer.render(scene, camera); return;
+    fx.update(dt, time); skyFx.render(scene, camera); return;
   }
 
   // ---- play
@@ -6654,7 +6654,7 @@ function frame(now) {
   updateHud(); updateFloats(dt); drawHotbar();
   miniT -= dt; if (miniT <= 0) { miniT = 0.12; drawMini(); }
   input.actEdge = false; input.jumpEdge = false;
-  renderer.render(scene, camera);
+  skyFx.render(scene, camera); // post-processing (js/post.js) when the quality allows, else a plain renderer.render
 }
 
 
