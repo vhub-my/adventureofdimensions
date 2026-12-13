@@ -94,6 +94,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 }, false);
 canvas.addEventListener('webglcontextrestored', () => { glLost = false; location.reload(); }, false);
 const PR = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
+let resScale = 1; // Sharpness (2.19): 1 = full sharpness; Auto lowers it a little when the phone cannot keep up
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0.53, 0.78, 0.96);
 scene.fog = new THREE.Fog(scene.background.getHex(), 40, 90);
@@ -144,7 +145,7 @@ const arGuide = new ArGuide(scene, camera, { hud: document.getElementById('hud')
 const levelAura = new LevelAura(scene, { low: isTouch }); // the hero's soft light aura that grows with level (js/levelaura.js)
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setPixelRatio(PR); renderer.setSize(w, h, false);
+  renderer.setPixelRatio(PR * resScale); renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   room.camera.aspect = w / h; room.camera.updateProjectionMatrix();
 }
@@ -5422,7 +5423,7 @@ const GMENU = initGameMenu({
   openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), openControls: () => openControls(),
   musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n],
   arStyle: () => arGuide.style, arStyleName: (s) => AR_NAMES[s] || 'Off', setArStyle: (s) => setArStyle(s), nextArStyle: () => AR_STYLES[(AR_STYLES.indexOf(arGuide.style) + 1) % AR_STYLES.length],
-  fpsCap: () => fpsCap, fpsCapName: (c) => FPS_NAMES[c], setFpsCap, nextFpsCap: () => FPS_CAPS[(FPS_CAPS.indexOf(fpsCap) + 1) % FPS_CAPS.length], fpsShow: () => fpsShow, setFpsShow,
+  fpsCap: () => fpsCap, fpsCapName: (c) => FPS_NAMES[c], setFpsCap, nextFpsCap: () => FPS_CAPS[(FPS_CAPS.indexOf(fpsCap) + 1) % FPS_CAPS.length], fpsShow: () => fpsShow, setFpsShow, resMode: () => resMode, setResMode, speedTest,
   camDist: () => camSet, camDistName: (k) => CAM_NAMES[k], setCamDist: (k) => setCamDist(k), nextCamDist: () => CAM_ORDER[(CAM_ORDER.indexOf(camSet) + 1) % CAM_ORDER.length],
   arMates: () => store.get('aod_armates') !== '0', setArMates: (on) => store.set('aod_armates', on ? '1' : '0'), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
   fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
@@ -6172,6 +6173,53 @@ const FPS_CAPS = [30, 60, 0], FPS_NAMES = { 30: '30 · Saves battery', 60: '60 �
 let fpsCap = (() => { const v = store.get('aod_fpscap'); return v != null && FPS_CAPS.includes(+v) ? +v : 60; })(); // nothing saved: 60
 let fpsShow = store.get('aod_fps') === '1', fpsEl = null, fpsN = 0, fpsT = 0, fpsLast = 0;
 function setFpsCap(c) { fpsCap = FPS_CAPS.includes(c) ? c : 60; store.set('aod_fpscap', String(fpsCap)); }
+// ---- sharpness (2.19) and the speed test
+const RES_MIN = 0.67;
+let resMode = store.get('aod_res') === 'full' ? 'full' : 'auto', resBad = 0, resGood = 0, resNeed = 600, resHold = 0, resUpAt = 0, resLpm = 0, speedBusy = false, frameN = 0;
+function applyRes(s) { s = Math.max(RES_MIN, Math.min(1, s)); if (Math.abs(s - resScale) < 0.01) return; resScale = s; renderer.setPixelRatio(PR * resScale); renderer.setSize(window.innerWidth, window.innerHeight, false); }
+function setResMode(m) { resMode = m === 'full' ? 'full' : 'auto'; store.set('aod_res', resMode); if (resMode === 'full') applyRes(1); resBad = resGood = 0; }
+// called with the time between two drawn frames: a few seconds of slow frames step the picture down a little (never
+// below 67%); a long calm stretch steps it back up, waiting longer each time it had to step down again soon after.
+function tuneRes(ft) {
+  if (resMode !== 'auto' || speedBusy || mode !== 'play' || document.hidden || modal) { resBad = resGood = 0; return; }
+  const nw = performance.now(), budget = 1000 / (fpsCap || 60);
+  // frames landing exactly 33 ms apart, one after another, are iOS Low Power Mode (30 fps by the system), not a slow phone
+  resLpm = Math.abs(ft - 33.3) < 2.5 ? resLpm + 1 : 0; if (resLpm > 40 && budget < 25) { resBad = 0; return; }
+  if (ft > budget * 1.25 && ft < 250) { resBad++; resGood = 0; } else if (ft < budget * 1.12) { resGood++; resBad = Math.max(0, resBad - 1); } else resGood = 0;
+  if (resBad >= 45 && resScale > RES_MIN) { if (nw - resUpAt < 15000) resNeed = Math.min(3600, resNeed * 2); applyRes(resScale - 0.12); resBad = 0; resHold = nw + 8000; }
+  else if (resGood >= resNeed && resScale < 1 && nw > resHold) { applyRes(resScale + 0.08); resGood = 0; resUpAt = nw; }
+}
+// Menu > Settings > Speed test: stand still where it feels slow. Each step switches one costly thing off for a few
+// seconds and counts frames (the cap is lifted meanwhile), so the results show what the phone is paying for.
+async function speedTest() {
+  if (speedBusy) return;
+  if (mode !== 'play') { toast('Start playing first, then run the speed test.', '#ffd75e'); return; }
+  speedBusy = true; const capWas = fpsCap, resWas = resScale; fpsCap = 0; applyRes(1);
+  if (modal) closeModal(); if (UI.isOpen()) UI.close();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), out = [];
+  const sky = skyFx, rd = skyFx.renderer;
+  const steps = [
+    ['Everything as you play now', null, null],
+    ['Without grass and sparkles', () => { life.off = true; }, () => { life.off = false; }],
+    ['Without glow and light shafts', () => sky.post.setFeatures({}), () => sky._applyPost()],
+    ['Without shadows', () => { rd.shadowMap.enabled = false; sky.sun.castShadow = false; }, () => { const on = sky.quality > 0; rd.shadowMap.enabled = on; sky.sun.castShadow = on; }],
+    ['A smaller picture (70%)', () => applyRes(0.7), () => applyRes(1)],
+  ];
+  try {
+    for (const [name, set, undo] of steps) {
+      toast(`Speed test: ${name}. Stand still…`, '#9fe0ff', 'now');
+      if (set) set();
+      await sleep(900); const c0 = frameN, t0 = performance.now(); await sleep(2600);
+      out.push({ name, f: (frameN - c0) / ((performance.now() - t0) / 1000) });
+      if (undo) undo();
+      await sleep(250);
+    }
+  } finally { fpsCap = capWas; applyRes(resMode === 'auto' ? resWas : 1); speedBusy = false; }
+  const base = out[0].f;
+  openMenu('Speed test', out.map((o, i) => ({ label: o.name, desc: `${o.f.toFixed(0)} frames a second` + (i ? ` (${o.f >= base ? '+' : ''}${(o.f - base).toFixed(0)} compared with now)` : ''), btn: 'OK', fn: () => closeModal() })),
+    `Graphics: ${skyFx.quality === 2 ? 'High' : skyFx.quality === 1 ? 'Medium' : 'Low'}. Stand where the game feels slow and run it again there. The biggest gain shows what costs the most.`);
+  return out;
+}
 function setFpsShow(on) {
   fpsShow = !!on; store.set('aod_fps', fpsShow ? '1' : '0');
   if (!fpsEl) { fpsEl = document.createElement('div'); fpsEl.id = 'fpsTag'; document.body.appendChild(fpsEl); }
@@ -6615,8 +6663,8 @@ async function reconnect() {
 function frame(now) {
   requestAnimationFrame(frame);
   if (fpsCap && now - fpsLast < 900 / fpsCap) return; // too soon for the cap (the 10% leeway keeps a 60 Hz screen at a steady 60 or 30)
-  fpsLast = now;
-  if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS'; { const tb = $('topBtns'); if (tb && tb.offsetWidth) { const r = tb.getBoundingClientRect(); fpsEl.style.right = Math.round(innerWidth - r.left + 6) + 'px'; fpsEl.style.top = Math.round(r.top + (r.height - fpsEl.offsetHeight) / 2) + 'px'; } } fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
+  const ft = now - fpsLast; fpsLast = now; frameN++; tuneRes(ft);
+  if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS' + (resScale < 0.99 ? ' · ' + Math.round(resScale * 100) + '%' : ''); { const tb = $('topBtns'); if (tb && tb.offsetWidth) { const r = tb.getBoundingClientRect(); fpsEl.style.right = Math.round(innerWidth - r.left + 6) + 'px'; fpsEl.style.top = Math.round(r.top + (r.height - fpsEl.offsetHeight) / 2) + 'px'; } } fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
   const dt = Math.min(fpsCap && fpsCap < 45 ? 0.042 : 0.033, (now - last) / 1000); last = now; time += dt;
   if (mapRow < MAPN) { // while the map is open it gets most of the frame and redraws as the image fills in
     const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 1.5 : 8);
@@ -7526,7 +7574,7 @@ Object.assign(window.AOD, { MA, gameTime: () => time, faults: () => faults, trai
 Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap, folk, pets, interactables: () => interactables(), openCarriage: (s) => openCarriage(s), rideCarriage: (s) => rideCarriage(s), petAnimal: (a) => petAnimal(a), splashFountain: () => splashFountain() });
 Object.assign(window.AOD, { SW, input, keys, interactables: () => interactables(), effects }); // test hooks: the Sunken Sea (tools/divecheck.mjs)
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
-Object.defineProperty(window.AOD, 'cam', { get: () => ({ set: camSet, d: cam.d, want: CAM_DISTS[camSet], wingFly: WING.fly }) }); AOD.setCamDist = setCamDist; AOD.setFpsCap = setFpsCap; AOD.setFpsShow = setFpsShow; AOD.wingTakeOff = () => wingTakeOff(); // test hooks: camera distance, wing flight
+Object.defineProperty(window.AOD, 'cam', { get: () => ({ set: camSet, d: cam.d, want: CAM_DISTS[camSet], wingFly: WING.fly }) }); AOD.setCamDist = setCamDist; AOD.speedTest = speedTest; AOD.setResMode = setResMode; AOD.res = () => resScale; AOD.setFpsCap = setFpsCap; AOD.setFpsShow = setFpsShow; AOD.wingTakeOff = () => wingTakeOff(); // test hooks: camera distance, wing flight
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
 Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView, get mapBuilding() { return mapRow < MAPN; }, renderMap, openMapAt, get mapMark() { return mapMark; } } });

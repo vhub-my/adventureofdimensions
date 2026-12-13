@@ -918,3 +918,9 @@ and hides it while a menu, bag or map covers the screen, on the title/cutscene s
 - Travel button (#bTravel) beside Chat: home plus woken waystones; refused in a fight, the arena, the castle and fair games.
 - #emoteBtn lives in #commBtns; the Synergy button (#tSyn) shows only in a fight, in a Synergy form, in training, or until the player has learned it (`pet.synT`).
 - `--cn` adds up to 8px to `--st` on phones with rounded corners (notch inset over 20px). tools/uicheck.mjs covers the row, Travel and the margin.
+
+## Version 2.19: Sharpness and the speed test
+
+- **Sharpness** (`aod_res`, Auto/Full; js/main.js `tuneRes`): the render pixel ratio is `PR * resScale`, `resScale` 0.67..1. 45 slow frames (over 1.25x the frame budget of the cap) step it down 0.12; about 10 s of calm frames step it up 0.08, and the wait doubles (up to 60 s) if it had to step down again within 15 s. Frames exactly 33 ms apart are taken as iOS Low Power Mode and ignored. Shown in the FPS tag as ` · 79%`. UI is DOM, so it stays crisp.
+- **Speed test** (Settings): five 3.5 s steps (as is, no grass, no glow/shafts, no shadows, 70% size) with the frame cap lifted, results in a menu. Everything is restored in a `finally`.
+- tools/speedcheck.mjs covers both. Next: tune from the owner's phone numbers (candidates: grass overlap, water shader on Medium, half-resolution bloom/shafts, shadow refresh every other frame on High).

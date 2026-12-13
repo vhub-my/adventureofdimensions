@@ -3,6 +3,14 @@
 
 export const CHANGELOG = [
   {
+    v: '2.19', date: '13 Dec 2026', title: 'Smoother on your phone',
+    items: [
+      'New Sharpness setting (Menu > Settings): on Auto, the picture gets a little softer for a moment when your phone cannot keep up, so the game stays smooth, then sharpens again. Choose Full to always keep it sharp.',
+      'New Speed test (Menu > Settings): stand still where the game feels slow and it measures what costs the most, so we can make it faster.',
+      'The FPS number shows the sharpness when Auto has lowered it.',
+    ],
+  },
+  {
     v: '2.18', date: '13 Dec 2026', title: 'A living world',
     items: [
       'The world looks more alive! Blocks have soft rounded edges and bright tops, grass and flowers sway in the meadows, butterflies flutter by, and water ripples with foam along the shore.',
