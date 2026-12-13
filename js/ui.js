@@ -647,8 +647,8 @@ export function initUI(G) {
       const i = st.skill.k, s = h.skills[i], r = P.skills[i]; card.dataset.elem = P.elem;
       const nm = el('div', 'nm', s.name); nm.style.color = s.ult ? 'var(--gold)' : ec;
       add(card, add(el('div', 'ttl'), svgEl(IC.skillIcon(P.hero, i), 'skic big' + (s.ult ? ' ult' : '') + (r ? '' : ' off')), add(el('div'), nm, el('div', 'sub', `${D.SKILL_SLOTS[i]} · recharges in ${r1(rpg.skillCd(P, i, S))}s${G.isTouch ? '' : ` · key ${i + 1}`}`))), el('div', 'desc', s.desc));
-      if (!r) add(card, el('div', 'lockbox', D.SKILL_SOURCE[i]), el('div', 'sec', 'At rank 1'), ...rpg.skillLines(P.hero, i, 1).map((t) => el('div', 'stl', t)));
       if (h.trait) add(card, el('div', 'sec', '✦ ' + h.trait.name), el('div', 'stl', h.trait.desc));
+      if (!r) add(card, el('div', 'lockbox', D.SKILL_SOURCE[i]), el('div', 'sec', 'At rank 1'), ...rpg.skillLines(P.hero, i, 1).map((t) => el('div', 'stl', t)));
       else {
         const pp = pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec, st.pop === 's' + i); pp.classList.add('big');
         add(card, pp, el('div', 'sec', `Rank ${r} of ${D.MAX_RANK}`), ...rpg.skillLines(P.hero, i, r).map((t) => el('div', 'stl', t)));

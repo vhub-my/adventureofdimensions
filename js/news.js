@@ -11,6 +11,7 @@ export const CHANGELOG = [
       'Your own wings now open only when you jump, glide or fly. They fold away when you walk, ride or swim under water. You can still see them in your Bag.',
       'No more name floating over your companion. Open the Companion page to see it in 3D: drag to turn it around!',
       'Quill now tells you about your hero\'s special power the first time it happens, and which skill uses it.',
+      'Fixed: the Rank up button for skills is back on the Skills screen.',
     ],
   },
   {
