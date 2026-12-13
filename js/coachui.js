@@ -227,7 +227,15 @@ export class CoachUI {
   }
   hideAll() {
     for (const e of [this.hole, this.ring, this.ring2, this.hand, this.key, this.bub, this.world]) e.style.display = 'none';
-    document.body.classList.remove('coach-spot'); this.shown = false; this.found = null;
+    document.body.classList.remove('coach-spot'); this.shown = false; this.found = null; this.mark(null);
+  }
+  // the element Quill points at gets the class "c-tgt": in a fight (combat HUD, index.html) it stays fully visible
+  mark(f) {
+    const now = f && f.nodeType ? [f] : f && f.two ? f.two : [], was = this.tgts || [];
+    if (now.length === was.length && now.every((e, i) => e === was[i])) return;
+    for (const e of was) e.classList.remove('c-tgt');
+    for (const e of now) e.classList.add('c-tgt');
+    this.tgts = now;
   }
   get visible() { return this.shown; }
   // ---- every frame: follow the target (panels scroll, monsters walk)
@@ -237,6 +245,7 @@ export class CoachUI {
     const W = innerWidth, H = innerHeight;
     // world labels: a small tag above the thing, following it
     if (v.world && v.mode === 'world') {
+      this.mark(null);
       for (const e of [this.hole, this.ring, this.ring2, this.hand, this.key, this.bub]) e.style.display = 'none';
       document.body.classList.remove('coach-spot');
       const p = this.o.worldPos ? this.o.worldPos(v.world) : null;
@@ -257,7 +266,7 @@ export class CoachUI {
     this.world.style.display = 'none';
     let f = v.target ? findTarget(v.target) : null;
     if (f && !onTop(f.nodeType ? f : f.two ? f.two[0] : null)) f = null; // under a page, the map or the Menu: not on screen
-    this.found = f;
+    this.found = f; this.mark(f);
     if (v.target && !f) { this.hideAll(); this.view = v; return; } // its button is not on screen (yet)
     const r = f ? rectOf(f) : null, tr = r ? box(r) : null, el = f && f.nodeType ? f : f && f.two ? f.two[0] : null, round = isRound(el);
     const ring = (e, b, pad, rnd) => { e.style.left = (b.x - pad) + 'px'; e.style.top = (b.y - pad) + 'px'; e.style.width = (b.w + pad * 2) + 'px'; e.style.height = (b.h + pad * 2) + 'px'; e.classList.toggle('round', !!rnd); e.style.display = 'block'; };

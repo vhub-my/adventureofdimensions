@@ -755,3 +755,32 @@ Now (`js/mobai.js` `SPAWN`, `main.js` `spawnMobs` and `updateMob`):
 Result: about 11 a minute come for a standing hero, about 7 for a walking one (the test fails under 4).
 `tools/leashcheck.mjs` still passes (it now keeps the hero safe while checking that a wolf ignores a rider).
 `main.js` `SPN` counts why spawn tries fail (`AOD.SPN`).
+
+## Version 2.16: combat HUD
+
+During a fight the screen gets calmer and the fight parts stay strong (docs/ART_DIRECTION.md section 8, review item 1).
+
+- **When.** `main.js` `updateFightHud` (every frame) uses the old arena / AR-guide fight test: a monster hunting the hero
+  within 16, a monster hit in the last 4 s within 22, or a boss bar on screen (`body.boss-on`). While that holds, and
+  for 2.5 real seconds after, `body` has the class `fighting` (real seconds: a slow phone runs game time slower).
+  `arFightT` still feeds the coach (`fighting` in the coach context) and the AR guide hides on the same signal.
+- **What steps back** (index.html, "combat HUD" block, 0.3 s fade): the quest tracker / route chip (opacity .22, slides
+  aside, cannot be tapped by mistake), the minimap and Realm tag (.45), Bag / Skills / Menu (.55, still tappable), the
+  tool hotbar and the desktop key line (.35), coins / SP / clock and shards (.4; the potion count stays), the XP bar (.5), the Companion chip (.7),
+  chat (.35 when idle) and the chat buttons (.5).
+- **What stays fully visible**: health, skills, ATTACK / ROLL / POWER / HEAL / RIDE, quick-slot potions, buffs and
+  debuffs, the boss bar, the party list, monster plates and danger rings, the revive card, the air / heat meters and
+  Quill. The health bar gets a warm glow and the boss bar is 8% larger with a stronger frame.
+- **Quill.** Whatever Quill points at gets the class `c-tgt` (js/coachui.js `mark`); a dimmed part that holds it is shown
+  at full strength (the XP lesson points at the XP bar, the Skills lesson at Skills). Lessons are unchanged:
+  `combat: true` ones still show in fights, the rest still wait.
+- **Notes.** `toast(msg, colour, kind)`: kind `'now'` shows at once even in a fight (answers to a button just pressed,
+  revives, combos, level up, arena, rift and ritual notes, air / heat / lava warnings, the Fair); every other note waits
+  in a queue during a fight and comes back one by one (0.9 s apart) after it. Repeats merge. The queue keeps 10, dropping
+  the oldest small talk first; kind `'keep'` (loot, quest complete, rewards, shards, bag grew) is never dropped. Nothing
+  waits while a page, the Menu, the map or a dialogue is open, or outside a fight. `banner(big, small, 'calm')` does the
+  same for banners that are not about the fight (zone names, wings, new skill or element, Companion news, the princess);
+  boss, wave, phase, stage and ultimate banners show at once. Story scenes keep the queue; going back to the title clears it.
+- **Test.** `tools/hudcheck.mjs` (phone; `DESKTOP=1` for a desktop window, `SHOTS=dir` for pictures): the class toggles,
+  the tracker fades and comes back, health / skills / buttons / boss bar stay at full opacity, a calm note waits and
+  shows after, fight notes show at once, no page errors.

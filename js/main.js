@@ -260,10 +260,9 @@ const AR_STYLES = ['arrow', 'ring', 'off'], AR_NAMES = { arrow: 'Arrow', ring: '
 function setArStyle(s) { arGuide.setStyle(s); store.set('aod_ar', arGuide.style); }
 function updateArGuide(dt) {
   if (mode !== 'play') { arGuide.update(dt, P.pos, null, () => 0); arGuide.updateMates([], P.pos, innerWidth, innerHeight); return; }
-  // the guide steps aside while you fight (a monster hunting you or one you hit lately) and comes back 2.5 s after;
-  // it also hides during a fair booth game (it stood in the Star Gallery's balloons) and on a fair ride
-  if (mobs.some((m) => !m.dead && m.hp > 0 && ((m.aggro && m.pos.distanceTo(P.pos) < 16) || (time - (m.hitT || -99) < 4 && m.pos.distanceTo(P.pos) < 22))) || document.body.classList.contains('boss-on')) arFightT = time;
-  const fighting = time - arFightT < 2.5;
+  // the guide steps aside while you fight (updateFightHud: a monster hunting you or one you hit lately) and comes
+  // back 2.5 s after; it also hides during a fair booth game (it stood in the Star Gallery's balloons) and on a fair ride
+  const fighting = HUD.on;
   const h = helpMate(), g = arGuide.style !== 'off' && !fighting && !P.down && modal !== 'fair' && !FAIR.ride ? (lessonGoal() || questWay(h ? h.q : P.step)) : null;
   arGuide.update(dt, P.pos, g, (x, y, z) => groundAt(x, y, z), P.vel);
   const list = [];
@@ -391,7 +390,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveG
 window.addEventListener('pagehide', () => { saveGame(true, true); net.stop(); voice.stop(); });
 
 // ------------------------------------------------------------ small UI helpers
-function toast(msg, color) {
+// kind: 'now' = a note about the fight or an answer to a button just pressed (shows at once, even in a fight);
+// 'keep' = a calm note that must never be lost (loot, quest done); anything else is a calm note. In a fight (combat
+// HUD, see updateFightHud) calm notes wait in a queue and come one by one after the fight.
+function toast(msg, color, kind) {
+  if (kind !== 'now' && holdNote('t', msg, color, kind)) return;
   // a slim feed at the top edge, out of the way of the fight; the same message again just bumps a counter
   const box = $('toasts'), last = box.lastElementChild;
   if (last && last.dataset.m === msg) { const n = (+last.dataset.n || 1) + 1; last.dataset.n = n; last.textContent = msg + '  ×' + n; last.style.animation = 'none'; void last.offsetWidth; last.style.animation = ''; clearTimeout(last._t); last._t = setTimeout(() => last.remove(), 3100); return; }
@@ -435,7 +438,33 @@ new MutationObserver(queueToastPlace).observe($('toasts'), { childList: true });
 new MutationObserver(queueToastPlace).observe($('panel'), { childList: true });
 for (const id of ['menu', 'mapview']) if ($(id)) new MutationObserver(queueToastPlace).observe($(id), { attributes: true, attributeFilter: ['class'] });
 let bannerT = 0, bannerLast = 0;
-function banner(big, small) { $('banner').innerHTML = ''; $('banner').append(big); if (small) { const s = document.createElement('small'); s.textContent = small; $('banner').append(s); } $('banner').style.opacity = 1; bannerT = 2.6; }
+// kind 'calm': a banner that is not about the fight (a new zone, wings, a Companion grew...): it waits for the fight to end
+function banner(big, small, kind) { if (kind === 'calm' && holdNote('b', big, small, kind)) return; $('banner').innerHTML = ''; $('banner').append(big); if (small) { const s = document.createElement('small'); s.textContent = small; $('banner').append(s); } $('banner').style.opacity = 1; bannerT = 2.6; }
+// ---- combat HUD (2.16): while a fight is on, body has the class "fighting" (index.html dims the quest tracker,
+// minimap, top buttons and other calm parts and makes the health and boss bars stronger). Calm notes and banners
+// wait here and come back one by one about 2.5 s after the fight; nothing waits while a page or menu is open.
+const HUD = { on: false, held: [], relAt: 0, seen: -1e9 };
+function holdNote(type, a, b, kind) {
+  if (!HUD.on || modal || document.body.classList.contains('ui-open')) return false;
+  const same = HUD.held.find((n) => n.type === type && n.a === a);
+  if (same) same.n++; else HUD.held.push({ type, a, b, kind, n: 1 });
+  // a long fight: keep the queue short, dropping the oldest small talk first (never loot, quests or level-ups)
+  while (HUD.held.length > 10) { const i = HUD.held.findIndex((n) => n.kind !== 'keep'); if (i < 0) break; HUD.held.splice(i, 1); }
+  return true;
+}
+function updateFightHud() {
+  const nw = performance.now();
+  if (mode === 'play' && (mobs.some((m) => !m.dead && m.hp > 0 && ((m.aggro && m.pos.distanceTo(P.pos) < 16) || (time - (m.hitT || -99) < 4 && m.pos.distanceTo(P.pos) < 22))) || document.body.classList.contains('boss-on'))) { arFightT = time; HUD.seen = nw; }
+  // the look lingers 2.5 real seconds after the fight (not game time: a slow phone runs game time slower)
+  const on = mode === 'play' && nw - HUD.seen < 2500;
+  if (on !== HUD.on) { HUD.on = on; document.body.classList.toggle('fighting', on); HUD.relAt = nw + 400; }
+  if (mode !== 'play') { if (mode === 'title' || mode === 'select') HUD.held.length = 0; return; } // a story scene: the notes wait for it
+  if ((on && !modal && !document.body.classList.contains('ui-open')) || !HUD.held.length || nw < HUD.relAt) return;
+  const n = HUD.held[0];
+  if (n.type === 'b' && bannerT > 0.3) return; // one banner at a time
+  HUD.held.shift(); HUD.relAt = nw + (n.type === 'b' ? 2800 : 900);
+  if (n.type === 'b') banner(n.a, n.b); else { toast(n.a, n.b, 'now'); for (let i = 1; i < Math.min(n.n, 9); i++) toast(n.a, n.b, 'now'); }
+}
 const floats = [];
 function floatText(pos, text, color = '#fff', big = false, cls = '') {
   if (floats.length > 34) { floats[0].el.remove(); floats.shift(); }
@@ -992,8 +1021,8 @@ function aimDir(out) { return aimPoint(out).sub(_a.set(P.pos.x, muzzleY(), P.pos
 // ------------------------------------------------------------ player
 function onLevelUp() {
   recalc(); P.hp = P.maxHp; sfx.level(); stinger('levelup');
-  toast(`Level up! You are now level ${P.level} — +2 SP`, '#ffd75e');
-  { const g = R.fitBag(P); if (g > 0) toast(`Your bag grew: ${P.bag.length} slots (+${g})`, '#9fe8a0'); }
+  toast(`Level up! You are now level ${P.level} — +2 SP`, '#ffd75e', 'now');
+  { const g = R.fitBag(P); if (g > 0) toast(`Your bag grew: ${P.bag.length} slots (+${g})`, '#9fe8a0', 'keep'); }
   fx.levelUp(_a.set(P.pos.x, P.pos.y, P.pos.z)); cev('levelUp', { level: P.level }); UI.badges();
   checkWings();
 }
@@ -1003,7 +1032,7 @@ function checkWings(late) {
   recalc(); UI.badges();
   const worn = P.equip.wings && P.equip.wings.id === id, how = isTouch ? 'tap JUMP again in the air to double jump, hold it to float' : 'press SPACE again in the air to double jump, hold it to float';
   later(late ? 3 : 1.2, () => {
-    banner('Wings!', `${ITEMS[id].name} ${worn ? 'shimmer on your back' : 'wait in your bag'}`); sfx.level();
+    banner('Wings!', `${ITEMS[id].name} ${worn ? 'shimmer on your back' : 'wait in your bag'}`, 'calm'); sfx.level();
     if (P.model) fx.aura(P.model, 'buff', 0xe8f6ff, 2);
     toast(`Your wing aura awakens: ${how}. Aeris the Wingwright, next to the smithy, can make them stronger.`, '#cfe8ff'); UI.tip('wings');
   });
@@ -1012,8 +1041,8 @@ function gainXp(n) { if (R.gainXp(P, n * (1 + ST.xp / 100))) onLevelUp(); }
 // hands out { xp, coins, sp, items } and announces it
 function giveReward(r, title, color = '#ffd75e') {
   const g = R.grant(P, r, ST);
-  if (title) toast(title, color);
-  if (g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0');
+  if (title) toast(title, color, 'keep');
+  if (g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0', 'keep');
   if (g.levels) onLevelUp(); else recalc();
   UI.badges(); return g;
 }
@@ -1023,7 +1052,7 @@ function usePotion() {
   if (mode !== 'play' || modal || P.down || potCd > 0) return;
   if (P.hp >= P.maxHp) return;
   const i = R.bestPotion(P, 1 - P.hp / P.maxHp);
-  if (i < 0) { toast('No potions left — merchants in every camp sell them'); sfx.error(); return; }
+  if (i < 0) { toast('No potions left — merchants in every camp sell them', undefined, 'now'); sfx.error(); return; }
   potCd = 0.8; useItem(i);
 }
 // the recorded cue for drinking / eating / reading an item (js/sfxcues.js "items and actions")
@@ -1151,7 +1180,7 @@ function wingTakeOff() {
   fx.burst(_a.set(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xe8f6ff, 12, 3); UI.tip('wingfly');
   return true;
 }
-function wingLand(msg) { if (!WING.fly) return; WING.fly = false; if (msg) { SURV.feather = FEATHER_T; toast(msg, '#cfe8ff'); } }
+function wingLand(msg) { if (!WING.fly) return; WING.fly = false; if (msg) { SURV.feather = FEATHER_T; toast(msg, '#cfe8ff', 'now'); } }
 function updateWings(dt) {
   const mx = wingMax();
   if (mx !== WING.max) { WING.max = mx; WING.left = Math.max(0, mx); } // new wings: a full meter
@@ -1187,7 +1216,7 @@ function treasureSense(dt) {
 }
 const lampPower = () => (gear('lamp2') ? 1 : gear('lamp') ? 0.6 : 0);
 const downHeld = () => !modal && (SURV.down || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyX'));
-function sayOnce(k, msg, col, every = 20) { if ((SURV.said[k] || -1e9) + every > time) return; SURV.said[k] = time; toast(msg, col); }
+function sayOnce(k, msg, col, every = 20) { if ((SURV.said[k] || -1e9) + every > time) return; SURV.said[k] = time; toast(msg, col, 'now'); }
 function addEffect(k, dur) {
   if (k === 'fly' && accIs('acc_feather')) dur *= 1.5;
   effects[k] = Math.min((effects[k] || 0) + dur, dur * 2); effTotal[k] = effects[k];
@@ -1197,9 +1226,9 @@ function addEffect(k, dur) {
   fx.aura(P.model, 'buff', EFFECT_COL[k], 1.5);
 }
 function effectEnded(k) {
-  if (k === 'fly') { SURV.feather = FEATHER_T; toast('Your flight is over. You float gently down…', '#cfe8ff'); }
-  else if (k === 'breath') toast(SURV.under ? 'Water breathing is over: swim up for air!' : 'Water breathing has worn off.', '#ff9080');
-  else if (k === 'heat') toast(SURV.hot ? 'Heat ward is over: get out of the heat!' : 'Heat ward has worn off.', '#ff9080');
+  if (k === 'fly') { SURV.feather = FEATHER_T; toast('Your flight is over. You float gently down…', '#cfe8ff', 'now'); }
+  else if (k === 'breath') toast(SURV.under ? 'Water breathing is over: swim up for air!' : 'Water breathing has worn off.', '#ff9080', 'now');
+  else if (k === 'heat') toast(SURV.hot ? 'Heat ward is over: get out of the heat!' : 'Heat ward has worn off.', '#ff9080', 'now');
   else if (k === 'phoenix') toast('The Phoenix blessing has faded.', '#ffd75e');
   sfx.error();
 }
@@ -1214,7 +1243,7 @@ function envHurt(d, why) {
 function updateSurvival(dt) {
   for (const k in effects) {
     const was = effects[k]; effects[k] -= dt;
-    if (was > 10 && effects[k] <= 10) { toast(`${EFFECT_NAME[k]} ends in 10 seconds!`, '#ffd75e'); sfx.error(); }
+    if (was > 10 && effects[k] <= 10) { toast(`${EFFECT_NAME[k]} ends in 10 seconds!`, '#ffd75e', 'now'); sfx.error(); }
     if (effects[k] <= 0) { delete effects[k]; effectEnded(k); }
   }
   if (SURV.feather > 0) SURV.feather -= dt;
@@ -1233,7 +1262,7 @@ function updateSurvival(dt) {
 }
 function resetSurvival() { SURV.air = airMax(); SURV.heat = 0; SURV.hurtT = 0; SURV.feather = 0; }
 const SW = createSurvival({
-  P, world, SURV, airMax, canBreathe, effects, effTotal, toast, sayOnce, sfx, fluidAt, envHurt, teleport, isTouch, dayKey, viewYaw,
+  P, world, SURV, airMax, canBreathe, effects, effTotal, toast: (m, c) => toast(m, c, 'now'), sayOnce, sfx, fluidAt, envHurt, teleport, isTouch, dayKey, viewYaw,
   burst: (x, y, z, col, n, sp) => fx.burst(_a.set(x, y, z), col, n, sp), zone: () => curZone, alive: () => !P.down,
   addItem: (id, n) => { const full = R.addItem(P, id, n); if (!full) UI.badges(); return full; }, cev: (k) => cev(k),
 });
@@ -1258,14 +1287,14 @@ function pinQuick(k, id) { if (!Array.isArray(P.quick)) P.quick = ['', '']; cons
 function useQuick(k) {
   if (mode !== 'play' || P.down) return;
   const id = (P.quick || [])[k];
-  if (!id) { toast(`Quick slot ${k + 1} is empty: open the Bag, tap an item and choose "Quick slot ${k + 1}"`); openUI('bag'); return; }
-  if (!itemCount(id)) { toast(`No ${ITEMS[id] ? ITEMS[id].name : 'items'} left`); sfx.error(); return; }
+  if (!id) { toast(`Quick slot ${k + 1} is empty: open the Bag, tap an item and choose "Quick slot ${k + 1}"`, undefined, 'now'); openUI('bag'); return; }
+  if (!itemCount(id)) { toast(`No ${ITEMS[id] ? ITEMS[id].name : 'items'} left`, undefined, 'now'); sfx.error(); return; }
   useItemId(id);
 }
 function useItemId(id) {
   const i = P.bag.findIndex((e) => e && e.id === id);
-  if (i < 0) { toast('You have none left.'); return { ok: false }; }
-  const r = useItem(i); recalc(); UI.badges(); if (r && r.msg) toast(r.msg, r.ok ? '#7dff8a' : undefined); return r;
+  if (i < 0) { toast('You have none left.', undefined, 'now'); return { ok: false }; }
+  const r = useItem(i); recalc(); UI.badges(); if (r && r.msg) toast(r.msg, r.ok ? '#7dff8a' : undefined, 'now'); return r;
 }
 function hurtPlayer(d, src, me, st) {
   if (gmGod) return;
@@ -1394,7 +1423,7 @@ function goHomeUnstuck() {
 onTap('bUnstuck', goHomeUnstuck);
 function switchElem() {
   if (mode !== 'play' || modal || P.down) return;
-  if (P.elems.length < 2) { toast('You know only one element. Pass a temple trial to learn another.'); return; }
+  if (P.elems.length < 2) { toast('You know only one element. Pass a temple trial to learn another.', undefined, 'now'); return; }
   const e = R.nextElem(P); recalc(); sfx.elem(e); cev('elemSwitch', { elem: e });
   floatText(_a.set(P.pos.x, P.pos.y + 2.3, P.pos.z), ELEMENTS[e].icon + ' ' + ELEMENTS[e].name, elemCss(e), true);
   fx.ring(P.pos.x, P.pos.y, P.pos.z, 2.2, elemColor(e));
@@ -1417,8 +1446,8 @@ function dismount() { if (!P.riding) return; P.riding = false; buildMount(); }
 function toggleMount() {
   if (mode !== 'play' || modal || P.down) return;
   if (P.riding) { dismount(); return; }
-  if (!P.mount) { toast('You have no mount yet. Earn one in the Dimension of Sand, or ask Stablemaster Jory.'); return; }
-  if (P.inFluid) { toast('You cannot ride here.'); return; }
+  if (!P.mount) { toast('You have no mount yet. Earn one in the Dimension of Sand, or ask Stablemaster Jory.', undefined, 'now'); return; }
+  if (P.inFluid) { toast('You cannot ride here.', undefined, 'now'); return; }
   P.riding = true; cev('ride'); buildMount(); Sfx.play('mount_call'); fx.burst(_a.set(P.pos.x, P.pos.y + 0.5, P.pos.z), 0xffffff, 10, 3); UI.tip('mount');
 }
 const mountSpeed = () => { const it = ITEMS['mount_' + P.mount]; return it ? it.mspeed : 1.6; };
@@ -1439,7 +1468,7 @@ function updatePlayer(dt) {
       P.revive = near ? P.revive + dt : 0;
       P.downT -= dt;
       $('downText').textContent = near ? `Being revived… ${Math.max(0, 3 - P.revive).toFixed(1)}s` : arenaOn() ? ARENA_DOWN : `You are down! A teammate can revive you by standing next to you. (${Math.ceil(P.downT)}s)`;
-      if (P.revive >= 3) { net.send({ t: 'revived', by: helpers }); fx.party('revive', { pos: P.pos }); P.down = false; show('downed', false); P.hp = Math.round(P.maxHp * 0.4); P.safeT = 2; toast('Revived! Thank your teammate.', '#7dff8a'); sfx.level(); }
+      if (P.revive >= 3) { net.send({ t: 'revived', by: helpers }); fx.party('revive', { pos: P.pos }); P.down = false; show('downed', false); P.hp = Math.round(P.maxHp * 0.4); P.safeT = 2; toast('Revived! Thank your teammate.', '#7dff8a', 'now'); sfx.level(); }
       else if (P.downT <= 0) respawn();
     }
     return;
@@ -2247,7 +2276,7 @@ const MOUNTAIN = { rise: 1.1, slam: 2.0 };
 function useSkill(i) {
   if (mode !== 'play' || modal || P.down) return;
   const rank = P.skills[i];
-  if (!rank) { toast(`${D.SKILL_SLOTS[i]} not learned yet. ${D.SKILL_SOURCE[i]}.`); sfx.error(); return; }
+  if (!rank) { toast(`${D.SKILL_SLOTS[i]} not learned yet. ${D.SKILL_SOURCE[i]}.`, undefined, 'now'); sfx.error(); return; }
   if (P.cds[i] > 0) return;
   if (P.riding) dismount();
   const info = R.skillInfo(P.hero, i, rank), e = P.elem;
@@ -2410,7 +2439,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
     }
     case 'bubble': { // Nerissa: traps the aimed monster; it takes +20% damage, then the bubble bursts
       let m = aimMob(22); if (!m) { let bd = 14; for (const q of foes()) { const d = q.pos.distanceTo(P.pos); if (d < bd) { bd = d; m = q; } } }
-      if (!m) { toast('No monster to trap!', '#bfeaff'); break; }
+      if (!m) { toast('No monster to trap!', '#bfeaff', 'now'); break; }
       const dur = m.big ? ef.dur * 0.5 : ef.dur, p = [r2(m.pos.x), r2(m.pos.y), r2(m.pos.z)];
       m.bubT = time + dur; launch(m, dur);
       castFx('bubble', { ...base, pos: p, r: Math.max(1.2, m.r + 0.6), h: m.h, dur });
@@ -2857,7 +2886,7 @@ function heroComboEvent(d) {
   if (p.includes(me)) {
     partyTick('combos');
     const mate = others.get(p[0] === me ? p[1] : p[0]) || others.get(+(p[0] === me ? p[1] : p[0]));
-    if (mate && mate.name) toast(`Hero combo with ${mate.name}: ${c[1]}!`, col);
+    if (mate && mate.name) toast(`Hero combo with ${mate.name}: ${c[1]}!`, col, 'now');
     cev('fact', { key: 'hcombo' });
   }
 }
@@ -2965,12 +2994,12 @@ function trialPassed(e) {
   const r = R.passTrial(P, e); if (r.repeat) return;
   recalc(); stinger('element'); sfx.level();
   if (r.elem) {
-    banner(`${ELEMENTS[r.elem].icon} ${ELEMENTS[r.elem].name} learned!`, `Switch elements with ${isTouch ? 'the round element button' : 'Tab'}`);
+    banner(`${ELEMENTS[r.elem].icon} ${ELEMENTS[r.elem].name} learned!`, `Switch elements with ${isTouch ? 'the round element button' : 'Tab'}`, 'calm');
     fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.6, elemColor(r.elem), 24); UI.tip('elem');
   }
   if (r.awakened) {
     P.sp += 3;
-    later(3.4, () => { banner('AWAKENED', 'All four elements answer your call'); stinger('harmony'); for (const el of ELEM_ORDER) fx.ring(P.pos.x, P.pos.y, P.pos.z, 3 + ELEM_ORDER.indexOf(el) * 1.5, elemColor(el)); toast('Awakened: +10% health and power, stronger Ultimate, +3 SP', '#ffd75e'); });
+    later(3.4, () => { banner('AWAKENED', 'All four elements answer your call', 'calm'); stinger('harmony'); for (const el of ELEM_ORDER) fx.ring(P.pos.x, P.pos.y, P.pos.z, 3 + ELEM_ORDER.indexOf(el) * 1.5, elemColor(el)); toast('Awakened: +10% health and power, stronger Ultimate, +3 SP', '#ffd75e'); });
   }
   const s = quest[P.step]; if (s && s.type === 'trial' && s.elem === e) advance();
   UI.badges(); saveGame();
@@ -4192,7 +4221,7 @@ function useNode(z, i) {
     if (r.lit.has(i)) return;
     r.lit.add(i); setNode(n, true); fx.ritual('light', { pos }); sfx.level();
     net.send({ t: 'rit', z, k: 'light', i });
-    toast(`${nm} lit (${r.lit.size}/${a.nodes.length})`, '#ffd75e');
+    toast(`${nm} lit (${r.lit.size}/${a.nodes.length})`, '#ffd75e', 'now');
     if (r.lit.size >= a.nodes.length) later(0.8, () => summonBoss(z));
   } else if (a.kind === 'waves') {
     if (r.wave) return;
@@ -4235,7 +4264,7 @@ function updateArenas() {
     else if (rw) rw.litT = 0;
     if (d > a.r + 16) continue;
     const r = ritOf(z);
-    if (!r.hinted && d < a.r + 6 && !ritualBlock(z)) { r.hinted = true; const ar = ZONE_INFO[z].boss.arena; if (ar) toast(`${ar.name}: ${ar.text}`, '#ffd75e'); }
+    if (!r.hinted && d < a.r + 6 && !ritualBlock(z)) { r.hinted = true; const ar = ZONE_INFO[z].boss.arena; if (ar) toast(`${ar.name}: ${ar.text}`, '#ffd75e', 'now'); }
     if (a.kind !== 'break' || r.brkCd > time || ritualBlock(z)) continue;
     if (mobs.some((m) => m.zone === z && (m.code === TOTEM || m.code === BOSS)) || !leaderAt(a.x, a.z, a.r + 16)) continue;
     r.brkCd = time + 6;
@@ -4327,7 +4356,7 @@ function closeRift(ok) {
   if (!rift) return;
   const s = riftOf(rift.z); if (rift.fx) rift.fx.stop();
   if (s) fx.party('riftClose', { pos: [s.x + 0.5, s.y + 1, s.z + 0.5] });
-  if (!ok && Math.hypot(P.pos.x - s.x, P.pos.z - s.z) < 60) toast('The Storm Rift collapses.', '#ffb0a0');
+  if (!ok && Math.hypot(P.pos.x - s.x, P.pos.z - s.z) < 60) toast('The Storm Rift collapses.', '#ffb0a0', 'now');
   if (rift.owner) for (const m of mobs.slice()) if (m.mine && m.rift) removeMob(m);
   rift = null;
 }
@@ -4426,7 +4455,7 @@ function updateMechanics(dt) {
 // ---- the Lava dimension (docs/WORLD_V6.md 4 and 20): eruption debris (js/hazards/eruption.js) and the lava bounce
 const eruptions = new Eruptions({ scene, world, fx, P, B, sfx: (n, o) => Sfx.play(n, o), hurt: (d) => envHurt(d, 'heat'), heat: () => heatProof(),
   active: () => mode === 'play' && curZone === 7 && !P.down && !specialKey() && !arenaOn(), calm: () => !hudBoss && !(rit[7] && rit[7].wave > 0),
-  downed: () => [...others.values()].filter((o) => o.down).map((o) => [o.pos.x, o.pos.z]), toast, shake: (v) => { shake = Math.max(shake, v); }, tip: (k) => UI.tip(k),
+  downed: () => [...others.values()].filter((o) => o.down).map((o) => [o.pos.x, o.pos.z]), toast: (m, c) => toast(m, c, 'now'), shake: (v) => { shake = Math.max(shake, v); }, tip: (k) => UI.tip(k),
   float: (t, c) => floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), t, c) });
 const lavaGuard = new LavaGuard({ P, world, B, fx, heat: () => heatProof(), hurt: (d) => envHurt(d, 'heat'), sfx: (n, o) => Sfx.play(n, o), say: (k, m, c) => sayOnce(k, m, c, 30),
   burn: (t, d) => { P.deb.burn = Math.max(P.deb.burn, t); P.deb.burnD = Math.max(P.deb.burnD || 0, d); }, teleport: (x, y, z) => { if (P.riding) dismount(); P.pos.set(x, y, z); P.vel.set(0, 0, 0); },
@@ -4542,12 +4571,12 @@ function gmEvent(d) {
       if (modal && modal !== 'ui') closeModal(); else if (UI.isOpen()) UI.close();
       if (P.down) { P.down = false; show('downed', false); P.hp = Math.max(1, Math.round(P.maxHp * 0.5)); }
       flash(); teleport(x, y, z); P.safeT = Math.max(P.safeT, 3); sfx.level();
-      toast(`${by} moved you!`, '#c8a8ff'); saveGame(true); break;
+      toast(`${by} moved you!`, '#c8a8ff', 'now'); saveGame(true); break;
     }
     case 'gmheal':
       if (P.down) { P.down = false; show('downed', false); }
       recalc(); P.hp = P.maxHp; resetSurvival(); fx.aura(P.model, 'heal', 0x7dffc8, 1.5); sfx.level();
-      toast(`${by} healed you!`, '#7dff8a'); saveGame(); break;
+      toast(`${by} healed you!`, '#7dff8a', 'now'); saveGame(); break;
     case 'gmgift': {
       const c = clamp(num(d.coins) | 0, 0, 1000000), sp = clamp(num(d.sp) | 0, 0, 100);
       P.coins += c; P.sp += sp; sfx.coin(); UI.badges();
@@ -4577,7 +4606,7 @@ function netEvent(d, from) {
     case 'bfx': bossFxNet(d); break;
     case 'rit': ritEvent(d); break;
     case 'rift': riftEvent(d, from); break;
-    case 'revived': if (Array.isArray(d.by) && d.by.includes(net.id)) { partyTick('revives'); toast('You revived a teammate!', '#7dff8a'); } break;
+    case 'revived': if (Array.isArray(d.by) && d.by.includes(net.id)) { partyTick('revives'); toast('You revived a teammate!', '#7dff8a', 'now'); } break;
     case 'mfx': if (MFX_KINDS.has(d.k)) fx.mobFx(d.k, { a: d.a, b: d.b, pos: d.a, r: clamp(num(d.r, 6), 1, 20), color: d.c === undefined ? undefined : num(d.c) }); break;
     case 'proj': spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: d.p[3], vy: d.p[4], vz: d.p[5], c: num(d.c, 0xffffff), g: num(d.g), rad: num(d.r), enemy: !!d.e, dmg: num(d.d), life: d.e ? 3 : d.l ? clamp(num(d.l, 2.2), 0.3, 4) : 2.2, wq: clamp(num(d.q), 0, 1), st: STYLE_ID[d.s], me: ELEM_ORDER[d.me], hs: typeof d.hs === 'string' ? d.hs : '' }); break;
     case 'ringv': { const n = clamp(num(d.n) | 0, 1, 40); for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2 + num(d.a), sp = clamp(num(d.sp, 20), 5, 60); spawnProj({ x: d.p[0], y: d.p[1], z: d.p[2], vx: Math.sin(a) * sp, vy: -0.02 * sp, vz: Math.cos(a) * sp, c: num(d.c, 0xffffff), st: STYLE_ID[d.s], pierce: true }); } break; }
@@ -4594,7 +4623,7 @@ function netEvent(d, from) {
     case 'heal': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 10), 1, 20) && !P.down) { heal(P.maxHp * clamp(num(d.p, 0.3), 0, 1)); fx.aura(P.model, 'heal', 0x7dffc8, 1.2); } break;
     case 'buff': if (Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < clamp(num(d.r, 8), 1, 20) && d.b) {
       const dur = clamp(num(d.d, 5), 1, 20); for (const k of ['guard', 'atk', 'speed', 'regen']) { const v = clamp(num(d.b[k]), 0, 0.9); if (v) R.addBuff(P, k, v, dur); }
-      recalc(); fx.aura(P.model, d.b.guard ? 'guard' : 'buff', 0x9fc0ff, dur); toast('A teammate\'s skill empowers you', '#9fc0ff');
+      recalc(); fx.aura(P.model, d.b.guard ? 'guard' : 'buff', 0x9fc0ff, dur); toast('A teammate\'s skill empowers you', '#9fc0ff', 'now');
     } break;
     case 'boss': sfx.boss(); stinger('boss_appear'); banner(String(d.n).slice(0, 60), d.s ? String(d.s).slice(0, 40) : 'has awakened!'); if (d.x !== undefined) fx.pillar(num(d.x), num(d.y), num(d.z), 3, num(d.c, 0xb44cff), 30); break;
   }
@@ -4743,8 +4772,8 @@ function openMenu(title, items, note = '') {
 function openUI(name, opts) { if (mode !== 'play' || P.down || (modal && modal !== 'menu')) return; if (modal === 'menu') closeModal(); UI.open(name, opts); if (name === 'bag' || name === 'stash') Sfx.play(name === 'bag' ? 'bag_open' : 'stash_open'); }
 // announces the result of rpg.grant / claimSide / claimBounty
 function announce(g, title) {
-  if (title) toast(title, '#ffd75e');
-  if (g.lines && g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0');
+  if (title) toast(title, '#ffd75e', 'keep');
+  if (g.lines && g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0', 'keep');
   if (g.levels) onLevelUp(); else recalc();
   UI.badges(); saveGame();
 }
@@ -5055,13 +5084,13 @@ function advance(silent) {
   if (s.pet && !P.pet) later(silent ? 0.1 : 0.6, adoptPet);
   const g = R.grant(P, s.lv ? { ...s, xp: R.storyXp(P, s) } : s, ST); // behind the chapter's pace: story catch-up XP
   if (!silent) {
-    Sfx.play('quest_done'); stinger(s.type === 'boss' ? 'shard' : 'quest'); toast('Quest complete!', '#ffd75e');
-    if (g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0');
-    if (s.type === 'boss' && ZONE_INFO[s.zone].shard) toast(`${ZONE_INFO[s.zone].shard} obtained (${shardCount()}/8)`, ZONE_INFO[s.zone].shardColor);
+    Sfx.play('quest_done'); stinger(s.type === 'boss' ? 'shard' : 'quest'); toast('Quest complete!', '#ffd75e', 'keep');
+    if (g.lines.length) toast(g.lines.join('  ·  '), '#ffe9a0', 'keep');
+    if (s.type === 'boss' && ZONE_INFO[s.zone].shard) toast(`${ZONE_INFO[s.zone].shard} obtained (${shardCount()}/8)`, ZONE_INFO[s.zone].shardColor, 'keep');
   }
   if (newSkill >= 0) {
     const sk = hero().skills[newSkill]; cev('skillUnlock', { i: newSkill });
-    later(silent ? 0.2 : 2, () => { banner((sk.ult ? 'Ultimate unlocked: ' : 'New skill: ') + sk.name); sfx.level(); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.5, elemColor(P.elem), 20); });
+    later(silent ? 0.2 : 2, () => { banner((sk.ult ? 'Ultimate unlocked: ' : 'New skill: ') + sk.name, undefined, 'calm'); sfx.level(); fx.pillar(P.pos.x, P.pos.y, P.pos.z, 1.5, elemColor(P.elem), 20); });
   }
   if (g.levels) onLevelUp(); else recalc();
   drawShards(); UI.badges(); saveGame(); checkStep();
@@ -5716,7 +5745,7 @@ function gmSkipBeginner(kind) {
   const d = document.createElement('div'); d.id = 'catchPop';
   d.innerHTML = `<div class="news-card"><h2>${kind === 'map1' ? 'Skipped to chapter 2' : 'Beginner coaching skipped'}</h2><p>${kind === 'map1' ? `You skipped ${P.step - from} quests of the Valley story.` : 'Quill stays quiet on this hero. The story is unchanged: errands at Tilly and Brenna finish by themselves.'}</p>${g.length ? `<ul>${g.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}<p>Now on: ${quest[P.step] ? escapeHtml(quest[P.step].text) : 'the end of the story'}</p><div class="row"><button class="gold">OK</button></div></div>`;
   // the skip's own level-up / quest / Companion notes are all in the card: none are left behind on the screen
-  const clearNotes = () => { $('toasts').textContent = ''; bannerT = 0; $('banner').style.opacity = 0; };
+  const clearNotes = () => { $('toasts').textContent = ''; HUD.held.length = 0; bannerT = 0; $('banner').style.opacity = 0; };
   clearNotes();
   d.addEventListener('click', (e) => { if (e.target.closest('button')) { sfx.ui(); d.remove(); clearNotes(); } });
   if (!$('catchPop')) { exitLock(); document.body.append(d); }
@@ -5788,7 +5817,7 @@ function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   zoneLast[0] = x; zoneLast[1] = z;
   if (zr === curZone || curZone < 0) zoneHold = 0; else zoneHold += dt;
   const zn = curZone < 0 || zoneHold > 0.8 || mode !== 'play' ? zr : curZone;
-  if (zn !== curZone) { curZone = zn; zoneHold = 0; if (mode === 'play' && !arenaOn()) banner(ZONE_INFO[zn].name, ZONE_INFO[zn].tag + (zn > 0 ? ` · monsters level ${D.zoneLevel(zn)}+` : '')); }
+  if (zn !== curZone) { curZone = zn; zoneHold = 0; if (mode === 'play' && !arenaOn()) banner(ZONE_INFO[zn].name, ZONE_INFO[zn].tag + (zn > 0 ? ` · monsters level ${D.zoneLevel(zn)}+` : ''), 'calm'); }
   const ph = dayPhase(); // 0 sunrise .. 0.5 sunset .. 1
   nightF = sm(0.62, 0.69, ph) * (1 - sm(0.94, 1, ph));
   const dusk = Math.max(0, 1 - Math.abs(ph - 0.65) / 0.06, 1 - Math.min(ph, 1 - ph) / 0.05);
@@ -6055,7 +6084,7 @@ const ACT = new Activities({
   sfx: G.sfx, stinger, grant: giveReward, changed: G.changed, zone: () => curZone, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
   setModal(v) { modal = v; if (v) exitLock(); }, partyNear, progress: shardCount, trainingDone: () => trainingDone(), cev: (n, d) => cev(n, d),
 });
-const FAIR = new Fair({ P, world, scene, camera, renderer, fx, UI, isTouch, toast, say, openUI, closeModal, dismount, sfx: G.sfx, stinger, changed: G.changed, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
+const FAIR = new Fair({ P, world, scene, camera, renderer, fx, UI, isTouch, toast: (m, c) => toast(m, c, 'now'), say, openUI, closeModal, dismount, sfx: G.sfx, stinger, changed: G.changed, night: () => nightF > 0.6, mode: () => mode, modal: () => modal,
   setModal(v) { modal = v; if (v) exitLock(); }, peers: () => others, isMate, send: (d) => net.send(d), inCity: (x, z) => inCity(x, z), place(x, y, z) { P.pos.set(x, y, z); P.vel.set(0, 0, 0); }, cev: (n, d) => cev(n, d) });
 // ------------------------------------------------------------ realm: players, party, chat, voice
 const muted = new Set((() => { try { return JSON.parse(store.get('aod_muted') || '[]').map(String); } catch (e) { return []; } })());
@@ -6161,7 +6190,7 @@ function openArenaMaster(n) {
 }
 function openArenaShop() {
   const md = P.arena.medals | 0, best = arenaBest(), items = [];
-  const buy = (id, n, cost) => { if ((P.arena.medals | 0) < cost) { sfx.error(); toast('Not enough Arena Medals', '#ff9a9a'); return; } P.arena.medals -= cost; announce(R.grant(P, { items: [id + '*' + n] }, ST), 'Bought with Arena Medals'); openArenaShop(); };
+  const buy = (id, n, cost) => { if ((P.arena.medals | 0) < cost) { sfx.error(); toast('Not enough Arena Medals', '#ff9a9a', 'now'); return; } P.arena.medals -= cost; announce(R.grant(P, { items: [id + '*' + n] }, ST), 'Bought with Arena Medals'); openArenaShop(); };
   for (const [id, n, cost] of AR.MEDAL_SHOP) { const it = ITEMS[id]; if (it) items.push({ label: `${n > 1 ? n + ' × ' : ''}${it.name}`, desc: `${cost} medals`, btn: 'Buy', enabled: md >= cost, fn: () => buy(id, n, cost) }); }
   const owned = (id) => R.countItem ? R.countItem(P, id) > 0 : false;
   const missed = AR.MILESTONES.filter((m) => m.s <= best && ITEMS[m.id] && !owned(m.id) && !Object.values(P.equip || {}).some((e) => e && e.id === m.id));
@@ -6227,13 +6256,13 @@ function arenaCleared(s, ev) {
   const items = g.items.map(([id, n]) => id + '*' + n); if (g.potions) items.push('HEAL*' + g.potions); items.push(...g.gear);
   const res = R.grant(P, { coins: g.coins, xp: g.xp, items }, ST);
   res.lines.push(`+${g.medals} Arena Medal${g.medals > 1 ? 's' : ''}`);
-  if (P.down) { P.down = false; show('downed', false); P.hp = Math.round(P.maxHp * 0.5); P.safeT = 3; toast('The crowd cheers you back on your feet!', '#7dff8a'); }
+  if (P.down) { P.down = false; show('downed', false); P.hp = Math.round(P.maxHp * 0.5); P.safeT = 3; toast('The crowd cheers you back on your feet!', '#7dff8a', 'now'); }
   else P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.3);
   sfx.level(); victoryMusic(); fx.pillar(+ev.x || P.pos.x, +ev.y || P.pos.y, +ev.zz || P.pos.z, 3, 0xffd75e, 30); stinger('quest');
   banner(s >= AR.MAX_STAGE ? 'ARENA LEGEND!' : `Stage ${s} cleared!`, s >= AR.MAX_STAGE ? 'You beat all 150 stages of the Battle Arena!' : first ? 'A new best!' : `${r.cleared} in a row`);
   announce(res, st.kind === 'regular' ? 'Arena prize!' : 'Big arena prize!');
   if (g.gear.length) later(1.2, () => toast(`Arena gear won: ${g.gear.map((id) => ITEMS[id] ? ITEMS[id].name : id).join(', ')}! Look in your bag.`, '#ffd75e'));
-  if (r.cleared >= 2) later(2.4, () => toast(`Arena Fervor: +${Math.round(AR.fervor(r.cleared) * 100)}% damage while your streak lasts`, '#ffb070'));
+  if (r.cleared >= 2) later(2.4, () => toast(`Arena Fervor: +${Math.round(AR.fervor(r.cleared) * 100)}% damage while your streak lasts`, '#ffb070', 'now'));
   if (r.host === String(net.id)) {
     for (const m of mobs.slice()) if (m.mine && m.zone === AR.ARENA_Z) { fx.burst(_b.set(m.pos.x, m.pos.y + m.h / 2, m.pos.z), m.def.color, 12, 4); removeMob(m); }
     r.phase = s >= AR.MAX_STAGE ? 'done' : 'break'; r.t = s >= AR.MAX_STAGE ? 12 : AR.BREAK_S;
@@ -6258,7 +6287,7 @@ function arenaExit(why) {
   const best = arenaBest(), reached = r.won.size ? Math.max(...r.won) : 0;
   // (a moment later, or the city's "Dimension of Valley" banner would cover it)
   if (why === 'wipe') { later(0.6, () => banner('Defeated!', reached ? `You won ${r.won.size} stage${r.won.size > 1 ? 's' : ''} this time. Your best: stage ${best}` : `Try again! Your best: stage ${best}`)); stinger('death'); }
-  else if (why === 'host') toast('Your party leader left the arena, so the fight is over. You keep everything you won!', '#ffb070');
+  else if (why === 'host') toast('Your party leader left the arena, so the fight is over. You keep everything you won!', '#ffb070', 'now');
   else if (why === 'won') { later(0.6, () => banner('Arena Legend', 'All 150 stages beaten!')); stinger('quest'); }
   else toast(reached ? `You left the arena after ${r.won.size} win${r.won.size > 1 ? 's' : ''}. Your best: stage ${best}` : 'You left the arena.', '#9fe0ff');
   saveGame();
@@ -6292,7 +6321,7 @@ function arenaTick(dt) {
     return;
   }
   if (A && !P.down && (P.pos.y < A.y - 8 || !inArenaVol())) { // fell off, or was carried out: back onto the stage
-    const sp = A.spots[0]; teleport(sp[0], sp[1] + 0.3, sp[2]); P.safeT = 2; toast('The arena pulls you back onto the stage!', '#9fe0ff');
+    const sp = A.spots[0]; teleport(sp[0], sp[1] + 0.3, sp[2]); P.safeT = 2; toast('The arena pulls you back onto the stage!', '#9fe0ff', 'now');
   }
   if (arena.leaveT > 0 && (arena.leaveT -= dt) <= 0) leaveLabel(false);
   if (r.host !== String(net.id)) { // the host runs the stages: without them the fight is over
@@ -6592,7 +6621,7 @@ function frame(now) {
     net.on = false; show('roomTag', false); voice.stop();
     for (const o of others.values()) { removePeerPet(o); if (o.model) { scene.remove(o.model); skyFx.removeBlob(o.model); } if (o.mount) scene.remove(o.mount); } others.clear(); for (const m of mobs.slice()) if (!m.mine) removeMob(m);
     if (net.err === 'kicked' || net.err === 'auth') { saveGame(); resetting = true; say('Adventure of Dimensions', [net.err === 'kicked' ? 'Your account was opened on another device, so this one stopped.' : 'Your login has run out.', 'Log in again to keep playing.'], () => location.reload()); }
-    else { toast('Lost connection to the game server — trying again…', '#ffb0a0'); reconnect(); }
+    else { toast('Lost connection to the game server — trying again…', '#ffb0a0', 'now'); reconnect(); }
   }
   world.update(P.pos.x, P.pos.z, 1);
   updateMusic(dt);
@@ -6613,7 +6642,7 @@ function frame(now) {
   if (showJ && !jewel && ja) { jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: 0xff70e0 })); jewel.position.set(ja.x, ja.y + 4, ja.z); scene.add(jewel); }
   if (jewel) { jewel.visible = showJ; jewel.rotation.y = time * 2; jewel.position.y = ja.y + 4 + Math.sin(time * 2) * 0.3; }
   bossCamTick(dt); updateCamera(); marker.update(aim.m && aim.hold > 0 && !P.down ? aim.m : null, time, !aim.on); marker.goal(tapGoal ? tapGoal.x : null, tapGoal && tapGoal.y, tapGoal && tapGoal.z, time);
-  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateArGuide(dt); stuckCheck(dt); if (holiday) holiday.update(dt, time, camera.position);
+  updateSky(dt); fx.update(dt, time); updateAuras(dt); updateLevelAuras(dt); updateFightHud(); updateArGuide(dt); stuckCheck(dt); if (holiday) holiday.update(dt, time, camera.position);
   if (mode === 'play') { folk.update(dt, P.pos, nightF); pets.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, speed: Math.hypot(P.vel.x, P.vel.z), inCity: inCity(P.pos.x, P.pos.z) }); }
   // block outline
   const sl = slots()[P.slot]; let tb = null;
@@ -6777,10 +6806,10 @@ function pickLoot(l) {
   } else {
     const it = ITEMS[l.id]; if (!it) { removeLoot(l); return true; }
     const left = R.addItem(P, l.id, l.n);
-    if (left) { l.n = left; if (time - l.warn > 4) { l.warn = time; toast('Bag full — make room to pick up ' + it.name, '#ffb0a0'); UI.tip('bagfull'); sfx.error(); } return false; }
+    if (left) { l.n = left; if (time - l.warn > 4) { l.warn = time; toast('Bag full — make room to pick up ' + it.name, '#ffb0a0', 'now'); UI.tip('bagfull'); sfx.error(); } return false; }
     const txt = `+${l.n > 1 ? l.n + ' × ' : ''}${it.name}`;
     cev('lootPick');
-    if (it.rarity > 0 || it.stack === 1) { toast(txt, D.RARITY[it.rarity].css); fx.loot(_a.copy(p), it.rarity); pickSound('rare'); } else { floatText(_a.set(p.x, p.y + 1, p.z), txt, '#cfe8ff'); pickSound('item'); }
+    if (it.rarity > 0 || it.stack === 1) { toast(txt, D.RARITY[it.rarity].css, 'keep'); fx.loot(_a.copy(p), it.rarity); pickSound('rare'); } else { floatText(_a.set(p.x, p.y + 1, p.z), txt, '#cfe8ff'); pickSound('item'); }
     UI.tip('loot'); UI.badges();
   }
   removeLoot(l); return true;
@@ -6818,14 +6847,14 @@ function petXp(n) {
   toast(`${P.pet.name} reached level ${P.pet.lvl}!`, '#9fe0ff');
   if (pet) fx.levelUp(pet.pos);
   const ab = R.petAbilities(P), now = ab.filter((a) => a.unlocked);
-  if (now.length > before) later(1.2, () => banner(`${P.pet.name} learned ${now[now.length - 1].name}!`, now[now.length - 1].desc));
-  if (R.petStageOf(P) !== st0) later(0.3, () => { banner(`${P.pet.name} grew up!`, `${D.PET_STAGES[R.petStageOf(P)]} ${c.name}`); stinger('hatch'); buildPet(); if (pet) fx.pillar(pet.pos.x, pet.pos.y, pet.pos.z, 1.2, 0x9fe0ff, 18); });
+  if (now.length > before) later(1.2, () => banner(`${P.pet.name} learned ${now[now.length - 1].name}!`, now[now.length - 1].desc, 'calm'));
+  if (R.petStageOf(P) !== st0) later(0.3, () => { banner(`${P.pet.name} grew up!`, `${D.PET_STAGES[R.petStageOf(P)]} ${c.name}`, 'calm'); stinger('hatch'); buildPet(); if (pet) fx.pillar(pet.pos.x, pet.pos.y, pet.pos.z, 1.2, 0x9fe0ff, 18); });
   recalc(); UI.badges();
 }
 function adoptPet() {
   const r = R.adoptPet(P); if (!r.ok) return;
   stinger('hatch'); buildPet(); recalc();
-  later(0.4, () => { banner('A Companion has chosen you!', `${P.pet.name} the ${petDef().name}`); if (pet) { fx.pillar(pet.pos.x, pet.pos.y, pet.pos.z, 1.4, 0x9fe0ff, 24); fx.levelUp(pet.pos); } });
+  later(0.4, () => { banner('A Companion has chosen you!', `${P.pet.name} the ${petDef().name}`, 'calm'); if (pet) { fx.pillar(pet.pos.x, pet.pos.y, pet.pos.z, 1.4, 0x9fe0ff, 24); fx.levelUp(pet.pos); } });
   if (!P.coach || P.coach.on === 'off') toast(`Open the Companion page to see what ${P.pet.name} can do`, '#9fe0ff'); // else Quill and Keeper Fen show it
   UI.badges(); saveGame();
 }
@@ -6966,7 +6995,7 @@ let practice = null;
 function yardCenter() { const t = world.npcSpots && world.npcSpots.trainer; return t ? [t[0] - 3, t[1], t[2] - 5] : null; }
 function startPractice() {
   const c = yardCenter(); if (!c || mode !== 'play' || P.down) return;
-  if (practice) { toast('The practice monsters are already in the yard!', '#9fe0ff'); return; }
+  if (practice) { toast('The practice monsters are already in the yard!', '#9fe0ff', 'now'); return; }
   if (UI.isOpen()) UI.close();
   practice = { n: 0, spawned: 0 };
   const total = practiceTotal();
@@ -7133,7 +7162,7 @@ function synBlock() {
 }
 function synTap() {
   if (syn.on) return;
-  const why = synBlock(); if (why) { if (why !== 'no pet') { toast(why, '#ffe9a0'); sfx.error(); } return; }
+  const why = synBlock(); if (why) { if (why !== 'no pet') { toast(why, '#ffe9a0', 'now'); sfx.error(); } return; }
   startSynergy();
 }
 function startSynergy() {
@@ -7161,7 +7190,7 @@ function endSynergy(quiet) {
   syn.on = false; syn.target = null;
   const f = syn.form; syn.form = null;
   if (f) syn.shrink = { f, t: 0.45, base: f.scale.x };
-  if (pet) { pet.model.visible = true; pet.act = 1; if (!quiet) { fx.burst(_a.set(pet.pos.x, pet.pos.y + 0.6, pet.pos.z), elemColor(petDef().elem), 14, 4); toast(`${P.pet.name} is back to normal size. The Synergy bar fills again.`, '#9fe0ff'); } }
+  if (pet) { pet.model.visible = true; pet.act = 1; if (!quiet) { fx.burst(_a.set(pet.pos.x, pet.pos.y + 0.6, pet.pos.z), elemColor(petDef().elem), 14, 4); toast(`${P.pet.name} is back to normal size. The Synergy bar fills again.`, '#9fe0ff', 'now'); } }
   synButtons(false);
 }
 function synFindTarget() {
@@ -7216,7 +7245,7 @@ function synSkill(n) {
   const sk = synSkills()[n - 1]; if (!sk || syn.cd[n - 1] > 0) return;
   const c = petDef(), e = c.elem, mul = PS.formSkillMul(P.pet, n), here = pet.pos;
   let tgt = syn.target && syn.target.hp > 0 ? syn.target : synFindTarget();
-  if (!tgt && (sk.mul && !['erupt', 'gale', 'tidal', 'howl', 'dazzle'].includes(sk.k))) { toast('No monster to hit!', '#ffe9a0'); return; }
+  if (!tgt && (sk.mul && !['erupt', 'gale', 'tidal', 'howl', 'dazzle'].includes(sk.k))) { toast('No monster to hit!', '#ffe9a0', 'now'); return; }
   syn.cd[n - 1] = sk.cd; syn.pose = sk.pose; syn.poseT = 1; syn.used |= n; syn.act = 0;
   cev('synSkill', { n });
   if (tgt) pet.yaw = Math.atan2(tgt.pos.x - here.x, tgt.pos.z - here.z);
@@ -7249,8 +7278,8 @@ function synSkill(n) {
     case 'howl': later(0.25, () => { for (const m of foesNear(here, sk.r)) { synHitMob(m, sk.mul * mul, 0, 0, { skill: true }); if (m.mine) m.chillT = Math.max(m.chillT || 0, 5); } }); break;
   }
   formSkillFx(sk.k, a, b, e); net.send({ t: 'sfs', k: sk.k, n, a, b, e });
-  if (party(12) && (sk.k === 'wall' || sk.k === 'dawn' || sk.k === 'gale' || sk.k === 'fortress')) toast('Your friends nearby get it too!', '#9fe8a0');
-  if (syn.used === 3 && P.pet && !P.pet.synT) { P.pet.synT = 1; toast('Both Synergy skills used!', '#7dff8a'); sfx.coin(); if (synTrain) synTrain.done = true; UI.badges(); saveGame(); }
+  if (party(12) && (sk.k === 'wall' || sk.k === 'dawn' || sk.k === 'gale' || sk.k === 'fortress')) toast('Your friends nearby get it too!', '#9fe8a0', 'now');
+  if (syn.used === 3 && P.pet && !P.pet.synT) { P.pet.synT = 1; toast('Both Synergy skills used!', '#7dff8a', 'now'); sfx.coin(); if (synTrain) synTrain.done = true; UI.badges(); saveGame(); }
   synHud(true);
 }
 // where the form stands, seen from the camera: beside the target (or beside the hero with no target), never between the
@@ -7391,7 +7420,7 @@ function synNet(d, from) {
   const o = others.get(from), ok = (v) => Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => Number.isFinite(+n));
   if (d.t === 'syn') { const x = num(d.x), y = num(d.y), z = num(d.z), c = num(d.c, 0x9fe0ff); fx.pillar(x, y, z, 1.5, c, 22); fx.ring(x, y + 0.1, z, 4, c); if (Math.hypot(P.pos.x - x, P.pos.z - z) < 30) sfx.level(); return; }
   if (d.t === 'sfs') { if (!ok(d.a) || !ok(d.b) || typeof d.k !== 'string') return; const b = d.b.slice(0, 3).map(num); if (Array.isArray(d.b[3])) b[3] = d.b[3].filter(ok).slice(0, 8).map((p) => p.slice(0, 3).map(num)); formSkillFx(d.k, d.a.slice(0, 3).map(num), b, ELEMENTS[d.e] ? d.e : 'none', 3); if (o && o.pet) { o.pet.pose = clamp(num(d.n, 1) | 0, 1, 2); o.pet.poseT = 1; } return; }
-  if (d.t === 'psh') { if (P.down || Math.hypot(P.pos.x - num(d.x), P.pos.z - num(d.z)) > clamp(num(d.r, 10), 1, 20)) return; P.barrier = Math.max(P.barrier || 0, P.maxHp * clamp(num(d.p, 0.25), 0, 0.6)); P.barrierT = 8; fx.aura(P.model, 'shield', 0x7fd0ff, 8); toast('A friend\'s Companion shields you', '#9fc0ff'); }
+  if (d.t === 'psh') { if (P.down || Math.hypot(P.pos.x - num(d.x), P.pos.z - num(d.z)) > clamp(num(d.r, 10), 1, 20)) return; P.barrier = Math.max(P.barrier || 0, P.maxHp * clamp(num(d.p, 0.25), 0, 0.6)); P.barrierT = 8; fx.aura(P.model, 'shield', 0x7fd0ff, 8); toast('A friend\'s Companion shields you', '#9fc0ff', 'now'); }
 }
 
 // ---- the castle: royal quests
@@ -7414,7 +7443,7 @@ function royalTalk(n) {
     if (!st || st.f) return false;
     if ((P.minis['9-1'] || 0) <= (st.base || 0)) { say(n.name, ['Hero! Is that you? Is that... my hatchling\'s friend?', 'Old Diggory has the key to this cell. He is somewhere in these tunnels. Beat him and the door will open!']); return true; }
     say(n.name, ['The lock just — clicked! You beat him!', 'I knew the eggs would choose true heroes. Thank you, thank you!', 'Malgrath\'s crows will not catch me twice. I will go home by the secret way — Elowen\'s rune. Come and see me in the castle!'], () => {
-      st.f = 1; flash(); stinger('royal'); fx.pillar(n.pos.x, n.pos.y, n.pos.z, 1.2, 0xffd7ff, 26); banner('Princess Elara is free!', `Tell ${NPC_NAMES[q.giver]} the good news`); UI.badges(); saveGame(); updateNpcs();
+      st.f = 1; flash(); stinger('royal'); fx.pillar(n.pos.x, n.pos.y, n.pos.z, 1.2, 0xffd7ff, 26); banner('Princess Elara is free!', `Tell ${NPC_NAMES[q.giver]} the good news`, 'calm'); UI.badges(); saveGame(); updateNpcs();
     });
     return true;
   }
@@ -7465,3 +7494,4 @@ Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), cat
 Object.assign(window.AOD, { eruptions, lavaGuard, effects }); // test hooks: the Lava dimension (eruption rings, lava bounce, potion effects)
 Object.assign(window.AOD, { Sfx, sfx }); // test hooks: sound effects (Sfx.loaded(), Sfx.stats(), Sfx.active())
 Object.assign(window.AOD, { feel: FEEL, punch }); Object.defineProperty(window.AOD, 'time', { get: () => time }); // test hooks: combat feel (melee contact timing, hit-stop)
+Object.assign(window.AOD, { hud: { toast, banner, held: () => HUD.held.length, get on() { return HUD.on; } } }); // test hooks: the combat HUD (tools/hudcheck.mjs)
