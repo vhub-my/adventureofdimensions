@@ -735,3 +735,23 @@ get a "Hero combo" toast and a party-goal tick. Test: `tools/combocheck.mjs` (tw
 
 **Docs:** the look is in `docs/ART_DIRECTION.md`; what is done and still open from the Game Director's Review, ranked, is
 in `docs/REVIEW_STATUS.md`.
+
+## Version 2.15: busier fields
+
+Since the world grew (2.11) the fields felt empty: wild monsters appeared 20-36 blocks from the hero but only noticed
+heroes within 14, so they wandered where they spawned; the cap of 8 filled with these and stopped new spawns; and after a
+give-up no spawn was allowed within 40 blocks for 8 s (most of the spawn ring). Measured with `tools/spawncheck.mjs`
+(Valley fields, clearing what reaches the hero): 0 monsters a minute came for a standing hero, 0.7 for a walking one.
+
+Now (`js/mobai.js` `SPAWN`, `main.js` `spawnMobs` and `updateMob`):
+- Spawns 16-30 blocks away (`minD`, `maxD`), with up to 4 spots tried so the city walls do not swallow them.
+- A wild monster notices a hero within 20 (`seeR`; 6 on a mount, 6 for stealthy ones as before).
+- Idle wild monsters prowl towards a hero within 36 (`prowlR`), at most 3 chasing at once, never towards a rider.
+- An idle wild monster more than 38 from every hero for 25 s goes away (`idleR`, `idleT`), making room for a new one.
+- Exploring (moving, nothing chasing): 65% of spawns go ahead of the hero, 22-34 blocks out.
+- Running away still works (`fleeT` 8 s): while chased or for 8 s after a chase or give-up, spawns stay out of the cone
+  ahead and 20-36 away, sight is back to 14 and nobody prowls. The give-up grace is now 16 blocks for 5 s.
+
+Result: about 11 a minute come for a standing hero, about 7 for a walking one (the test fails under 4).
+`tools/leashcheck.mjs` still passes (it now keeps the hero safe while checking that a wolf ignores a rider).
+`main.js` `SPN` counts why spawn tries fail (`AOD.SPN`).

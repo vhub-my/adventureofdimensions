@@ -3,6 +3,14 @@
 
 export const CHANGELOG = [
   {
+    v: '2.15', date: '13 Dec 2026', title: 'Busier fields',
+    items: [
+      'More monsters out in the fields! They now appear a little closer, notice you from further away, and wander over to find you, so you do not have to hunt for them.',
+      'When you walk around, new monsters appear ahead of you instead of behind you.',
+      'Running away still works: after a monster gives up the chase, the others leave you alone for a few seconds.',
+    ],
+  },
+  {
     v: '2.14', date: '13 Dec 2026', title: 'Friends, combos and flying companions',
     items: [
       'Hero combos! Some skills leave a monster Soaked, Frosted, Marked, Burning or Launched for a few seconds. When a friend hits it with the right skill, BOOM: Steam Burst, Deep Freeze, Shatter Quake, Wildfire, Spotlight or Sky Slam. Look in Guide > Playing as a party to see who goes with who.',

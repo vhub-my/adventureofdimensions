@@ -16,7 +16,11 @@ export const LEASH = {
 };
 // spawning while a hero runs: no new monster near a spot where one just gave up, none ahead of a fast hero,
 // and a hero on a mount is only noticed by monsters very close by
-export const SPAWN = { graceR: 40, graceT: 8, fastSpd: 5, coneCos: Math.SQRT1_2, mountedAggro: 6 };
+// graceR / graceT: no spawn this close to where a monster gave up, for this long (small, so the fields stay busy)
+// minD / maxD: wild spawns this far from the hero; seeR: a wild monster notices a hero this close; prowlR: an idle one
+// drifts towards a hero this close; idleR / idleT: idle this far from every hero for this long, it makes room;
+// fleeT: for this long after a chase, spawns stay out of the cone ahead of a running hero (running away works)
+export const SPAWN = { graceR: 16, graceT: 5, fastSpd: 5, coneCos: Math.SQRT1_2, mountedAggro: 6, minD: 16, maxD: 30, seeR: 20, prowlR: 36, idleR: 38, idleT: 25, fleeT: 8 };
 
 // which monsters follow the small-monster rules: wild ones only (not story waves, rift or arena monsters,
 // practice dummies, decoys or the children a boss splits off)
@@ -37,23 +41,29 @@ export function trackHero(pos, dt) {
   hero.x = pos.x; hero.z = pos.z;
 }
 export const heroSpeed = () => Math.hypot(hero.vx, hero.vz);
+export const heroHeading = () => Math.atan2(hero.vx, hero.vz); // the angle main.js uses (x = sin, z = cos)
 
 const grace = []; // { x, z, until }
+let giveUpT = -99; // when a monster last gave up a chase: for SPAWN.fleeT after it, the field stays calm (no prowling, short sight)
+export const fleeing = (now) => now - giveUpT < SPAWN.fleeT;
 export function noteGiveUp(x, z, now) {
+  giveUpT = now;
   for (let i = grace.length - 1; i >= 0; i--) if (grace[i].until < now) grace.splice(i, 1);
   if (grace.length < 16) grace.push({ x, z, until: now + SPAWN.graceT });
 }
 // may a wild monster appear at (x, z) now? hx / hz: the hero spawning it
-export function spawnAllowed(x, z, hx, hz, now) {
-  for (const g of grace) if (g.until > now && Math.hypot(x - g.x, z - g.z) < SPAWN.graceR) return false;
+export let spawnWhy = ''; // why the last spawnAllowed said no: 'grace' or 'ahead' (main.js SPN counts them)
+// fleeing: a monster is chasing the hero; only then is the cone ahead kept clear, so running away works
+export function spawnAllowed(x, z, hx, hz, now, fleeing = true) {
+  for (const g of grace) if (g.until > now && Math.hypot(x - g.x, z - g.z) < SPAWN.graceR) { spawnWhy = 'grace'; return false; }
   const s = heroSpeed();
-  if (s > SPAWN.fastSpd) {
+  if (fleeing && s > SPAWN.fastSpd) {
     const dx = x - hx, dz = z - hz, l = Math.hypot(dx, dz) || 1;
-    if ((dx * hero.vx + dz * hero.vz) / (l * s) > SPAWN.coneCos) return false; // inside the 90 degree cone ahead
+    if ((dx * hero.vx + dz * hero.vz) / (l * s) > SPAWN.coneCos) { spawnWhy = 'ahead'; return false; } // inside the 90 degree cone ahead
   }
   return true;
 }
-export function resetSpawnGrace() { grace.length = 0; hero.ok = false; }
+export function resetSpawnGrace() { grace.length = 0; hero.ok = false; giveUpT = -99; }
 
 // a monster saw a fight this moment (it hit a hero, or a hero / pet hit it)
 export function engaged(m, now) { m.engT = now; }

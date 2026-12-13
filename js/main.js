@@ -2634,7 +2634,8 @@ function runEffect(ef, { rank, ult, elem, mul }) {
 // ------------------------------------------------------------ monsters
 const mobs = [];
 const mobById = new Map();
-let mobSeq = 0, spawnT = 2;
+let mobSeq = 0, spawnT = 2, chaseN = 0, lastChaseT = -99; // chaseN: wild monsters chasing me now (spawnMobs); prowling stops at 3
+const SPN = { try: 0, full: 0, safe: 0, grace: 0, ahead: 0, friend: 0, ground: 0, ok: 0, giveUp: 0, fade: 0, recycled: 0 }; // why wild spawns fail (tools/spawncheck.mjs)
 // mob codes: 0..3 zone monsters, 10 guardian, 11 / 16 mini bosses, 12..15 temple avatars, 17 ritual totem, 18 Rift Horror,
 // 20 / 21 potion-area monsters, 22 potion-area titan (data.js SPECIAL)
 const BOSS = 10, MINI0 = 11, MINI1 = 16, AVATAR = 12, TOTEM = 17, HORROR = 18, SPEC0 = 20, TITAN = 22;
@@ -2702,7 +2703,7 @@ function makeMob(zone, code, x, y, z, mine, id, owner, o = {}) {
     sc: kind === 'boss' || kind === 'rift' || kind === 'titan' || kind === 'arena' ? 1.8 : kind === 'mini' || kind === 'avatar' ? 1.4 : kind === 'totem' ? 1.2 : 1,
     maxHp: Math.round(st.hp * (o.hpMul || 1)), dmg: st.dmg, xp: st.xp, coins: st.coins, spd: st.spd,
     t: rand(10), atkCd: rand(0.8, 2), altCd: rand(2, def.altCd || 6), moveCd: big ? 3 : 0, mvI: Math.random() * 4 | 0, lastMove: '',
-    act: null, wind: 0, wanderT: 0, wdx: 0, wdz: 0, phase: 0, cycleT: 10, splitI: 0,
+    act: null, wind: 0, wanderT: 0, wdx: 0, wdz: 0, phase: 0, cycleT: 10, splitI: 0, born: time,
     flash: 0, anim: 0, onGround: false, aggro: big, bar: null, barKey: '',
     burnT: 0, burnD: 0, burnAcc: 0, chillT: 0, stunT: 0, exposeT: 0, auraB: null, auraC: null, auraS: null,
     shieldT: 0, burrow: 0, stealth: def.stealth ? 1 : 0, buffT: 0, child: !!o.child, ritual: o.ritual ?? -1, rift: !!o.rift, bound: (o.ritual ?? -1) >= 0 || !!o.rift || !!o.bound, lastHit: null, comboT: 0,
@@ -3731,6 +3732,8 @@ function updateMob(m, dt) {
       if (!nearHome) { removeMob(m); if (m.kind === 'boss' || m.kind === 'rift') { toast(m.name.split(',')[0] + ' returns to slumber'); if (m.kind === 'boss') { resetRitual(m.zone); net.send({ t: 'rit', z: m.zone, k: 'reset' }); } } return; }
     } else {
       if (near > 85) { removeMob(m); return; }
+      // a wild monster left idle far from every hero for a while makes room for a fresh one closer by (spawnMobs)
+      if (!m.aggro && !m.ret && near > MA.SPAWN.idleR && time - m.born > MA.SPAWN.idleT && MA.leashKind(m, AR.ARENA_Z) === MA.LEASH.mob) { removeMob(m); SPN.recycled++; return; }
       if (!m.bound && inSafe(m.pos.x, m.pos.z, -6)) { fx.burst(m.pos, m.def.color, 6, 3); removeMob(m); return; }
     }
     // bosses keep to their area: they fight from its edge and walk back when shoved or lured out; if the way back is
@@ -3747,10 +3750,11 @@ function updateMob(m, dt) {
     }
     if (m.calmT > 0) m.calmT -= dt;
     // the leash (js/mobai.js): wild monsters give up a chase, walk home and heal; a hero on a mount is noticed only close by
-    const lk = MA.leashKind(m, AR.ARENA_Z), seeR = m.stealth ? 6 : t && t.me && P.riding && lk === MA.LEASH.mob ? MA.SPAWN.mountedAggro : 14;
+    const lk = MA.leashKind(m, AR.ARENA_Z), seeR = m.stealth ? 6 : t && t.me && P.riding && lk === MA.LEASH.mob ? MA.SPAWN.mountedAggro : lk === MA.LEASH.mob && !MA.fleeing(time) ? MA.SPAWN.seeR : 14;
     if (t && !m.aggro && td < seeR && !(m.calmT > 0) && !m.homing && !MA.calm(m, time)) m.aggro = true;
     if (lk) {
-      if (MA.leashTick(m, lk, td, nightF > 0.6, time, dt) === 'fade') { fx.burst(_b.set(m.pos.x, m.pos.y + 0.5, m.pos.z), m.def.color, 10, 3); removeMob(m); return; }
+      const was = m.aggro, lt = MA.leashTick(m, lk, td, nightF > 0.6, time, dt); if (was && !m.aggro) SPN.giveUp++; if (lt === 'fade') SPN.fade++;
+      if (lt === 'fade') { fx.burst(_b.set(m.pos.x, m.pos.y + 0.5, m.pos.z), m.def.color, 10, 3); removeMob(m); return; }
       if (MA.quietHeal(m, lk, near, dt)) { fx.aura(m.model, 'buff', 0x7dff8a, 1.2); floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.3, m.pos.z), 'Healed', '#7dff8a'); }
       const hv = MA.healShown(m, dt); if (hv) floatText(_b.set(m.pos.x, m.pos.y + m.h + 0.3, m.pos.z), '+' + hv, '#7dff8a');
     } else if (m.aggro && td > 30 && !m.big && !m.bound) m.aggro = false;
@@ -3807,12 +3811,14 @@ function updateMob(m, dt) {
         if (k && t && !(m.nav && m.nav.wet)) { startAct(m, k, t); if (td < m.r + 4) MA.engaged(m, time); } // a walker in deep water swims for the shore first; a swing at close range is a fight
       } else if (!m.still) {
         m.wanderT -= dt;
-        if (m.wanderT <= 0) { m.wanderT = rand(1.5, 4); if (Math.random() < 0.55) { const a = rand(Math.PI * 2); m.wdx = Math.sin(a); m.wdz = Math.cos(a); } else m.wdx = m.wdz = 0; }
+        if (m.wanderT <= 0) { m.wanderT = rand(1.5, 4); if (Math.random() < 0.55) { const a = rand(Math.PI * 2); m.wdx = Math.sin(a); m.wdz = Math.cos(a); } else m.wdx = m.wdz = 0;
+          // prowling: an idle wild monster drifts towards a hero it can almost see, so the fields come to you
+          if (t && td < MA.SPAWN.prowlR && chaseN < 3 && !(t.me && P.riding) && !MA.fleeing(time) && lk === MA.LEASH.mob && !m.ret && !MA.calm(m, time) && Math.random() < 0.7) { const a = Math.atan2(dx, dz) + rand(-0.5, 0.5); m.wdx = Math.sin(a); m.wdz = Math.cos(a); m.prowl = 1; } else m.prowl = 0; }
         if (areaR && (m.homing || homeD > areaR * 0.6)) { // drift (or march) back towards the den
           const hl = homeD || 1; m.wdx = (m.home.x - m.pos.x) / hl; m.wdz = (m.home.z - m.pos.z) / hl; if (m.homing) m.wanderT = 1;
         }
         const hs = MA.homeStep(m); if (hs) { m.wdx = hs[0]; m.wdz = hs[1]; m.wanderT = 1; } // gave up a chase: straight home, a little quicker
-        const ws = hs ? spd * hs[2] : m.homing ? Math.max(2.2, spd * 0.85) : 1.3;
+        const ws = hs ? spd * hs[2] : m.homing ? Math.max(2.2, spd * 0.85) : m.prowl ? 2 : 1.3;
         sx = m.wdx * ws; sz = m.wdz * ws; moving = sx !== 0 || sz !== 0; if (moving) m.tyaw = Math.atan2(sx, sz);
       }
       if (m.still) { m.vel.set(0, 0, 0); }
@@ -4057,12 +4063,24 @@ function spawnMobs(dt) {
     });
   }
   if (specialKey()) return; // the special areas have their own monsters
+  SPN.try++;
   let near = 0; for (const m of mobs) if (!m.big && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 48) near++;
-  if (near >= (night ? 12 : 8)) return;
-  const a = rand(Math.PI * 2), d = rand(20, 36), [x, z] = curZone === 7 ? drySpawn(P.pos.x + Math.sin(a) * d, P.pos.z + Math.cos(a) * d, P.pos.x, P.pos.z) : [P.pos.x + Math.sin(a) * d, P.pos.z + Math.cos(a) * d]; // Lava: onto dry ground
-  if (x < 6 || z < 6 || x > WORLD - 6 || z > WORLD - 6 || inSafe(x, z)) return;
-  if (!MA.spawnAllowed(x, z, P.pos.x, P.pos.z, time)) return; // not where a monster just gave up, not ahead of a running hero
-  for (const o of others.values()) if (Math.hypot(o.pos.x - x, o.pos.z - z) < 12) return;
+  if (near >= (night ? 12 : 8)) { SPN.full++; return; }
+  // a spot 16-30 blocks away; up to 4 tries to find one outside the city and towns (by the city walls most fall inside)
+  // exploring (moving, nothing chasing): most spawns go ahead, so you walk into the monsters instead of leaving them behind
+  chaseN = 0; for (const m of mobs) if (m.mine && m.aggro && !m.big && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 30) chaseN++;
+  if (chaseN) lastChaseT = time;
+  const chased = time - lastChaseT < MA.SPAWN.fleeT || MA.fleeing(time); // chased now, or was a moment ago: running away keeps working
+  const ahead = !chased && MA.heroSpeed() > 2 && Math.random() < 0.65;
+  let x = 0, z = 0, found = false;
+  for (let k = 0; k < 4 && !found; k++) {
+    const a = ahead ? MA.heroHeading() + rand(-0.9, 0.9) : rand(Math.PI * 2), d = ahead ? rand(22, MA.SPAWN.maxD + 4) : chased ? rand(20, 36) : rand(MA.SPAWN.minD, MA.SPAWN.maxD); // running away: further off, as before
+    [x, z] = curZone === 7 ? drySpawn(P.pos.x + Math.sin(a) * d, P.pos.z + Math.cos(a) * d, P.pos.x, P.pos.z) : [P.pos.x + Math.sin(a) * d, P.pos.z + Math.cos(a) * d]; // Lava: onto dry ground
+    found = !(x < 6 || z < 6 || x > WORLD - 6 || z > WORLD - 6 || inSafe(x, z));
+  }
+  if (!found) { SPN.safe++; return; }
+  if (!MA.spawnAllowed(x, z, P.pos.x, P.pos.z, time, chased)) { SPN[MA.spawnWhy]++; return; } // not where a monster just gave up, not ahead of a running hero
+  for (const o of others.values()) if (Math.hypot(o.pos.x - x, o.pos.z - z) < 12) { SPN.friend++; return; }
   const zone = world.zoneAt(x, z), zi = ZONE_INFO[zone], r = Math.random();
   const under = zi.underground || underground();
   let ti = (night || under) && zi.mobs[3] && r < 0.3 ? 3 : r < 0.4 ? 0 : r < 0.72 ? 1 : 2;
@@ -4075,12 +4093,12 @@ function spawnMobs(dt) {
   const cf = world.caveFloor && underground() ? world.caveFloor(x, z) : -1;
   if (cf > 0) { y = cf + 1; if (world.get(Math.floor(x), y, Math.floor(z)) !== B.AIR || world.get(Math.floor(x), y + 1, Math.floor(z)) !== B.AIR) return; if (Math.abs(y - P.pos.y) > 10) return; if (fly) y += 2; }
   else {
-    const sy = world.surfaceY(x, z); if (sy < 1) return;
+    const sy = world.surfaceY(x, z); if (sy < 1) { SPN.ground++; return; }
     const above = world.get(Math.floor(x), sy + 1, Math.floor(z));
     y = sy + 1;
     if (sea && above === B.WATER && def.swim) y = Math.min(SEA - 2, sy + 1.5 + Math.random() * Math.max(0, SEA - 3.5 - sy));
     else if (fly) y = Math.max(sy, above === B.WATER || above === B.LAVA ? SEA + 2 : sy) + 2.5;
-    else if (above !== B.AIR && !(sea && above === B.WATER)) return;
+    else if (above !== B.AIR && !(sea && above === B.WATER)) { SPN.ground++; return; }
   }
   // level flow: the wilds get a little tougher (up to +2) the further they lie from the dimension's town
   const tw = zone > 0 && world.towns && world.towns[zone], kd = kindOf(ti);
@@ -4090,6 +4108,7 @@ function spawnMobs(dt) {
   let fr = 0; for (const o of others.values()) if (isMate(o) && !o.gm && o.pos.distanceTo(P.pos) < 40) fr++;
   if (fr && nm) { nm.maxHp = Math.round(nm.maxHp * (1 + 0.25 * fr)); nm.hp = nm.maxHp; }
   if (nm && zone === 0 && huntOn()) { nm.maxHp = Math.max(1, Math.round(nm.maxHp * 0.5)); nm.hp = nm.maxHp; nm.dmg = Math.max(1, Math.round(nm.dmg * 0.35)); nm.easy = true; } // the first hunt: gentle monsters
+  if (nm) SPN.ok++;
   UI.tip('mob');
 }
 // ---- the potion-only areas: their own monsters, and a titan waiting in each one's arena
@@ -7431,7 +7450,7 @@ function royalInteract(add) {
 setInterval(() => { if (mode === 'play') net.tick(0.2, netState, onNetEvents); }, 200);
 buildNpcs(); ACT.build();
 requestAnimationFrame(frame);
-window.AOD = { FAIR, arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeModal, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
+window.AOD = { SPN, FAIR, arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, closeModal, questGoal, questWay, saveGame, rit, travelTips, sky: skyFx, renderer, foes, setPhase(ph) { dayOffset += (ph - dayPhase()) * DAY_LEN; }, P, world, mobs, net, quest, others, advance, teleport, summonBoss, summonAvatar, makeMob, hazards, hitMob, useNode, openRift, riftEvent, arenaOf, lairList, partyTick, get rift() { return rift; }, G, announce, R, D, UI, fx, Music, useSkill, trialPassed,
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;

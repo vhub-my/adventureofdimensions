@@ -50,7 +50,9 @@ async function run(o) {
     const T0 = now(), out = { night: o.night, mounted: !!o.mounted, gaveUpAt: null, maxHomeD: 0, samples: [], newAggro: [], fade: false };
     if (o.watchS) { // the hero stands still: is it noticed?
       let v = m.aggro; Object.defineProperty(m, 'aggro', { configurable: true, get: () => v, set: (x) => { if (x && !v && !out.why) out.why = { d: +Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z).toFixed(1), riding: P.riding, hp: m.hp, at: (new Error().stack || '').split('\n').slice(2, 4).join(' | ') }; v = x; } });
-      await wait(o.watchS * 1000); out.noticed = m.aggro; window.AODB.removeMob(m); return out;
+      // only this wolf, and nothing may hurt the hero (a blow, even a stray shot from an earlier run, knocks it off its mount)
+      const clear = setInterval(() => { P.safeT = 1; for (const q of AOD.mobs.slice()) if (q !== m) window.AODB.removeMob(q); }, 100);
+      await wait(o.watchS * 1000); clearInterval(clear); P.safeT = 0; out.noticed = m.aggro; window.AODB.removeMob(m); return out;
     }
     const x0 = P.pos.x, z0 = P.pos.z, dir = -1; // run west, away from the wolf
     const others0 = new Set();
