@@ -466,8 +466,15 @@ export function skillLines(hero, i, rank) {
     switch (e.kind) {
       case 'nova': out.push(`${pct(e.dmg)} damage within ${e.r} blocks${e.fault ? ', sets off cracks' : ''}`); break;
       case 'volley': out.push(`${e.n} × ${pct(e.dmg)} damage${e.rad ? `, explodes (${e.rad} blocks)` : ''}${e.pierce ? ', pierces' : ''}${e.fault ? ', sets off cracks' : ''}`); break;
-      case 'beam': out.push(`${pct(e.dmg)} damage in a ${e.len}-block line`); break;
+      case 'beam': out.push(`${pct(e.dmg)} damage in a ${e.len}-block line${e.refract ? ', bounces off crystals' : ''}`); break;
       case 'dash': out.push(e.tunnel ? `Tunnel ${e.dist} blocks underground for ${pct(e.dmg)} damage` : `Dash ${e.dist} blocks for ${pct(e.dmg)} damage`); break;
+      case 'citadel': out.push(`${pct(e.dmg)} damage every 0.75s to monsters inside (${e.r} blocks) for ${e.dur}s; allies inside take ${pct(e.guard)} less damage and deal ${pct(e.atk)} more`); break;
+      case 'sandstorm': out.push(`Marks every monster in the storm (${e.r} blocks) for ${e.dur}s; ${e.n} arrows of ${pct(e.dmg)} damage every 0.4s`); break;
+      case 'overdrive': out.push(`${pct(e.dmg)} damage within ${e.r} blocks, then Overheated for ${e.dur}s with flames dealing ${pct(e.pulse)} every 0.6s`); break;
+      case 'sanctuary': out.push(`For ${e.dur}s: heals ${pct(e.pct)} each second, allies take ${pct(e.guard)} less damage, stars deal ${pct(e.dmg)} to monsters inside (${e.r} blocks)`); break;
+      case 'leviathan': out.push(`${pct(e.dmg)} damage along ${e.len} blocks, ${e.w} blocks wide, throws monsters back`); break;
+      case 'refract': out.push(`3 pulses of ${pct(e.dmg)} damage along beams between 5 prisms (${e.r} blocks) and her crystals`); break;
+      case 'frozen': out.push(`Freezes monsters within ${e.r} blocks, ${e.n} strikes of ${pct(e.dmg)}, then a Shatter of ${pct(e.dmg * 3)}`); break;
       case 'rupture': out.push(`${pct(e.dmg)} damage in a ${e.len}-block rupture, launches foes, sets off cracks`); break;
       case 'mountain': out.push(`${pct(e.dmg * 0.35)} damage as the mountain rises, then ${pct(e.dmg)} as it crashes down (${e.r} blocks); every crack in reach erupts`); break;
       case 'meteor': out.push(`${e.n} strike${e.n > 1 ? 's' : ''} of ${pct(e.dmg)} damage (${e.r} blocks each)`); break;

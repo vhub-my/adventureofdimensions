@@ -52,6 +52,14 @@ export const skillTier = (rank) => Math.max(1, Math.ceil(rank / 2)); // 1..5: ho
 //  rupture {len, w, dmg}                   a line of rock tearing forward along the aim, launching what stands on it
 //  mountain {r, dmg}                       Leo's ultimate: a mountain rises at the aim point (1.1 s), then crashes down (2 s)
 //  dash.tunnel: the dash goes underground (cracks instead of slashes, longer safe time)
+//  citadel {r, dur, dmg, guard, atk}       Kael: stone walls; party guard/atk buff, monsters inside are hurled out every 0.75 s
+//  sandstorm {r, dur, n, dmg}              Rokh: a storm at the aim point marks every monster in it; n arrows strike every 0.4 s
+//  overdrive {r, dmg, dur, pulse}          Ignis: a blast of radius r, then Overheated for dur with a flame pulse (pulse x atk) every 0.6 s
+//  sanctuary {r, dur, dmg, pct, guard}     Luna: a circle following her; every second heals pct and strikes monsters inside
+//  leviathan {len, w, dmg}                 Nerissa: a sea spirit surging along the aim, w wide, throwing monsters back
+//  refract {r, dmg}                        Zia: 5 prisms on a circle at the aim point (+ her crystals), 3 pulses of beams between them
+//  frozen {r, n, dmg}                      Yuki: freezes monsters in r with 3 Frost Marks, n strikes between them, then a shatter burst
+//  beam.refract: the beam bounces off the hero's crystals (Zia).  skill.stone: the skill spends Kael's Stone Charge
 //  fault: true on a nova / volley (and always on rupture, mountain): sets off the hero's cracks it reaches (hero.trait, Leo's Ground Cracks)
 // Any numeric param may be an array of 5 values (ranks 1..5; extended to 10 ranks below). dmg is a multiple of the hero's attack.
 export const HERO_ORDER = ['leo', 'kael', 'rokh', 'ignis', 'luna', 'nerissa', 'zia', 'yuki'];
@@ -72,77 +80,84 @@ export const HEROES = {
     name: 'Kael', sex: 'm', title: 'The Mountain Knight', role: 'Tank', elem: 'earth', weapon: 'Blade', style: 'melee', gear: 'm',
     hp: 1.5, atk: 1, speed: 0.95, range: 3.2, cd: 0.48, def: 3,
     blurb: 'Sworn shield of Highpass. Slow, steady and almost impossible to knock down.',
+    trait: { name: 'Stone Charge', meter: 'STONE', desc: 'Every blow Kael takes or lands stores power in his stone armour. Shield Bash and Citadel Eternal spend it all for up to double damage.' },
     skills: [
-      { name: 'Shield Bash', cd: 6, desc: 'Charges forward shield-first, smashing through enemies.', e: [{ kind: 'dash', dist: R(5, 8), dmg: R(2.4, 4.2) }] },
+      { name: 'Shield Bash', cd: 6, desc: 'Charges forward shield-first, smashing through enemies. Spends his Stone Charge for up to double damage.', stone: true, e: [{ kind: 'dash', dist: R(5, 8), dmg: R(2.4, 4.2) }] },
       { name: 'Iron Guard', cd: 14, desc: 'Raises his shield: he and nearby allies take far less damage.', e: [{ kind: 'buff', dur: R(5, 8), guard: R(0.5, 0.8), party: 9 }] },
       { name: 'Blade Cyclone', cd: 10, desc: 'A spinning storm of steel.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3, 4.2), dmg: R(0.7, 1.2) }] },
-      { name: 'Aegis of the Mountain', cd: 50, ult: true, desc: 'A shockwave, then an unbreakable aura: huge protection and power for the whole party.', e: [{ kind: 'nova', r: R(7, 10), dmg: R(3, 5), knock: 2 }, { kind: 'buff', dur: R(8, 12), guard: R(0.7, 0.9), atk: R(0.2, 0.4), party: 14 }] },
+      { name: 'Citadel Eternal', cd: 50, ult: true, stone: true, desc: 'Stone walls burst up around Kael: friends inside are shielded and grow stronger, and monsters that come close are hurled away again and again.', e: [{ kind: 'citadel', r: R(7, 9), dur: R(6, 9), dmg: R(0.55, 0.9), guard: R(0.6, 0.8), atk: R(0.2, 0.4) }] },
     ],
   },
   rokh: {
     name: 'Rokh', sex: 'm', title: 'The Dune Ranger', role: 'Ranged', elem: 'fire', weapon: 'Longbow', style: 'arrow', gear: 'g',
     hp: 0.95, atk: 0.85, speed: 1.08, cd: 0.36,
     blurb: 'A desert scout whose arrows fly fast and far.',
+    trait: { name: "Hunter's Mark", desc: 'Hit the same monster three times and Rokh marks it: he deals 25% more damage to marked monsters.' },
     skills: [
       { name: 'Arrow Storm', cd: 8, desc: 'Looses a fan of arrows at once.', e: [{ kind: 'volley', n: [5, 7, 9, 11, 13], spread: 0.08, speed: 46, dmg: R(0.8, 1.1), style: 'arrow', g: 3 }] },
       { name: 'Blast Arrow', cd: 7, desc: 'An arrow that explodes where it lands.', e: [{ kind: 'volley', n: [1, 1, 1, 1, 2], spread: 0.12, speed: 40, dmg: R(2.6, 4), style: 'arrow', rad: R(3, 4.5), g: 3 }] },
       { name: "Hunter's Focus", cd: 18, desc: 'Sharpens his senses: faster and deadlier for a while.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.2, 0.4), speed: R(0.15, 0.3) }] },
-      { name: 'Rain of Arrows', cd: 45, ult: true, desc: 'Darkens the sky with arrows over a wide area.', e: [{ kind: 'meteor', n: R(16, 30, 0), r: R(2, 2.6), dmg: R(1.4, 1.9), area: 8 }] },
+      { name: 'Eye of the Sandstorm', cd: 45, ult: true, desc: 'A sandstorm swirls where he aims. Every monster caught in it is marked, and his arrows pick them off one after another.', e: [{ kind: 'sandstorm', r: R(7, 9), dur: R(3, 4), n: [2, 2, 3, 3, 4], dmg: R(1.1, 1.6) }] },
     ],
   },
   ignis: {
     name: 'Ignis', sex: 'm', title: 'The Bombardier', role: 'Area damage', elem: 'fire', weapon: 'Bombs', style: 'bomb', gear: 'm',
     hp: 1.05, atk: 1.05, speed: 0.98, cd: 0.8,
     blurb: 'A forge apprentice from the lava fields. Lobs bombs that explode over a wide area.',
+    trait: { name: 'Heat', meter: 'HEAT', desc: 'Every hit heats up his gear. At full Heat he Overheats: 30% more damage for 6 seconds. Heat cools when he stops fighting.' },
     skills: [
       { name: 'Inferno', cd: 10, desc: 'A ring of flame erupts around him.', e: [{ kind: 'nova', r: R(5.5, 8), dmg: R(2.4, 4), knock: 1 }] },
       { name: 'Cluster Bombs', cd: 8, desc: 'Throws a spread of bombs.', e: [{ kind: 'volley', n: [3, 4, 5, 6, 7], spread: 0.2, speed: 16, dmg: R(1.3, 2), style: 'bomb', rad: R(2.6, 3.4), g: 18 }] },
       { name: 'Blazing Aura', cd: 14, desc: 'Wreathes himself in fire that scorches anything close.', e: [{ kind: 'spin', dur: R(4, 6), r: R(3.2, 4.4), dmg: R(0.45, 0.8) }] },
-      { name: 'Meteor Strike', cd: 50, ult: true, desc: 'Calls down blazing meteors on the target.', e: [{ kind: 'meteor', n: [1, 2, 3, 4, 5], r: R(5, 6.5), dmg: R(6, 9), area: 4 }] },
+      { name: 'Furnace Overdrive', cd: 50, ult: true, desc: 'His gear roars into an overcharged furnace: a huge blast, then he stays Overheated with flames bursting around him.', e: [{ kind: 'overdrive', r: R(6, 8), dmg: R(5, 8), dur: R(8, 12), pulse: R(1, 1.6) }] },
     ],
   },
   luna: {
     name: 'Luna', sex: 'f', title: 'The Angel', role: 'Ranged flier', elem: 'wind', weapon: 'Staff', style: 'bolt', gear: 'g',
     hp: 0.95, atk: 0.92, speed: 1.05, cd: 0.44, // her wings come at level 30, like every hero's
     blurb: 'A girl from the Waking World, given a halo by the scroll. Fires bolts of starlight; her wings wake at level 30.',
+    trait: { name: 'Guiding Stars', desc: 'Every fourth bolt that hits drops a little star that heals Luna and the friends around her.' },
     skills: [
       { name: 'Starburst', cd: 9, desc: 'Starlight bolts burst out in every direction.', e: [{ kind: 'volley', n: [10, 12, 14, 16, 20], spread: 'ring', speed: 24, dmg: R(1.3, 2), style: 'bolt' }] },
       { name: 'Healing Light', cd: 16, desc: 'A warm light heals her and nearby allies.', e: [{ kind: 'heal', pct: R(0.25, 0.5), r: 10 }] },
       { name: 'Gale Wings', cd: 10, desc: 'Dashes on a gust of wind and moves swiftly afterwards.', e: [{ kind: 'dash', dist: R(7, 11), dmg: R(1.6, 2.8) }, { kind: 'buff', dur: R(4, 7), speed: R(0.25, 0.45) }] },
-      { name: 'Starfall', cd: 45, ult: true, desc: 'Stars fall from the heavens onto her foes.', e: [{ kind: 'meteor', n: R(8, 16, 0), r: R(3, 4), dmg: R(2.6, 4.4), area: 8 }] },
+      { name: 'Eclipse Sanctuary', cd: 45, ult: true, desc: 'A circle of starlight travels with her: friends inside heal and are protected, and the stars strike every monster in it.', e: [{ kind: 'sanctuary', r: R(7, 9), dur: R(5, 7), dmg: R(2.2, 3.4), pct: R(0.05, 0.08), guard: R(0.25, 0.4) }] },
     ],
   },
   nerissa: {
     name: 'Nerissa', sex: 'f', title: 'The Tidecaller', role: 'Healer', elem: 'water', weapon: 'Trident', style: 'melee', gear: 'm',
     hp: 1.1, atk: 1, speed: 1, range: 4.3, cd: 0.5, swim: true,
     blurb: 'A sea-priestess of Port Coral. Her long trident keeps foes at bay and her magic heals the party.',
+    trait: { name: 'Tidal Rhythm', meter: 'TIDE', desc: 'Her magic flows like the tide: after a healing skill her next attack skill is 40% stronger, and after an attack skill her next heal is 40% stronger.' },
     skills: [
       { name: 'Healing Tide', cd: 14, desc: 'Heals herself and every ally nearby.', e: [{ kind: 'heal', pct: R(0.3, 0.6), r: 10 }] },
       { name: 'Tidal Lance', cd: 8, desc: 'A crashing line of water pierces everything ahead.', e: [{ kind: 'beam', len: R(16, 24), w: R(1.4, 2.4), dmg: R(2.4, 4) }] },
       { name: 'Whirlpool', cd: 11, desc: 'Spins her trident in a churning vortex.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3.6, 4.8), dmg: R(0.55, 0.9) }] },
-      { name: "Leviathan's Call", cd: 50, ult: true, desc: 'Geysers erupt across the battlefield while the tide heals the party.', e: [{ kind: 'meteor', n: R(7, 13, 0), r: R(3.5, 4.5), dmg: R(2.8, 4.6), area: 9, self: true }, { kind: 'heal', pct: R(0.4, 0.7), r: 14 }] },
+      { name: "Leviathan's Awakening", cd: 50, ult: true, desc: 'A giant spirit of the sea surges forward from her trident, sweeping monsters away while its spray heals the party.', e: [{ kind: 'leviathan', len: R(18, 26), w: R(3, 4), dmg: R(14, 22) }, { kind: 'heal', pct: R(0.4, 0.7), r: 14 }] },
     ],
   },
   zia: {
     name: 'Zia', sex: 'f', title: 'The Crystal Mage', role: 'Piercing magic', elem: 'wind', weapon: 'Orb', style: 'pierce', gear: 'g',
     hp: 0.9, atk: 0.88, speed: 1, cd: 0.5,
     blurb: 'A scholar of Prism Hollow. Her crystal shards pass straight through whole lines of monsters.',
+    trait: { name: 'Prism Shards', desc: 'Every third shard that hits leaves a floating crystal behind (up to 3). Prism Ray and her Ultimate bounce off the crystals into more monsters.' },
     skills: [
-      { name: 'Prism Ray', cd: 9, desc: 'A blinding beam strikes every monster in a line.', e: [{ kind: 'beam', len: R(26, 36), w: R(0.9, 1.8), dmg: R(4.5, 8) }] },
+      { name: 'Prism Ray', cd: 9, desc: 'A blinding beam strikes every monster in a line, then bounces off each of her crystals into another monster.', e: [{ kind: 'beam', len: R(26, 36), w: R(0.9, 1.8), dmg: R(4.5, 8), refract: true }] },
       { name: 'Chain Spark', cd: 7, desc: 'Lightning leaps from foe to foe.', e: [{ kind: 'chain', jumps: [3, 4, 5, 6, 8], dmg: R(2.2, 3.6), range: 9 }] },
       { name: 'Crystal Barrier', cd: 16, desc: 'A shell of crystal shields her and mends her wounds.', e: [{ kind: 'buff', dur: R(5, 8), guard: R(0.45, 0.7), regen: R(0.03, 0.06), party: 6 }] },
-      { name: 'Prismatic Storm', cd: 45, ult: true, desc: 'Shards and rays burst in every direction.', e: [{ kind: 'volley', n: [16, 20, 24, 28, 36], spread: 'ring', speed: 26, dmg: R(1.8, 3), style: 'shard', pierce: true }, { kind: 'beam', len: 36, w: R(1.6, 2.6), dmg: R(6, 10) }] },
+      { name: 'Dimensional Refraction', cd: 45, ult: true, desc: 'Five prisms rise in a ring where she aims and her crystals join them. Beams of light leap between them three times, striking every monster in the web.', e: [{ kind: 'refract', r: R(6, 8), dmg: R(3.4, 5.6) }] },
     ],
   },
   yuki: {
     name: 'Yuki', sex: 'f', title: 'The Frost Blade', role: 'Scout', elem: 'water', weapon: 'Daggers', style: 'melee', gear: 'g',
     hp: 0.95, atk: 0.62, speed: 1.25, range: 2.9, cd: 0.24,
     blurb: 'The fastest hunter of the frozen north. Strikes in a blur and is gone before the snow settles.',
+    trait: { name: 'Frost Marks', desc: 'Her daggers leave frost on a monster, up to three marks. A skill that hits a monster with three marks Shatters it: double damage and a short freeze.' },
     skills: [
       { name: 'Blink Dash', cd: 5, desc: 'Dashes forward in a flash, cutting everything in her path.', e: [{ kind: 'dash', dist: R(8, 12), dmg: R(3, 5) }] },
       { name: 'Frost Fan', cd: 7, desc: 'Flings a fan of icy knives.', e: [{ kind: 'volley', n: [5, 6, 7, 8, 9], spread: 0.11, speed: 34, dmg: R(1.6, 2.4), style: 'shard' }] },
       { name: "Winter's Edge", cd: 18, desc: 'Enters a deadly focus: faster, stronger.', e: [{ kind: 'buff', dur: R(6, 10), atk: R(0.25, 0.45), speed: R(0.15, 0.3) }] },
-      { name: 'Thousand Cuts', cd: 45, ult: true, desc: 'A blizzard of slashes shreds everything around her.', e: [{ kind: 'spin', dur: R(3, 4.5), r: R(4.5, 6), dmg: R(1.3, 2.2) }, { kind: 'buff', dur: 4, guard: 0.6 }] },
+      { name: 'Frozen Moment', cd: 45, ult: true, desc: 'Time freezes around her. Every monster nearby is frozen with three Frost Marks, she flashes between them, and then the ice Shatters.', e: [{ kind: 'frozen', r: R(7, 9), n: [6, 7, 8, 9, 10], dmg: R(2.2, 3.4) }] },
     ],
   },
 };

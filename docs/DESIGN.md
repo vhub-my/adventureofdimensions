@@ -635,7 +635,7 @@ Three kinds, all shown in the quest manager (`UI.open('quests')`):
 menace), `boss9` (Gloomfang: deep drums, rumbling low brass), `miniboss` (shared mini-boss theme: tense,
 driving, shorter loop), `rift` (Storm Rift party event: urgent, heroic, team feel), stinger `combo`.
 
-## Hero traits (v2.13, started with Leo)
+## Hero traits (v2.13)
 Each hero gets one always-on mechanic of their own (`HEROES[k].trait = { name, desc }`, shown on hero select and the
 Skills screen), so the eight heroes play differently, not just look different. Leo is first:
 
@@ -647,6 +647,22 @@ Skills screen), so the eight heroes play differently, not just look different. L
   `mountain` (stones rise and golden cracks spread, the mountain bursts up at 1.1 s, crashes down at 2 s).
 - Damage was matched against the old kit on 4 monsters (Quake Smash equal, ultimate about equal to Earthshatter; Tunnel
   Breaker deals about half of Whirling Pick, because it also moves Leo and keeps him safe). Test: `tools/leocheck.mjs`.
+
+### The other seven (v2.13)
+Code: `main.js` "hero traits" (`TRAIT` tunables, `traitMul` / `traitHit` / `traitHurt` / `traitCast` / `traitTick`,
+`traitChip` = the HUD chip beside the buffs). Drawing: `fx.js` SK kinds of the same names. Test: `tools/herocheck.mjs`.
+
+| Hero | Trait | Ultimate (replaces) | Damage vs old, 4 monsters |
+|---|---|---|---|
+| Kael | **Stone Charge**: +14% per blow taken, +5% per landed swing; Shield Bash / Citadel spend it for up to x2 | **Citadel Eternal** `citadel`: stone ring, party guard + attack, monsters inside hurled out every 0.75 s (Aegis of the Mountain) | ~150% (old was mostly a buff) |
+| Rokh | **Hunter's Mark**: 3 hits on one monster within 4 s mark it for 8 s; +25% from him | **Eye of the Sandstorm** `sandstorm`: marks all inside, arrows every 0.4 s (Rain of Arrows) | ~105% |
+| Ignis | **Heat**: +7 per hit, cools after 3 s; at 100 Overheated 6 s, +30% damage | **Furnace Overdrive** `overdrive`: blast, then Overheated 8-12 s with flame pulses (Meteor Strike) | ~110% |
+| Luna | **Guiding Stars**: every 4th bolt that hits heals 3% to her and allies within 8 | **Eclipse Sanctuary** `sanctuary`: following circle, heals + guard + star strikes each second (Starfall) | ~55% + healing |
+| Nerissa | **Tidal Rhythm**: heal -> next attack skill +40% (Flow); attack -> next heal +40% (Ebb) | **Leviathan's Awakening** `leviathan`: a sea spirit surging along the aim, + party heal (Leviathan's Call) | ~85% |
+| Zia | **Prism Shards**: every 3rd shard hit leaves a crystal (max 3, 10 s); Prism Ray bounces off them (60%) | **Dimensional Refraction** `refract`: 5 prisms + crystals, beams in 3 pulses (Prismatic Storm) | ~100% |
+| Yuki | **Frost Marks**: dagger hits stack 3 marks; a skill on 3 marks Shatters (x2, short freeze) | **Frozen Moment** `frozen`: freeze all near with 3 marks, n strikes, then a shatter (Thousand Cuts) | ~100% |
+
+The new ultimates' targets are shown in gold or the hero's colour, never the red used for monster attacks.
 
 Skill unlocks were moved earlier: skill 1 from Trainer Hale, skill 2 after the first hunt outside the walls (Rowan's
 "ready" talk), skill 3 when King Gloop falls, the Ultimate when the Woods guardian falls. Old saves get any newly earned

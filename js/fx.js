@@ -906,6 +906,97 @@ const SK = {
       fx._dust(x, y, z, lo ? 8 : 16, r * 0.6, DNG.dust); fx._linger('earth', x, y, z, r * 0.7, 1.2, 24); fx.flash(pal.g, 0.18, 0.5);
     });
   },
+  // ---- the other heroes' trait marks and new ultimates (main.js "hero traits" and runEffect)
+  mark(fx, o, c) { // Rokh's Hunter's Mark: a spinning target sigil over the monster (local only: follows o.obj)
+    const obj = c.obj, dur = o.dur || 8, h = o.h || 2; if (!obj) return;
+    const S = (key, col, a, op, spin) => { const s = fx._sh(key, false, col, 0, 0, 0, dur); s.obj = obj; s.oy = h; s.a0 = s.a1 = a; s.o = op; s.spin = spin; s.hold = 0.9; s.pulse = 0.25; s.m.rotation.x = 0; return s; };
+    S('ring', 0xffb03c, 0.55, 0.95, 3); S('band', 0xff5a1c, 0.32, 0.9, -4);
+  },
+  arrowRain(fx, o, c) { // one arrow (or star when o.star) dropping onto pos
+    const { x, y, z } = c.p, { pal, e } = c, col = o.star ? 0xfff6c0 : pal.hi;
+    fx._tube(x + 0.6, y + 9, z + 0.3, _d.set(-0.06, -1, -0.03).normalize(), 8.5, o.star ? 0.22 : 0.09, col, 0.22, true).o = 0.9;
+    fx._later(0.16, () => { fx._ring(x, y, z, 1.1, o.star ? 0xfff6c0 : pal.c, 0.35); fx._puff(o.star ? 'wind' : e, x, y + 0.4, z, 3, 2.5, 0.6); if (o.star) fx._glow(x, y + 0.8, z, 1.8, 0xfff6c0, 0.3); });
+  },
+  crystal(fx, o, c) { // Zia's floating crystal, hovering for o.dur
+    const { x, y, z } = c.p, dur = o.dur || 10, col = 0xd8c8ff;
+    const s = fx._sh('box', false, col, x, y, z, dur); s.mode = 1; s.a0 = s.a1 = 0.32; s.b0 = s.b1 = 0.75; s.o = 0.85; s.spin = 1.6; s.hold = 0.92; s.pulse = 0.2; s.m.rotation.set(0.6, 0, 0.6);
+    const g = fx._glow(x, y, z, 1.6, 0xb48cff, dur); g.hold = 0.92; g.pulse = 0.45; g.o = 0.5;
+    fx._ring(x, y - 1, z, 1.2, col, 0.4); fx._spray(x, y, z, 6, 0xffffff, col, 2.5, 0.6, 2, 0.1, true);
+  },
+  crystalPop(fx, o, c) { const { x, y, z } = c.p; fx._spray(x, y, z, 10, 0xffffff, 0xb48cff, 4, 0.6, 4, 0.12, true); fx._glow(x, y, z, 2.4, 0xd8c8ff, 0.3); },
+  citadel(fx, o, c) { // Kael: a ring of stone walls rising around pos for o.dur, a shimmer dome, and a push ring every 0.75 s
+    const { x, y, z } = c.p, { pal } = c, r = o.r || 8, dur = o.dur || 6, n = fx.low ? 10 : 16;
+    for (let i = 0; i < n; i++) {
+      const a = i * TAU / n, h = i % 2 ? 2.2 : 3.1, s = fx._sh('box', false, i % 4 === 0 ? 0xb8ac94 : ROCK, x + Math.cos(a) * r, y + h * 0.5, z + Math.sin(a) * r, dur);
+      s.mode = 1; s.a0 = s.a1 = 0.75; s.b0 = 0.2; s.b1 = h; s.o = 1; s.hold = 0.94; s.ease = 0; s.m.rotation.y = -a; s.delay = i * 0.02;
+    }
+    { const d = fx._dome(x, y, z, r, pal.c, dur, 0.18); d.a0 = r; d.hold = 0.94; d.pulse = 0.15; }
+    { const b = fx._sh('band', false, GOLD, x, y + 0.12, z, dur); b.a0 = b.a1 = r; b.o = 0.8; b.hold = 0.94; }
+    MOB.burrowOut(fx, { pos: [x, y, z], color: ROCK }); fx._ult(c.e, x, y, z, r * 0.5);
+    for (let t = 0.75; t < dur; t += 0.75) fx._later(t, () => { const k = fx._ring(x, y, z, r, GOLD, 0.45); k.a0 = r * 0.3; fx._dust(x, y, z, 3, r * 0.6, DNG.dust); });
+  },
+  sandstorm(fx, o, c) { // Rokh: a wall of sand whirling round the aim point for o.dur
+    const { x, y, z } = c.p, r = o.r || 8, dur = o.dur || 3, sand = 0xe3c27a;
+    MOB.whirl(fx, { pos: [x, y, z], dir: [0, 0, 1], sp: 0, dur, r: r * 0.35, color: sand, elem: 'fire' });
+    { const s = fx._sh('cyl', false, sand, x, y, z, dur); s.a0 = s.a1 = r; s.b0 = s.b1 = 3.5; s.o = 0.28; s.spin = 3; s.hold = 0.9; s.fin = 0.4; }
+    { const b = fx._sh('band', false, 0xffb03c, x, y + 0.12, z, dur); b.a0 = b.a1 = r; b.o = 0.8; b.hold = 0.92; }
+    fx._em(dur, fx.low ? 18 : 36, () => { const a = rnd(TAU), d = r * rnd(0.3, 1.05); const q = fx._orb(x, y + rnd(0.2, 3), z, d, a, rnd(4, 7), 0, rnd(0, 1), rnd(0.6, 1), rnd(0.1, 0.2), sand, 0xb08a4a, false); q.stretch = 0.15; });
+    fx._glow(x, y + 6, z, r, 0xffd08a, dur).o = 0.25;
+  },
+  overdrive(fx, o, c) { // Ignis: blast + his gear roaring for o.dur (follows obj)
+    const { x, y, z } = c.p, r = o.r || 7, dur = o.dur || 10, obj = c.obj;
+    SK.nova(fx, { r }, c); fx._ult('fire', x, y, z, r * 0.7); MOB.shockwave(fx, { pos: [x, y, z], r: r * 1.4, sp: 18, color: 0xff6a2c, elem: 'fire' });
+    const e = fx._em(dur, fx.low ? 10 : 20, (m) => {
+      const a = rnd(TAU); fx._p(m.x + Math.cos(a) * 0.5, m.y + rnd(0.6, 1.8), m.z + Math.sin(a) * 0.5, Math.cos(a) * 1.2, rnd(2, 4), Math.sin(a) * 1.2, rnd(0.4, 0.7), rnd(0.12, 0.22), m.i & 1 ? 0xffd23c : 0xff6a2c, 0x5a1a0a, true);
+    }, obj, x, y, z);
+    if (obj) { const g = fx._glow(0, 1.2, 0, 2.4, 0xff7a2c, dur); g.obj = obj; g.oy = 1.2; g.pulse = 0.5; g.hold = 0.92; g.o = 0.45; }
+    return e;
+  },
+  sanctuary(fx, o, c) { // Luna: a slowly turning circle of stars around her for o.dur (follows obj)
+    const { x, y, z } = c.p, r = o.r || 8, dur = o.dur || 6, obj = c.obj, gold = 0xfff0a0;
+    const S = (key, col, oy, a, op, spin) => { const s = fx._sh(key, false, col, x, y + oy, z, dur); if (obj) { s.obj = obj; s.oy = oy; } s.a0 = s.a1 = a; s.o = op; s.spin = spin; s.hold = 0.92; s.fin = 0.3; return s; };
+    S('band', gold, 0.12, r, 0.85, 0.4).pulse = 0.2; S('ring', 0xb9a0ff, 0.1, r * 0.92, 0.5, -0.6); S('disc', 0x2a1a5a, 0.08, r, 0.25, 0);
+    S('halo', gold, 4.5, 1.4, 0.8, 1.5);
+    fx._em(dur, fx.low ? 10 : 22, (m) => { const a = rnd(TAU), d = r * rnd(0.2, 1); const q = fx._p(m.x + Math.cos(a) * d, m.y + rnd(0.2, 0.6), m.z + Math.sin(a) * d, 0, rnd(0.8, 2), 0, rnd(0.8, 1.4), rnd(0.08, 0.16), m.i & 1 ? 0xffffff : gold, 0xb9a0ff, true); q.flick = 0.5; }, obj, x, y, z);
+    fx.flash(0x6a4ad0, 0.14, 0.6);
+  },
+  leviathan(fx, o, c) { // Nerissa: a sea spirit surging from a to b over o.dur: arching water coils, a glowing head, spray
+    const { pal } = c, a = fx._v(o.a, new V3()), b = fx._v(o.b, new V3()), w = o.w || 3.5, T = o.dur || 0.8, len = a.distanceTo(b); if (len < 1) return;
+    const d = new V3().subVectors(b, a).multiplyScalar(1 / len), yaw = Math.atan2(d.x, d.z), n = fx.low ? 6 : 10;
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n, px = a.x + d.x * len * f, pz = a.z + d.z * len * f, t = T * f;
+      fx._later(t, () => {
+        const s = fx._arc(px, a.y + 0.3, pz, w * (0.8 + 0.25 * Math.sin(i * 1.3)), i & 1 ? pal.hi : pal.c, 0.7, 0, false, yaw + Math.PI / 2); s.m.rotation.x = Math.PI / 2; s.hold = 0.5;
+        fx._ring(px, a.y, pz, w, pal.c, 0.5); fx._puff('water', px, a.y + 0.5, pz, 4, 4, 1); if (i % 3 === 0) fx._spray(px, a.y + 1, pz, 8, 0xffffff, pal.c, 5, 0.8, 8, 0.14, true);
+      });
+    }
+    fx._tube(a.x, a.y + 1, a.z, d, len, w * 0.45, pal.c, T + 0.5, false).o = 0.45;
+    { const hd = fx._sh('orb', false, pal.hi, a.x, a.y + 1.6, a.z, T); hd.mode = 2; hd.a0 = hd.a1 = w * 0.45; hd.vx = d.x * len / T; hd.vz = d.z * len / T; hd.o = 0.9; hd.hold = 0.85; }
+    fx._later(T, () => { fx._ult('water', b.x, b.y, b.z, w); fx._spray(b.x, b.y + 1, b.z, 16, 0xffffff, pal.c, 7, 1, 10, 0.16, true); });
+    fx.flash(pal.g, 0.14, 0.5);
+  },
+  refract(fx, o, c) { // Zia: prisms at pts, beams along segs pulsing o.pulses times every o.gap seconds
+    const pts = (o.pts || []).map((p) => fx._v(p, new V3())), segs = o.segs || [], pulses = o.pulses || 3, gap = o.gap || 0.5, col = 0xd8c8ff, live = 0.45 + gap * pulses;
+    for (const p of pts) {
+      const s = fx._sh('box', false, col, p.x, p.y, p.z, live); s.mode = 1; s.a0 = s.a1 = 0.45; s.b0 = 0.2; s.b1 = 1.2; s.o = 0.9; s.spin = 2.5; s.hold = 0.9; s.m.rotation.set(0.6, 0, 0.6);
+      fx._glow(p.x, p.y, p.z, 2, 0xb48cff, live).hold = 0.9; fx._ring(p.x, p.y - 1.5, p.z, 1.4, col, 0.45);
+    }
+    for (let k = 0; k < pulses; k++) fx._later(0.45 + k * gap, () => {
+      for (const [i0, i1] of segs) { const A = pts[i0], B = pts[i1]; if (!A || !B) continue; const L = A.distanceTo(B); if (L < 0.3) continue; const dd = new V3().subVectors(B, A).multiplyScalar(1 / L); fx._tube(A.x, A.y, A.z, dd, L, 0.35, k & 1 ? 0xffffff : 0xb48cff, 0.3, true).o = 0.9; fx._tube(A.x, A.y, A.z, dd, L, 0.12, 0xffffff, 0.34, false); }
+      if (k === pulses - 1) fx.flash(0xb48cff, 0.16, 0.4);
+    });
+  },
+  frozen(fx, o, c) { // Yuki: the world freezes (pale dome, falling snow) for o.dur, then shatters
+    const { x, y, z } = c.p, r = o.r || 8, dur = o.dur || 1.9, ice = 0xbfeaff;
+    { const d = fx._dome(x, y, z, r, ice, dur, 0.3); d.a0 = r * 0.3; d.hold = 0.9; d.ease = 1; }
+    { const b = fx._sh('band', false, 0xffffff, x, y + 0.12, z, dur); b.a0 = b.a1 = r; b.o = 0.85; b.hold = 0.92; }
+    fx.flash(ice, 0.22, dur * 0.8);
+    fx._em(dur, fx.low ? 14 : 30, () => { const a = rnd(TAU), d = r * Math.sqrt(Math.random()); fx._p(x + Math.cos(a) * d, y + rnd(2, 5), z + Math.sin(a) * d, rs(0.2), -0.6, rs(0.2), dur, rnd(0.06, 0.12), 0xffffff, ice, true); });
+    fx._later(dur, () => {
+      for (let i = 0; i < (fx.low ? 6 : 12); i++) { const a = rnd(TAU), d = r * Math.sqrt(Math.random()); MOB.freeze(fx, { pos: [x + Math.cos(a) * d, y, z + Math.sin(a) * d] }); }
+      fx._ult('water', x, y, z, r * 0.8); fx._spray(x, y + 1, z, 20, 0xffffff, ice, 8, 1, 10, 0.16, true);
+    });
+  },
 };
 
 // ================================================================= monster attacks (v3)

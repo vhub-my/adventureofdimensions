@@ -1275,7 +1275,7 @@ function hurtPlayer(d, src, me, st) {
   d = Math.max(1, Math.round(d - ST.def));
   if (arenaOn()) d = Math.min(d, Math.round(P.maxHp * AR.ABILITY_CAP)); // Battle Arena: no single blow takes more than this (direct hits are capped lower by the boss)
   if (P.barrier > 0) { const ab = Math.min(P.barrier, d); P.barrier -= ab; d -= ab; if (d <= 0) { floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), 'Blocked', '#cfe8ff'); return; } }
-  P.hp -= d; P.hurtT = 0.35; P.calmT = 0; sfx.hurt(); shake = Math.max(shake, 0.25);
+  P.hp -= d; P.hurtT = 0.35; P.calmT = 0; sfx.hurt(); shake = Math.max(shake, 0.25); traitHurt();
   if (P.riding) dismount();
   $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180);
   floatText(_a.set(P.pos.x, P.pos.y + 2.1, P.pos.z), '-' + d, '#ff7a6a');
@@ -1511,6 +1511,7 @@ function updatePlayer(dt) {
   lavaGuard.update(dt, fl); // lava without heat protection: thrown back to the last safe spot (js/hazards/lava.js)
   P.moving = ml > 0.15; if (P.moving) P.walkT += dt * (sprint || P.riding ? 1.3 : 1);
   P.playTime += dt;
+  traitTick(dt);
   // whirl skills keep hitting while they last
   if (P.spin) {
     const s = P.spin; s.t -= dt; s.acc += dt;
@@ -1671,7 +1672,9 @@ const motionK = () => (reduceMotion ? 0.3 : isTouch ? 0.7 : 1); // camera punch 
 // Sound hooks (the sfx object belongs to the sound code): called the moment a melee blow lands, or when a swing hits nothing.
 // The swing whoosh (sfx.swing) plays at the press, sfx.hit / weak / resist from hitMob at the contact frame.
 function onMeleeImpact(m, info) { /* info = { crit, kind: 'melee' | 'power' | 'skill' | 'peer', lvl, elem, tag: '' | 'weak' | 'resist' | 'shield' } */
-  if ((info.kind === 'melee' || info.kind === 'power') && hero().trait && P.hero === 'leo') faultBlow(m, info.kind === 'power');
+  if (info.kind !== 'melee' && info.kind !== 'power') return;
+  if (P.hero === 'leo') faultBlow(m, info.kind === 'power');
+  else if (traitOf() === 'kael' && stoneSwing !== P.atkCount) { stoneSwing = P.atkCount; TR.stone = Math.min(100, TR.stone + TRAIT.stone.landed); }
 }
 function onWhiff(info) { /* info = { kind: 'melee' | 'power', elem } */ }
 // camera punch: the view nudges along the blow and eases back (FEEL: tiny; crit / power a bit more)
@@ -2007,7 +2010,7 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   const e = o.elem || P.elem, em = R.elemMult(P, ST, e, m), top = _b.set(m.pos.x, m.pos.y + (m.big ? m.h * 0.72 : m.h + 0.4), m.pos.z);
   if (em.tag === 'immune') { if (time - (m.immT || 0) > 0.5) { m.immT = time; floatText(top, 'Immune!', '#b8b8c8'); sfx.block(); UI.tip('immune'); } return; }
   const crit = Math.random() * 100 < ST.crit;
-  let d = Math.max(1, Math.round(dmg * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1) * (dizzyOf(m) ? 1.5 : 1) * (m.blazeT > time ? m.blazeK || 1.25 : 1) * (m.zone === AR.ARENA_Z && arena.run ? 1 + AR.fervor(arena.run.cleared) : 1))), brk = 0;
+  let d = Math.max(1, Math.round(dmg * traitMul(m, o) * em.m * rand(0.9, 1.1) * (crit ? 1.7 : 1) * (m.exposeT > 0 ? 1.15 : 1) * (dizzyOf(m) ? 1.5 : 1) * (m.blazeT > time ? m.blazeK || 1.25 : 1) * (m.zone === AR.ARENA_Z && arena.run ? 1 + AR.fervor(arena.run.cleared) : 1))), brk = 0;
   if (m.shieldT > 0 || (m.anim & 128)) {
     if (em.tag === 'weak') { brk = 1; floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), 'Shield broken!', '#ffd75e', true); }
     else { d = Math.max(1, Math.round(d * 0.2)); if (time - (m.shT || 0) > 0.6) { m.shT = time; floatText(top, d + ' Shielded', '#b8d8ff'); UI.tip('shield'); } sfx.block(); fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, 0.5); m.flash = 0.1; hitFeel(m, o, false, 'shield', kx, kz); send(); return; }
@@ -2023,6 +2026,7 @@ function hitMob(m, dmg, kx, kz, o = {}) {
   fx.elemHit(_c.set(m.pos.x, m.pos.y + m.h * 0.6, m.pos.z), e, o.skill ? 1.5 : 1); m.flash = 0.15; hitFeel(m, o, crit, em.tag || '', kx, kz);
   if (ST.lifesteal > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + Math.max(1, d * ST.lifesteal));
   if (!o.pet) synHit(o.skill);
+  traitHit(m, o);
   send();
 }
 
@@ -2033,7 +2037,7 @@ const arr3 = (v) => [r2(v.x), r2(v.y), r2(v.z)];
 // The cracks are mine alone: other players see them drawn (fx 'fault' / 'faultPop') but only my eruptions deal damage.
 const FAULT = { every: 3, life: 6, max: 4, r: 2.6, dmg: 1.3, stun: 0.6 };
 const faults = []; // { x, y, z, end }
-let faultSwings = 0, faultSwing = -1;
+let faultSwings = 0, faultSwing = -1, stoneSwing = -1;
 function faultBlow(m, power) {
   if (faultSwing === P.atkCount) return; faultSwing = P.atkCount; // one count per swing, however many monsters it hit
   if (!power && ++faultSwings % FAULT.every) return;
@@ -2061,6 +2065,130 @@ function popFaults(near, mul = 1) {
   return n;
 }
 const faultsNear = (x, z, r, mul) => popFaults((f) => Math.hypot(f.x - x, f.z - z) < r, mul);
+// ------------------------------------------------------------ hero traits (data.js HEROES[k].trait; docs/DESIGN.md "Hero traits")
+// One always-on mechanic per hero. Leo's Ground Cracks are above; the other seven live here. State is mine alone: other
+// players see the effects drawn (fx kinds in FX_KINDS) but only my client deals the damage, as with every skill.
+const TRAIT = {
+  stone: { taken: 14, landed: 5 },              // Kael: Stone Charge gained per blow taken / per melee swing that lands (0..100)
+  mark: { hits: 3, gap: 4, dur: 8, mul: 1.25 }, // Rokh: hits on one monster within gap s mark it for dur s; marked take x mul from him
+  heat: { hit: 7, hot: 6, mul: 1.3, cool: 6, wait: 3 }, // Ignis: Heat per hit, Overheat seconds and damage, cooling per s after wait s
+  star: { every: 4, pct: 0.03, r: 8 },          // Luna: every 4th bolt that hits heals pct of max health to her and allies within r
+  tide: { mul: 1.4 },                           // Nerissa: the boosted half of the rhythm
+  crystal: { every: 3, max: 3, life: 10, bounce: 14, mul: 0.6 }, // Zia: crystals; a refracted beam reaches bounce blocks for mul x
+  frost: { max: 3, life: 6, mul: 2, stun: 0.8 },  // Yuki: Frost Marks; a skill on 3 marks Shatters for mul x and a short freeze
+};
+const TR = { hero: '', stone: 0, heat: 0, heatT: 0, hotEnd: 0, odEnd: 0, odAcc: 0, odDmg: 0, stars: 0, tide: '', shots: 0, crystals: [] };
+function traitReset() { Object.assign(TR, { hero: P.hero, stone: 0, heat: 0, heatT: 0, hotEnd: 0, odEnd: 0, odAcc: 0, stars: 0, tide: '', shots: 0 }); TR.crystals.length = 0; faults.length = 0; }
+const traitOf = () => (TR.hero === P.hero ? P.hero : '');
+const hotNow = () => traitOf() === 'ignis' && TR.hotEnd > time;
+// my damage on monster m changes with the trait (called by hitMob before the number is shown)
+function traitMul(m, o) {
+  const k = traitOf(); if (!k || o.pet) return 1;
+  if (k === 'rokh' && m.rkMark > time) return TRAIT.mark.mul;
+  if (k === 'ignis' && hotNow()) return TRAIT.heat.mul;
+  if (k === 'yuki' && o.skill && (m.frost || 0) >= TRAIT.frost.max && m.frostT > time) {
+    m.frost = 0; launch(m, TRAIT.frost.stun);
+    floatText(_b.set(m.pos.x, m.pos.y + m.h + 1.2, m.pos.z), 'Shatter!', '#bfeaff', true);
+    fx.mobFx('freeze', { pos: [r2(m.pos.x), r2(m.pos.y + m.h * 0.5), r2(m.pos.z)] }); sfx.impact('water', m.pos.x, m.pos.z);
+    return TRAIT.frost.mul;
+  }
+  return 1;
+}
+// one of my hits landed (after the damage): marks, heat, stars, crystals, frost
+function traitHit(m, o) {
+  const k = traitOf(); if (!k || o.pet) return;
+  if (k === 'rokh') {
+    if (m.rkMark > time) return;
+    m.rkN = time - (m.rkT || -99) < TRAIT.mark.gap ? (m.rkN || 0) + 1 : 1; m.rkT = time;
+    if (m.rkN >= TRAIT.mark.hits) markMob(m);
+  } else if (k === 'ignis') {
+    TR.heatT = time; if (hotNow()) return;
+    TR.heat = Math.min(100, TR.heat + TRAIT.heat.hit);
+    if (TR.heat >= 100) overheat(TRAIT.heat.hot);
+  } else if (k === 'luna' && o.imp === 'shot' && !o.skill) {
+    if (++TR.stars % TRAIT.star.every) return;
+    const here = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
+    heal(P.maxHp * TRAIT.star.pct); castFx('heal', { elem: P.elem, rank: 1, pos: here, r: TRAIT.star.r, dur: 0.8 });
+    net.send({ t: 'heal', x: here[0], y: here[1], z: here[2], r: TRAIT.star.r, p: TRAIT.star.pct });
+  } else if (k === 'zia' && o.imp === 'shot' && !o.skill) {
+    if (++TR.shots % TRAIT.crystal.every) return;
+    const c = { x: m.pos.x, y: m.pos.y + m.h + 1.2, z: m.pos.z, end: time + TRAIT.crystal.life };
+    TR.crystals.push(c); if (TR.crystals.length > TRAIT.crystal.max) TR.crystals.shift();
+    castFx('crystal', { elem: P.elem, rank: 2, pos: [r2(c.x), r2(c.y), r2(c.z)], dur: TRAIT.crystal.life });
+  } else if (k === 'yuki' && !o.skill && (o.imp === 'melee' || o.imp === 'power')) {
+    if (!(m.frostT > time)) m.frost = 0;
+    m.frost = Math.min(TRAIT.frost.max, (m.frost || 0) + 1); m.frostT = time + TRAIT.frost.life;
+    if (m.frost === TRAIT.frost.max) { fx.mobFx('freeze', { pos: [r2(m.pos.x), r2(m.pos.y + m.h * 0.6), r2(m.pos.z)] }); floatText(_b.set(m.pos.x, m.pos.y + m.h + 1, m.pos.z), '❄❄❄', '#bfeaff'); }
+  }
+}
+function markMob(m) {
+  m.rkMark = time + TRAIT.mark.dur; m.rkN = 0;
+  floatText(_b.set(m.pos.x, m.pos.y + m.h + 1.2, m.pos.z), 'Marked!', '#ffb03c', true);
+  if (m.model) fx.skill('mark', { obj: m.model, elem: 'fire', rank: 2, dur: TRAIT.mark.dur, h: m.h + 0.6 });
+}
+function overheat(sec) {
+  TR.heat = 0; TR.hotEnd = Math.max(TR.hotEnd, time + sec);
+  banner('Overheated!', '+30% damage'); sfx.ult('fire', 'ignis', 0.6);
+  castFx('buff', { elem: 'fire', rank: 3, pos: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], dur: sec, r: 0 }, true);
+}
+// a blow landed on me (Kael stores it)
+function traitHurt() { if (traitOf() === 'kael') TR.stone = Math.min(100, TR.stone + TRAIT.stone.taken); }
+// before a skill runs: Kael spends his Stone Charge, Nerissa's tide boosts one half. Returns the multiplier for the cast.
+function traitCast(sk, info) {
+  const k = traitOf(); let mul = 1;
+  if (k === 'kael' && sk.stone && TR.stone > 0) {
+    mul = 1 + TR.stone / 100; floatText(_a.set(P.pos.x, P.pos.y + 3, P.pos.z), `Stone x${mul.toFixed(1)}`, '#d6c49a', true); TR.stone = 0;
+  }
+  if (k === 'nerissa') {
+    const heals = info.e.some((e) => e.kind === 'heal'), hits = info.e.some((e) => e.dmg);
+    if (!info.ult && heals && TR.tide === 'ebb') { mul = TRAIT.tide.mul; floatText(_a.set(P.pos.x, P.pos.y + 3, P.pos.z), 'High tide!', '#7fd8ff', true); }
+    if (!info.ult && hits && TR.tide === 'flow') { mul = TRAIT.tide.mul; floatText(_a.set(P.pos.x, P.pos.y + 3, P.pos.z), 'Tidal surge!', '#7fd8ff', true); }
+    TR.tide = info.ult ? '' : heals ? 'flow' : hits ? 'ebb' : TR.tide;
+  }
+  return mul;
+}
+// every frame while playing: Heat cools, Overdrive pulses, crystals expire
+function traitTick(dt) {
+  if (TR.hero !== P.hero) traitReset();
+  const k = P.hero;
+  if (k === 'ignis') {
+    if (TR.heat > 0 && time - TR.heatT > TRAIT.heat.wait) TR.heat = Math.max(0, TR.heat - TRAIT.heat.cool * dt);
+    if (TR.odEnd > time && !P.down) {
+      TR.odAcc += dt;
+      if (TR.odAcc >= 0.6) {
+        TR.odAcc -= 0.6; const r = 4.5;
+        castFx('nova', { elem: 'fire', rank: 1, pos: [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)], r });
+        for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < r + m.r && Math.abs(m.pos.y - P.pos.y) < 4) hitMob(m, TR.odDmg, dx / (d || 1), dz / (d || 1), { elem: 'fire', skill: true }); }
+      }
+    }
+  }
+  if (TR.crystals.length && TR.crystals[0].end < time) TR.crystals.shift();
+}
+// the trait's little HUD chip next to the buffs ('' when the hero has nothing to show)
+function traitChip() {
+  const k = traitOf(); if (!k) return '';
+  if (k === 'kael') return `<i class="buff b-trait">STONE ${Math.round(TR.stone)}%</i>`;
+  if (k === 'ignis') return hotNow() ? `<i class="buff b-trait hot">${TR.odEnd > time ? 'OVERDRIVE' : 'OVERHEAT'} ${Math.ceil(TR.hotEnd - time)}s</i>` : `<i class="buff b-trait">HEAT ${Math.round(TR.heat)}%</i>`;
+  if (k === 'nerissa') return TR.tide === 'flow' ? '<i class="buff b-trait tide">FLOW: next attack +40%</i>' : TR.tide === 'ebb' ? '<i class="buff b-trait tide">EBB: next heal +40%</i>' : '';
+  if (k === 'zia') { const n = TR.crystals.length; return n ? `<i class="buff b-trait">CRYSTALS ${n}</i>` : ''; }
+  if (k === 'leo') { const n = faults.filter((f) => f.end > time).length; return n ? `<i class="buff b-trait">CRACKS ${n}</i>` : ''; }
+  return '';
+}
+// Zia: each crystal throws a beam at the nearest monster it can see (consumed); mul scales the beam's damage
+function refractCrystals(dmg, base, skip) {
+  const live = TR.crystals.filter((c) => c.end > time); TR.crystals.length = 0; let n = 0;
+  for (const c of live) {
+    let best = null, bd = TRAIT.crystal.bounce;
+    for (const m of foes()) { if (skip && skip.has(m)) continue; const d = Math.hypot(m.pos.x - c.x, m.pos.z - c.z); if (d < bd) { bd = d; best = m; } }
+    castFx('crystalPop', { ...base, pos: [r2(c.x), r2(c.y), r2(c.z)] });
+    if (!best) continue; n++;
+    const to = _b.set(best.pos.x - c.x, best.pos.y + best.h * 0.5 - c.y, best.pos.z - c.z), len = to.length() || 1;
+    castFx('beam', { ...base, pos: [r2(c.x), r2(c.y), r2(c.z)], dir: [r2(to.x / len), r2(to.y / len), r2(to.z / len)], len: r2(len + 1), w: 0.8 });
+    hitMob(best, dmg * TRAIT.crystal.mul, to.x / len, to.z / len, { elem: base.elem, skill: true });
+  }
+  return n;
+}
+
 // a monster thrown off its feet by the ground: a short stun (bosses barely notice). Only the monster's owner moves it.
 function launch(m, s = FAULT.stun) { if (m.mine && !m.still && m.hp > 0) m.stunT = Math.max(m.stunT || 0, m.big ? s * 0.35 : s); }
 // draws a skill effect here and on every other player's screen
@@ -2072,10 +2200,13 @@ function castFx(kind, o, follow) {
 function ultDur(info) {
   for (const ef of info.e) if (ef.kind === 'meteor') return Math.min(2.4, 0.9 + ef.n * 0.07);
   for (const ef of info.e) if (ef.kind === 'mountain') return MOUNTAIN.slam;
+  for (const ef of info.e) if (ULT_DUR[ef.kind]) return ULT_DUR[ef.kind];
+  for (const ef of info.e) if (['citadel', 'sandstorm', 'sanctuary'].includes(ef.kind)) return Math.min(3, ef.dur);
   for (const ef of info.e) if (ef.kind === 'spin' && ef.dur) return ef.dur;
   return undefined;
 }
-const SFX_KIND = { rupture: 'nova', mountain: 'meteor' }; // new effect kinds borrow the sound of the closest old one
+const SFX_KIND = { rupture: 'nova', mountain: 'meteor' };
+const ULT_DUR = { overdrive: 1.2, leviathan: 1.2, refract: 1.6, frozen: 2 }; // how long each new ultimate's sound plays // new effect kinds borrow the sound of the closest old one
 // Heart of the Mountain timing (seconds after the cast): the mountain rises at rise, crashes down at slam (fx.js SK.mountain)
 const MOUNTAIN = { rise: 1.1, slam: 2.0 };
 function useSkill(i) {
@@ -2086,7 +2217,7 @@ function useSkill(i) {
   if (P.riding) dismount();
   const info = R.skillInfo(P.hero, i, rank), e = P.elem;
   P.cds[i] = R.skillCd(P, i, ST); P.atkT = 1; P.atkRate = 0; P.castT = 0.5; P.atkCount++;
-  const ctx = { rank, ult: info.ult, elem: e, mul: info.ult && ST.awakened ? 1.25 : 1 };
+  const ctx = { rank, ult: info.ult, elem: e, mul: (info.ult && ST.awakened ? 1.25 : 1) * traitCast(hero().skills[i], info) };
   if (info.ult) { sfx.ult(e, P.hero, ultDur(info)); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && (SFX_KIND[info.e[0].kind] || info.e[0].kind), info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
   castFx('cast', { pos: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], elem: e, rank: D.skillTier ? D.skillTier(rank) : rank, ult: info.ult });
   for (const ef of info.e) runEffect(ef, ctx);
@@ -2114,13 +2245,14 @@ function runEffect(ef, { rank, ult, elem, mul }) {
       break;
     }
     case 'beam': {
-      const d = aimDir(_d).clone(), o = new V3(P.pos.x, muzzleY(), P.pos.z);
+      const d = aimDir(_d).clone(), o = new V3(P.pos.x, muzzleY(), P.pos.z), hitSet = new Set();
       castFx('beam', { ...base, pos: arr3(o), dir: arr3(d), len: ef.len, w: ef.w }); shake = Math.max(shake, 0.2);
       for (const m of foes()) {
         _b.set(m.pos.x - o.x, m.pos.y + m.h / 2 - o.y, m.pos.z - o.z); const t = _b.dot(d);
         if (t < 0 || t > ef.len) continue;
-        if (_b.addScaledVector(d, -t).length() < m.r + ef.w * 0.5 + m.h * 0.25) hitMob(m, dmg, d.x, d.z, { elem, skill: true });
+        if (_b.addScaledVector(d, -t).length() < m.r + ef.w * 0.5 + m.h * 0.25) { hitMob(m, dmg, d.x, d.z, { elem, skill: true }); hitSet.add(m); }
       }
+      if (ef.refract && TR.crystals.length) later(0.15, () => refractCrystals(dmg, base, hitSet));
       break;
     }
     case 'dash': {
@@ -2135,6 +2267,93 @@ function runEffect(ef, { rank, ult, elem, mul }) {
       }
       P.safeT = Math.max(P.safeT, ef.tunnel ? 1 : 0.6); P.vel.y = ef.tunnel ? 6 : 2; // bursting up out of the tunnel
       if (ef.tunnel) shake = Math.max(shake, 0.3);
+      break;
+    }
+    case 'citadel': { // Kael: walls rise around him; the party inside is shielded, monsters inside are hurled out every 0.75 s
+      const c = P.pos.clone(), r = ef.r;
+      runEffect({ kind: 'buff', dur: ef.dur, guard: ef.guard, atk: ef.atk, party: r + 2 }, { rank, ult: false, elem, mul: 1 });
+      castFx('citadel', { ...base, pos: [r2(c.x), r2(c.y), r2(c.z)], r, dur: ef.dur }); shake = Math.max(shake, 0.5);
+      const pulses = Math.floor(ef.dur / 0.75);
+      for (let j = 0; j <= pulses; j++) later(j * 0.75, () => {
+        for (const m of foes()) { const dx = m.pos.x - c.x, dz = m.pos.z - c.z, dd = Math.hypot(dx, dz); if (dd < r + m.r && Math.abs(m.pos.y - c.y) < 5) { hitMob(m, dmg, dx / (dd || 1) * 3, dz / (dd || 1) * 3, { elem, skill: true }); launch(m, 0.5); } }
+      });
+      break;
+    }
+    case 'sandstorm': { // Rokh: a storm at the aim point marks everything in it; n arrows strike every 0.4 s, marked monsters first
+      const c = aimPoint(_c, 30).clone(), y = world.groundBelow(c.x, Math.min(WH - 2, c.y + 6), c.z), r = ef.r;
+      castFx('sandstorm', { ...base, pos: [r2(c.x), r2(y), r2(c.z)], r, dur: ef.dur });
+      for (let j = 0, ticks = Math.floor(ef.dur / 0.4); j < ticks; j++) later(0.3 + j * 0.4, () => {
+        const inside = foes().filter((m) => Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < r + m.r && Math.abs(m.pos.y - y) < 6);
+        for (const m of inside) if (!(m.rkMark > time)) markMob(m);
+        inside.sort((a, b) => Math.hypot(a.pos.x - c.x, a.pos.z - c.z) - Math.hypot(b.pos.x - c.x, b.pos.z - c.z));
+        for (let q = 0; q < Math.min(ef.n, inside.length); q++) {
+          const m = inside[(j * ef.n + q) % inside.length];
+          fx.skill('arrowRain', { elem, rank: 3, pos: [r2(m.pos.x), r2(m.pos.y), r2(m.pos.z)] });
+          hitMob(m, dmg, 0, 0, { elem, skill: true });
+        }
+        if (inside.length) sfx.impact(elem, c.x, c.z);
+      });
+      break;
+    }
+    case 'overdrive': { // Ignis: a blast, then Overheated for dur with flame pulses
+      const here2 = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
+      castFx('overdrive', { ...base, pos: here2, r: ef.r, dur: ef.dur }, true); shake = Math.max(shake, 0.6);
+      for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - P.pos.y) < 5) { hitMob(m, dmg, dx / (d || 1) * 3, dz / (d || 1) * 3, { elem, skill: true }); launch(m, 0.6); } }
+      if (traitOf() === 'ignis') { TR.heat = 0; TR.hotEnd = Math.max(TR.hotEnd, time + ef.dur); TR.odEnd = time + ef.dur; TR.odAcc = 0; TR.odDmg = ST.atk * ef.pulse * mul; }
+      break;
+    }
+    case 'sanctuary': { // Luna: a circle of starlight following her: heals friends and strikes monsters every second
+      runEffect({ kind: 'buff', dur: ef.dur, guard: ef.guard, party: ef.r }, { rank, ult: false, elem, mul: 1 });
+      castFx('sanctuary', { ...base, pos: here, r: ef.r, dur: ef.dur }, true);
+      for (let j = 0; j < Math.floor(ef.dur); j++) later(0.5 + j, () => {
+        if (P.down) return; const h = [r2(P.pos.x), r2(P.pos.y + 0.2), r2(P.pos.z)];
+        heal(P.maxHp * ef.pct); net.send({ t: 'heal', x: h[0], y: h[1], z: h[2], r: ef.r, p: ef.pct });
+        for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - P.pos.y) < 5) { fx.skill('arrowRain', { elem, rank: 2, pos: [r2(m.pos.x), r2(m.pos.y), r2(m.pos.z)], star: true }); hitMob(m, dmg, 0, 0, { elem, skill: true }); } }
+      });
+      break;
+    }
+    case 'leviathan': { // Nerissa: a sea spirit surges along the aim, w wide; monsters are thrown back as it passes
+      const d = aimDir(_d), l = Math.hypot(d.x, d.z) || 1, ux = l > 0.2 ? d.x / l : -Math.sin(P.yaw), uz = l > 0.2 ? d.z / l : -Math.cos(P.yaw), sx = P.pos.x, sz = P.pos.z, T = 0.8;
+      castFx('leviathan', { ...base, a: [r2(sx), r2(P.pos.y), r2(sz)], b: [r2(sx + ux * ef.len), r2(P.pos.y), r2(sz + uz * ef.len)], w: ef.w, dur: T }); shake = Math.max(shake, 0.5);
+      for (const m of foes()) {
+        const t = (m.pos.x - sx) * ux + (m.pos.z - sz) * uz; if (t < -1 || t > ef.len + 1) continue;
+        if (Math.abs((m.pos.x - sx) * uz - (m.pos.z - sz) * ux) > ef.w + m.r || Math.abs(m.pos.y - P.pos.y) > 6) continue;
+        later(T * clamp(t / ef.len, 0, 1), () => { if (m.hp > 0) { hitMob(m, dmg, ux * 4, uz * 4, { elem, skill: true }); launch(m, 0.9); } });
+      }
+      break;
+    }
+    case 'refract': { // Zia: 5 prisms on a circle at the aim point + her crystals; beams leap between them in 3 pulses
+      const c = aimPoint(_c, 30).clone(), y = world.groundBelow(c.x, Math.min(WH - 2, c.y + 6), c.z) + 1.6, r = ef.r, pts = [];
+      for (let j = 0; j < 5; j++) { const a = P.yaw + j * Math.PI * 2 / 5; pts.push([r2(c.x + Math.sin(a) * r), r2(y), r2(c.z + Math.cos(a) * r)]); }
+      for (const k of TR.crystals) if (k.end > time && Math.hypot(k.x - c.x, k.z - c.z) < r * 2.5) pts.push([r2(k.x), r2(k.y), r2(k.z)]);
+      TR.crystals.length = 0;
+      const segs = []; for (let j = 0; j < pts.length; j++) { segs.push([j, (j + 2) % pts.length]); if (j >= 5) segs.push([j, j % 5]); }
+      castFx('refract', { ...base, pts, segs, pulses: 3, gap: 0.5 });
+      for (let p = 0; p < 3; p++) later(0.45 + p * 0.5, () => {
+        for (const m of foes()) {
+          const my = m.pos.y + m.h * 0.5; let hit = false;
+          for (const [i0, i1] of segs) { const a = pts[i0], b = pts[i1], vx = b[0] - a[0], vz = b[2] - a[2], L2 = vx * vx + vz * vz || 1, t = clamp(((m.pos.x - a[0]) * vx + (m.pos.z - a[2]) * vz) / L2, 0, 1); if (Math.hypot(a[0] + vx * t - m.pos.x, a[2] + vz * t - m.pos.z) < m.r + 1.3 && Math.abs(my - y) < 4) { hit = true; break; } }
+          if (!hit && Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < r * 0.5 + m.r && Math.abs(my - y) < 4) hit = true; // the bright heart of the star
+          if (hit) hitMob(m, dmg, 0, 0, { elem, skill: true });
+        }
+        sfx.impact(elem, c.x, c.z);
+      });
+      break;
+    }
+    case 'frozen': { // Yuki: freezes everything near with 3 Frost Marks, n strikes between them, then the ice shatters
+      const c = P.pos.clone(), r = ef.r, all = foes().filter((m) => Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < r + m.r && Math.abs(m.pos.y - c.y) < 5);
+      castFx('frozen', { ...base, pos: [r2(c.x), r2(c.y), r2(c.z)], r, dur: 1.9 }); P.safeT = Math.max(P.safeT, 2);
+      for (const m of all) { launch(m, 2.2); m.frost = TRAIT.frost.max; m.frostT = time + TRAIT.frost.life; }
+      all.sort((a, b) => Math.hypot(a.pos.x - c.x, a.pos.z - c.z) - Math.hypot(b.pos.x - c.x, b.pos.z - c.z));
+      let prev = [r2(c.x), r2(c.y + 1), r2(c.z)];
+      for (let j = 0; j < ef.n && all.length; j++) {
+        const m = all[j % all.length], to = [r2(m.pos.x), r2(m.pos.y + 1), r2(m.pos.z)], from = prev; prev = to;
+        later(0.25 + j * 0.12, () => { fx.skill('dash', { elem, rank: 3, pos: from, to }); if (m.hp > 0) hitMob(m, dmg, 0, 0, { elem, skill: j < all.length, imp: 'yuki' }); });
+      }
+      later(1.9, () => {
+        for (const m of foes()) { const dx = m.pos.x - c.x, dz = m.pos.z - c.z, dd = Math.hypot(dx, dz); if (dd < r + m.r && Math.abs(m.pos.y - c.y) < 5) { m.frost = TRAIT.frost.max; m.frostT = time + 1; hitMob(m, dmg * 1.5, dx / (dd || 1) * 2, dz / (dd || 1) * 2, { elem, skill: true }); } }
+        shake = Math.max(shake, 0.5); sfx.impact(elem, c.x, c.z);
+      });
       break;
     }
     case 'rupture': { // a line of rock tearing forward along the ground; strikes land as the spikes reach them
@@ -2181,8 +2400,9 @@ function runEffect(ef, { rank, ult, elem, mul }) {
       break;
     }
     case 'heal': {
-      heal(P.maxHp * ef.pct); castFx('heal', { ...base, pos: here, r: ef.r, dur: 1.4 }, true);
-      net.send({ t: 'heal', x: here[0], y: here[1], z: here[2], r: ef.r, p: ef.pct });
+      const pct = Math.min(1, ef.pct * mul);
+      heal(P.maxHp * pct); castFx('heal', { ...base, pos: here, r: ef.r, dur: 1.4 }, true);
+      net.send({ t: 'heal', x: here[0], y: here[1], z: here[2], r: ef.r, p: r2(pct) });
       break;
     }
     case 'spin': {
@@ -4054,7 +4274,7 @@ function gmResetNotice() {
   say('Game master', ['The game master reset your hero to level 1.', 'A brand-new adventure begins! Tap to start.'], () => location.reload());
 }
 const MFX_KINDS = new Set(['blink', 'howl', 'heal', 'summon']);
-const FX_KINDS = new Set(['nova', 'volley', 'beam', 'dash', 'meteor', 'buff', 'heal', 'spin', 'chain', 'cast', 'tunnel', 'rupture', 'mountain', 'fault', 'faultPop']);
+const FX_KINDS = new Set(['nova', 'volley', 'beam', 'dash', 'meteor', 'buff', 'heal', 'spin', 'chain', 'cast', 'tunnel', 'rupture', 'mountain', 'fault', 'faultPop', 'citadel', 'sandstorm', 'overdrive', 'sanctuary', 'leviathan', 'refract', 'frozen', 'crystal', 'crystalPop']);
 function netEvent(d, from) {
   switch (d.t) {
     case 'dmg': { const m = mobById.get(d.m); if (m && m.mine) damageMob(m, clamp(num(d.d), 0, 1e5), num(d.kx), num(d.kz), ELEM_ORDER[d.e], d.s, String(from), !!d.b, clamp(num(d.ml) | 0, 0, 2)); break; }
@@ -4921,7 +5141,7 @@ function updateHud() {
   setText('spText', String(P.sp)); { const e = $('spText'); if (e) setCls(e, 'has', P.sp > 0); }
   { const b = P.deb, l = []; if (b.slow > 0) l.push(['slow', 'SLOWED', b.slow]); if (b.root > 0) l.push(['root', 'ROOTED', b.root]); if (b.burn > 0) l.push(['burn', 'BURN', b.burn]); if (b.poison > 0) l.push(['poison', 'POISON', b.poison]);
     setHtml('debuffs', l.map(([k, n, t]) => `<i class="buff d-${k}">${n} ${Math.ceil(t)}s</i>`).join('')); }
-  setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : ''));
+  setHtml('buffs', P.buffs.map((b) => `<i class="buff b-${b.k}">${BUFF_NAME[b.k] || b.k} ${Math.ceil(b.t)}s</i>`).join('') + (ST.awakened ? '<i class="buff b-awake">AWAKENED</i>' : '') + traitChip());
   const s = quest[P.step];
   if (s && hudCache.qStep !== P.step) { hudCache.qStep = P.step; questPeek(7); } // a new step: show the full card for a moment
   const hm = helpMate(), bm = hm ? null : helpOff ? behindMates()[0] : null;
@@ -6919,7 +7139,7 @@ window.AOD = { FAIR, arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, c
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { MA, gameTime: () => time, faults: () => faults }); // the leash test (tools/leashcheck.mjs); Leo's Ground Cracks (tools/leocheck.mjs)
+Object.assign(window.AOD, { MA, gameTime: () => time, faults: () => faults, trait: () => TR }); // the leash test (tools/leashcheck.mjs); Leo's Ground Cracks (tools/leocheck.mjs)
 Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap, folk, pets, interactables: () => interactables(), openCarriage: (s) => openCarriage(s), rideCarriage: (s) => rideCarriage(s), petAnimal: (a) => petAnimal(a), splashFountain: () => splashFountain() });
 Object.assign(window.AOD, { SW, input, keys, interactables: () => interactables(), effects }); // test hooks: the Sunken Sea (tools/divecheck.mjs)
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });

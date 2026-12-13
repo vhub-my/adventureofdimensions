@@ -149,8 +149,9 @@ export const SKILL_ICONS = {
     wrap(bomb(14, 34, 9) + bomb(33, 36, 8) + bomb(23, 17, 8)),
     // Blazing Aura
     wrap((() => { let s = ''; for (let i = 0; i < 8; i++) s += g(`rotate(${i * 45} 24 24)`, p('M20 9Q24 -1 28 9Z', C.fire, ' stroke-width="2"')); return s; })() + c(24, 24, 14, 'none', ` stroke="${C.fire}" stroke-width="5"`) + c(24, 24, 16.5, 'none', ' stroke-width="1.6"') + c(24, 24, 11.5, 'none', ' stroke-width="1.6"') + c(24, 24, 8, C.fireL) + dot(24, 24, 4, '#fff6d0')),
-    // Meteor Strike
-    wrap(p('M8 30L38 2L46 10L18 40Z', C.fire, ' stroke-width="2.2"') + p('M13 31L39 7L42 10L17 35Z', C.fireL, ' stroke="none"') + rock('M5 30L11 23L20 25L24 32L20 41L11 43L5 38Z', '#7a4a3a') + dot(13, 33, 2.4, C.fire) + dot(18, 37, 1.6, C.fire) + sparkle(30, 40, 3.6, C.fireL) + sparkle(4, 16, 3, C.fireL)),
+    // Furnace Overdrive: a roaring furnace core with flames bursting out of its vents
+    wrap(rays(24, 26, 16, 22, 8, C.fireL, 2.4, 0) + flame(0.62, 2, 1) + flame(0.62, 26, 1) + p('M12 20H36V42H12Z', C.steelD) + p('M15 24H33V39H15Z', C.dark) +
+      p('M18 27H30V36H18Z', C.fire) + p('M21 29H27V34H21Z', C.fireL, ' stroke="none"') + p('M10 18H38V22H10Z', C.steel) + dot(14, 40, 1.6, C.fireL) + dot(34, 40, 1.6, C.fireL)),
   ],
   luna: [
     // Starburst
