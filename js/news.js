@@ -3,6 +3,17 @@
 
 export const CHANGELOG = [
   {
+    v: '2.18', date: '13 Dec 2026', title: 'A living world',
+    items: [
+      'The world looks more alive! Blocks have soft rounded edges and bright tops, grass and flowers sway in the meadows, butterflies flutter by, and water ripples with foam along the shore.',
+      'Sunshine and glow: light shafts through the sky, a soft glow on bright things, and every dimension has its own colour mood. Turn Graphics down in Settings if your phone gets warm.',
+      'New Travel button next to the chat button: go home or to any waystone you have woken, from anywhere (not during a fight).',
+      'The Synergy button now hides when you are not in a fight, so the screen is tidier.',
+      'The emote button moved next to the chat buttons, so it no longer sits on top of your skills.',
+      'On phones with rounded screen corners, the top buttons now sit a little lower so the corners do not cut them. The FPS number sits beside the Bag button.',
+    ],
+  },
+  {
     v: '2.17', date: '13 Dec 2026', title: 'Save your battery',
     items: [
       'New Frame rate setting (Menu > Settings): 30 saves battery and keeps the phone cool, 60 is normal, Max is the smoothest.',

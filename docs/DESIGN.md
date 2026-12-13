@@ -911,3 +911,10 @@ and hides it while a menu, bag or map covers the screen, on the title/cutscene s
 - **Budget**: at most 3 draw calls and about 28 000 triangles (quality 2, thick meadow), 8 000 at quality 1, 1 200 at quality 0.
 - **Lifecycle**: `life.hide()` keeps the small cache; `life.clear()` forgets it; `life.dispose()` frees 3 geometries, 3 materials, 2
   textures and removes the group. It survives a resize (sizes are read from the renderer each frame). Test: `tools/lifecheck.mjs`.
+
+## Version 2.18: a living world + HUD
+
+- Living blocks merged: the block look (js/world/mesher.js), atmosphere and post (js/post.js, js/sky.js), living things (js/life.js). See their sections above.
+- Travel button (#bTravel) beside Chat: home plus woken waystones; refused in a fight, the arena, the castle and fair games.
+- #emoteBtn lives in #commBtns; the Synergy button (#tSyn) shows only in a fight, in a Synergy form, in training, or until the player has learned it (`pet.synT`).
+- `--cn` adds up to 8px to `--st` on phones with rounded corners (notch inset over 20px). tools/uicheck.mjs covers the row, Travel and the margin.

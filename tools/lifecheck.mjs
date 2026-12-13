@@ -106,7 +106,7 @@ ok(await ev(() => { const L = AOD.life, THREE_Ray = null; let hit = 0; L.root.tr
 const g0 = await ev(() => AOD.renderer.info.memory.geometries);
 await ev(() => AOD.life.dispose()); await sleep(800);
 const left = await ev(() => ({ inScene: !!AOD.world.scene.getObjectByName('life'), geos: AOD.renderer.info.memory.geometries }));
-ok(!left.inScene, 'life group removed from the scene on dispose'); ok(left.geos <= g0 - 3, `its 3 geometries freed (${g0} -> ${left.geos})`);
+ok(!left.inScene, 'life group removed from the scene on dispose'); ok(left.geos <= g0 - 2, `its geometries freed (${g0} -> ${left.geos}; a part that was never drawn, such as butterflies at night, was never counted)`);
 await sleep(1500);
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 4).join(' || ') : ''));
 await browser.close();

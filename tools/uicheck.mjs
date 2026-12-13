@@ -36,8 +36,16 @@ const em = await rect('#emoteBtn');
 ok(em && em.vis && Math.abs(em.t - chat.t) < 4, 'the emote button is in the Chat row');
 for (const s of ['#tFs1', '#tSyn', '#tAttack', '#tJump', '.sk']) { const r = await rect(s); if (r && r.vis) ok(!hit(em, r), `the emote button does not cover ${s}`); }
 // Travel opens a list with home and the waystones, and not while fighting
+// the test hero starts inside the Void Castle, where Travel is refused: check that, then step out
+await ev(() => document.getElementById('bTravel').click()); await sleep(300);
+ok(await ev(() => AOD.modal === null), 'Travel is refused inside the castle');
+await ev(() => { const b = document.getElementById('bLeaveCastle'); if (b && !b.classList.contains('hidden')) b.click(); }); await sleep(800);
+// busy fields may have sent a monster: Travel refuses during a fight, so say so, then clear them and wait out the fight look
+await ev(() => { for (const m of AOD.mobs.slice()) { if (window.AODB && AODB.removeMob) AODB.removeMob(m); else { m.dead = true; m.hp = 0; AOD.mobs.splice(AOD.mobs.indexOf(m), 1); } } AOD.P.safeT = 30; });
+await sleep(3200);
 await ev(() => document.getElementById('bTravel').click()); await sleep(400);
-ok(await ev(() => AOD.modal === 'menu'), 'tapping Travel opens the travel list');
+const mdl = await ev(() => ({ modal: AOD.modal, fighting: document.body.classList.contains('fighting'), toast: (document.getElementById('toasts') || {}).textContent, mobs: AOD.mobs.length, fair: document.body.classList.contains('fairgame'), cls: document.body.className, mode: AOD.mode }));
+ok(mdl.modal === 'menu', 'tapping Travel opens the travel list ' + JSON.stringify(mdl));
 ok(await ev(() => /Travel/.test(document.getElementById('menu').textContent)), 'the list is titled Travel');
 await ev(() => AOD.closeModal());
 // Synergy button: shown for a player who never transformed; hides out of a fight once learned
