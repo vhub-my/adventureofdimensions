@@ -6616,7 +6616,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (fpsCap && now - fpsLast < 900 / fpsCap) return; // too soon for the cap (the 10% leeway keeps a 60 Hz screen at a steady 60 or 30)
   fpsLast = now;
-  if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS'; { const tb = $('topBtns'); if (tb && tb.offsetWidth) { const r = tb.getBoundingClientRect(); fpsEl.style.right = Math.round(innerWidth - r.left + 6) + 'px'; fpsEl.style.top = Math.round(r.top + (r.height - fpsEl.offsetHeight) / 2) + 'px'; } } // sits just left of the Bag button, clear of the minimap fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
+  if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS'; { const tb = $('topBtns'); if (tb && tb.offsetWidth) { const r = tb.getBoundingClientRect(); fpsEl.style.right = Math.round(innerWidth - r.left + 6) + 'px'; fpsEl.style.top = Math.round(r.top + (r.height - fpsEl.offsetHeight) / 2) + 'px'; } } fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
   const dt = Math.min(fpsCap && fpsCap < 45 ? 0.042 : 0.033, (now - last) / 1000); last = now; time += dt;
   if (mapRow < MAPN) { // while the map is open it gets most of the frame and redraws as the image fills in
     const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 1.5 : 8);
