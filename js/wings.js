@@ -189,7 +189,7 @@ export function wingFade(w, k, sc = 1) {
   w.L.scale.setScalar(sc); w.R.scale.setScalar(sc); if (w.motes) w.motes.scale.setScalar(sc);
 }
 
-// flap. st = { air: 0/1, fly: 0/1, glide: 0/1, beat: 0..1 (1 = a double jump just now) } or null (standing in a menu)
+// flap. st = { air: 0/1, fly: 0/1, glide: 0/1, beat: 0..1 (1 = a double jump just now), wet: 0/1 (under water: hidden) } or null (standing in a menu)
 export function wingAnim(w, now, moving, st, mounted) {
   const dt = Math.min(0.1, Math.max(0, now - (w.last || now))); w.last = now;
   const air = st && st.air, fly = st && st.fly, glide = st && st.glide, beat = st ? st.beat || 0 : 0;
@@ -204,5 +204,6 @@ export function wingAnim(w, now, moving, st, mounted) {
   const b = beat > 0 ? Math.sin((1 - beat) * TAU) * 0.85 * beat : 0;
   const RZ = w.rz - b, RY = w.ry - beat * 0.3;
   w.R.rotation.set(w.rx, RY, RZ); w.L.rotation.set(w.rx, -RY, -RZ);
-  if (w.motes) w.motes.visible = !mounted;
+  const wet = !!(st && st.wet); w.L.visible = w.R.visible = !wet; // no wings under water
+  if (w.motes) w.motes.visible = !mounted && !wet;
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Headless test of the companion's look: no name tag over its head, the Companion page shows it in 3D, it flies beside a
-// flying hero with small aura wings (hidden on the ground and in water), and under water it wears the breathing bubble.
+// flying hero with small aura wings (hidden on the ground and in water; the hero's own wings hide under water too), and under water it wears the breathing bubble.
 // Needs a local server with a throw-away data folder (it overwrites the game master's hero), for example:
 //   AOD_DATA=/tmp/aod-test php -S 127.0.0.1:8173 -t .   then   AOD_DATA=/tmp/aod-test node tools/petcheck.mjs [kind]
 // AOD_URL overrides the address; SHOTS=dir saves pictures.
@@ -30,11 +30,12 @@ await page.waitForFunction(() => AOD.mode === 'play', null, { timeout: 120000 })
 await ev(() => { while (AOD.modal) AOD.closeModal(); AOD.adoptPet(); if (AOD.P.pet) { AOD.P.pet.lvl = 40; AOD.P.pet.out = true; AOD.G.changed('pet'); } AOD.P.hp = AOD.P.maxHp = 99999; });
 await sleep(1500); await ev(() => { while (AOD.modal) AOD.closeModal(); });
 const pst = () => ev(() => { const p = AOD.pet; if (!p) return null; const m = p.model, g = AOD.world.groundBelow(m.position.x, m.position.y + 1, m.position.z);
-  return { kind: p.kind, y: m.position.y, up: m.position.y - g, hy: AOD.P.pos.y, wings: !!(p.wings && p.wings.L.visible), wet: !!p.wasWet, tag: m.children.some((c) => c.isSprite) }; });
+  return { kind: p.kind, y: m.position.y, up: m.position.y - g, hy: AOD.P.pos.y, wings: !!(p.wings && p.wings.L.visible), wet: !!p.wasWet, tag: m.children.some((c) => c.isSprite), hw: (() => { const w = AOD.P.model.userData.parts.gw; return w ? w.L.visible : null; })() }; });
 let s = await pst();
 ok(!!s, `a companion is out (${s && s.kind})`);
 ok(s && !s.tag, 'no name tag over its head');
 ok(s && !s.wings, 'no wings on the ground');
+ok(s && s.hw === true, `the hero's own wings show on the ground (${s && s.hw})`);
 // the Companion page: the companion in 3D
 await ev(() => AOD.UI.open('pet')); await sleep(1500);
 ok(await ev(() => !!document.querySelector('.petpor canvas.pet-cv')), 'the Companion page shows the companion in 3D');
@@ -55,6 +56,7 @@ const spot = await ev(() => { const S = AOD.world.sea; if (!S) return null; for 
 if (spot) {
   await ev((p) => { AOD.effects.breath = 300; AOD.teleport(p.x, 13, p.z); }, spot); await sleep(5000);
   s = await pst(); ok(s.wet && !s.wings, `under water with its hero: bubble on, no wings (companion ${s.y.toFixed(1)}, hero ${s.hy.toFixed(1)})`);
+  ok(s.hw === false, `the hero's wings are hidden under water too (${s.hw})`);
   await shot('water');
 } else ok(false, 'found the sea');
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 4).join(' || ') : ''));

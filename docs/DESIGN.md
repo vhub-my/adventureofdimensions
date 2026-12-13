@@ -704,6 +704,8 @@ spent + unspent is never below `SP_FULL`. Skill ranks are still gated by level (
 - Aura wings (`wingPair('glimmer', 1, element colour)`) fade in while it is in the air, and fade out on the ground,
   under water and while the hero rides. Companions with wings of their own (`userData.fly`) do not get them.
 - Under water it gets a small bubble of its own (`auras.js` `petbreath`, sized from the companion's height).
+- The hero's own wings hide under water as well (`WST.wet`, sent to friends as wing bit 16; `wings.js` `wingAnim` hides
+  them). They come back 0.4 s after leaving the water, so bobbing at the surface does not flicker them.
 - Friends' companions do the same, from their hero's `wst.fly` and the water at their position.
 - The Companion page shows the real 3D model (`ui.js` `PP`: its own small renderer, drag to turn, slow spin, runs only
   while that page is open). Without WebGL it falls back to the icon. Test: `tools/petcheck.mjs`.

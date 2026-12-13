@@ -1140,7 +1140,7 @@ const canBreathe = () => hasFx('breath') || gear('breath'), heatProof = () => ha
 // wings: double jump (tier 1+), hold JUMP to float (1) or glide (2+); tier 3+ take off with a third JUMP and fly on a
 // meter that refills on the ground (tier 4: no meter, faster). No wing flight in arena fights, on a mount or in water.
 const WING = { fly: false, left: 0, beat: 0, glide: false, flyT: 0, max: -1 };
-const WST = { air: 0, fly: 0, glide: 0, beat: 0 }; // what the wing aura on my hero shows (models.js wingAnim)
+const WST = { air: 0, fly: 0, glide: 0, beat: 0, wet: 0 }; let wetT = 0; // what the wing aura on my hero shows (models.js wingAnim)
 const wingMax = () => (ST.wing && ST.wing.t >= 3 ? ST.wing.flight : -1); // seconds of flight; 0 = endless
 const flyingNow = () => hasFx('fly') || WING.fly;
 function wingTakeOff() {
@@ -4438,7 +4438,7 @@ function peerLook(lk) {
   return { wTier: clamp(num(lk[0]) | 0, 0, 9), wEnh: clamp(num(lk[1]) | 0, 0, 10), aTier: clamp(num(lk[2], -1) | 0, -1, 9), elem: ELEM_ORDER[lk[3]] || 'none', harmony: !!lk[4], wGuardian: !!lk[5], aStyle: lk[6] ? 'g' : 'm', aEnh: 0, style: MD.styleFrom(lk[7]), gear: gr };
 }
 const gearNet = () => D.GEAR_SLOTS.map((sl) => (P.equip[sl] ? D.GEAR_NET.indexOf(P.equip[sl].id) + 1 : 0));
-const wingBits = () => (WST.air ? 1 : 0) | (WST.fly ? 2 : 0) | (WST.glide ? 4 : 0) | (WING.beat > 0.5 ? 8 : 0);
+const wingBits = () => (WST.air ? 1 : 0) | (WST.fly ? 2 : 0) | (WST.glide ? 4 : 0) | (WING.beat > 0.5 ? 8 : 0) | (WST.wet ? 16 : 0);
 function syncPeers() {
   const seenMobs = new Set();
   for (const pid in net.peers) {
@@ -4452,7 +4452,7 @@ function syncPeers() {
     }
     const mk = typeof s.mt === 'string' && ITEMS['mount_' + s.mt] ? s.mt : '';
     if (mk !== o.mk) { o.mk = mk; if (o.mount) scene.remove(o.mount); o.mount = mk && MD.mountModel ? MD.mountModel(mk) : null; if (o.mount) { skyFx.prepare(o.mount); scene.add(o.mount); } }
-    { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
+    { const b = num(s.wb) | 0, ws = o.wst || (o.wst = { air: 0, fly: 0, glide: 0, beat: 0 }); ws.air = b & 1; ws.fly = (b >> 1) & 1; ws.glide = (b >> 2) & 1; if (b & 8 && !(o.wb & 8)) ws.beat = 1; ws.wet = (b >> 4) & 1; o.wb = b; if (o.model) o.model.userData.wst = ws; }
     o.fx = auraFrom(s.fx); o.tgt.set(num(s.x), num(s.y), num(s.z)); o.tyaw = num(s.w); o.hp = num(s.hp); o.mh = num(s.mh, 1); o.lv = num(s.lv, 1); o.q = num(s.q, -1); o.gm = !!s.gm; o.pf = typeof s.pf === 'string' || typeof s.pf === 'number' ? String(s.pf).slice(0, 40) : ''; o.moving = !!s.mv; o.down = !!s.dn; o.el = ELEM_ORDER[s.el] || ''; o.petK = Array.isArray(s.pt) && COMP[s.pt[0]] ? s.pt[0] : ''; o.petS = Array.isArray(s.pt) ? clamp(num(s.pt[1]) | 0, 0, 2) : 0; o.petF = Array.isArray(s.pt) && s.pt[2] === 1 && !!FORM_INFO[o.petK]; o.petA = Array.isArray(s.pt) ? clamp(num(s.pt[3]) | 0, 0, 6) : 0;
     FAIR.peerSync(o, s);
     if (o.pos.distanceTo(o.tgt) > 20) o.pos.copy(o.tgt);
@@ -6583,6 +6583,8 @@ function frame(now) {
   const M = P.model, up = P.riding && mountMesh ? (mountMesh.userData.seatY || 1) : 0; M.visible = !P.fp && !camClose;
   M.position.copy(P.pos); M.position.y += up; M.rotation.y = P.yaw + Math.PI; M.rotation.x = P.down ? -1.4 : 0; if (P.down) M.position.y += 0.3;
   WST.air = !P.onGround && !P.inFluid && !P.riding ? 1 : 0; WST.fly = flyingNow() && !P.onGround ? 1 : 0; WST.glide = WING.glide ? 1 : 0; WST.beat = WING.beat; M.userData.wst = WST;
+  // wings hide under water; back only after 0.4 s dry so bobbing at the surface does not flicker them
+  if (fluidAt(P.pos.x, P.pos.y + 0.9, P.pos.z) === B.WATER) { WST.wet = 1; wetT = time; } else if (time - wetT > 0.4) WST.wet = 0;
   animateHumanoid(M, P.walkT, P.moving && !P.down, P.atkT, !P.onGround && !P.inFluid && !P.riding, { mounted: P.riding, dodge: P.rollT > 0 ? 1 - P.rollT / 0.32 : 0, cast: P.castT > 0 ? P.castT / 0.5 : 0, strike: P.atkRate ? FEEL.contact : 0 }); weaponMotes(M, dt, P.elem);
   FAIR.pose(M, dt); // fair seats, emotes and held prizes
   if (mountMesh) { mountMesh.visible = !P.fp && !camClose; mountMesh.position.copy(P.pos); mountMesh.rotation.y = P.yaw + Math.PI; if (mountMesh.userData.anim) mountMesh.userData.anim(P.walkT, P.moving); }
