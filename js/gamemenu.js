@@ -2,7 +2,7 @@
 //
 // The menu is one board of sections, so every choice is one tap away and nothing hides behind tabs:
 //   Hero (Wardrobe, Companion) · Adventure (Journal and other activities, Item Catalogue, Monster Book, Guide) ·
-//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Camera, Music, Sound effects, Quest guide, Friend markers, Coach Quill, Full screen) ·
+//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Frame rate, Show FPS, Camera, Music, Sound effects, Quest guide, Friend markers, Coach Quill, Full screen) ·
 //   Game master (GM only: tools, skip training).
 // It never repeats the always-visible quick buttons: Bag and Skills are the top-right buttons, Quests is the quest
 // scroll and Map is the minimap. The footer says so, and their keys (B K J M) also work while the menu is open.
@@ -88,6 +88,10 @@ export function initGameMenu(H) {
         { id: 'controls', icon: 'controls', label: 'Controls', desc: H.controlsDesc ? H.controlsDesc() : (H.isTouch ? 'Buttons and how to play on touch' : 'Keys, mouse and how to play'), fn: () => H.openControls() },
         { id: 'gfx', icon: 'graphics', label: 'Graphics', value: { auto: 'Auto', 2: 'High', 1: 'Medium', 0: 'Low' }[q], desc: { auto: 'Fits your device', 2: 'Sharp shadows', 1: 'Soft shadows', 0: 'Fastest' }[q], stay: true,
           fn: () => { const o = ['auto', 2, 1, 0]; H.setQuality(o[(o.indexOf(H.quality()) + 1) % 4]); } },
+        ...(H.fpsCap ? [{ id: 'fpscap', icon: 'graphics', label: 'Frame rate', value: H.fpsCapName(H.fpsCap()), stay: true,
+          desc: 'Fewer frames save battery and keep the phone cool: tap for 30, 60 or Max', fn: () => H.setFpsCap(H.nextFpsCap()) },
+        { id: 'fpsshow', icon: 'graphics', label: 'Show FPS', value: H.fpsShow() ? 'On' : 'Off', on: H.fpsShow(), stay: true,
+          desc: 'A small number at the top right of the screen', fn: () => H.setFpsShow(!H.fpsShow()) }] : []),
         ...(H.camDist ? [{ id: 'camdist', icon: 'camera', label: 'Camera', value: H.camDistName(H.camDist()), stay: true,
           desc: 'How far behind your hero: tap for Near, Normal or Far', fn: () => H.setCamDist(H.nextCamDist()) }] : []),
         { id: 'music', icon: H.musicOn() ? 'music' : 'musicOff', label: 'Music', value: H.musicOn() ? 'On' : 'Off', on: H.musicOn(), stay: true, fn: () => H.setMusic(!H.musicOn()) },

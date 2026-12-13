@@ -5403,6 +5403,7 @@ const GMENU = initGameMenu({
   openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), openControls: () => openControls(),
   musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n],
   arStyle: () => arGuide.style, arStyleName: (s) => AR_NAMES[s] || 'Off', setArStyle: (s) => setArStyle(s), nextArStyle: () => AR_STYLES[(AR_STYLES.indexOf(arGuide.style) + 1) % AR_STYLES.length],
+  fpsCap: () => fpsCap, fpsCapName: (c) => FPS_NAMES[c], setFpsCap, nextFpsCap: () => FPS_CAPS[(FPS_CAPS.indexOf(fpsCap) + 1) % FPS_CAPS.length], fpsShow: () => fpsShow, setFpsShow,
   camDist: () => camSet, camDistName: (k) => CAM_NAMES[k], setCamDist: (k) => setCamDist(k), nextCamDist: () => CAM_ORDER[(CAM_ORDER.indexOf(camSet) + 1) % CAM_ORDER.length],
   arMates: () => store.get('aod_armates') !== '0', setArMates: (on) => store.set('aod_armates', on ? '1' : '0'), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
   fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
@@ -6146,6 +6147,18 @@ function chatBubble(o, text) {
 
 // ------------------------------------------------------------ main loop
 let last = performance.now(), netRev = 0, miniT = 0, slowT = 0, fightNear = false;
+// Frame rate (Menu > Settings > Frame rate, aod_fpscap: 30 | 60 | 0 = no cap) and the FPS readout (aod_fps).
+// A frame that comes sooner than the cap allows is skipped whole (no update, no draw), so the phone rests between frames.
+const FPS_CAPS = [30, 60, 0], FPS_NAMES = { 30: '30 · Saves battery', 60: '60 · Normal', 0: 'Max · Smoothest' };
+let fpsCap = (() => { const v = store.get('aod_fpscap'); return v != null && FPS_CAPS.includes(+v) ? +v : 60; })(); // nothing saved: 60
+let fpsShow = store.get('aod_fps') === '1', fpsEl = null, fpsN = 0, fpsT = 0, fpsLast = 0;
+function setFpsCap(c) { fpsCap = FPS_CAPS.includes(c) ? c : 60; store.set('aod_fpscap', String(fpsCap)); }
+function setFpsShow(on) {
+  fpsShow = !!on; store.set('aod_fps', fpsShow ? '1' : '0');
+  if (!fpsEl) { fpsEl = document.createElement('div'); fpsEl.id = 'fpsTag'; document.body.appendChild(fpsEl); }
+  fpsEl.style.display = fpsShow ? 'block' : 'none'; fpsN = 0; fpsT = 0;
+}
+if (fpsShow) setFpsShow(true);
 const _o = {};
 // ------------------------------------------------------------ Battle Arena (js/arena.js, docs/ARENA_BESTIARY.md)
 // The Arena Master in Valley City sends a hero alone, or a whole party (only its leader may start), to a sealed stage in a
@@ -6582,7 +6595,10 @@ async function reconnect() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.033, (now - last) / 1000); last = now; time += dt;
+  if (fpsCap && now - fpsLast < 900 / fpsCap) return; // too soon for the cap (the 10% leeway keeps a 60 Hz screen at a steady 60 or 30)
+  fpsLast = now;
+  if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS'; fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
+  const dt = Math.min(fpsCap && fpsCap < 45 ? 0.042 : 0.033, (now - last) / 1000); last = now; time += dt;
   if (mapRow < MAPN) { // while the map is open it gets most of the frame and redraws as the image fills in
     const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 1.5 : 8);
     if (open && (mapRedrawT -= dt) <= 0) { mapRedrawT = 0.25; renderMap(); }
@@ -7490,7 +7506,7 @@ Object.assign(window.AOD, { MA, gameTime: () => time, faults: () => faults, trai
 Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap, folk, pets, interactables: () => interactables(), openCarriage: (s) => openCarriage(s), rideCarriage: (s) => rideCarriage(s), petAnimal: (a) => petAnimal(a), splashFountain: () => splashFountain() });
 Object.assign(window.AOD, { SW, input, keys, interactables: () => interactables(), effects }); // test hooks: the Sunken Sea (tools/divecheck.mjs)
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
-Object.defineProperty(window.AOD, 'cam', { get: () => ({ set: camSet, d: cam.d, want: CAM_DISTS[camSet], wingFly: WING.fly }) }); AOD.setCamDist = setCamDist; AOD.wingTakeOff = () => wingTakeOff(); // test hooks: camera distance, wing flight
+Object.defineProperty(window.AOD, 'cam', { get: () => ({ set: camSet, d: cam.d, want: CAM_DISTS[camSet], wingFly: WING.fly }) }); AOD.setCamDist = setCamDist; AOD.setFpsCap = setFpsCap; AOD.setFpsShow = setFpsShow; AOD.wingTakeOff = () => wingTakeOff(); // test hooks: camera distance, wing flight
 Object.assign(window.AOD, { levelAura, recalc, doAttack, weaponPerks: () => WP, chargeStart, chargeRelease, chargeCancel, chargeTick, chargedStrike, charge }); // test hooks: weapon perks and the charged attack
 // game master tools (tests drive these; the server checks the game master session on every call)
 Object.assign(window.AOD, { gm: { open: openGM, players: (t) => GMP.open(t), catalogue: () => GMT.open(), teleport: openGMTeleport, mapTeleport: gmMapTeleport, goTo: gmGoTo, resetMine: gmResetMine, account, get mapPick() { return mapPick; }, mapView, get mapBuilding() { return mapRow < MAPN; }, renderMap, openMapAt, get mapMark() { return mapMark; } } });

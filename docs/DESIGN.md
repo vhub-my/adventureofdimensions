@@ -810,3 +810,9 @@ plays on every hero on screen: mine, the other players' (no new network messages
   boxes and only shown and hidden; nothing is allocated per frame.
 - Test: `tools/posecheck.mjs` (in-game state checks for each hero, plus front-view pictures of the idles and victory
   poses; `SHOW_ONLY=1` for just the pictures).
+
+## Version 2.17: frame rate cap and FPS readout
+
+- Menu > Settings > Frame rate cycles 30 / 60 (default) / Max (no cap), saved as `aod_fpscap`. `frame()` in js/main.js skips a rAF callback that arrives sooner than 900/cap ms; at a 30 cap the per-frame dt limit rises from 0.033 to 0.042 so motion stays correct.
+- Show FPS (`aod_fps`) adds a small `#fpsTag` at the top right (green, amber below ~45, red below ~25), updated twice a second.
+- tools/fpscheck.mjs fakes a 120 Hz screen and counts draws per cap.

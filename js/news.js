@@ -3,6 +3,13 @@
 
 export const CHANGELOG = [
   {
+    v: '2.17', date: '13 Dec 2026', title: 'Save your battery',
+    items: [
+      'New Frame rate setting (Menu > Settings): 30 saves battery and keeps the phone cool, 60 is normal, Max is the smoothest.',
+      'New Show FPS switch puts a small frames-per-second number at the top right of the screen. It turns amber or red when the game is struggling.',
+    ],
+  },
+  {
     v: '2.16', date: '13 Dec 2026', title: 'Calmer fights, heroes with personality',
     items: [
       'Fights are easier to read! When monsters attack, the quest panel, minimap and top buttons fade back. Your health, skills and the guardian\'s health bar stay bright, and the health bars glow a little.',
