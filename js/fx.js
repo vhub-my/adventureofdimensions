@@ -58,6 +58,7 @@ const PAL = {
 const HEAL = { c: 0x5cf07a, hi: 0xd8ffd0, lo: 0x2fae5a, x: 0x9dffb0, w: 0xffffff, d: 0x5cf07a, g: 0x8dffa0 };
 const RARITY = [0xb8b8b8, 0x6fdc5a, 0x4aa8ff, 0xb86cff, 0xffc83c];
 const GOLD = 0xffd75e;
+const FAULT_GOLD = 0xffc94a, ROCK = 0x9a8468; // Leo's Ground Cracks: the glowing seam and the rock it splits
 // monster danger language: hot red telegraphs, orange highlights, void purple magic
 const DNG = { c: 0xff3a24, hi: 0xffb03c, lo: 0x8a1428, v: 0xa23cff, dust: 0xcbbd9c, dirt: 0x7a5a3a };
 const BREATH = { fire: [0xfff3c0, 0xffd23c, 0xc0260c, true], water: [0xffffff, 0xbfeaff, 0x6fb8ff, true], earth: [0xd8ff8a, 0x7fdc3c, 0x3a7a1c, false], wind: [0xffffff, 0xd8f4ff, 0xb48cff, true], none: [0xe8b0ff, 0xa23cff, 0x4a1c8a, true] };
@@ -841,6 +842,69 @@ const SK = {
       if (t) fx._later(t, () => fx._zap(a, b, c.e, c.R, c.ult)); else fx._zap(a, b, c.e, c.R, c.ult); t += 0.06;
     }
     if (c.ult && t) fx.flash(c.e === 'wind' ? c.pal.lo : c.pal.c, 0.2, 0.5);
+  },
+  // ---- Leo: Ground Cracks and his earth-shaping skills (main.js faultBlow / popFaults / runEffect)
+  fault(fx, o, c) { // a glowing crack in the ground that lasts o.dur seconds: dark split edges around a golden seam
+    const { x, y, z } = c.p, dur = Math.min(10, o.dur || 6), n = fx.low ? 3 : 5;
+    for (let i = 0; i < n; i++) {
+      const a = i * TAU / n + rnd(0.5), l = rnd(1.3, 2.3); _a.set(x, y + 0.11, z); _b.set(x + Math.cos(a) * l, y + 0.11, z + Math.sin(a) * l);
+      const sd = rnd(99), k = fx._bolt(_a, _b, 0x1a0e08, 0.2, dur, false, sd); if (k !== fx._ds) { k.flat = true; k.fn = null; k.flick = 0; k.hold = 0.85; k.fin = 0.15; boltPath(k); }
+      _a.y += 0.01; _b.y += 0.01; const s = fx._bolt(_a, _b, FAULT_GOLD, 0.07, dur, true, sd); if (s !== fx._ds) { s.flat = true; s.fn = null; s.flick = 0; s.hold = 0.85; s.fin = 0.15; s.pulse = 0.35; boltPath(s); }
+    }
+    const g = fx._glow(x, y + 0.25, z, 1.5, FAULT_GOLD, dur); g.hold = 0.85; g.pulse = 0.5; g.o = 0.35;
+    fx._dust(x, y, z, 4, 0.6, DNG.dust); fx._ring(x, y, z, 1.6, FAULT_GOLD, 0.35);
+  },
+  faultPop(fx, o, c) { // a crack erupts: a fountain of rock and a short star of spikes
+    const { x, y, z } = c.p, r = o.r || 2.5;
+    MOB.burrowOut(fx, { pos: [x, y, z], color: ROCK });
+    for (let i = 0; i < (fx.low ? 2 : 3); i++) { const a = i * TAU / 3 + rnd(0.6); MOB.spikes(fx, { a: [x, y, z], b: [x + Math.cos(a) * r, y, z + Math.sin(a) * r], color: ROCK, elem: 'earth', h: 0.9 }); }
+    fx._ring(x, y, z, r, FAULT_GOLD, 0.4); fx._edge(x, y, z, r, 0xffffff, 0.4); fx._glow(x, y + 0.6, z, r * 1.2, FAULT_GOLD, 0.3);
+  },
+  rupture(fx, o, c) { // Quake Smash: a line of rock spikes tearing forward from a to b over o.dur
+    const { pal, R, e } = c, a = fx._v(o.a, new V3()), b = fx._v(o.b, new V3()), w = o.w || 2, T = o.dur || 0.3, rk = e === 'earth' ? ROCK : pal.c;
+    if (a.distanceTo(b) < 0.5) return;
+    MOB.spikes(fx, { a: o.a, b: o.b, color: rk, elem: e, h: 1.1 + 0.12 * R });
+    if (R >= 3) { // two lower side rows
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, px = -dz / l * w * 0.6, pz = dx / l * w * 0.6;
+      for (const sg of [1, -1]) MOB.spikes(fx, { a: [a.x + px * sg, a.y, a.z + pz * sg], b: [b.x + px * sg * 0.7, b.y, b.z + pz * sg * 0.7], color: rk, elem: e, h: 0.6 + 0.06 * R });
+    }
+    fx._ring(a.x, a.y, a.z, 1.2 + 0.2 * R, pal.c, 0.4); fx._glow(a.x, a.y + 0.5, a.z, 2 + 0.3 * R, pal.g, 0.3); fx._dust(a.x, a.y, a.z, 4, 0.8, DNG.dust);
+    fx._later(T, () => { fx._ring(b.x, b.y, b.z, w * 1.3, pal.hi, 0.45); fx._puff(e, b.x, b.y + 0.2, b.z, 4 + 2 * R, 3, 0.8); if (R >= 5) fx._crown(e, b.x, b.y, b.z, w, 6, 1); });
+  },
+  tunnel(fx, o, c) { // Tunnel Breaker: dives in at pos, a crack runs along the ground to `to`, bursts out there
+    const { pal, R } = c, a = c.p.clone(), b = fx._v(o.to || o.pos, new V3()), len = a.distanceTo(b), n = Math.max(2, Math.min(8, Math.ceil(len / 1.5)));
+    MOB.burrowOut(fx, { pos: [a.x, a.y, a.z], color: DNG.dirt }, true);
+    for (let i = 0; i < n; i++) {
+      const f0 = i / n, f1 = (i + 1) / n, p0 = [a.x + (b.x - a.x) * f0, a.y + (b.y - a.y) * f0 + 0.12, a.z + (b.z - a.z) * f0], p1 = [a.x + (b.x - a.x) * f1, a.y + (b.y - a.y) * f1 + 0.12, a.z + (b.z - a.z) * f1];
+      fx._later(f0 * 0.25, () => {
+        _a.set(p0[0], p0[1], p0[2]); _b.set(p1[0], p1[1], p1[2]); const s = fx._bolt(_a, _b, 0x1a0e08, 0.22, 1.6, false, rnd(99)); if (s !== fx._ds) { s.flat = true; s.fn = null; s.flick = 0; s.hold = 0.6; boltPath(s); }
+        fx._dust(p1[0], p1[1] - 0.12, p1[2], 2, 0.5, DNG.dust);
+      });
+    }
+    fx._later(0.25, () => { MOB.burrowOut(fx, { pos: [b.x, b.y, b.z], color: ROCK }); fx._ring(b.x, b.y, b.z, 1.5 + 0.3 * R, pal.c, 0.45); fx._glow(b.x, b.y + 1, b.z, 2.5, pal.g, 0.35); });
+  },
+  mountain(fx, o, c) { // Heart of the Mountain: stones rise and golden cracks spread (to rise), a mountain bursts up, crashes down at slam
+    const { x, y, z } = c.p, { pal, e } = c, r = o.r || 8, rise = o.rise || 1.1, slam = Math.max(rise + 0.3, o.slam || 2), lo = fx.low;
+    // where it will land: a golden band (gold, not the red of a monster's attack)
+    { const s = fx._sh('band', false, FAULT_GOLD, x, y + 0.12, z, slam); s.a0 = r * 0.3; s.a1 = r; s.ease = 1; s.o = 0.85; s.hold = 0.95; s.pulse = 0.3; }
+    for (let i = 0; i < (lo ? 6 : 10); i++) { // golden cracks racing outward from the pick
+      const a = i * TAU / (lo ? 6 : 10) + rnd(0.4), l = r * rnd(0.8, 1.25); _a.set(x, y + 0.12, z); _b.set(x + Math.cos(a) * l, y + 0.12, z + Math.sin(a) * l);
+      const s = fx._bolt(_a, _b, i & 1 ? 0x1a0e08 : FAULT_GOLD, i & 1 ? 0.18 : 0.09, slam + 2.5, !(i & 1), rnd(99)); if (s !== fx._ds) { s.flat = true; s.fn = null; s.flick = 0; s.hold = 0.55; s.fin = 0.3 + i * 0.04; boltPath(s); }
+    }
+    fx._em(rise, lo ? 10 : 22, () => { // stones lifting off the ground
+      const a = rnd(TAU), d = r * Math.sqrt(Math.random()), p = fx._p(x + Math.cos(a) * d, y + 0.2, z + Math.sin(a) * d, rs(0.3), rnd(1.4, 3), rs(0.3), rnd(0.8, 1.3), rnd(0.18, 0.4), ROCK, 0x5a4a3a, false); p.vrot = rs(4); p.drag = 1.5;
+    });
+    { const g = fx._glow(x, y + 1, z, r * 0.8, FAULT_GOLD, rise); g.a0 = r * 0.2; g.hold = 0.9; g.pulse = 0.4; }
+    fx._later(rise, () => { // the mountain bursts up
+      const H = r * 1.1, live = slam - rise + 0.15, peak = fx._sh('cone', false, ROCK, x, y + H * 0.5, z, live);
+      peak.m.quaternion.setFromUnitVectors(DOWN, UP); peak.a0 = r * 0.15; peak.a1 = r * 0.42; peak.b0 = 0.5; peak.b1 = H; peak.o = 1; peak.hold = 0.85; peak.ease = 0;
+      for (let i = 0; i < (lo ? 5 : 8); i++) { const a = i * TAU / (lo ? 5 : 8) + rnd(0.3); MOB.spikes(fx, { a: [x, y, z], b: [x + Math.cos(a) * r * 0.9, y, z + Math.sin(a) * r * 0.9], color: ROCK, elem: 'earth', h: 1.6 }); }
+      MOB.burrowOut(fx, { pos: [x, y, z], color: ROCK }); fx._pil(x, y, z, r * 0.2, 24, FAULT_GOLD, 0.9); fx._ring(x, y, z, r, FAULT_GOLD, 0.5); fx.flash(FAULT_GOLD, 0.12, 0.4);
+    });
+    fx._later(slam, () => { // ...and crashes down
+      fx._impact(e, x, y, z, r * 0.7, 5, lo); fx._ult(e, x, y, z, r * 0.8); MOB.shockwave(fx, { pos: [x, y, z], r: r * 1.6, sp: 16, color: FAULT_GOLD, elem: 'earth' });
+      fx._dust(x, y, z, lo ? 8 : 16, r * 0.6, DNG.dust); fx._linger('earth', x, y, z, r * 0.7, 1.2, 24); fx.flash(pal.g, 0.18, 0.5);
+    });
   },
 };
 

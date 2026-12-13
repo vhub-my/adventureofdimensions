@@ -33,7 +33,7 @@ export const MASTERY_PER = 0.03;
 const R = (a, b, dp = 2) => [0, 1, 2, 3, 4].map((i) => +(a + (b - a) * i / 4).toFixed(dp)); // ranks 1..5; ranks 6..10 are extended below
 export const SKILL_SLOTS = ['Skill 1', 'Skill 2', 'Skill 3', 'Ultimate'];
 // where each skill slot comes from (see buildQuest milestones)
-export const SKILL_SOURCE = ['Taught by Trainer Hale at the training yard in the city', 'Awakens when King Gloop, the Valley guardian, falls', 'Awakens when the guardian of the Woods falls', 'Awakens at the halfway point: when Granitus, the fifth guardian, falls'];
+export const SKILL_SOURCE = ['Taught by Trainer Hale at the training yard in the city', 'Awakens after your first hunt outside the city walls', 'Awakens when King Gloop, the Valley guardian, falls', 'Awakens when the guardian of the Woods falls'];
 export const MAX_RANK = 10;
 export const rankCost = (rank) => 1 + Math.floor(rank / 3);    // SP to raise a skill from `rank` to rank+1
 export const rankLevel = (rank) => (rank < 2 ? 1 : (rank - 1) * 10); // hero level needed to reach rank+1 (rank 3 at 10, rank 10 at 80)
@@ -49,6 +49,10 @@ export const skillTier = (rank) => Math.max(1, Math.ceil(rank / 2)); // 1..5: ho
 //  heal    {pct, r}                        heals hero and allies in radius
 //  spin    {dur, r, dmg}                   whirl hitting everything around the hero 3 times a second
 //  chain   {jumps, dmg, range}             lightning that leaps between enemies
+//  rupture {len, w, dmg}                   a line of rock tearing forward along the aim, launching what stands on it
+//  mountain {r, dmg}                       Leo's ultimate: a mountain rises at the aim point (1.1 s), then crashes down (2 s)
+//  dash.tunnel: the dash goes underground (cracks instead of slashes, longer safe time)
+//  fault: true on a nova / volley (and always on rupture, mountain): sets off the hero's cracks it reaches (hero.trait, Leo's Ground Cracks)
 // Any numeric param may be an array of 5 values (ranks 1..5; extended to 10 ranks below). dmg is a multiple of the hero's attack.
 export const HERO_ORDER = ['leo', 'kael', 'rokh', 'ignis', 'luna', 'nerissa', 'zia', 'yuki'];
 export const HEROES = {
@@ -56,11 +60,12 @@ export const HEROES = {
     name: 'Leo', sex: 'm', title: 'The Miner', role: 'Fighter', elem: 'earth', weapon: 'Pickaxe', style: 'melee', gear: 'm',
     hp: 1.15, atk: 1.15, speed: 1, range: 3.3, cd: 0.42, mine: 2.2,
     blurb: 'A fearless boy from the Waking World. His pickaxe hits hard and digs through anything.',
+    trait: { name: 'Ground Cracks', desc: 'Every third blow that lands cracks the ground under the monster. Quake Smash, Boulder Toss, Tunnel Breaker and his Ultimate make the cracks erupt.' },
     skills: [
-      { name: 'Quake Smash', cd: 8, desc: 'Slams the ground, damaging everything around him.', e: [{ kind: 'nova', r: R(4.5, 7), dmg: R(2, 3.6), knock: 1 }] },
-      { name: 'Boulder Toss', cd: 7, desc: 'Hurls heavy boulders that burst on impact.', e: [{ kind: 'volley', n: [1, 1, 2, 2, 2], spread: 0.16, speed: 20, dmg: R(2.4, 3.6), style: 'bomb', rad: R(3, 4.4), g: 16 }] },
-      { name: 'Whirling Pick', cd: 11, desc: 'Spins like a drill, shredding all nearby foes.', e: [{ kind: 'spin', dur: R(2.5, 4), r: R(3, 4), dmg: R(0.55, 0.95) }] },
-      { name: 'Earthshatter', cd: 45, ult: true, desc: 'The ground erupts: boulders rain down all around Leo.', e: [{ kind: 'meteor', n: R(7, 14, 0), r: R(3.5, 4.5), dmg: R(3, 5), area: 9, self: true }, { kind: 'nova', r: R(7, 9), dmg: R(2, 3), knock: 2 }] },
+      { name: 'Quake Smash', cd: 8, desc: 'Drives his pickaxe into the ground: a rupture of rock tears forward, launching foes and setting off every crack it crosses.', e: [{ kind: 'rupture', len: R(8, 13), w: R(1.6, 2.4), dmg: R(2.2, 3.8) }] },
+      { name: 'Boulder Toss', cd: 7, desc: 'Hurls heavy boulders that burst on impact and set off cracks nearby.', e: [{ kind: 'volley', n: [1, 1, 2, 2, 2], spread: 0.16, speed: 20, dmg: R(2.4, 3.6), style: 'bomb', rad: R(3, 4.4), g: 16, fault: true }] },
+      { name: 'Tunnel Breaker', cd: 11, desc: 'Dives underground, tunnels forward safe from harm, then bursts up beneath his foes.', e: [{ kind: 'dash', tunnel: true, dist: R(7, 11), dmg: R(1.6, 2.8) }, { kind: 'nova', r: R(3.5, 5), dmg: R(2.6, 4.4), knock: 2, fault: true }] },
+      { name: 'Heart of the Mountain', cd: 45, ult: true, desc: 'Stones rise and golden cracks race out from Leo\'s pick, then a mountain bursts from the ground and comes crashing down. Every crack erupts at once.', e: [{ kind: 'mountain', r: R(7, 10), dmg: R(12, 20) }] },
     ],
   },
   kael: {
@@ -702,8 +707,8 @@ export function buildQuest() {
   add({ type: 'do', what: 'equip', id: 'equip', text: 'Open your Bag and put on your new armour and weapon', xp: 15 });
   add({ type: 'do', what: 'map', id: 'map', text: 'Open your map (tap the round minimap, or press M) to see where you have been', xp: 10 });
   add({ type: 'kill', zone: 0, n: 4, id: 'firstHunt', text: 'The city gates are open for you! Defeat monsters in the meadows outside the walls', xp: 25 });
-  add({ type: 'talk', npc: 'elder', id: 'ready', text: 'Return to Elder Rowan', xp: 30, coins: 60, items: ['ore_copper*2'],
-    lines: ['Well done! You have a hero\'s heart.', 'Before the real danger: buy potions from Tilly, and let Brenna sharpen your weapon.', 'Take these coins and this copper ore. Brenna needs ore to work.'] });
+  add({ type: 'talk', npc: 'elder', id: 'ready', unlock: 1, text: 'Return to Elder Rowan', xp: 30, coins: 60, items: ['ore_copper*2'],
+    lines: ['Well done! You have a hero\'s heart — and I can see a second skill waking inside you. Try it on the next monster you meet.', 'Before the real danger: buy potions from Tilly, and let Brenna sharpen your weapon.', 'Take these coins and this copper ore. Brenna needs ore to work.'] });
   add({ type: 'do', what: 'shop', id: 'shop', text: 'Visit Tilly the Trader at the market: buy a potion, sell something you don\'t need', xp: 20, coins: 10 });
   add({ type: 'do', what: 'smith', id: 'smith', text: 'Ask Brenna the Smith to make your weapon stronger', xp: 20 });
   add({ type: 'talk', npc: 'elder', id: 'guardians', text: 'Speak with Elder Rowan about the guardians', xp: 30, items: ['scroll_home'],
@@ -712,7 +717,7 @@ export function buildQuest() {
       'And every land has fierce mini bosses too — Big Bertha the giant boar has been flattening our farms!',
       'Deal with Bertha, then ring the bell. Touch every waystone you pass: they are linked, and you can travel between them in a blink.'] });
   add({ type: 'mini', zone: 0, i: 0, id: 'bertha', text: 'Defeat Big Bertha at her hog wallow in the meadows (marked on your map)', xp: part(0, 0.8), sp: 1, coins: 40 });
-  add({ type: 'boss', zone: 0, unlock: 1, id: 'gloop', text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'HEAL*3'] });
+  add({ type: 'boss', zone: 0, unlock: 2, id: 'gloop', text: 'Ring the Old Bell in Slime Hollow and defeat King Gloop, the Great Slime', xp: part(0, 1.4), sp: 3, coins: 80, items: ['WG:0', 'HEAL*3'] });
   add({ type: 'talk', npc: 'elder', id: 'gloopTold', text: 'Tell Elder Rowan that King Gloop is beaten', xp: part(1, 0.2), items: ['potion_s*3'],
     lines: ['Ha! The whole city heard that bell — and then the splat!',
       'And look — a royal herald has been waiting for you all morning. King Aldric himself asks for the heroes who beat King Gloop.',
@@ -729,7 +734,7 @@ export function buildQuest() {
       'Now: the Elder says eight guardians in eight dimensions each hold a shard. Bring all eight home and the Rift Gate will open the way to Malgrath.',
       'Start with the road east, to the Dimension of Woods. And if you hear anything about the princess... the Queen will want to know.'] });
   // chapters 2..9
-  const unlockAt = { 1: 2, 4: 3 };
+  const unlockAt = { 1: 3 }; // the Ultimate wakes when the Woods guardian falls
   for (ch = 1; ch < 9; ch++) {
     const z = STORY[ch], zi = ZONE_INFO[z], keeper = 'keeper' + z, mini = zi.minis[0], boss = zi.boss;
     add({ type: 'talk', npc: keeper, zone: z, text: `Travel to ${zi.place} in the ${zi.name} and speak with ${zi.keeper}`, xp: part(z, 0.3), lines: zi.hello, ...(z === 3 ? { items: ['potion_breath*3'] } : {}) }); // Marlo's three Bubble Brews for the Sunken Sea
@@ -871,7 +876,7 @@ export const GUIDE = [
   { title: 'Controls',
     touch: ['Left stick: move — push it all the way to sprint.', 'Drag the right half of the screen to look around.', 'ATTACK uses the selected slot: weapon, dig tool or a block to place. Tap the slots at the top to switch.', 'Hold the gold POWER button to charge a power attack: a ring fills around your hero. Let go when it is half or completely full. Holding ATTACK keeps doing quick attacks.', 'JUMP, ROLL (a quick dodge that avoids damage), the three SKILL buttons and ULT are on the right.', 'The round element button switches your element. HEAL drinks a potion. The gold button talks, opens and uses things nearby.', 'Bag, Skills, Quests and Guide are in the Menu.', 'The two gold quick slots next to your skills use any item you pin to them: open the Bag, tap an item and choose Quick slot 1 or 2.', 'Menu → Controls: pick Classic, Easy (the camera follows you by itself) or Tap to go, and turn on auto-aim (hold ATTACK to lock on to the nearest monster).'],
     desk: ['WASD move · Shift sprint · Space jump · Mouse look · Left click attack / dig / place', 'Ctrl or C: dodge roll (avoids damage for a moment)', 'Hold the right mouse button to charge a power attack; let go when the ring is half or completely full (holding the left button keeps doing quick attacks)', '1 2 3: skills · 4 or R: Ultimate · 5 6: quick slots · Tab or Z: switch element', 'Q potion · E interact · H mount · B bag · K skills · J quests · M map · G guide · Esc menu', 'Mouse wheel or [ ]: change slot (weapon, dig tool, blocks) · V first person', 'Esc → Controls: Mouse camera or Auto camera, camera speed, and auto-aim (hold the mouse button to lock on to the nearest monster)'] },
-  { title: 'Levels, XP and SP', body: ['Defeating monsters, finishing quests, opening chests and harvesting crops all give XP. Fill the bar to gain a level: more health and attack, and 1 SP (2 SP every fifth level). The highest level is 100.', 'SP are Skill Points. Spend them in the Skills screen to rank up your skills — up to rank 10, and each rank looks and hits bigger — or to buy passive talents. Higher ranks need a higher level.', 'You also earn SP from guardians, mini bosses, bounties, party quests and many side quests.', 'You know your first skill from the start. Trainer Hale teaches the second, King Gloop\'s fall awakens the third, and your Ultimate awakens at the halfway point.'] },
+  { title: 'Levels, XP and SP', body: ['Defeating monsters, finishing quests, opening chests and harvesting crops all give XP. Fill the bar to gain a level: more health and attack, and 1 SP (2 SP every fifth level). The highest level is 100.', 'SP are Skill Points. Spend them in the Skills screen to rank up your skills — up to rank 10, and each rank looks and hits bigger — or to buy passive talents. Higher ranks need a higher level.', 'You also earn SP from guardians, mini bosses, bounties, party quests and many side quests.', 'Trainer Hale teaches your first skill. The second wakes after your first hunt outside the walls, King Gloop\'s fall awakens the third, and your Ultimate awakens when the guardian of the Woods falls.'] },
   { title: 'Monsters', body: ['Every dimension has its own monsters, and they fight in different ways. Some bite, some charge or leap at you, some shoot, lob or breathe from afar.', 'A red mark on the ground shows where a big attack will land: roll or run out of it!', 'Watch for tricks: webs and ice slow you, poison and burns hurt over time, some monsters burrow, turn invisible, hide behind a shield or explode when they fall.', 'Each dimension also has two mini bosses in their dens (red ✖ on the map) and a guardian. Guardians and mini bosses can be fought again for more loot.'] },
   { title: 'The four elements', body: ['Water beats Fire. Fire beats Wind. Wind beats Earth. Earth beats Water.', 'Hit a monster with the element that beats it for big "Weak!" damage. Hit it with the element it beats and it resists. A few monsters are immune to their own element.', 'A monster\'s element shows as a coloured mark on its health bar. Switch your element to match the fight — your attacks and skills change colour with it. A weakness hit also breaks monster shields.', 'You start with one element. Each temple trial you pass (Earth in the Woods, Fire in the Sands, Water at sea, Wind on the peaks) teaches a new one. Pass all four trials to Awaken: more health and power, a mightier Ultimate and a halo of all four elements.', 'Each element also has a side effect: Fire burns, Water chills and slows, Earth staggers, Wind knocks back and exposes.'] },
   { title: 'Gear, bag and storage', body: ['Your bag starts with 30 slots and grows by 10 more at every 10 levels (40 at level 10, 50 at level 20, up to 130).', 'Open your Bag to equip a weapon, armour and a charm (a ring or amulet). Each has its own bonuses — crit, speed, lifesteal, elemental power or resistance — so swap gear to suit the dimension you are in.', 'Your hero also wears a helmet, a mask, boots and wings, and you can see them on your hero. They give powers: a lamp for dark caves, goggles to breathe underwater, a heat shield for the volcano, boots that walk on water... Read what each one does in the Bag. Camp merchants sell the gear that suits their land.', 'Gear comes in ten tiers, one per dimension; better tiers need a higher level. Guardians drop their own powerful weapons.', 'Brenna the Smith in the village enhances weapons and armour (+1 to +10) for coins and ore. Enhanced weapons glow and grow, and at +3, +5, +7 and +10 your normal attack learns a new trick (look at the weapon in your Bag).', 'Your bag holds 30 stacks. Storage chests at the inn and in every camp share one big stash.'] },

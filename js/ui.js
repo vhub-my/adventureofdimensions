@@ -648,6 +648,7 @@ export function initUI(G) {
       const nm = el('div', 'nm', s.name); nm.style.color = s.ult ? 'var(--gold)' : ec;
       add(card, add(el('div', 'ttl'), svgEl(IC.skillIcon(P.hero, i), 'skic big' + (s.ult ? ' ult' : '') + (r ? '' : ' off')), add(el('div'), nm, el('div', 'sub', `${D.SKILL_SLOTS[i]} · recharges in ${r1(rpg.skillCd(P, i, S))}s${G.isTouch ? '' : ` · key ${i + 1}`}`))), el('div', 'desc', s.desc));
       if (!r) add(card, el('div', 'lockbox', D.SKILL_SOURCE[i]), el('div', 'sec', 'At rank 1'), ...rpg.skillLines(P.hero, i, 1).map((t) => el('div', 'stl', t)));
+      if (h.trait) add(card, el('div', 'sec', '✦ ' + h.trait.name), el('div', 'stl', h.trait.desc));
       else {
         const pp = pips(r, D.MAX_RANK, s.ult ? '#ffd75e' : ec, st.pop === 's' + i); pp.classList.add('big');
         add(card, pp, el('div', 'sec', `Rank ${r} of ${D.MAX_RANK}`), ...rpg.skillLines(P.hero, i, r).map((t) => el('div', 'stl', t)));
@@ -1493,6 +1494,7 @@ export function initUI(G) {
       if (h.startWings) chips.append(el('span', 'chip', 'Born with wings: double jump')); if (h.swim) chips.append(el('span', 'chip', 'Strong swimmer')); if (h.mine) chips.append(el('span', 'chip', 'Fast digger')); if (h.def) chips.append(el('span', 'chip', 'Heavy armour'));
       add(sc, h3, el('div', 't', h.title), el('div', 'blurb', h.blurb), chips);
       for (const [k, label, cls] of [['hp', 'Health', ''], ['atk', 'Attack', 'atk'], ['speed', 'Speed', 'spd']]) { const row = el('div', 'sbar ' + cls), f = el('i'); f.style.width = Math.round((h[k] || 0) / mx(k) * 100) + '%'; add(row, label, add(el('div'), f)); sc.append(row); }
+      if (h.trait) { const c = el('div', 'sel-sk trait'); add(c, add(el('span', 'slotn'), '✦'), el('b', null, h.trait.name), el('span', 'd', h.trait.desc), el('span', 'src', 'Hero trait: always on')); sc.append(c); }
       h.skills.forEach((s, i) => { const c = el('div', 'sel-sk' + (s.ult ? ' ult' : '')); add(c, add(el('span', 'slotn'), svgEl(IC.skillIcon(chosen, i)), s.ult ? 'ULT' : String(i + 1)), el('b', null, s.name), el('span', 'd', s.desc), el('span', 'src', D.SKILL_SOURCE[i])); sc.append(c); });
       const go = btn(`Play as ${h.name}`, 'gold', () => {
         G.sfx('level'); box.classList.add('hidden'); const k = chosen, ps = cleanStyle(pend[k]); cb(k);

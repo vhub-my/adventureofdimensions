@@ -634,3 +634,20 @@ Three kinds, all shown in the quest manager (`UI.open('quests')`):
 `zone9` (caves: echoing, dripping, low marimba/kalimba, sparse), `boss0` (King Gloop: bouncy, comic
 menace), `boss9` (Gloomfang: deep drums, rumbling low brass), `miniboss` (shared mini-boss theme: tense,
 driving, shorter loop), `rift` (Storm Rift party event: urgent, heroic, team feel), stinger `combo`.
+
+## Hero traits (v2.13, started with Leo)
+Each hero gets one always-on mechanic of their own (`HEROES[k].trait = { name, desc }`, shown on hero select and the
+Skills screen), so the eight heroes play differently, not just look different. Leo is first:
+
+- **Ground Cracks** (`main.js` `faultBlow` / `popFaults`): every third melee swing that lands cracks the ground under the
+  monster (a charged power blow always does); at most 4 cracks, 6 s each. Effects marked `fault` make cracks in reach erupt
+  (130% damage, short stun). Cracks are local to the caster; other players see them drawn (fx `fault`, `faultPop`).
+- Skills: **Quake Smash** `rupture` (a line of rock tearing forward), **Boulder Toss** (volley, `fault: true`),
+  **Tunnel Breaker** (`dash` with `tunnel: true`, then a `fault` nova where he bursts out), **Heart of the Mountain**
+  `mountain` (stones rise and golden cracks spread, the mountain bursts up at 1.1 s, crashes down at 2 s).
+- Damage was matched against the old kit on 4 monsters (Quake Smash equal, ultimate about equal to Earthshatter; Tunnel
+  Breaker deals about half of Whirling Pick, because it also moves Leo and keeps him safe). Test: `tools/leocheck.mjs`.
+
+Skill unlocks were moved earlier: skill 1 from Trainer Hale, skill 2 after the first hunt outside the walls (Rowan's
+"ready" talk), skill 3 when King Gloop falls, the Ultimate when the Woods guardian falls. Old saves get any newly earned
+skill on load (`migrateSave` replays every `unlock` before the hero's step).

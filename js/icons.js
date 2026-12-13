@@ -115,9 +115,11 @@ export const SKILL_ICONS = {
       p(star(24, 25, 15, 6, 8, -90), C.fireL) + p(star(24, 25, 8, 3.4, 8, -67.5), '#fff6d0', ' stroke="none"') + rock('M5 8L11 5L13 11L7 13Z') + rock('M37 4L43 6L41 12L35 10Z') + rock('M17 2L21 1L22 5L18 6Z')),
     // Boulder Toss: a mossy boulder flies through the air
     wrap(speed([[3, 34, 14, 28], [6, 42, 18, 35], [12, 46, 22, 40]], C.wind) + rock('M15 20L19 9L32 5L43 13L44 27L35 37L21 37L14 29Z') + p('M19 9L32 5L43 13L36 14L28 10L22 13Z', C.moss) + p('M24 18L29 22L27 28', 'none', ' stroke-width="2"') + p('M36 22L39 28', 'none', ' stroke-width="2"') + hl('M18 22L21 13L25 15L21 24Z', 'rgba(255,255,255,.4)')),
-    // Whirling Pick: a spinning pickaxe inside green swooshes
-    wrap(stick('M6 30A18 18 0 0 1 18 6', C.green, 4) + stick('M42 18A18 18 0 0 1 30 42', C.green, 4) + p('M15 2L21 6L14 10Z', C.green) + p('M33 46L27 42L34 38Z', C.green) + g('translate(24 24) rotate(15) scale(.72) translate(-26 -24)', pick())),
-    // Earthshatter: rock spikes burst from the ground
+    // Tunnel Breaker: a crack runs under the ground and the pickaxe bursts up out of it in a spray of rock
+    wrap(ground(C.moss, C.brownD) + p('M2 42L8 40L13 43L19 40L24 42', 'none', ' stroke="' + C.fireL + '" stroke-width="2.2" stroke-dasharray="3 2"') + p('M3 41Q10 46 18 42', 'none', ' stroke-width="2"') +
+      rock('M27 34L31 28L36 31L34 36Z') + rock('M38 33L42 27L46 31L43 36Z') + rock('M30 22L33 18L37 20L35 24Z') + speed([[36, 14, 36, 4], [30, 16, 27, 8], [42, 16, 45, 8]], C.fireL) +
+      g('translate(35 22) rotate(-20) scale(.62) translate(-26 -24)', pick())),
+    // Heart of the Mountain: rock spikes burst from the ground
     wrap(rays(24, 30, 18, 23, 7, C.gold, 2.4, 200) + ground(C.moss, C.brownD) + p('M6 41L12 20L19 41Z', C.green) + p('M16 41L25 4L34 41Z', C.green) + p('M29 41L37 17L43 41Z', C.green) + p('M25 4L28 41H25Z', C.greenD, ' stroke="none" opacity=".5"') + p('M12 20L14 41H12Z', C.greenD, ' stroke="none" opacity=".5"') + p('M37 17L39 41H37Z', C.greenD, ' stroke="none" opacity=".5"') + hl('M25 9L22 30L20 30Z', 'rgba(255,255,255,.55)') + rock('M3 27L7 25L8 29L4 30Z') + rock('M41 9L45 8L45 12L41 12Z')),
   ],
   kael: [

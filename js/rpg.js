@@ -464,10 +464,12 @@ export function skillLines(hero, i, rank) {
   const out = [];
   for (const e of skillInfo(hero, i, rank).e) {
     switch (e.kind) {
-      case 'nova': out.push(`${pct(e.dmg)} damage within ${e.r} blocks`); break;
-      case 'volley': out.push(`${e.n} × ${pct(e.dmg)} damage${e.rad ? `, explodes (${e.rad} blocks)` : ''}${e.pierce ? ', pierces' : ''}`); break;
+      case 'nova': out.push(`${pct(e.dmg)} damage within ${e.r} blocks${e.fault ? ', sets off cracks' : ''}`); break;
+      case 'volley': out.push(`${e.n} × ${pct(e.dmg)} damage${e.rad ? `, explodes (${e.rad} blocks)` : ''}${e.pierce ? ', pierces' : ''}${e.fault ? ', sets off cracks' : ''}`); break;
       case 'beam': out.push(`${pct(e.dmg)} damage in a ${e.len}-block line`); break;
-      case 'dash': out.push(`Dash ${e.dist} blocks for ${pct(e.dmg)} damage`); break;
+      case 'dash': out.push(e.tunnel ? `Tunnel ${e.dist} blocks underground for ${pct(e.dmg)} damage` : `Dash ${e.dist} blocks for ${pct(e.dmg)} damage`); break;
+      case 'rupture': out.push(`${pct(e.dmg)} damage in a ${e.len}-block rupture, launches foes, sets off cracks`); break;
+      case 'mountain': out.push(`${pct(e.dmg * 0.35)} damage as the mountain rises, then ${pct(e.dmg)} as it crashes down (${e.r} blocks); every crack in reach erupts`); break;
       case 'meteor': out.push(`${e.n} strike${e.n > 1 ? 's' : ''} of ${pct(e.dmg)} damage (${e.r} blocks each)`); break;
       case 'buff': out.push([e.guard && `-${pct(e.guard)} damage taken`, e.atk && `+${pct(e.atk)} attack`, e.speed && `+${pct(e.speed)} speed`, e.regen && `heals ${pct(e.regen)} per second`].filter(Boolean).join(', ') + ` for ${e.dur}s${e.party ? ' (allies too)' : ''}`); break;
       case 'heal': out.push(`Heals ${pct(e.pct)} of health to you and allies within ${e.r} blocks`); break;

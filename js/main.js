@@ -1585,17 +1585,18 @@ function spawnProj(o) {
   const m = new THREE.Mesh(PGEO[o.st] || (o.rad ? PGEO.bomb : PGEO.bolt), pMat(o.c));
   m.position.set(o.x, o.y, o.z); scene.add(m);
   projs.push({ m, hs: o.hs || '', v: new V3(o.vx, o.vy, o.vz), g: o.g || 0, dmg: o.dmg || 0, mine: !!o.mine, enemy: !!o.enemy, pierce: !!o.pierce, rad: o.rad || 0, life: o.life || 2.2, c: o.c, e: o.e, sk: !!o.sk, me: o.me, hitSet: null, tr: 0,
-    pc: o.pc || 0, wide: o.wide || 0, wq: o.wq || 0, proc: !!o.proc, bl: o.bl || 0, ch: o.ch || 0, src: o.src || null }); // weapon perks: pierce count, wider hit, trail glow, element strike, bomblets, chain jumps
+    pc: o.pc || 0, wide: o.wide || 0, wq: o.wq || 0, proc: !!o.proc, bl: o.bl || 0, ch: o.ch || 0, src: o.src || null, flt: o.flt || 0 }); // weapon perks: pierce count, wider hit, trail glow, element strike, bomblets, chain jumps
 }
 const STYLE_ID = ['bolt', 'arrow', 'bomb', 'shard', 'big'];
 function fire(dir, o) {
   const p = { x: P.pos.x + dir.x * 0.5, y: o.y !== undefined ? P.pos.y + o.y : muzzleY(), z: P.pos.z + dir.z * 0.5, vx: dir.x * o.speed, vy: dir.y * o.speed + (o.up || 0), vz: dir.z * o.speed, c: o.c, g: o.g || 0, rad: o.rad || 0, pierce: o.pierce, st: o.st, life: o.life, wq: o.wq || 0 };
-  spawnProj({ ...p, dmg: o.dmg, mine: true, e: o.elem, sk: o.skill, pc: o.pc, wide: o.wide, proc: o.proc, bl: o.bl, ch: o.ch });
+  spawnProj({ ...p, dmg: o.dmg, mine: true, e: o.elem, sk: o.skill, pc: o.pc, wide: o.wide, proc: o.proc, bl: o.bl, ch: o.ch, flt: o.flt });
   if (!o.quiet) net.send({ t: 'proj', p: [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz)], c: p.c, g: p.g, r: p.rad, s: STYLE_ID.indexOf(p.st), ...(p.wq ? { q: r2(p.wq) } : {}), ...(o.life ? { l: r2(o.life) } : {}) });
 }
 function explode(pos, rad, dmg, mineOwned, color, elem, skill, p) {
   fx.burst(pos, color, rad < 2.5 ? 8 : 16, rad < 2.5 ? 4 : 6); fx.ring(pos.x, pos.y - 0.3, pos.z, rad, color); sfx.boom(sfxAt(pos.x, pos.z, { elem, big: rad >= 4, peer: !mineOwned && !(p && p.enemy) }));
   if (pos.distanceTo(P.pos) < 14) shake = Math.max(shake, rad < 2.5 ? 0.08 : 0.2);
+  if (mineOwned && p && p.flt) faultsNear(pos.x, pos.z, rad + 1, p.flt); // Leo's boulders set off his cracks
   let first = null;
   if (mineOwned) for (const m of foes()) { const d = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z); if (d < rad + m.r && Math.abs(m.pos.y - pos.y) < 4) { hitMob(m, dmg, (m.pos.x - pos.x) / (d || 1), (m.pos.z - pos.z) / (d || 1), { elem, skill }); if (!first) first = m; } }
   if (p && p.mine) { if (p.proc) perkProc(first, pos, elem); if (p.bl) bomblets(pos, p.bl, color, elem); }
@@ -1669,7 +1670,9 @@ const meleeWind = (h) => clamp(h.cd * FEEL.wind, FEEL.windMin, FEEL.windMax);
 const motionK = () => (reduceMotion ? 0.3 : isTouch ? 0.7 : 1); // camera punch / shake scale: smaller on phones and with "reduce motion"
 // Sound hooks (the sfx object belongs to the sound code): called the moment a melee blow lands, or when a swing hits nothing.
 // The swing whoosh (sfx.swing) plays at the press, sfx.hit / weak / resist from hitMob at the contact frame.
-function onMeleeImpact(m, info) { /* info = { crit, kind: 'melee' | 'power' | 'skill' | 'peer', lvl, elem, tag: '' | 'weak' | 'resist' | 'shield' } */ }
+function onMeleeImpact(m, info) { /* info = { crit, kind: 'melee' | 'power' | 'skill' | 'peer', lvl, elem, tag: '' | 'weak' | 'resist' | 'shield' } */
+  if ((info.kind === 'melee' || info.kind === 'power') && hero().trait && P.hero === 'leo') faultBlow(m, info.kind === 'power');
+}
 function onWhiff(info) { /* info = { kind: 'melee' | 'power', elem } */ }
 // camera punch: the view nudges along the blow and eases back (FEEL: tiny; crit / power a bit more)
 const punch = { x: 0, z: 0, a: 0, t: 0, d: 0.14 };
@@ -2025,6 +2028,41 @@ function hitMob(m, dmg, kx, kz, o = {}) {
 
 // ------------------------------------------------------------ skills
 const arr3 = (v) => [r2(v.x), r2(v.y), r2(v.z)];
+// Leo's trait, Ground Cracks (data.js HEROES.leo.trait): every third melee swing that lands cracks the ground under the monster
+// it hit (a charged power blow always does). Skills marked fault (rupture, mountain, fault: true) make the cracks erupt.
+// The cracks are mine alone: other players see them drawn (fx 'fault' / 'faultPop') but only my eruptions deal damage.
+const FAULT = { every: 3, life: 6, max: 4, r: 2.6, dmg: 1.3, stun: 0.6 };
+const faults = []; // { x, y, z, end }
+let faultSwings = 0, faultSwing = -1;
+function faultBlow(m, power) {
+  if (faultSwing === P.atkCount) return; faultSwing = P.atkCount; // one count per swing, however many monsters it hit
+  if (!power && ++faultSwings % FAULT.every) return;
+  faultSwings = 0;
+  const y = world.groundBelow(m.pos.x, m.pos.y + 1, m.pos.z), f = { x: m.pos.x, y, z: m.pos.z, end: time + FAULT.life };
+  faults.push(f); if (faults.length > FAULT.max) faults.shift();
+  castFx('fault', { pos: [r2(f.x), r2(y), r2(f.z)], elem: P.elem, rank: 2, dur: FAULT.life });
+  sfx.impact('earth', f.x, f.z);
+}
+// erupt every live fault for which near(f) is true; mul scales the damage (skill rank, awakened ultimate)
+function popFaults(near, mul = 1) {
+  let n = 0;
+  for (let i = faults.length - 1; i >= 0; i--) {
+    const f = faults[i]; if (f.end < time) { faults.splice(i, 1); continue; }
+    if (!near(f)) continue; faults.splice(i, 1); n++;
+    later(n * 0.06, () => {
+      castFx('faultPop', { pos: [r2(f.x), r2(f.y), r2(f.z)], elem: P.elem, rank: 3, r: FAULT.r });
+      sfx.impact('earth', f.x, f.z); if (Math.hypot(f.x - P.pos.x, f.z - P.pos.z) < 18) shake = Math.max(shake, 0.3);
+      for (const m of foes()) {
+        const dx = m.pos.x - f.x, dz = m.pos.z - f.z, d = Math.hypot(dx, dz);
+        if (d < FAULT.r + m.r && Math.abs(m.pos.y - f.y) < 4) { hitMob(m, ST.atk * FAULT.dmg * mul, dx / (d || 1) * 2, dz / (d || 1) * 2, { elem: 'earth', skill: true }); launch(m); }
+      }
+    });
+  }
+  return n;
+}
+const faultsNear = (x, z, r, mul) => popFaults((f) => Math.hypot(f.x - x, f.z - z) < r, mul);
+// a monster thrown off its feet by the ground: a short stun (bosses barely notice). Only the monster's owner moves it.
+function launch(m, s = FAULT.stun) { if (m.mine && !m.still && m.hp > 0) m.stunT = Math.max(m.stunT || 0, m.big ? s * 0.35 : s); }
 // draws a skill effect here and on every other player's screen
 function castFx(kind, o, follow) {
   fx.skill(kind, follow ? { ...o, obj: P.model } : o);
@@ -2033,9 +2071,13 @@ function castFx(kind, o, follow) {
 // how long an ultimate plays out: the last meteor strike (fx.meteorDelay ends at dur) or a blade storm's spin
 function ultDur(info) {
   for (const ef of info.e) if (ef.kind === 'meteor') return Math.min(2.4, 0.9 + ef.n * 0.07);
+  for (const ef of info.e) if (ef.kind === 'mountain') return MOUNTAIN.slam;
   for (const ef of info.e) if (ef.kind === 'spin' && ef.dur) return ef.dur;
   return undefined;
 }
+const SFX_KIND = { rupture: 'nova', mountain: 'meteor' }; // new effect kinds borrow the sound of the closest old one
+// Heart of the Mountain timing (seconds after the cast): the mountain rises at rise, crashes down at slam (fx.js SK.mountain)
+const MOUNTAIN = { rise: 1.1, slam: 2.0 };
 function useSkill(i) {
   if (mode !== 'play' || modal || P.down) return;
   const rank = P.skills[i];
@@ -2045,7 +2087,7 @@ function useSkill(i) {
   const info = R.skillInfo(P.hero, i, rank), e = P.elem;
   P.cds[i] = R.skillCd(P, i, ST); P.atkT = 1; P.atkRate = 0; P.castT = 0.5; P.atkCount++;
   const ctx = { rank, ult: info.ult, elem: e, mul: info.ult && ST.awakened ? 1.25 : 1 };
-  if (info.ult) { sfx.ult(e, P.hero, ultDur(info)); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && info.e[0].kind, info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
+  if (info.ult) { sfx.ult(e, P.hero, ultDur(info)); banner(info.name, ST.awakened ? 'Awakened Ultimate' : 'Ultimate'); shake = Math.max(shake, 0.5); } else { sfx.skill(e, info.e[0] && (SFX_KIND[info.e[0].kind] || info.e[0].kind), info.e[0] && info.e[0].dur); floatText(_a.set(P.pos.x, P.pos.y + 2.4, P.pos.z), info.name, elemCss(e), true); }
   castFx('cast', { pos: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)], elem: e, rank: D.skillTier ? D.skillTier(rank) : rank, ult: info.ult });
   for (const ef of info.e) runEffect(ef, ctx);
   cev('skillUse', { i });
@@ -2055,7 +2097,8 @@ function runEffect(ef, { rank, ult, elem, mul }) {
   switch (ef.kind) {
     case 'nova': {
       castFx('nova', { ...base, pos: here, r: ef.r }); shake = Math.max(shake, 0.35);
-      for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - P.pos.y) < 4.5) { const k = 1 + (ef.knock || 0); hitMob(m, dmg, dx / (d || 1) * k, dz / (d || 1) * k, { elem, skill: true }); } }
+      for (const m of foes()) { const dx = m.pos.x - P.pos.x, dz = m.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < ef.r + m.r && Math.abs(m.pos.y - P.pos.y) < 4.5) { const k = 1 + (ef.knock || 0); hitMob(m, dmg, dx / (d || 1) * k, dz / (d || 1) * k, { elem, skill: true }); if (ef.fault) launch(m); } }
+      if (ef.fault) faultsNear(P.pos.x, P.pos.z, ef.r + 1.5, mul);
       break;
     }
     case 'volley': {
@@ -2065,7 +2108,7 @@ function runEffect(ef, { rank, ult, elem, mul }) {
         let dir;
         if (ring) { const a = j / n * Math.PI * 2 + P.yaw; dir = new V3(Math.sin(a), -0.02, Math.cos(a)); }
         else { const a = (j - (n - 1) / 2) * ef.spread, c = Math.cos(a), s = Math.sin(a); dir = new V3(d.x * c - d.z * s, d.y, d.x * s + d.z * c); }
-        fire(dir, { speed: ef.speed, c: col, g: ef.g || 0, dmg, rad: ef.rad || 0, pierce: ef.pierce, elem, skill: true, up: st === 'bomb' ? 4 : 0, y: ring ? 0.8 : undefined, st, quiet: n > 10 });
+        fire(dir, { speed: ef.speed, c: col, g: ef.g || 0, dmg, rad: ef.rad || 0, pierce: ef.pierce, elem, skill: true, up: st === 'bomb' ? 4 : 0, y: ring ? 0.8 : undefined, st, quiet: n > 10, flt: ef.fault ? mul : 0 });
       }
       if (n > 10) net.send({ t: 'ringv', p: [here[0], r2(P.pos.y + 0.8), here[2]], n, sp: ef.speed, c: col, s: STYLE_ID.indexOf(st), a: r2(P.yaw) });
       break;
@@ -2084,12 +2127,34 @@ function runEffect(ef, { rank, ult, elem, mul }) {
       const fx_ = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), sx = P.pos.x, sy = P.pos.y, sz = P.pos.z;
       for (let j = 0; j < ef.dist * 2; j++) { const nx = P.pos.x + fx_ * 0.5, nz = P.pos.z + fz * 0.5; if (boxHits(nx, P.pos.y + 0.1, nz, P.hw, P.h)) { if (boxHits(nx, P.pos.y + 1.1, nz, P.hw, P.h)) break; P.pos.y += 1; } P.pos.x = nx; P.pos.z = nz; }
       const len = Math.hypot(P.pos.x - sx, P.pos.z - sz) || 1;
-      castFx('dash', { ...base, pos: [r2(sx), r2(sy + 1), r2(sz)], to: [r2(P.pos.x), r2(P.pos.y + 1), r2(P.pos.z)] });
+      if (ef.tunnel) castFx('tunnel', { ...base, pos: [r2(sx), r2(sy), r2(sz)], to: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z)] });
+      else castFx('dash', { ...base, pos: [r2(sx), r2(sy + 1), r2(sz)], to: [r2(P.pos.x), r2(P.pos.y + 1), r2(P.pos.z)] });
       for (const m of foes()) {
         const t = clamp(((m.pos.x - sx) * fx_ + (m.pos.z - sz) * fz), 0, len);
         if (Math.hypot(m.pos.x - sx - fx_ * t, m.pos.z - sz - fz * t) < m.r + 1.8 && Math.abs(m.pos.y - P.pos.y) < 4) hitMob(m, dmg, fx_, fz, { elem, skill: true });
       }
-      P.safeT = Math.max(P.safeT, 0.6); P.vel.y = 2;
+      P.safeT = Math.max(P.safeT, ef.tunnel ? 1 : 0.6); P.vel.y = ef.tunnel ? 6 : 2; // bursting up out of the tunnel
+      if (ef.tunnel) shake = Math.max(shake, 0.3);
+      break;
+    }
+    case 'rupture': { // a line of rock tearing forward along the ground; strikes land as the spikes reach them
+      const d = aimDir(_d), l = Math.hypot(d.x, d.z) || 1, ux = l > 0.2 ? d.x / l : -Math.sin(P.yaw), uz = l > 0.2 ? d.z / l : -Math.cos(P.yaw), sx = P.pos.x + ux, sz = P.pos.z + uz;
+      const ex = sx + ux * ef.len, ez = sz + uz * ef.len, T = 0.32;
+      castFx('rupture', { ...base, a: [r2(sx), r2(P.pos.y), r2(sz)], b: [r2(ex), r2(P.pos.y), r2(ez)], w: ef.w, dur: T }); shake = Math.max(shake, 0.3);
+      for (const m of foes()) {
+        const t = (m.pos.x - sx) * ux + (m.pos.z - sz) * uz; if (t < -1 || t > ef.len + 1) continue;
+        if (Math.abs((m.pos.x - sx) * uz - (m.pos.z - sz) * ux) > ef.w + m.r || Math.abs(m.pos.y - P.pos.y) > 4.5) continue;
+        later(T * clamp(t / ef.len, 0, 1), () => { if (m.hp > 0) { hitMob(m, dmg, ux * 1.5, uz * 1.5, { elem, skill: true }); launch(m); } });
+      }
+      popFaults((f) => { const t = (f.x - sx) * ux + (f.z - sz) * uz; return t > -2 && t < ef.len + 2 && Math.abs((f.x - sx) * uz - (f.z - sz) * ux) < ef.w + 2; }, mul);
+      break;
+    }
+    case 'mountain': { // Leo's ultimate: stones rise, golden cracks race out, a mountain bursts up (rise), then crashes down (slam)
+      const c = aimPoint(_c, 14).clone(), y = world.groundBelow(c.x, Math.min(WH - 2, c.y + 6), c.z), r = ef.r, fd = dmg;
+      castFx('mountain', { ...base, pos: [r2(c.x), r2(y), r2(c.z)], r, rise: MOUNTAIN.rise, slam: MOUNTAIN.slam });
+      const hitAll = (k, kb, stun) => { for (const m of foes()) { const dx = m.pos.x - c.x, dz = m.pos.z - c.z, dd = Math.hypot(dx, dz); if (dd < r + m.r && Math.abs(m.pos.y - y) < 6) { hitMob(m, fd * k, dx / (dd || 1) * kb, dz / (dd || 1) * kb, { elem, skill: true }); launch(m, stun); } } };
+      later(MOUNTAIN.rise, () => { hitAll(0.35, 0.5, 1.1); shake = Math.max(shake, 0.4); popFaults((f) => Math.hypot(f.x - c.x, f.z - c.z) < r * 1.6, mul * 1.5); });
+      later(MOUNTAIN.slam, () => { hitAll(1, 3, 0.8); shake = Math.max(shake, 0.7); sfx.impact(elem, c.x, c.z); });
       break;
     }
     case 'meteor': {
@@ -3989,7 +4054,7 @@ function gmResetNotice() {
   say('Game master', ['The game master reset your hero to level 1.', 'A brand-new adventure begins! Tap to start.'], () => location.reload());
 }
 const MFX_KINDS = new Set(['blink', 'howl', 'heal', 'summon']);
-const FX_KINDS = new Set(['nova', 'volley', 'beam', 'dash', 'meteor', 'buff', 'heal', 'spin', 'chain', 'cast']);
+const FX_KINDS = new Set(['nova', 'volley', 'beam', 'dash', 'meteor', 'buff', 'heal', 'spin', 'chain', 'cast', 'tunnel', 'rupture', 'mountain', 'fault', 'faultPop']);
 function netEvent(d, from) {
   switch (d.t) {
     case 'dmg': { const m = mobById.get(d.m); if (m && m.mine) damageMob(m, clamp(num(d.d), 0, 1e5), num(d.kx), num(d.kz), ELEM_ORDER[d.e], d.s, String(from), !!d.b, clamp(num(d.ml) | 0, 0, 2)); break; }
@@ -6854,7 +6919,7 @@ window.AOD = { FAIR, arena, AR, arenaStart, arenaExit, arenaSpawn, hurtPlayer, c
   stats: () => ST, recalc, meters: survivalMeters, useItemId, specialKey, adoptPet, petXp, startTraining, loot, get pet() { return pet; }, syn, synTap, synSkill, synAdd, startSynTraining, get synTrain() { return synTrain; }, mobInfo, dropLoot, get mode() { return mode; }, get modal() { return modal; }, ACT };
 // controls (js/controls.js): the Menu's Controls entry and tests use these
 G.openControls = openControls;
-Object.assign(window.AOD, { MA, gameTime: () => time }); // the leash test (tools/leashcheck.mjs)
+Object.assign(window.AOD, { MA, gameTime: () => time, faults: () => faults }); // the leash test (tools/leashcheck.mjs); Leo's Ground Cracks (tools/leocheck.mjs)
 Object.assign(window.AOD, { coachEng, coachUI, coachCtx: () => coachCtx(), coachTick: () => coachTick(), cev: (n, d) => cev(n, d), gmSkipBeginner: (k) => gmSkipBeginner(k), stepIdx, huntOn: () => huntOn(), lootList: loot, arGuide, talkTo: (k) => { const n = npcs.find((q) => q.key === k); if (n) talk(n); return !!n; }, respawnSpot: () => respawnSpot(), stuck: () => stuck, trappedHere: () => trapped(), helpMate: () => helpMate(), creditKill: (e, h) => creditKill(e, h), adoptStep: (n) => adoptStep(n), askCatchUp: (n) => askCatchUp(n), partyFocus: () => partyFocus(), toast, banner, openControls, camera, ctl: CTL, saveControls: () => saveControls(CTL), aim, screenTap, folk, pets, interactables: () => interactables(), openCarriage: (s) => openCarriage(s), rideCarriage: (s) => rideCarriage(s), petAnimal: (a) => petAnimal(a), splashFountain: () => splashFountain() });
 Object.assign(window.AOD, { SW, input, keys, interactables: () => interactables(), effects }); // test hooks: the Sunken Sea (tools/divecheck.mjs)
 Object.defineProperty(window.AOD, 'camYaw', { get: () => camYaw });
