@@ -225,6 +225,12 @@ Effects are where the review found the game "samey", and where kids look most. T
 - **(target)** Selective glow for magic and emissive materials only, animated grass and leaves near the player,
   light shafts in the Woods and Water.
 
+- **(target)** Selective glow for magic and emissive materials only, light shafts in the Woods and Water.
+- Living blocks (`js/life.js`, built): swaying grass tufts and flowers near the hero, per-dimension drifting motes (pollen,
+  leaves, dust, bubbles, snow, embers, sparkles, wisps, fireflies) and day butterflies in the Valley and Woods. Tufts stay below
+  the knee and shrink around the hero's feet and in fights so monsters and red telegraphs are never hidden. Quality 0 keeps a tiny
+  grass ring and a few motes; see docs/DESIGN.md "Living blocks: living things".
+
 - Night is for lanterns and windows, never pitch black for kids: the night grade cools the picture and lifts it about 16%.
 - **Colour grade per dimension** (quality 1 and 2, js/post.js final pass, table `GRADE` in js/sky.js): Valley warm gold, Woods
   teal-green, Sand ochre, Water sea-blue, Mountains cool grey-blue, Caves near-black with warm lantern light, Frost cold

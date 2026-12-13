@@ -879,3 +879,35 @@ before (no render target is allocated).
 - **Test.** `tools/postcheck.mjs` takes phone screenshots of every dimension and four times of day at all three qualities
   (`/tmp/.../post-<scene>-q<n>.png`), prints frame time with and without post and draw calls, and asserts no page errors,
   no targets at quality 0, resize and free-on-0.
+
+## Living blocks: living things (`js/life.js`)
+
+Purely visual layers around the hero: grass tufts and flowers, drifting motes, butterflies. They never touch gameplay, saves or
+the network: no collision, `raycast` is a no-op on all three meshes (mining and attacks use the voxel raycast anyway), nothing is
+written to the world. `main.js` creates one `Life` next to `Fx` (`updateLife(dt, on)` runs after `updateSky`; `AOD.life` for tests)
+and hides it while a menu, bag or map covers the screen, on the title/cutscene screens and while the camera is under water or lava.
+
+- **Grass and flowers** (1 draw call, 4 triangles each, up to 8000): crossed quads in one `InstancedBufferGeometry`; the vertex shader
+  does the wind sway from `uTime`, shrinks the ring toward its edge (no pop-in), keeps tufts low right around the hero's feet and in a
+  fight (`uCalm`, from `fightNear`: red telegraph rings and monsters stay readable) and bends them away from the hero's legs. No CPU
+  work per instance per frame. Colour comes from the block below (`KIND` table) with per-instance variation; flower petals are tinted
+  from the instance colour. Where they grow is derived from the loaded chunk data: the first non-air block from the sky must be
+  grass (Valley, Woods, Water and Mountain meadows), moss grass, dry grass (Sand zone dunes, sparse dry tufts on dune sand), snow grass
+  (short pale tufts) or void grass; leaves above are fine (darker), any other roof is not; never on roads/paths (`col.road`), the city
+  (`col.city`), water/lava columns, rock, ice, ash, basalt. Positions come from `hash2` of the world column, so they are identical for
+  everyone and never change between frames. Chunks are planted lazily (budget 2.5 ms a frame, nearest first) into a per-chunk cache and
+  the ring is copied into the instance buffers when the hero crosses a 4-block cell. Every frame 44 instances are re-checked against the
+  world (`_validate`); a tuft whose block was dug or built over rebuilds its chunk.
+- **Motes** (1 `Points`, 48 / 130 / 240): positions are computed in the vertex shader from a per-point seed, the time and the hero
+  position (they wrap around the hero in a 30 block box; no per-frame CPU). Each dimension has two looks in `LOOK`: Valley golden pollen
+  + night fireflies, Woods falling leaves + fireflies, Sand wind dust + heat shimmer, Water bubbles + glints, Mountains wind seeds,
+  Frost light snow + ice glints, Crystal sparkles, Lava embers + ash, Shadow dark wisps + violet motes, Caves dust + lantern glints. A
+  dimension change fades out, swaps and fades in. Blending is premultiplied so one material does both additive glows and dark wisps.
+  They stack on top of the older `Fx.ambient` weather; if that ever feels busy, lower one of them.
+- **Butterflies** (1 instanced mesh, 8 at quality 2, 4 at 1, none at 0): Valley and Woods by day only, within 26 blocks of the hero,
+  skimming 1 to 3 blocks over the ground. The wing flap is in the vertex shader; the CPU only steers 8 headings a frame.
+- **Quality** (`skyFx.quality`, so Auto follows): 0 = grass ring 13 blocks, 34 % density, 60 % flowers, 48 motes, no butterflies;
+  1 = ring 26, 72 %, 130 motes, 4 butterflies; 2 = ring 38, full, 240 motes, 8 butterflies.
+- **Budget**: at most 3 draw calls and about 28 000 triangles (quality 2, thick meadow), 8 000 at quality 1, 1 200 at quality 0.
+- **Lifecycle**: `life.hide()` keeps the small cache; `life.clear()` forgets it; `life.dispose()` frees 3 geometries, 3 materials, 2
+  textures and removes the group. It survives a resize (sizes are read from the renderer each frame). Test: `tools/lifecheck.mjs`.
