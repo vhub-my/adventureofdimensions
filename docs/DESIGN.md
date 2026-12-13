@@ -818,3 +818,26 @@ plays on every hero on screen: mine, the other players' (no new network messages
 - tools/fpscheck.mjs fakes a 120 Hz screen and counts draws per cap.
 
 - HUD safe-area margins: `--sl`/`--sr` are now the notch inset minus 46px (never below 0), so the HUD reaches nearly to the edge. Full-screen panels (.screen, #menu, #mapview, #panel, #newsPop, controls editor) keep the full margins through `--slf`/`--srf`.
+
+## Living blocks: the block look (`js/world/mesher.js`)
+The blocks read as hand-built toy bricks, not flat tiles. All of it is shader work on the existing geometry: triangles and draw calls are unchanged.
+- **Mesher data.** Every solid and water vertex also carries `edg` (Uint8 x4, normalized): x,y = position inside the face (0..1 along the
+  face's two tangent axes), z = flags (bit 0..3: which of the four face edges is *exposed*; bit 4: wall foot touches ground in front),
+  w = a stable per-block shade (block hash + a slow value-noise field, so big flat areas get soft hand-painted patches). Nothing here
+  depends on the camera or on quality, so chunks mesh once. Ground-fill blocks (`GROUND` in mesher.js: grass, dirt, sand, snow, path,
+  soil, gravel, mud, ...) flag an edge only where the surface really ends; every other block (stone, bricks, planks, logs, leaves, ore)
+  is bevelled per cube, except in concave corners (AO covers those). Water flags the edges where the next cell is not water (shore).
+  `world.js` / baking are untouched (the bake in `js/world/baked.js` is zones and roads only).
+- **Shader** (`makeWorldMaterials`, `FS_SOLID_COLOR`): per-block shade -0.11..+0.11 with a tiny warm/cool shift; top faces get a bright
+  rim on every exposed edge (+45%), wall faces a lit top edge, darker side edges and a dark foot where they meet the ground; q1+ also
+  bends the normal toward each exposed edge (width 0.22 block) so sun, hemisphere ambient and torch light round the corner like a
+  bevel. Glowing blocks, torch light, AO, smooth light and per-dimension tinting are unchanged (colour is applied before lighting).
+- **Water** (q1+): three moving sine layers for the surface normal, a soft sun sheen plus tiny glitter (`pow 90` + `pow 700`), and shore foam:
+  a ragged white band along the land edge that breathes with `uTime`, plus a thin outer ring. Quality 0 keeps today's water exactly.
+- **Quality levels.** The shader variant comes from the renderer (`gfxOf`): shadow map off = 0, hard map = 1, soft PCF = 2 (the same
+  state `Sky.setQuality` sets); `onBeforeRender` flips `userData.gfx` and the material recompiles with `#define AOD_GFX n`, so a level
+  that does not use a feature pays nothing for it. q0: colour variation, rims, foot shading (a few ALU ops, no normal bend, no foam, old
+  water). q1 and q2: normal bend, new water. (q2 differs from q1 only through the sky's soft shadows.)
+- **Test.** `tools/blockcheck.mjs [scenes] [--desktop]` (`QUALITY=0,1,2`, `OUT=prefix`): screenshots of fields, woods, shore, pond, cave, city
+  and the dimension camps at each level, triangles / draw calls / frame time, and a page-error check.
+

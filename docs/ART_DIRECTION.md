@@ -118,6 +118,11 @@ are told apart by colour, value and a little pattern, not by texture noise.
 
 Never put maximum noise everywhere: calm materials are what make the special ones read.
 
+Block look rules (js/world/mesher.js, DESIGN.md "Living blocks"): every cube gets a quiet shade shift of its own (never more than about
+10%, no hue jumps); tops get a bright rim and walls a lit top edge, a darker foot and soft rounded corners; ground-fill blocks (grass, dirt,
+sand, snow) are bevelled only where the surface ends, so a meadow stays calm. Water has gentle ripples, a soft sun glint and white foam where
+it meets land. Quality 0 keeps only the cheap parts (shade, rims, foot); never add per-cube detail that needs geometry.
+
 ## 5. Characters
 
 ### 5.1 Proportions
@@ -216,6 +221,7 @@ Effects are where the review found the game "samey", and where kids look most. T
 - Strong but soft contrast: warm sun, cool shade, baked AO in corners (mesher.js).
 - Each dimension's fog takes the sky colour so far shapes melt into the palette (atmospheric perspective).
 - Night is for lanterns and windows, never pitch black for kids.
+- Block edges, per-block shade and water foam are shader-only (4); they degrade by quality level, never by geometry.
 - **(target)** Selective glow for magic and emissive materials only, animated grass and leaves near the player,
   light shafts in the Woods and Water.
 

@@ -1,5 +1,8 @@
 // Chunk meshing and lighting: baked voxel light (sky + block light), the lit world materials, buildMesh / lightAt
 // (ChunkMesher, mixed into World). Part of js/world.js (see docs/WORLD_V6.md, "Module map").
+// "Living blocks" look (docs/DESIGN.md): the mesher also bakes a per-vertex `edg` attribute (face-local coords, which of the
+// four face edges are exposed, wall-foot contact, a stable per-block hash) that the block shader turns into colour variation,
+// bright top rims, rounded (bent-normal) edges, foot contact shading, and the water shore foam. No extra geometry.
 import * as THREE from 'three';
 import { ATLAS_N, B, DEF, N_BLOCKS, OPAQUE } from './blocks.js';
 import { NCH, WH, WORLD } from './layout.js';
@@ -31,6 +34,25 @@ const GLOW_DEFAULT = {
 };
 const LCOST = new Uint8Array(N_BLOCKS), LEMIT = new Uint8Array(N_BLOCKS), LSELF = new Uint8Array(N_BLOCKS);
 const FACE_L = [];
+// "Living blocks": ground-fill blocks only get edge rims where the surface really ends; every other block is bevelled per cube
+const GROUND = [B.GRASS, B.DIRT, B.SAND, B.SNOW, B.SNOWGRASS, B.TURF, B.PATH, B.SOIL, B.GRAVEL, B.MOSSGRASS, B.DRYGRASS, B.VOIDGRASS, B.MUD, B.ASH, B.QUICKSAND];
+const EDGEALL = new Uint8Array(N_BLOCKS).fill(1);
+for (const g of GROUND) EDGEALL[g] = 0;
+// in-plane tangent steps in the padded grid per face: [A, B] (X faces: z,y; Y faces: x,z; Z faces: x,y) and the face-corner axes
+const TAN = [[18, 324, 2, 1], [18, 324, 2, 1], [1, 18, 0, 2], [1, 18, 0, 2], [1, 324, 0, 1], [1, 324, 0, 1]];
+const hash3 = (x, y, z) => {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1103515245); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
+// stable per-block shade 0..1: block hash plus a slow value-noise field (soft hand-painted patches over big flat areas)
+function blockShade(x, y, z) {
+  const u = x * 0.14, v = z * 0.14 + y * 0.31, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const su = fu * fu * (3 - 2 * fu), sv = fv * fv * (3 - 2 * fv);
+  const a = hash3(i, j, 7), b = hash3(i + 1, j, 7), c = hash3(i, j + 1, 7), d = hash3(i + 1, j + 1, 7);
+  const lo = a + (b - a) * su, hi = c + (d - c) * su;
+  return Math.min(1, Math.max(0, 0.5 + 1.7 * (0.58 * hash3(x, y, z) + 0.42 * (lo + (hi - lo) * sv) - 0.5)));
+}
 let lightReady = 0;
 function initLight() {
   for (let i = 0; i < N_BLOCKS; i++) {
@@ -59,9 +81,9 @@ class MeshBuf {
   constructor() { this.cap = 0; this.nv = 0; this.ni = 0; this.alloc(4096); }
   alloc(cap) {
     const o = this;
-    const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2), lit = new Uint8Array(cap * 4), nrm = new Int8Array(cap * 3), idx = new Uint32Array(cap * 1.5);
-    if (o.cap) { pos.set(o.pos); uv.set(o.uv); lit.set(o.lit); nrm.set(o.nrm); idx.set(o.idx); }
-    Object.assign(o, { pos, uv, lit, nrm, idx, cap });
+    const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2), lit = new Uint8Array(cap * 4), edg = new Uint8Array(cap * 4), nrm = new Int8Array(cap * 3), idx = new Uint32Array(cap * 1.5);
+    if (o.cap) { pos.set(o.pos); uv.set(o.uv); lit.set(o.lit); edg.set(o.edg); nrm.set(o.nrm); idx.set(o.idx); }
+    Object.assign(o, { pos, uv, lit, edg, nrm, idx, cap });
   }
   reset() { this.nv = 0; this.ni = 0; return this; }
   grow() { if (this.nv + 4 > this.cap) this.alloc(this.cap * 2); }
@@ -71,6 +93,7 @@ class MeshBuf {
     g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, nv * 2), 2));
     g.setAttribute('normal', new THREE.BufferAttribute(this.nrm.slice(0, nv * 3), 3, true));
     g.setAttribute('lit', new THREE.BufferAttribute(this.lit.slice(0, nv * 4), 4, true));
+    g.setAttribute('edg', new THREE.BufferAttribute(this.edg.slice(0, nv * 4), 4, true));
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)), 1));
     return g;
   }
@@ -222,19 +245,54 @@ function makeWorldMaterials(tex) {
     uLamp: { value: new THREE.Vector4(0, -999, 0, 0) }, uLampK: { value: 0 }, // a lamp the hero wears (helmets): position, strength; how dark it is (0 day .. 1 night)
   };
   const VS = [
-    ['#include <common>', '#include <common>\nattribute vec4 lit;\nvarying vec4 vLit;\nvarying vec3 vWN;\nvarying vec3 vWP;'],
-    ['#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vWN = normal;'],
+    ['#include <common>', '#include <common>\nattribute vec4 lit;\nattribute vec4 edg;\nvarying vec4 vLit;\nvarying vec4 vEdg;\nvarying vec3 vWN;\nvarying vec3 vWP;'],
+    ['#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vEdg = edg; vWN = normal;'],
     ['#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;'],
   ];
   const FS_HEAD = `#include <common>
 uniform vec3 uSkyCol, uGndCol, uTorch, uMinAmb, uSunDirW, uSunCol, uHorizon;
 uniform float uSunComp, uSelfK, uTime, uLampK;
 uniform vec4 uLamp;
-varying vec4 vLit; varying vec3 vWN; varying vec3 vWP;`;
+varying vec4 vLit; varying vec4 vEdg; varying vec3 vWN; varying vec3 vWP;
+#if AOD_GFX > 0
+float wH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wH(i), wH(i + vec2(1.0, 0.0)), f.x), mix(wH(i + vec2(0.0, 1.0)), wH(i + vec2(1.0, 1.0)), f.x), f.y); }
+#endif`;
+  // face-local edge data (mesher 'edg': x,y = position in the face, z = edge flags, w = per-block shade) -> eD (distance to
+  // the four face edges, big where the edge is not exposed), eBend (normal bent toward the nearest exposed edge), eRim, eFoot
+  const FS_EDGE = `
+  vec3 eBend = vec3(0.0); float eRim = 0.0, eFoot = 0.0, eMin = 9.0;
+  vec3 gN = normalize(vWN);
+  vec4 eD = vec4(vEdg.x, 1.0 - vEdg.x, vEdg.y, 1.0 - vEdg.y);
+  {
+    int fl = int(vEdg.z * 31.875 + 0.5);
+    eD += (1.0 - vec4(float(fl & 1), float((fl >> 1) & 1), float((fl >> 2) & 1), float((fl >> 3) & 1))) * 9.0;
+    eFoot = float((fl >> 4) & 1);
+    eMin = min(min(eD.x, eD.y), min(eD.z, eD.w));
+  }`;
+  const FS_SOLID_COLOR = `#include <color_fragment>${FS_EDGE}
+  {
+    float eh = vEdg.w, e2 = fract(eh * 7.31) - 0.5;
+    diffuseColor.rgb *= (0.89 + 0.22 * eh) * vec3(1.0 + e2 * 0.045, 1.0, 1.0 - e2 * 0.045);
+    vec4 tt = 1.0 - clamp(eD / 0.22, 0.0, 1.0); tt = tt * tt * (3.0 - 2.0 * tt);
+    if (gN.y > 0.5) diffuseColor.rgb *= 1.0 + max(max(tt.x, tt.y), max(tt.z, tt.w)) * 0.45; // bright rim on every top edge
+    else if (gN.y > -0.5) diffuseColor.rgb *= 1.0 + tt.w * 0.42 - tt.z * 0.3 - (tt.x + tt.y) * 0.2 - eFoot * (1.0 - smoothstep(0.0, 0.3, vEdg.y)) * 0.3; // walls: lit top edge, dark foot and sides
+#if AOD_GFX > 0
+    vec3 eA = abs(gN.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 eB = abs(gN.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+    eBend = (eA * (tt.y - tt.x) + eB * (tt.w - tt.z)) * 1.6;
+#endif
+  }`;
+
+  const FS_NORMAL = `#include <normal_fragment_begin>
+#if AOD_GFX > 0
+  normal = normalize(normal + (viewMatrix * vec4(eBend, 0.0)).xyz);
+#endif`;
   const FS_LIGHT = `#include <aomap_fragment>
   float lAo = vLit.x, lSk = vLit.y, lBl = vLit.z;
   vec3 lN = normalize(vWN);
   float lSh = lN.y > 0.5 ? 1.0 : (lN.y < -0.5 ? 0.62 : (abs(lN.x) > 0.5 ? 0.86 : 0.76));
+  lN = normalize(lN + eBend);
   vec3 lAmb = mix(uGndCol, uSkyCol, lN.y * 0.5 + 0.5) * lSh * (lSk * lSk) + uMinAmb;
   float lB = lBl * lBl * (3.0 - 2.0 * lBl);
   vec3 lLv = uLamp.xyz - vWP; float lLd = length(lLv);
@@ -242,34 +300,68 @@ varying vec4 vLit; varying vec3 vWN; varying vec3 vWP;`;
   reflectedLight.indirectDiffuse = diffuseColor.rgb * (lAmb + uTorch * lB) * lAo;
   reflectedLight.directDiffuse *= uSunComp * smoothstep(0.84, 1.0, lSk) * (0.5 + 0.5 * lAo);`;
   const OUT = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
+  // quality level of the renderer (sky.js: 0 = no shadow map, 1 = hard map, 2 = soft map): picks the shader variant
+  const gfxOf = (r) => (r.shadowMap.enabled ? (r.shadowMap.type === THREE.PCFSoftShadowMap ? 2 : 1) : 0);
   const patch = (mat, water) => {
+    mat.userData.gfx = 0;
+    mat.onBeforeRender = (r) => { const g = gfxOf(r); if (g !== mat.userData.gfx) { mat.userData.gfx = g; mat.needsUpdate = true; } };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       for (const [a, b] of VS) sh.vertexShader = sh.vertexShader.replace(a, b);
-      let f = sh.fragmentShader.replace('#include <common>', FS_HEAD).replace('#include <aomap_fragment>', FS_LIGHT);
-      if (!water) f = f.replace(OUT, OUT + '\n  outgoingLight = max(outgoingLight, diffuseColor.rgb * vLit.w * uSelfK);');
+      let f = sh.fragmentShader.replace('#include <common>', FS_HEAD).replace('#include <aomap_fragment>', FS_LIGHT).replace('#include <normal_fragment_begin>', FS_NORMAL);
+      f = `#define AOD_GFX ${mat.userData.gfx}\n` + f;
+      if (!water) f = f.replace('#include <color_fragment>', FS_SOLID_COLOR).replace(OUT, OUT + '\n  outgoingLight = max(outgoingLight, diffuseColor.rgb * vLit.w * uSelfK);');
       else {
-        f = f.replace('#include <color_fragment>', `#include <color_fragment>
+        f = f.replace('#include <color_fragment>', `#include <color_fragment>${FS_EDGE}
   float wDep = vLit.w < 0.75 ? vLit.w * 2.0 : 0.0;
   diffuseColor.rgb *= mix(1.0, 0.55, wDep);
-  diffuseColor.a = min(1.0, diffuseColor.a * mix(0.92, 1.3, wDep));`);
+  diffuseColor.a = min(1.0, diffuseColor.a * mix(0.92, 1.3, wDep));
+#if AOD_GFX > 0
+  if (gN.y > 0.5 && eMin < 0.7) { // shore foam: a ragged white band along the land edge that breathes, plus a thin outer ring
+    vec2 fp = vWP.xz;
+    float fn = wN(fp * 4.3 + uTime * 0.12) * 0.6 + wN(fp * 9.1 - uTime * 0.2) * 0.4;
+    float breathe = 0.5 + 0.5 * sin(uTime * 1.3 + fn * 6.0);
+    float foam = 1.0 - smoothstep(0.14, 0.3 + 0.12 * breathe, eMin + (fn - 0.5) * 0.2);
+    float ring = (1.0 - smoothstep(0.0, 0.05, abs(eMin - (0.48 + 0.08 * breathe) - (fn - 0.5) * 0.1))) * 0.45;
+    foam = max(foam, ring);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), foam * 0.85); diffuseColor.a = mix(diffuseColor.a, 1.0, foam);
+  }
+#endif`);
         f = f.replace(OUT, OUT + `
   float wSelf = step(0.75, vLit.w);
   outgoingLight = max(outgoingLight, diffuseColor.rgb * wSelf * uSelfK);
   {
     vec3 V = normalize(cameraPosition - vWP), N = normalize(vWN);
+#if AOD_GFX > 0
+    if (N.y > 0.5) { // layered travelling ripples (normal from three moving sine fields)
+      vec2 rp = vWP.xz;
+      float t = uTime;
+      N = normalize(vec3(
+        sin(rp.x * 1.9 + rp.y * 0.7 + t * 1.3) * 0.06 + sin(rp.y * 3.1 - t * 1.7) * 0.035 + sin((rp.x + rp.y) * 5.3 + t * 2.3) * 0.02,
+        1.0,
+        cos(rp.y * 1.7 + rp.x * 0.5 - t * 1.1) * 0.06 + cos(rp.x * 3.7 + t * 1.5) * 0.035 + cos((rp.x - rp.y) * 4.7 - t * 2.0) * 0.02));
+    }
+#else
     if (N.y > 0.5) { vec2 rp = vWP.xz; N = normalize(vec3(sin(rp.x * 1.9 + rp.y * 0.7 + uTime * 1.3) * 0.07 + sin(rp.y * 3.1 - uTime * 1.7) * 0.04, 1.0, cos(rp.y * 1.7 + rp.x * 0.5 - uTime * 1.1) * 0.07)); }
+#endif
     float vis = smoothstep(0.7, 0.98, vLit.y) * (1.0 - wSelf);
     float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0) * vis;
     outgoingLight = mix(outgoingLight, uHorizon, fr * 0.45);
+#if AOD_GFX > 0
+    float sd = max(dot(N, normalize(uSunDirW + V)), 0.0);
+    float sp = (pow(sd, 90.0) * 1.1 + pow(sd, 700.0) * 2.2) * vis; // soft sheen + tiny glitter
+    outgoingLight += uSunCol * sp * 2.0;
+    diffuseColor.a = min(1.0, diffuseColor.a + sp * 0.8 + fr * 0.3);
+#else
     float sp = pow(max(dot(N, normalize(uSunDirW + V)), 0.0), 120.0) * vis;
     outgoingLight += uSunCol * sp * 2.0;
     diffuseColor.a = min(1.0, diffuseColor.a + sp + fr * 0.3);
+#endif
   }`);
       }
       sh.fragmentShader = f;
     };
-    mat.customProgramCacheKey = () => (water ? 'aod-water-lit' : 'aod-solid-lit');
+    mat.customProgramCacheKey = () => (water ? 'aod-water-lit' : 'aod-solid-lit') + mat.userData.gfx;
     return mat;
   };
   const solid = patch(new THREE.MeshLambertMaterial({ map: tex }), false);
@@ -336,6 +428,8 @@ export class ChunkMesher {
       const trans = !d.opaque && !d.solid; // water / portal
       const pi = (x + 1) + (z + 1) * 18 + (y + 1) * 324;
       const self = LSELF[id];
+      const edgeAll = EDGEALL[id];
+      let shade = -1;
       for (let f = 0; f < 6; f++) {
         const F = FACES[f], FL = FACE_L[f];
         const ni = pi + FL.o, nb = P[ni];
@@ -369,13 +463,30 @@ export class ChunkMesher {
             if (self) a[k] = 3;
           }
         }
-        const pp = M.pos, uu = M.uv, ll = M.lit, nn = M.nrm;
+        // living-blocks edge data: which face edges are exposed (convex), wall-foot contact, stable per-block shade
+        const T = TAN[f], sa = T[0], sb = T[1];
+        let ef = 0, eh = 0;
+        if (trans) {
+          if (id === B.WATER && f === 2) { // shore: a water edge where the next cell is not water (land, bank, air): foam
+            if (P[pi - sa] !== B.WATER) ef |= 1; if (P[pi + sa] !== B.WATER) ef |= 2; if (P[pi - sb] !== B.WATER) ef |= 4; if (P[pi + sb] !== B.WATER) ef |= 8;
+          }
+        } else {
+          if (shade < 0) shade = blockShade(X0 + x, y, Z0 + z);
+          eh = (shade * 255 + 0.5) | 0;
+          if (!OPAQUE[P[ni - sa]]) ef |= OPAQUE[P[pi - sa]] ? edgeAll : 1;
+          if (!OPAQUE[P[ni + sa]]) ef |= (OPAQUE[P[pi + sa]] ? edgeAll : 1) << 1;
+          if (!OPAQUE[P[ni - sb]]) ef |= (OPAQUE[P[pi - sb]] ? edgeAll : 1) << 2;
+          if (!OPAQUE[P[ni + sb]]) ef |= (OPAQUE[P[pi + sb]] ? edgeAll : 1) << 3;
+          if ((f < 2 || f > 3) && OPAQUE[P[ni - 324]]) ef |= 16;
+        }
+        const pp = M.pos, uu = M.uv, ll = M.lit, nn = M.nrm, ee = M.edg;
         let p3 = base * 3, p2 = base * 2, p4 = base * 4;
         for (let k = 0; k < 4; k++, p3 += 3, p2 += 2, p4 += 4) {
           const C = F.c[k];
           pp[p3] = X0 + x + C[0]; pp[p3 + 1] = y + C[1] - (C[1] ? topLow : 0); pp[p3 + 2] = Z0 + z + C[2];
           uu[p2] = u0 + (k === 1 || k === 2 ? us : 0); uu[p2 + 1] = v0 + (k >= 2 ? us : 0);
           ll[p4] = AOB[a[k]]; ll[p4 + 1] = (ls[k] * 4.25 + 0.5) | 0; ll[p4 + 2] = Math.min(255, (lb[k] * LB_SCALE + 0.5) | 0); ll[p4 + 3] = w4;
+          ee[p4] = C[T[2]] * 255; ee[p4 + 1] = C[T[3]] * 255; ee[p4 + 2] = ef * 8; ee[p4 + 3] = eh;
           nn[p3] = FL.n[0]; nn[p3 + 1] = FL.n[1]; nn[p3 + 2] = FL.n[2];
         }
         // flip the quad diagonal toward the brighter pair so AO/light gradients stay symmetric
