@@ -106,11 +106,11 @@ export function createSurvival(c) {
   // phones: a shorter chunk radius deep under the open sea, far chunks hidden (the fog hides them anyway)
   function view(dt, under) {
     if (!c.isTouch) return;
-    const want = under && st.sea && P.pos.y < SEA - 3 ? Math.min(st.vd0, SW_RULES.phoneDist) : st.vd0;
+    const base = world.viewBase || st.vd0, want = under && st.sea && P.pos.y < SEA - 3 ? Math.min(base, SW_RULES.phoneDist) : base;
     if (want !== st.vd) { st.vd = want; world.viewDist = want; world.lastC = null; st.visT = 0; }
     if ((st.visT -= dt) > 0) return;
     st.visT = 0.5;
-    const ccx = Math.floor(P.pos.x) >> 4, ccz = Math.floor(P.pos.z) >> 4, r2 = (st.vd + 0.5) * (st.vd + 0.5) + 2, all = st.vd >= st.vd0;
+    const ccx = Math.floor(P.pos.x) >> 4, ccz = Math.floor(P.pos.z) >> 4, r2 = (st.vd + 0.5) * (st.vd + 0.5) + 2, all = st.vd >= (world.viewBase || st.vd0);
     for (const ch of world.chunks.values()) {
       const dx = ch.cx - ccx, dz = ch.cz - ccz, v = all || dx * dx + dz * dz <= r2;
       if (ch.mesh) ch.mesh.visible = v; if (ch.water) ch.water.visible = v;

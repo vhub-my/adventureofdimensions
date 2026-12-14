@@ -115,10 +115,13 @@ if (XMAS) {
 let holiday = null; try { if (XMAS) { holiday = new Holiday(scene, world); holiday.build(); } } catch (e) { console.warn('holiday decor', e); holiday = null; }
 // the people and animals of Valley City (js/townsfolk.js, js/animals.js): one draw call each, only near the hero
 const folk = new Townsfolk({ scene, world, phone: isTouch }), pets = new Animals({ scene, world, phone: isTouch, sfx: (c) => Sfx.play(c) });
-world.viewDist = isTouch ? 4 : 6;
+const VIEW_DEF = isTouch ? 4 : 6, VIEW_OPTS = [3, 4, 5, 6, 8, 10]; // View distance setting: how many 16-block chunks around the hero are built as real blocks
+world.viewDist = world.viewBase = VIEW_OPTS.includes(+store.get('aod_view')) ? +store.get('aod_view') : VIEW_DEF;
 // fog: out in the open it is only a gentle haze far away, because the far landscape (js/horizon.js) fills in past the
 // loaded blocks; underground it closes in again so caves stay dark and mysterious
-const FOG_OPEN = { near: 60, far: 620 }, FOG_CAVE = { near: (world.viewDist * 16 - 6) * 0.55, far: world.viewDist * 16 - 6 };
+const FOG_OPEN = { near: 60, far: 620 }, FOG_CAVE = { near: 0, far: 0 };
+function setViewDist(v) { world.viewDist = world.viewBase = v; world.lastC = null; FOG_CAVE.near = (v * 16 - 6) * 0.55; FOG_CAVE.far = v * 16 - 6; store.set('aod_view', v); }
+setViewDist(world.viewBase);
 scene.fog.near = FOG_OPEN.near; scene.fog.far = FOG_OPEN.far;
 const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: Math.round(WORLD / (isTouch ? 200 : 400)) }); // 201 x 201 vertices on phones, 401 x 401 on desktop
 let horizonT = 0, camBelow = false; const _hz = {};
@@ -128,7 +131,6 @@ function horizonView(dt) {
   if ((horizonT -= dt) <= 0) { horizonT = 0.3; for (const k in _hz) delete _hz[k]; calcColumn(Math.floor(camera.position.x), Math.floor(camera.position.z), _hz); camBelow = camera.position.y < (_hz.h || 0) - 2; }
   const lc = world.lastC, vd = world.viewDist;
   horizon.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, !camBelow);
-  { const eu = world.lightU; eu.uEdge.value.set(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16); eu.uBand.value = horizon.mesh && horizon.mesh.visible ? 22 : 0; horizon.U.uBand.value = eu.uBand.value; }
   landmarks.mesh.visible = !camBelow; landmarks.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, dt, camera, innerHeight);
   if (fogBase) return; // underwater / in lava: underView owns the fog
   const want = camBelow ? FOG_CAVE : FOG_OPEN, f = scene.fog, k = Math.min(1, dt * 3);
@@ -5425,7 +5427,7 @@ const GMENU = initGameMenu({
   openUI: (n, o) => openUI(n, o), openMap: () => { closeModal(); openMap(); }, openGM: () => openGM(), openControls: () => openControls(),
   musicOn: () => musicOn, setMusic: (on) => setMusicOn(on), sfxLevel: () => sfxLvl, setSfxLevel: (n) => setSfxLevel(n), sfxLevelName: (n) => SFX_LEVEL_NAMES[n],
   arStyle: () => arGuide.style, arStyleName: (s) => AR_NAMES[s] || 'Off', setArStyle: (s) => setArStyle(s), nextArStyle: () => AR_STYLES[(AR_STYLES.indexOf(arGuide.style) + 1) % AR_STYLES.length],
-  fpsCap: () => fpsCap, fpsCapName: (c) => FPS_NAMES[c], setFpsCap, nextFpsCap: () => FPS_CAPS[(FPS_CAPS.indexOf(fpsCap) + 1) % FPS_CAPS.length], fpsShow: () => fpsShow, setFpsShow, resMode: () => resMode, setResMode, speedTest,
+  fpsCap: () => fpsCap, fpsCapName: (c) => FPS_NAMES[c], setFpsCap, nextFpsCap: () => FPS_CAPS[(FPS_CAPS.indexOf(fpsCap) + 1) % FPS_CAPS.length], fpsShow: () => fpsShow, setFpsShow, resMode: () => resMode, setResMode, screenInfo: () => { const v = window.visualViewport, c = renderer.domElement, cs = getComputedStyle(document.documentElement), sa = (k) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding-' + k + ':env(safe-area-inset-' + k + ')'; document.body.appendChild(d); const r = getComputedStyle(d)['padding' + k[0].toUpperCase() + k.slice(1)]; d.remove(); return r; }; toast(`inner ${innerWidth}x${innerHeight} · client ${document.documentElement.clientWidth}x${document.documentElement.clientHeight} · visual ${v ? Math.round(v.width) + 'x' + Math.round(v.height) : '-'} · screen ${screen.width}x${screen.height} · canvas ${c.clientWidth}x${c.clientHeight} · safe t${sa('top')} b${sa('bottom')} · standalone ${navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? 'yes' : 'no'} · dpr ${devicePixelRatio}`, '#9fd8ff', 'now'); }, viewDist: () => world.viewBase, viewName: (v) => v * 16 + ' blocks' + (v === VIEW_DEF ? ' (default)' : ''), nextView: () => VIEW_OPTS[(VIEW_OPTS.indexOf(world.viewBase) + 1) % VIEW_OPTS.length], setViewDist, speedTest,
   camDist: () => camSet, camDistName: (k) => CAM_NAMES[k], setCamDist: (k) => setCamDist(k), nextCamDist: () => CAM_ORDER[(CAM_ORDER.indexOf(camSet) + 1) % CAM_ORDER.length],
   arMates: () => store.get('aod_armates') !== '0', setArMates: (on) => store.set('aod_armates', on ? '1' : '0'), quality: () => G.quality(), setQuality: (q) => G.setQuality(q),
   fullscreen: () => goFullscreen(true), isFull: () => !!document.fullscreenElement,
@@ -5831,7 +5833,7 @@ const sunAngle = (ph) => (ph < 0.65 ? ph / 0.65 * Math.PI : Math.PI + (ph - 0.65
 const ARENA_FOG = new THREE.Color(0x1a1030);
 function arenaSky() {
   if (!arenaOn() || !inArenaVol(camera.position)) return;
-  if (horizon.mesh) horizon.mesh.visible = false; landmarks.mesh.visible = false; world.lightU.uBand.value = 0; horizon.U.uBand.value = 0; const f = scene.fog; f.color.copy(ARENA_FOG); f.near = 38; f.far = 120;
+  if (horizon.mesh) horizon.mesh.visible = false; landmarks.mesh.visible = false; const f = scene.fog; f.color.copy(ARENA_FOG); f.near = 38; f.far = 120;
 }
 function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   // the zone changes only after the hero has stood in the new one for a moment, so a walk along a border or a

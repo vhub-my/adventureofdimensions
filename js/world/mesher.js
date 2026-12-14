@@ -242,7 +242,6 @@ function makeWorldMaterials(tex) {
     uSunComp: { value: 1 }, uSelfK: { value: 1 }, uTime: { value: 0 },
     uSunDirW: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
     uHorizon: { value: new THREE.Color(0.6, 0.78, 0.95) },
-    uEdge: { value: new THREE.Vector3(0, 0, 1e9) }, uBand: { value: 0 }, // loaded-chunk centre x,z + radius, and the width of the dissolve into the far landscape (0 = off)
     uLamp: { value: new THREE.Vector4(0, -999, 0, 0) }, uLampK: { value: 0 }, // a lamp the hero wears (helmets): position, strength; how dark it is (0 day .. 1 night)
   };
   const VS = [
@@ -252,8 +251,7 @@ function makeWorldMaterials(tex) {
   ];
   const FS_HEAD = `#include <common>
 uniform vec3 uSkyCol, uGndCol, uTorch, uMinAmb, uSunDirW, uSunCol, uHorizon;
-uniform float uSunComp, uSelfK, uTime, uLampK, uBand;
-uniform vec3 uEdge;
+uniform float uSunComp, uSelfK, uTime, uLampK;
 uniform vec4 uLamp;
 varying vec4 vLit; varying vec4 vEdg; varying vec3 vWN; varying vec3 vWP;
 #if AOD_GFX > 0
@@ -311,8 +309,6 @@ float wN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       Object.assign(sh.uniforms, U);
       for (const [a, b] of VS) sh.vertexShader = sh.vertexShader.replace(a, b);
       let f = sh.fragmentShader.replace('#include <common>', FS_HEAD).replace('#include <aomap_fragment>', FS_LIGHT).replace('#include <normal_fragment_begin>', FS_NORMAL);
-      // near the edge of the loaded chunks the blocks dissolve (screen-door dither) into the far landscape, which dissolves in
-      f = f.replace('void main() {', 'void main() {\n  if (uBand > 0.0) { float eF = clamp((uEdge.z - distance(vWP.xz, uEdge.xy)) / uBand, 0.0, 1.0); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > eF) discard; }');
       f = `#define AOD_GFX ${mat.userData.gfx}\n` + f;
       if (!water) f = f.replace('#include <color_fragment>', FS_SOLID_COLOR).replace(OUT, OUT + '\n  outgoingLight = max(outgoingLight, diffuseColor.rgb * vLit.w * uSelfK);');
       else {

@@ -59,8 +59,7 @@ export class Landmarks {
     const U = { uHide: { value: this.hide } };
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uHide = U.uHide;
-      sh.vertexShader = 'attribute float lmId;\nuniform float uHide[16];\nvarying float vLmVis;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vLmVis = 1.0 - uHide[int(lmId + 0.5)]; if (vLmVis < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
-      sh.fragmentShader = 'varying float vLmVis;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > vLmVis) discard;');
+      sh.vertexShader = 'attribute float lmId;\nuniform float uHide[16];\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  if (uHide[int(lmId + 0.5)] > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
       // far landmarks are only partly fogged so they read through the haze
       sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('fogColor, fogFactor )', 'fogColor, fogFactor * 0.35 )'));
     };
@@ -71,7 +70,7 @@ export class Landmarks {
   // px, pz: the centre of the loaded chunks; loadedR: their radius in blocks; cam: the camera, viewH: the view's
   // height in css px (the sign text keeps a readable size on a phone however far the sign is)
   update(px, pz, loadedR, dt = 0.016, cam = null, viewH = 390) {
-    this.list.forEach((L, k) => { this.hide[k] = 1 - Math.min(1, Math.max(0, (Math.hypot(L.x - px, L.z - pz) - (loadedR - 6)) / 30)); }); // 1 = fully hidden: the impostor dissolves away as the real blocks dissolve in
+    this.list.forEach((L, k) => { this.hide[k] = Math.hypot(L.x - px, L.z - pz) < loadedR - 6 ? 1 : 0; });
     const cx = cam ? cam.position.x : px, cz = cam ? cam.position.z : pz;
     if ((this.signT -= dt) <= 0) { // road sign text: a sprite above each signpost within 24 blocks of the camera
       this.signT = 0.3; this.near = [];
