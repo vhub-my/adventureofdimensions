@@ -123,7 +123,7 @@ const FOG_OPEN = { near: 60, far: 620 }, FOG_CAVE = { near: 0, far: 0 };
 function setViewDist(v) { world.viewDist = world.viewBase = v; world.lastC = null; FOG_CAVE.near = (v * 16 - 6) * 0.55; FOG_CAVE.far = v * 16 - 6; store.set('aod_view', v); }
 setViewDist(world.viewBase);
 scene.fog.near = FOG_OPEN.near; scene.fog.far = FOG_OPEN.far;
-const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: Math.round(WORLD / (isTouch ? 200 : 400)) }); // 201 x 201 vertices on phones, 401 x 401 on desktop
+const horizon = new Horizon(scene, { calcColumn, mapColor, WORLD, step: isTouch ? 6 : 4, sink: 0.9 }); // a sample every 6 blocks on phones (334 x 334 vertices), every 4 on desktop (501 x 501); sunk a little under the real ground so the blocks meet it cleanly
 let horizonT = 0, camBelow = false; const _hz = {};
 const landmarks = new Landmarks(scene, world); // v6: far landmark impostors (one draw call) and road sign text
 function horizonView(dt) {
@@ -6173,7 +6173,7 @@ function chatBubble(o, text) {
 let last = performance.now(), netRev = 0, miniT = 0, slowT = 0, fightNear = false;
 // Frame rate (Menu > Settings > Frame rate, aod_fpscap: 30 | 60 | 0 = no cap) and the FPS readout (aod_fps).
 // A frame that comes sooner than the cap allows is skipped whole (no update, no draw), so the phone rests between frames.
-const FPS_CAPS = [30, 60, 0], FPS_NAMES = { 30: '30 · Saves battery', 60: '60 · Normal', 0: 'Max · Smoothest' };
+const FPS_CAPS = [30, 45, 60], FPS_NAMES = { 30: '30 · Saves battery', 45: '45 · Balanced', 60: '60 · Smoothest' };
 let fpsCap = (() => { const v = store.get('aod_fpscap'); return v != null && FPS_CAPS.includes(+v) ? +v : 60; })(); // nothing saved: 60
 let fpsShow = store.get('aod_fps') === '1', fpsEl = null, fpsN = 0, fpsT = 0, fpsLast = 0;
 function setFpsCap(c) { fpsCap = FPS_CAPS.includes(c) ? c : 60; store.set('aod_fpscap', String(fpsCap)); }
@@ -6186,7 +6186,7 @@ function setResMode(m) { resMode = m === 'full' ? 'full' : 'auto'; store.set('ao
 // below 67%); a long calm stretch steps it back up, waiting longer each time it had to step down again soon after.
 function tuneRes(ft) {
   if (resMode !== 'auto' || speedBusy || mode !== 'play' || document.hidden || modal) { resBad = resGood = 0; return; }
-  const nw = performance.now(), budget = 1000 / (fpsCap || 60);
+  const nw = performance.now(), budget = 1000 / (fpsCap === 45 ? 35 : fpsCap || 60); // 45 on a 60 Hz screen alternates 17 and 33 ms frames
   // frames landing exactly 33 ms apart, one after another, are iOS Low Power Mode (30 fps by the system), not a slow phone
   resLpm = Math.abs(ft - 33.3) < 2.5 ? resLpm + 1 : 0; if (resLpm > 40 && budget < 25) { resBad = 0; return; }
   if (ft > budget * 1.25 && ft < 250) { resBad++; resGood = 0; } else if (ft < budget * 1.12) { resGood++; resBad = Math.max(0, resBad - 1); } else resGood = 0;
@@ -6664,12 +6664,16 @@ async function reconnect() {
   else if (err === 'auth') { resetting = true; say('Adventure of Dimensions', ['Your login has run out.', 'Log in again to keep playing.'], () => location.reload()); }
   else setTimeout(reconnect, 10000);
 }
+let fpsNext = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (fpsCap && now - fpsLast < 900 / fpsCap) return; // too soon for the cap (the 10% leeway keeps a 60 Hz screen at a steady 60 or 30)
+  if (fpsCap) { // frame cap: a running schedule (not 'time since the last frame'), so 45 on a 60 Hz screen really gives ~45 (frames alternate 17/33 ms)
+    const iv = 1000 / fpsCap; if (now < fpsNext - 2) return;
+    fpsNext += iv; if (now - fpsNext > iv) fpsNext = now + iv;
+  }
   const ft = now - fpsLast; fpsLast = now; frameN++; tuneRes(ft);
   if (fpsShow && fpsEl) { fpsN++; if (now - fpsT >= 500) { const f = Math.round(fpsN * 1000 / Math.max(1, now - fpsT)); fpsEl.textContent = f + ' FPS' + (resScale < 0.99 ? ' · ' + Math.round(resScale * 100) + '%' : ''); { const tb = $('topBtns'); if (tb && tb.offsetWidth) { const r = tb.getBoundingClientRect(); fpsEl.style.right = Math.round(innerWidth - r.left + 6) + 'px'; fpsEl.style.top = Math.round(r.top + (r.height - fpsEl.offsetHeight) / 2) + 'px'; } } fpsEl.dataset.q = f >= (fpsCap || 60) * 0.9 ? 'ok' : f >= 24 ? 'mid' : 'low'; fpsN = 0; fpsT = now; } }
-  const dt = Math.min(fpsCap && fpsCap < 45 ? 0.042 : 0.033, (now - last) / 1000); last = now; time += dt;
+  const dt = Math.min(fpsCap && fpsCap <= 45 ? 0.042 : 0.033, (now - last) / 1000); last = now; time += dt;
   if (mapRow < MAPN) { // while the map is open it gets most of the frame and redraws as the image fills in
     const open = modal === 'map'; mapStep(open ? 16 : mode === 'play' ? 1.5 : 8);
     if (open && (mapRedrawT -= dt) <= 0) { mapRedrawT = 0.25; renderMap(); }

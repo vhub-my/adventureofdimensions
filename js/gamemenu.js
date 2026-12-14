@@ -89,7 +89,7 @@ export function initGameMenu(H) {
         { id: 'gfx', icon: 'graphics', label: 'Graphics', value: { auto: 'Auto', 2: 'High', 1: 'Medium', 0: 'Low' }[q], desc: { auto: 'Fits your device', 2: 'Sharp shadows', 1: 'Soft shadows', 0: 'Fastest' }[q], stay: true,
           fn: () => { const o = ['auto', 2, 1, 0]; H.setQuality(o[(o.indexOf(H.quality()) + 1) % 4]); } },
         ...(H.fpsCap ? [{ id: 'fpscap', icon: 'graphics', label: 'Frame rate', value: H.fpsCapName(H.fpsCap()), stay: true,
-          desc: 'Fewer frames save battery and keep the phone cool: tap for 30, 60 or Max', fn: () => H.setFpsCap(H.nextFpsCap()) },
+          desc: 'Fewer frames save battery and keep the phone cool: tap for 30, 45 or 60', fn: () => H.setFpsCap(H.nextFpsCap()) },
         { id: 'fpsshow', icon: 'graphics', label: 'Show FPS', value: H.fpsShow() ? 'On' : 'Off', on: H.fpsShow(), stay: true,
           desc: 'A small number at the top right of the screen', fn: () => H.setFpsShow(!H.fpsShow()) }] : []),
         ...(H.resMode ? [{ id: 'sharp', icon: 'graphics', label: 'Sharpness', value: H.resMode() === 'full' ? 'Full' : 'Auto', stay: true,
