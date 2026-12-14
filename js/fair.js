@@ -352,7 +352,7 @@ export class Fair {
     if (!this.F) return;
     this.time += dt; this.U.uTime.value = this.time; this.U.uGlow.value = H.night() ? 1.1 : 0.3;
     const cam = H.camera.position, d = Math.hypot(cam.x - this.F.x, cam.z - this.F.z);
-    this.root.visible = d < 300;
+    this.root.visible = d < (H.world ? H.world.viewDist * 16 + 12 : 300); // only while the ground around it is really loaded
     if (d < NEAR) this.pose0();
     if (this.cur) {
       if (H.modal() !== 'fair' || H.mode() !== 'play') this.endGame(false);

@@ -128,6 +128,7 @@ function horizonView(dt) {
   if ((horizonT -= dt) <= 0) { horizonT = 0.3; for (const k in _hz) delete _hz[k]; calcColumn(Math.floor(camera.position.x), Math.floor(camera.position.z), _hz); camBelow = camera.position.y < (_hz.h || 0) - 2; }
   const lc = world.lastC, vd = world.viewDist;
   horizon.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, !camBelow);
+  { const eu = world.lightU; eu.uEdge.value.set(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16); eu.uBand.value = horizon.mesh && horizon.mesh.visible ? 22 : 0; horizon.U.uBand.value = eu.uBand.value; }
   landmarks.mesh.visible = !camBelow; landmarks.update(lc ? lc[0] * 16 + 8 : P.pos.x, lc ? lc[1] * 16 + 8 : P.pos.z, (vd - 0.6) * 16, dt, camera, innerHeight);
   if (fogBase) return; // underwater / in lava: underView owns the fog
   const want = camBelow ? FOG_CAVE : FOG_OPEN, f = scene.fog, k = Math.min(1, dt * 3);
@@ -144,7 +145,8 @@ function updateLife(dt, on) {
 const arGuide = new ArGuide(scene, camera, { hud: document.getElementById('hud') }); arGuide.setStyle(store.get('aod_ar') || 'arrow');
 const levelAura = new LevelAura(scene, { low: isTouch }); // the hero's soft light aura that grows with level (js/levelaura.js)
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const vv = window.visualViewport, de = document.documentElement; // iPad home-screen app: innerHeight can come up short and leave a black strip
+  const w = Math.max(window.innerWidth, de.clientWidth, vv ? Math.round(vv.width) : 0), h = Math.max(window.innerHeight, de.clientHeight, vv ? Math.round(vv.height + vv.offsetTop) : 0);
   renderer.setPixelRatio(PR * resScale); renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   room.camera.aspect = w / h; room.camera.updateProjectionMatrix();
@@ -5829,7 +5831,7 @@ const sunAngle = (ph) => (ph < 0.65 ? ph / 0.65 * Math.PI : Math.PI + (ph - 0.65
 const ARENA_FOG = new THREE.Color(0x1a1030);
 function arenaSky() {
   if (!arenaOn() || !inArenaVol(camera.position)) return;
-  if (horizon.mesh) horizon.mesh.visible = false; landmarks.mesh.visible = false; const f = scene.fog; f.color.copy(ARENA_FOG); f.near = 38; f.far = 120;
+  if (horizon.mesh) horizon.mesh.visible = false; landmarks.mesh.visible = false; world.lightU.uBand.value = 0; horizon.U.uBand.value = 0; const f = scene.fog; f.color.copy(ARENA_FOG); f.near = 38; f.far = 120;
 }
 function updateSky(dt, x = P.pos.x, z = P.pos.z) {
   // the zone changes only after the hero has stood in the new one for a moment, so a walk along a border or a
@@ -6176,7 +6178,7 @@ function setFpsCap(c) { fpsCap = FPS_CAPS.includes(c) ? c : 60; store.set('aod_f
 // ---- sharpness (2.19) and the speed test
 const RES_MIN = 0.67;
 let resMode = store.get('aod_res') === 'full' ? 'full' : 'auto', resBad = 0, resGood = 0, resNeed = 600, resHold = 0, resUpAt = 0, resLpm = 0, speedBusy = false, frameN = 0;
-function applyRes(s) { s = Math.max(RES_MIN, Math.min(1, s)); if (Math.abs(s - resScale) < 0.01) return; resScale = s; renderer.setPixelRatio(PR * resScale); renderer.setSize(window.innerWidth, window.innerHeight, false); }
+function applyRes(s) { s = Math.max(RES_MIN, Math.min(1, s)); if (Math.abs(s - resScale) < 0.01) return; resScale = s; resize(); }
 function setResMode(m) { resMode = m === 'full' ? 'full' : 'auto'; store.set('aod_res', resMode); if (resMode === 'full') applyRes(1); resBad = resGood = 0; }
 // called with the time between two drawn frames: a few seconds of slow frames step the picture down a little (never
 // below 67%); a long calm stretch steps it back up, waiting longer each time it had to step down again soon after.

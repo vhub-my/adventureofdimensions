@@ -10,7 +10,7 @@ export class Horizon {
     this.scene = scene; this.calc = calcColumn; this.color = mapColor; this.W = WORLD; this.step = step; this.sink = sink;
     this.n = Math.floor(WORLD / step) + 1; this.row = 0; this.mesh = null; this.o = {};
     this.pos = new Float32Array(this.n * this.n * 3); this.col = new Float32Array(this.n * this.n * 3);
-    this.U = { uCenter: { value: new THREE.Vector2() }, uInner: { value: 0 } };
+    this.U = { uCenter: { value: new THREE.Vector2() }, uInner: { value: 0 }, uBand: { value: 0 } };
   }
   get ready() { return !!this.mesh; }
   // sample a few rows of the world per call; builds the mesh when the last row is done
@@ -42,8 +42,8 @@ export class Horizon {
       Object.assign(sh.uniforms, this.U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vHorXZ;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvHorXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHorXZ; uniform vec2 uCenter; uniform float uInner;')
-        .replace('void main() {', 'void main() {\n  if (distance(vHorXZ, uCenter) < uInner) discard; // the real blocks are drawn here');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHorXZ; uniform vec2 uCenter; uniform float uInner, uBand;')
+        .replace('void main() {', 'void main() {\n  { float hd = distance(vHorXZ, uCenter); float hF = uBand > 0.0 ? clamp((uInner - hd) / uBand, 0.0, 1.0) : (hd < uInner ? 1.0 : 0.0); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) <= hF) discard; } // the real blocks are drawn here (dissolving over uBand)');
     };
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -1;
     this.mesh.matrixAutoUpdate = false; this.mesh.updateMatrix();

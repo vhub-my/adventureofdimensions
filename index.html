@@ -32,7 +32,7 @@
 [data-elem="earth"] { --ec: var(--earth); } [data-elem="fire"] { --ec: var(--fire); } [data-elem="water"] { --ec: var(--water); } [data-elem="wind"] { --ec: var(--wind); } [data-elem="none"] { --ec: var(--none); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1020; color: var(--ink); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
-canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+canvas#game { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; display: block; }
 .hidden { display: none !important; }
 button { font: inherit; color: #fff; cursor: pointer; border: 3px solid var(--line); border-radius: 6px; background: linear-gradient(#66a843, #3f7428); padding: 9px 16px; font-weight: 800; text-shadow: 0 2px 0 rgba(0,0,0,.45); box-shadow: inset 0 2px 0 rgba(255,255,255,.28), inset 0 -3px 0 rgba(0,0,0,.25), 0 3px 0 rgba(0,0,0,.45); transition: transform .06s, filter .12s; touch-action: manipulation; }
 button:active { transform: translateY(2px); filter: brightness(1.15); box-shadow: inset 0 2px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(0,0,0,.25), 0 1px 0 rgba(0,0,0,.45); }
