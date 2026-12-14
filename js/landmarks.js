@@ -20,6 +20,50 @@ const KIND = {
   throne: [['cyl', 8, 6, 0, 0.6, 0x3a2a50, 6], ['cone', 5, 0, 0.6, 1, 0xa060ff, 6]],
 };
 
+// The walled city seen from afar: the two octagonal curtain walls and their towers (numbers from js/world/city.js: wall
+// bands C_IN0..C_IN1 = 66..70 and C_WALL0..C_WALL1 = 132..137 in octagon distance, wall height 10 / 12, tower [a, b, radius,
+// top, cap] as offsets from the centre, mirrored eight ways). Hidden fragment by fragment where the real blocks are loaded.
+const CITY_WALLS = [
+  { w0: 66, w1: 70, h: 10, col: 0xb9b2a6, towers: [[68, 28.17, 5, 15, 13], [9.5, 67.5, 4.6, 17, 12]] },
+  { w0: 132, w1: 137, h: 12, col: 0xb9b2a6, towers: [[134.5, 32.6, 4.6, 16, 12], [134.5, 55.7, 5.5, 18, 14], [114.8, 75.4, 4.6, 16, 12], [95.1, 95.1, 5.5, 18, 14], [9.5, 134.5, 4.6, 20, 12]] },
+];
+function cityWallsGeometry(cx, cz, y) { // y = first air layer of the city (the ground block is y - 1)
+  const pos = [], col = [], c = new THREE.Color(), T = Math.SQRT2 - 1;
+  const tri = (a, b, d) => { for (const p of [a, b, d]) { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); } };
+  const quad = (a, b, d, e) => { tri(a, b, d); tri(b, e, d); };
+  const G = y - 1;
+  for (const W of CITY_WALLS) {
+    const y1 = G + W.h + 0.7;
+    const ring = (r) => [[r, T * r], [T * r, r], [-T * r, r], [-r, T * r], [-r, -T * r], [-T * r, -r], [T * r, -r], [r, -T * r]].map(([x, z]) => [cx + x, cz + z]);
+    const o = ring(W.w1 - 0.3), n = ring(W.w0 + 0.3);
+    c.setHex(W.col).convertSRGBToLinear();
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8, A = o[i], B = o[j], a = n[i], b = n[j];
+      quad([A[0], G, A[1]], [B[0], G, B[1]], [A[0], y1, A[1]], [B[0], y1, B[1]]); // outer face
+      quad([b[0], G, b[1]], [a[0], G, a[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]); // inner face
+      quad([A[0], y1, A[1]], [B[0], y1, B[1]], [a[0], y1, a[1]], [b[0], y1, b[1]]); // wall walk
+    }
+    c.setHex(0xc9c2b6).convertSRGBToLinear();
+    const seen = new Set();
+    for (const [a, b, r, top, cap] of W.towers) {
+      for (const [dx, dz] of [[a, b], [-a, b], [a, -b], [-a, -b], [b, a], [-b, a], [b, -a], [-b, -a]]) {
+        const key = Math.round(dx * 10) + ',' + Math.round(dz * 10); if (seen.has(key)) continue; seen.add(key);
+        const x = cx + dx, z = cz + dz, yt = G + top, n8 = 8;
+        for (let k = 0; k < n8; k++) {
+          const a0 = k / n8 * Math.PI * 2, a1 = (k + 1) / n8 * Math.PI * 2;
+          const P0 = [x + Math.cos(a0) * r, z + Math.sin(a0) * r], P1 = [x + Math.cos(a1) * r, z + Math.sin(a1) * r];
+          c.setHex(0xc9c2b6).convertSRGBToLinear(); quad([P0[0], G, P0[1]], [P1[0], G, P1[1]], [P0[0], yt, P0[1]], [P1[0], yt, P1[1]]);
+          c.setHex(0x4a5a7a).convertSRGBToLinear(); tri([P0[0], yt, P0[1]], [P1[0], yt, P1[1]], [x, yt + cap, z]);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  return g;
+}
+
 const SIGN_FONT = 32, SIGN_MIN_PX = 11; // canvas px of the sign text; its least height on screen (css px)
 
 export class Landmarks {
@@ -65,11 +109,32 @@ export class Landmarks {
     };
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -1;
     scene.add(this.mesh);
+    this.ensureWalls();
     this.signs = []; this.signT = 0;
+  }
+  ensureWalls() {
+    if (this.walls) return;
+    // the city walls (a child of the landmark mesh: it is hidden with it): each fragment is dropped where real blocks are drawn
+    const city = this.world.city;
+    if (!(city && city.castle)) return;
+    {
+      this.wallU = { uWc: { value: new THREE.Vector2() }, uWr: { value: 0 } };
+      const wm = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      wm.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, this.wallU);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWxz;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWxz; uniform vec2 uWc; uniform float uWr;').replace('void main() {', 'void main() {\n  if (distance(vWxz, uWc) < uWr) discard;')
+          .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('fogColor, fogFactor )', 'fogColor, fogFactor * 0.35 )'));
+      };
+      this.walls = new THREE.Mesh(cityWallsGeometry(city.cx, city.cz, city.castle.top - 52), wm); this.walls.frustumCulled = false; this.walls.renderOrder = -1;
+      this.mesh.add(this.walls);
+    }
   }
   // px, pz: the centre of the loaded chunks; loadedR: their radius in blocks; cam: the camera, viewH: the view's
   // height in css px (the sign text keeps a readable size on a phone however far the sign is)
   update(px, pz, loadedR, dt = 0.016, cam = null, viewH = 390) {
+    if (!this.walls) this.ensureWalls();
+    if (this.wallU) { this.wallU.uWc.value.set(px, pz); this.wallU.uWr.value = loadedR; }
     this.list.forEach((L, k) => { this.hide[k] = Math.hypot(L.x - px, L.z - pz) < loadedR - 6 ? 1 : 0; });
     const cx = cam ? cam.position.x : px, cz = cam ? cam.position.z : pz;
     if ((this.signT -= dt) <= 0) { // road sign text: a sprite above each signpost within 24 blocks of the camera

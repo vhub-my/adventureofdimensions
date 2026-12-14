@@ -345,7 +345,7 @@ export class Sky {
 
     // shafts + lens glow when looking toward a low sun from outside
     const shaftOp = dusk * sm(0.55, 0.95, facing) * sm(0.5, 0.9, fs) * (1 - nightF) * (e > -0.04 ? 1 : 0) * (voidZone ? 0 : 1);
-    this.shafts.visible = shaftOp > 0.01;
+    this.shafts.visible = shaftOp > 0.01 && this.envOn !== false;
     if (this.shafts.visible) {
       this.shafts.position.copy(this.sunDir).multiplyScalar(290);
       this.shafts.lookAt(_v2.copy(cam.position).sub(this.group.position));
@@ -365,7 +365,7 @@ export class Sky {
     cu.uTop.value.setRGB(1, 1, 1).lerp(_c.setRGB(1, 0.72, 0.55), dusk * 0.7).lerp(_c.setRGB(0.1, 0.12, 0.2), nightF * 0.92).multiplyScalar(zl);
     cu.uBot.value.copy(cu.uTop.value).multiplyScalar(0.72).lerp(hor, 0.25);
     if (zone === 7) { cu.uTop.value.multiplyScalar(0.45).lerp(_c.setRGB(0.4, 0.12, 0.08), 0.4); cu.uBot.value.multiplyScalar(0.4); }
-    this.clouds.visible = !voidZone;
+    this.clouds.visible = !voidZone && this.envOn !== false;
     cu.uOp.value = 0.86;
 
     // ---- directional light + shadow camera following the focus, snapped to shadow texels

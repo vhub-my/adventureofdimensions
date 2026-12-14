@@ -2,7 +2,7 @@
 //
 // The menu is one board of sections, so every choice is one tap away and nothing hides behind tabs:
 //   Hero (Wardrobe, Companion) · Adventure (Journal and other activities, Item Catalogue, Monster Book, Guide) ·
-//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics, Frame rate, Show FPS, Camera, Music, Sound effects, Quest guide, Friend markers, Coach Quill, Full screen) ·
+//   Realm (Players and party, Account, Save, What's new) · Settings (Controls, Graphics (its own page: quality, frame rate, view distance, sharpness, grass, air particles, environment effects), Camera, Music, Sound effects, Quest guide, Friend markers, Coach Quill, Full screen) ·
 //   Game master (GM only: tools, skip training).
 // It never repeats the always-visible quick buttons: Bag and Skills are the top-right buttons, Quests is the quest
 // scroll and Map is the minimap. The footer says so, and their keys (B K J M) also work while the menu is open.
@@ -54,14 +54,46 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export function initGameMenu(H) {
   const root = document.getElementById('gameMenu');
-  let flat = [], cols = [];
+  let flat = [], cols = [], page = 'main'; // page: 'main' = the board of sections, 'gfx' = the Graphics page
 
   // quick-button icons (kept as children: other modules add badge dots to these buttons)
   for (const [id, ic] of [['bBag', 'bag'], ['bSkills', 'skills'], ['bPause', 'menu']]) {
     const b = document.getElementById(id), q = b && b.querySelector('.qi'); if (q) q.innerHTML = MENU_ICONS[ic];
   }
 
+
+  // the Graphics page: every picture setting in one place, in three short columns
+  function gfxSections() {
+    const q = H.quality(), tog = (id, label, desc, k) => ({ id, icon: 'graphics', label, value: H.fxOn(k) ? 'On' : 'Off', on: H.fxOn(k), stay: true, desc, fn: () => H.setFx(k, !H.fxOn(k)) });
+    return [
+      { id: 'perf', title: 'Performance', items: [
+        { id: 'gfx', icon: 'graphics', label: 'Quality', value: { auto: 'Auto', 2: 'High', 1: 'Medium', 0: 'Low' }[q], desc: { auto: 'Fits your device', 2: 'Sharp shadows', 1: 'Soft shadows', 0: 'Fastest' }[q], stay: true,
+          fn: () => { const o = ['auto', 2, 1, 0]; H.setQuality(o[(o.indexOf(H.quality()) + 1) % 4]); } },
+        ...(H.fpsCap ? [{ id: 'fpscap', icon: 'graphics', label: 'Frame rate', value: H.fpsCapName(H.fpsCap()), stay: true,
+          desc: 'Fewer frames save battery and keep the device cool: tap for 30, 45 or 60', fn: () => H.setFpsCap(H.nextFpsCap()) }] : []),
+        ...(H.setViewDist ? [{ id: 'viewdist', icon: 'graphics', label: 'View distance', value: H.viewName(H.viewDist()), stay: true,
+          desc: 'How far real blocks are drawn around you. Further looks better but is slower: tap to step up, it loops back to the nearest', fn: () => H.setViewDist(H.nextView()) }] : []),
+        ...(H.resMode ? [{ id: 'sharp', icon: 'graphics', label: 'Sharpness', value: H.resMode() === 'full' ? 'Full' : 'Auto', stay: true,
+          desc: 'Auto makes the picture a little softer when the device cannot keep up, so the game stays smooth. Full is always sharp', fn: () => H.setResMode(H.resMode() === 'full' ? 'auto' : 'full') }] : []),
+      ] },
+      { id: 'scenery', title: 'Scenery', items: H.fxOn ? [
+        tog('fxgrass', 'Grass & flowers', 'The tufts and flowers around you. Off is faster', 'grass'),
+        tog('fxair', 'Air particles', 'Drifting pollen, leaves, dust, snow and sparks', 'air'),
+        tog('fxenv', 'Environment effects', 'Clouds, light shafts and butterflies', 'env'),
+      ] : [] },
+      { id: 'tools', title: 'Tools', items: [
+        ...(H.fpsShow ? [{ id: 'fpsshow', icon: 'graphics', label: 'Show FPS', value: H.fpsShow() ? 'On' : 'Off', on: H.fpsShow(), stay: true,
+          desc: 'A small number at the top right of the screen', fn: () => H.setFpsShow(!H.fpsShow()) }] : []),
+        ...(H.speedTest ? [{ id: 'speedtest', icon: 'graphics', label: 'Speed test', value: 'Run',
+          desc: 'Stand still where the game feels slow: it measures what costs the most', fn: () => H.speedTest() }] : []),
+        ...(H.screenInfo ? [{ id: 'screeninfo', icon: 'graphics', label: 'Screen info', value: 'Show', desc: 'Shows the screen sizes the device reports (for fixing black bars)', fn: () => { H.close(); setTimeout(H.screenInfo, 150); } }] : []),
+        { id: 'full', icon: 'fullscreen', label: 'Full screen', value: H.isFull() ? 'On' : 'Off', on: H.isFull(), fn: () => { H.fullscreen(); H.close(); } },
+      ] },
+    ];
+  }
+
   function sections() {
+    if (page === 'gfx') return gfxSections();
     const P = H.P(), gm = H.isGM(), q = H.quality();
     const act = (H.actItems() || []).map((it, i) => ({
       id: 'act' + i, icon: /journal/i.test(it.label) ? 'journal' : 'star', label: it.label.replace(/^Adventurer's /, ''), desc: it.desc,
@@ -86,19 +118,8 @@ export function initGameMenu(H) {
       ] },
       { id: 'set', title: 'Settings', items: [
         { id: 'controls', icon: 'controls', label: 'Controls', desc: H.controlsDesc ? H.controlsDesc() : (H.isTouch ? 'Buttons and how to play on touch' : 'Keys, mouse and how to play'), fn: () => H.openControls() },
-        { id: 'gfx', icon: 'graphics', label: 'Graphics', value: { auto: 'Auto', 2: 'High', 1: 'Medium', 0: 'Low' }[q], desc: { auto: 'Fits your device', 2: 'Sharp shadows', 1: 'Soft shadows', 0: 'Fastest' }[q], stay: true,
-          fn: () => { const o = ['auto', 2, 1, 0]; H.setQuality(o[(o.indexOf(H.quality()) + 1) % 4]); } },
-        ...(H.fpsCap ? [{ id: 'fpscap', icon: 'graphics', label: 'Frame rate', value: H.fpsCapName(H.fpsCap()), stay: true,
-          desc: 'Fewer frames save battery and keep the phone cool: tap for 30, 45 or 60', fn: () => H.setFpsCap(H.nextFpsCap()) },
-        { id: 'fpsshow', icon: 'graphics', label: 'Show FPS', value: H.fpsShow() ? 'On' : 'Off', on: H.fpsShow(), stay: true,
-          desc: 'A small number at the top right of the screen', fn: () => H.setFpsShow(!H.fpsShow()) }] : []),
-        ...(H.resMode ? [{ id: 'sharp', icon: 'graphics', label: 'Sharpness', value: H.resMode() === 'full' ? 'Full' : 'Auto', stay: true,
-          desc: 'Auto makes the picture a little softer when the phone cannot keep up, so the game stays smooth. Full is always sharp', fn: () => H.setResMode(H.resMode() === 'full' ? 'auto' : 'full') },
-        { id: 'speedtest', icon: 'graphics', label: 'Speed test', value: 'Run',
-          desc: 'Stand still where the game feels slow: it measures what costs the most', fn: () => H.speedTest() }] : []),
-        ...(H.screenInfo ? [{ id: 'screeninfo', icon: 'graphics', label: 'Screen info', value: 'Show', desc: 'Shows the screen sizes the device reports (for fixing black bars)', fn: () => { H.close(); setTimeout(H.screenInfo, 150); } }] : []),
-        ...(H.setViewDist ? [{ id: 'viewdist', icon: 'graphics', label: 'View distance', value: H.viewName(H.viewDist()), stay: true,
-          desc: 'How far real blocks are drawn around you. Further looks better but is slower: tap to step up, it loops back to the nearest', fn: () => H.setViewDist(H.nextView()) }] : []),
+        { id: 'gfxpage', icon: 'graphics', label: 'Graphics', value: { auto: 'Auto', 2: 'High', 1: 'Medium', 0: 'Low' }[q], stay: true,
+          desc: 'Quality, frame rate, view distance, grass and effects', fn: () => { page = 'gfx'; } },
         ...(H.camDist ? [{ id: 'camdist', icon: 'camera', label: 'Camera', value: H.camDistName(H.camDist()), stay: true,
           desc: 'How far behind your hero: tap for Near, Normal or Far', fn: () => H.setCamDist(H.nextCamDist()) }] : []),
         { id: 'music', icon: H.musicOn() ? 'music' : 'musicOff', label: 'Music', value: H.musicOn() ? 'On' : 'Off', on: H.musicOn(), stay: true, fn: () => H.setMusic(!H.musicOn()) },
@@ -112,7 +133,6 @@ export function initGameMenu(H) {
           desc: 'Quill shows you how to play: tap for Full help, Quick hints or Off', fn: () => H.setCoachOn({ full: 'quick', quick: 'off', off: 'full' }[H.coachOn()]) },
         { id: 'coachsay', icon: H.coachSay() ? 'sound' : 'soundOff', label: 'Read tips aloud', value: H.coachSay() ? 'On' : 'Off', on: H.coachSay(), stay: true, desc: 'Quill reads its tips out loud', fn: () => H.setCoachSay(!H.coachSay()) },
         { id: 'calm', icon: 'graphics', label: 'Calm effects', value: H.coachCalm() ? 'On' : 'Off', on: H.coachCalm(), stay: true, desc: 'Less moving and pulsing on screen', fn: () => H.setCoachCalm(!H.coachCalm()) }] : []),
-        { id: 'full', icon: 'fullscreen', label: 'Full screen', value: H.isFull() ? 'On' : 'Off', on: H.isFull(), fn: () => { H.fullscreen(); H.close(); } },
       ] },
     ];
     if (gm) S.push({ id: 'gm', title: 'Game master', gm: true, items: [
@@ -130,6 +150,7 @@ export function initGameMenu(H) {
     const head = `<div class="gm-head">
       <div class="gm-who" data-elem="${esc(P.elem || 'none')}"><span class="gm-por">${H.portrait() ? `<img alt="" src="${H.portrait()}">` : ''}</span>
         <span class="gm-nm"><b>${esc(P.name)}</b><small>${esc(H.heroLine())}</small></span></div>
+      ${page === 'main' ? '' : '<button class="gm-resume alt" data-id="back">‹ Back</button>'}
       <button class="gm-resume gold" data-id="resume"><span class="gi">${MENU_ICONS.resume}</span>Resume<kbd>Esc</kbd></button></div>`;
     let board = '';
     S.forEach((s, ci) => {
@@ -156,11 +177,12 @@ export function initGameMenu(H) {
     H.sfx();
     const id = b.dataset.id;
     if (id === 'resume') { H.close(); return; }
+    if (id === 'back') { page = 'main'; render(); return; }
     if (id === 'quit') { H.quit(); return; }
     const it = flat[+b.dataset.i]; if (!it) return;
     it.fn(); if (it.stay && H.isOpen()) render();
   }
-  function open() { root.classList.remove('hidden'); render(); const g = root.querySelector('.gm-board'); if (g) g.scrollTop = 0; }
+  function open() { page = 'main'; root.classList.remove('hidden'); render(); const g = root.querySelector('.gm-board'); if (g) g.scrollTop = 0; }
 
   // keyboard (desktop): arrows move between tiles, Enter picks, the tile keys and B K J M open their screens
   function key(e) {

@@ -422,6 +422,7 @@ export class Life {
   // st: { on, x, y, z (hero feet), zone, nightF, underground, underwater, inCity, fight, q (0..2), fog: scene.fog }
   update(dt, st) {
     dt = Math.min(dt || 0.016, 0.1);
+    if (!this.opt) this.opt = { grass: true, air: true, env: true }; // player switches (Settings > Graphics)
     const show = !!st.on && !st.underwater && !this.off;
     if (!show) { if (this.root.visible) this.hide(); return; }
     this.t += dt; this.U.uTime.value = this.t;
@@ -434,7 +435,7 @@ export class Life {
     this.calm += ((st.fight ? 1 : 0) - this.calm) * Math.min(1, dt * 3); U.uCalm.value = this.calm;
 
     // ---- grass ring: no grass in caves, in the city or under roofs (those columns are skipped when planting)
-    const grassOn = !st.underground && !st.inCity;
+    const grassOn = !st.underground && !st.inCity && this.opt.grass;
     this.grass.visible = grassOn;
     if (grassOn) {
       const cx = Math.floor(st.x / 4), cz = Math.floor(st.z / 4);
@@ -464,7 +465,7 @@ export class Life {
     }
 
     // ---- particles
-    const lk = this._look(st.zone, st.underground), pn = st.inCity ? 0 : PQ[q];
+    const lk = this._look(st.zone, st.underground), pn = st.inCity || !this.opt.air ? 0 : PQ[q];
     if (lk !== this.look) { this.lookFade -= dt * 2.5; if (this.lookFade <= 0) { this.lookFade = 0; this._setLook(lk); } }
     else if (this.lookFade < 1) this.lookFade = Math.min(1, this.lookFade + dt * 1.2);
     const L = LOOK[this.look < 0 ? 0 : this.look], P = this.PU, nf = clamp(st.nightF, 0, 1);
@@ -479,7 +480,7 @@ export class Life {
     this.points.visible = pn > 0 && this.look >= 0 && this.lookFade > 0.01;
 
     // ---- butterflies: Valley and Woods by day, a few around the hero
-    const bwant = (st.zone === 0 || st.zone === 1) && !st.underground && !st.inCity && nf < 0.35 && BQ[q] > 0 ? 1 : 0;
+    const bwant = (st.zone === 0 || st.zone === 1) && !st.underground && !st.inCity && nf < 0.35 && BQ[q] > 0 && this.opt.env ? 1 : 0;
     this.bFade += (bwant - this.bFade) * Math.min(1, dt * 1.5);
     this.bfly.visible = this.bFade > 0.02;
     if (this.bfly.visible) this._flutter(dt, st, BQ[q]);
